@@ -2969,6 +2969,8 @@
       }
     });
     addEventListener('storage', (e) => {
+      // GitHub připojený / odpojený / jinak nastavený v jiné kartě (nastavení, token).
+      if (cloud) cloud.storageChanged(e.key);
       if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
       if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
       if (!e.key || e.key === LC.store.SONG_PREFIX + song().id) changedElsewhere();

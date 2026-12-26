@@ -120,11 +120,25 @@
     };
   }
 
-  /** Věta o poškozených souborech (UX v1.0 6.2). @param {string[]} names */
+  /**
+   * Hláška o poškozených souborech (UX v1.0 6.2): začátek (v rámečku tučně) a zbytek.
+   * @param {string[]} names @returns {{ title: string, text: string }}
+   */
+  function brokenParts(names) {
+    const shown = names.slice(0, 2).join(', ') + (names.length > 2 ? ', …' : '');
+    return { title: count(names.length, ['soubor', 'soubory', 'souborů']) + ' v repu se nepodařilo přečíst', text: '(' + shown + '). Ostatní písně jsou v pořádku.' };
+  }
+
+  /** Věta o poškozených souborech. @param {string[]} names */
   function brokenText(names) {
     if (!names.length) return '';
-    const shown = names.slice(0, 2).join(', ') + (names.length > 2 ? ', …' : '');
-    return count(names.length, ['soubor', 'soubory', 'souborů']) + ' v repu se nepodařilo přečíst (' + shown + '). Ostatní písně jsou v pořádku.';
+    const b = brokenParts(names);
+    return b.title + ' ' + b.text;
+  }
+
+  /** „1 píseň se lišila“, „3 písně se lišily“, „5 písní se lišilo“. @param {number} n @param {string} stem sloveso bez koncovky */
+  function songsDid(n, stem) {
+    return songs(n) + ' se ' + stem + (n === 1 ? 'a' : n >= 2 && n <= 4 ? 'y' : 'o');
   }
 
   /**
@@ -136,7 +150,7 @@
     const out = [];
     if (s.added + s.updated) out.push('Z GitHubu ' + verb(s.added + s.updated, 'přidán') + ' ' + songs(s.added + s.updated) + '.');
     if (s.uploaded) out.push('Z tohoto zařízení ' + verb(s.uploaded, 'uložen') + ' ' + songs(s.uploaded) + '.');
-    if (res.copies.length) out.push(res.copies.length === 1 ? '1 píseň se lišila – máš obě verze (souběžná úprava).' : songs(res.copies.length) + ' se lišilo – máš obě verze (souběžná úprava).');
+    if (res.copies.length) out.push(songsDid(res.copies.length, 'lišil') + ' – máš obě verze (souběžná úprava).');
     if (res.broken.length) out.push(brokenText(res.broken));
     return out;
   }
@@ -151,7 +165,7 @@
     const out = [];
     if (s.added) out.push('Z GitHubu ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
     if (s.updated) out.push(verb(s.updated, 'Aktualizován') + ' ' + songs(s.updated) + '.');
-    if (res.copies.length) out.push(res.copies.length === 1 ? '1 píseň se změnila na dvou zařízeních – máš obě verze.' : songs(res.copies.length) + ' se změnilo na dvou zařízeních – máš obě verze.');
+    if (res.copies.length) out.push(songsDid(res.copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
     const gone = res.deletedLocal.length;
     if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
     if (res.kept.length) out.push(res.kept.length === 1 ? '1 píseň byla smazána na jiném zařízení, ale tady se mezitím změnila, takže zůstala.' : songs(res.kept.length) + ' smazaných jinde tu zůstalo, protože se tady změnily.');
@@ -184,7 +198,6 @@
 
   /** @param {Deps} deps */
   function create(deps) {
-    const { h } = LC.dom;
     const G = LC.gh;
     const storage = deps.storage;
     let cfg = G.readConfig(storage);
@@ -194,6 +207,13 @@
     let syncing = false;
     /** Poslední výsledek v této relaci (chyba, poškozené soubory, pojistka mazání). @type {SyncResult | null} */
     let last = null;
+    /**
+     * Generace připojení: odpojení nebo jiné nastavení (i z jiné karty) ji zvýší. Průchod spuštěný
+     * ve staré generaci po doběhnutí nic nezapíše (čas synchronizace, onSynced, lišta).
+     */
+    let gen = 0;
+    /** Probíhá odpojení (čeká na doběhnutí průchodu a mazání písní). */
+    let leaving = false;
 
     function provider() {
       const c = /** @type {GhConfig} */ (cfg);
@@ -204,6 +224,9 @@
     }
 
     function rebuild() {
+      // Starý synchronizátor (jiné nastavení / odpojení) už nesmí nic zapsat.
+      if (syncer) syncer.stop();
+      gen++;
       syncer = cfg ? LC.sync.createSync({ storage, provider: provider(), getHref: deps.getHref, locks: deps.locks, online: deps.online }) : null;
     }
     rebuild();
@@ -222,16 +245,23 @@
      * @param {{ confirmMassDelete?: boolean, quiet?: boolean }} [opts]
      */
     async function syncNow(opts = {}) {
-      if (!syncer || syncing) return null;
+      if (!syncer || syncing || leaving) return null;
+      const s = syncer;
+      const g = gen;
       syncing = true;
       changed();
       let res;
       const before = deps.localIds();
       try {
         await deps.flush();
-        res = await syncer.run({ confirmMassDelete: opts.confirmMassDelete });
+        res = await s.run({ confirmMassDelete: opts.confirmMassDelete });
       } finally {
         syncing = false;
+      }
+      if (g !== gen) {
+        // Mezitím odpojeno nebo připojeno jinam: výsledek starého připojení nic neznamená.
+        changed();
+        return null;
       }
       last = res;
       if (!res.error && !res.busy && cfg) {
@@ -252,14 +282,52 @@
 
     /** Odpojit a zapomenout token (UX v1.0 6.1). @param {boolean} deleteSongs */
     async function disconnect(deleteSongs) {
-      LC.sync.forget(storage);
-      LC.auth.forget(storage);
-      cfg = null;
-      last = null;
-      rebuild();
-      if (deleteSongs) await deps.deleteAllSongs();
+      if (leaving) return;
+      leaving = true;
+      const old = syncer;
+      try {
+        // Běžící průchod od teď nic nezapíše (stop v rebuild) a token je pryč hned.
+        LC.sync.forget(storage);
+        LC.auth.forget(storage);
+        cfg = null;
+        last = null;
+        rebuild();
+        changed();
+        // Počkat, až průchod doběhne (požadavek s tokenem už mohl odejít), pak teprve mazat.
+        if (old) await old.idle();
+        if (deleteSongs) await deps.deleteAllSongs();
+        // Pojistka: cokoli synchronizace, co by se mezitím objevilo, pryč.
+        LC.sync.forget(storage);
+      } finally {
+        leaving = false;
+      }
       changed();
       deps.toast('GitHub odpojen, token zapomenut.');
+    }
+
+    /**
+     * Jiná karta změnila nastavení nebo token (událost storage): přečíst znovu, při jiném připojení
+     * nový synchronizátor (starý nic nezapíše), při odpojení bez synchronizace. Jen čas a ETag =
+     * stejné připojení, jen se překreslí. @param {string | null} key
+     */
+    function storageChanged(key) {
+      if (key !== null && key !== LC.sync.CONFIG_KEY && key !== LC.auth.KEY) return;
+      if (leaving) return;
+      let next = G.readConfig(storage);
+      if (next && !LC.auth.has(storage)) next = null;
+      const same = !!(cfg && next && cfg.rid === next.rid && cfg.owner === next.owner && cfg.repo === next.repo &&
+        cfg.branch === next.branch && cfg.dir === next.dir);
+      if (same) {
+        // Stejné připojení: jen čas synchronizace, ETag, nebo vyměněný token (chyba tokenu pryč).
+        /** @type {GhConfig} */ (cfg).at = /** @type {GhConfig} */ (next).at;
+        /** @type {GhConfig} */ (cfg).etag = /** @type {GhConfig} */ (next).etag;
+        if (key !== LC.sync.CONFIG_KEY) last = null;
+      } else if (cfg || next) {
+        cfg = next;
+        last = null;
+        rebuild();
+      }
+      changed();
     }
 
     /** Ostatní části aplikace (patička knihovny, otevřený dialog) se překreslí. */
@@ -275,12 +343,15 @@
      * kdy ostatní sekce zmizí, UX v1.0 3.1). @param {HTMLDialogElement} dlg @param {string} [start]
      */
     function section(dlg, start) {
+      const { h } = LC.dom;
       const sec = h('section', { className: 'gh-section' });
       const title = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
       /** @type {string} */
       let view = start === 'token' && cfg ? 'form' : cfg ? 'connected' : 'start';
       /** Rozepsaný formulář (jen v paměti, dokud je dialog otevřený). */
       const draft = { repo: '', token: '', branch: '', dir: G.DEFAULT_DIR, classicOk: false, publicOk: false, showToken: false };
+      /** Odpojit: smazat písně i z tohoto zařízení (volba přežije překreslení). */
+      let delSongs = false;
       /** @type {{ res: SyncResult, before: Set<string> } | null} */
       let result = null;
       let busy = false;
@@ -299,13 +370,16 @@
         }
         // Rozepsaný formulář se nepřekresluje (fokus a kurzor by se ztratily).
         if (view === 'form' || view === 'confirm' || view === 'syncing') return;
-        if (view === 'connected' && !cfg) view = 'start';
+        // Odpojeno / připojeno (i v jiné kartě).
+        if (!cfg && (view === 'connected' || view === 'disconnect' || view === 'result')) view = 'start';
+        else if (cfg && view === 'start') view = 'connected';
         paint();
       };
       watchers.add(watch);
 
       /** @param {string} v @param {string} [m] */
       function go(v, m) {
+        if (v !== 'disconnect') delSongs = false;
         view = v;
         if (m) mode = m;
         formErr = null;
@@ -313,7 +387,7 @@
       }
 
       function sub() {
-        return view === 'form' || view === 'confirm' || view === 'disconnect';
+        return view === 'form' || view === 'confirm' || view === 'disconnect' || view === 'result';
       }
 
       /** Odkaz ven (nová karta). @param {string} href @param {string} text @param {string} [cls] */
@@ -398,6 +472,8 @@
             type: 'text', value: draft.repo, placeholder: 'tomas-pise/lyricon-texty', inputmode: 'url',
             oninput: (/** @type {Event} */ e) => {
               draft.repo = /** @type {HTMLInputElement} */ (e.target).value;
+              // Souhlas s veřejným repem platí jen pro repo, ke kterému byl dán.
+              draft.publicOk = false;
               fill();
             },
           }, 'vlastník/repo nebo adresa https://github.com/…'));
@@ -420,6 +496,8 @@
           type: draft.showToken ? 'text' : 'password', value: draft.token,
           oninput: (/** @type {Event} */ e) => {
             draft.token = /** @type {HTMLInputElement} */ (e.target).value;
+            // Souhlas s klasickým tokenem platí jen pro token, ke kterému byl dán.
+            draft.classicOk = false;
             fill();
           },
         }, '', h('span', {}, [toggle, status])));
@@ -510,9 +588,14 @@
         paint(true);
         const out = await syncNow({ quiet: true });
         result = out;
+        if (!cfg || !out) {
+          // Mezitím odpojeno (i v jiné kartě), nebo synchronizace nedoběhla: stav místo výsledku.
+          if (sec.isConnected) go(cfg ? 'connected' : 'start');
+          return;
+        }
         if (!sec.isConnected) {
           // Dialog mezitím zavřený: výsledek jako lišta (UX v1.0 3.2).
-          if (out) deps.toast('GitHub je připojený. ' + (out.res.error ? runError(out.res.error.code, cfg).title : summary(out.res, out.before)));
+          deps.toast('GitHub je připojený. ' + (out.res.error ? runError(out.res.error.code, cfg).title : summary(out.res, out.before)));
           return;
         }
         go('result');
@@ -553,12 +636,15 @@
         const r = result;
         const err = r && r.res.error ? runError(r.res.error.code, c, { retryAt: r.res.error.retryAt }) : null;
         return [
-          h('h3', { text: 'GitHub je připojený' }),
           h('p', { className: 'gh-ok', text: '✓ Písně se ukládají do ' + where(c) + '.' }),
           ...(r ? resultLines(r.res, r.before) : []).map((t) => h('p', { className: 'gh-line', text: t })),
           err ? errorBox(err) : null,
           h('p', { className: 'muted', text: 'Na dalším zařízení otevři lyricon, zvol ☁ Úložiště a záloha → Připojit GitHub a připoj stejné repo (tokenem pro to zařízení).' }),
-          h('div', { className: 'gh-actions' }, [h('button', { type: 'button', className: 'primary gh-done', text: 'Hotovo', onclick: () => go('connected') })]),
+          // Výsledek nahradí obsah dialogu, jediné tlačítko Hotovo dialog zavře (UX v1.0 3.2).
+          h('div', { className: 'gh-actions' }, [h('button', { type: 'button', className: 'primary gh-done', text: 'Hotovo', onclick: () => {
+            view = 'connected';
+            dlg.close();
+          } })]),
         ];
       }
 
@@ -605,30 +691,33 @@
             }),
           ]),
           err ? errorBox(err) : null,
-          broken ? errorBox({ title: broken, text: '', actions: ['web'], warn: true }) : null,
+          broken ? errorBox({ ...brokenParts(/** @type {SyncResult} */ (last).broken), actions: ['web'], warn: true }) : null,
           h('h3', { text: 'GitHub' }),
           h('p', { text: 'Připojeno vlastním tokenem' }),
           h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.branch ? ' · větev ' + c.branch : '') }),
           h('div', { className: 'gh-row' }, [
             ext(G.webUrl(c), 'Otevřít na GitHubu', 'gh-web'),
             h('button', { type: 'button', className: 'gh-token', text: 'Vyměnit token', onclick: () => go('form', 'token') }),
-            h('button', { type: 'button', className: 'gh-disconnect', text: 'Odpojit a zapomenout token', onclick: () => go('disconnect') }),
+            // Během synchronizace se neodpojuje (UX v1.0 6.1; odpojení by jinak čekalo na průchod).
+            h('button', { type: 'button', className: 'gh-disconnect', text: 'Odpojit a zapomenout token', disabled: syncing, title: syncing ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
           ]),
         ];
       }
 
       function disconnectView() {
-        let del = false;
         const btn = h('button', {
-          type: 'button', className: 'primary gh-do-disconnect', text: 'Odpojit',
+          type: 'button', className: 'primary gh-do-disconnect' + (delSongs ? ' danger' : ''), text: delSongs ? 'Odpojit a smazat' : 'Odpojit',
+          disabled: syncing, title: syncing ? 'Počkej, až synchronizace doběhne' : '',
           onclick: () => {
+            if (syncing) return;
+            const del = delSongs;
             go('start');
             void disconnect(del);
           },
         });
         /** @param {boolean} v */
         const pick = (v) => {
-          del = v;
+          delSongs = v;
           btn.textContent = v ? 'Odpojit a smazat' : 'Odpojit';
           btn.classList.toggle('danger', v);
         };
@@ -636,8 +725,8 @@
           h('p', { text: 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
-            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: true, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
-            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení (cizí nebo sdílený počítač)')]),
+            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
+            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení (cizí nebo sdílený počítač)')]),
           ]),
           pending > 0 ? h('div', { className: 'gh-problem' }, [
             h('p', { text: count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu. Po odpojení zůstanou jen v tomto zařízení.' }),
@@ -671,7 +760,7 @@
       function paint(focus) {
         dlg.classList.toggle('gh-sub', sub());
         title.textContent = view === 'form' ? (mode === 'token' ? 'Vyměnit token' : mode === 'edit' ? 'Upravit připojení' : 'Připojit GitHub')
-          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? 'Odpojit GitHub?' : view === 'result' ? 'Úložiště a záloha' : 'Úložiště a záloha';
+          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? 'Odpojit GitHub?' : view === 'result' ? 'GitHub je připojený' : 'Úložiště a záloha';
         /** @type {(Node | null)[]} */
         let body;
         if (view === 'form') body = formView();
@@ -682,7 +771,7 @@
         else if (view === 'connected' && cfg) body = connectedView();
         else body = startView();
         const lead = !cfg && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
-        const back = sub() ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
+        const back = sub() && view !== 'result' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
         const heading = view === 'connected' || view === 'result' || sub() ? null : h('h3', { text: 'Uložit do GitHubu' });
         sec.replaceChildren(...[back, lead, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
         if (focus) {
@@ -705,6 +794,8 @@
       /** Překreslit (změna online/offline). */
       refresh: () => changed(),
       syncNow,
+      disconnect,
+      storageChanged,
       get syncing() {
         return syncing;
       },
@@ -729,7 +820,7 @@
     };
   }
 
-  const api = { create, formError, runError, resultLines, summary, brokenText, where };
+  const api = { create, formError, runError, resultLines, summary, brokenText, brokenParts, where };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
