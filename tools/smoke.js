@@ -53,9 +53,9 @@
 //  23. v1.1 kroky 5–6 (tools/smoke-login.js): přihlášení přes GitHub App proti falešnému GitHubu a skutečné
 //     Pages Function (server/github-auth.mjs) – zrušení, 0 instalací, žádné repo, výběr, veřejné repo, chyba
 //     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
-//  24. Redesign krok 1 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
+//  24. Redesign kroky 1–2 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
 //     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
-//     akce (TXT, Klávesové zkratky). Jen sekce 24: SMOKE_ONLY=24.
+//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10. Jen sekce 24: SMOKE_ONLY=24.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
