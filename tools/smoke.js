@@ -45,7 +45,7 @@
 //     (pauza psaní, ✦, Zpět, stale, jiná píseň, jiná karta), potvrzení smazání, obnovení stránky, jiná karta,
 //     odpojení, konec klienta, Rýmy (odkaz, výběr, Alt+R), telefon, file://. Jen sekce 20: SMOKE_ONLY=20.
 // 21. Štítky v UI (tools/smoke-tags.js): řádek štítků a našeptávač, odebrání s Vrátit, knihovna a filtr,
-//     Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon, lišty od AI. Jen sekce 21: SMOKE_ONLY=21.
+//     Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon, lišty od AI. Jen sekce 21: SMOKE_ONLY=21 (souhrn a exit kód jako u celé sady).
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -296,17 +296,12 @@ async function main() {
   const server = await serve();
   const port = server.address().port;
   try {
-    if (process.env.SMOKE_ONLY === '19') {
-      await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-      return;
-    }
-    if (process.env.SMOKE_ONLY === '20') {
-      await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-      return;
-    }
-    if (process.env.SMOKE_ONLY === '21') {
-      await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-      return;
+    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js' }[process.env.SMOKE_ONLY || ''];
+    sections: {
+    if (only) {
+      await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+      break sections;
     }
     // ---------- 0. statický server nic mimo repo neobslouží ----------
     {
@@ -2731,6 +2726,7 @@ async function main() {
     await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 21. štítky v UI ----------
     await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    } // sections
   } catch (e) {
     await dumpFailure(e);
     failures++;
