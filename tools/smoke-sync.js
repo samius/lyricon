@@ -159,7 +159,8 @@ module.exports = async function smokeSync(t) {
     await b.click('#library .song-open:has-text("Zimní")');
     await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
     await edit(a, ' z počítače');
-    await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('z počítače')`, 15000);
+    // Čekat na obojí: píseň se přenačte dřív, než se ukáže lišta (review kroku 1).
+    await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('z počítače') && !document.querySelector('#notice').classList.contains('hidden') && /aktualizována z jiného/.test(document.querySelector('#notice').textContent)`, 15000);
     check('B: otevřená píseň se sama přenačetla (bez klikání), lišta „Píseň byla aktualizována z jiného zařízení.“', (await noticeText(b)) === 'Píseň byla aktualizována z jiného zařízení.', await noticeText(b));
     await shot(b, 's03-aktualizovano-z-jineho-zarizeni');
     // Změna z jiného zařízení přijde, když v otevřené písni zrovna píšu (obsah beze změny): nic se
@@ -203,16 +204,18 @@ module.exports = async function smokeSync(t) {
     await b.waitForTimeout(2000);
     check('offline nic neodešle', songWrites() === bWrites);
     await ctxB.setOffline(false);
-    await waitFor(b, `/souběžná úprava/.test(lyriconDebug.song().t)`, 15000);
+    // Kopie se otevře dřív, než se ukáže lišta: čekat na obojí (review kroku 1, padalo 2× z 9).
+    await waitFor(b, `/souběžná úprava/.test(lyriconDebug.song().t) && !document.querySelector('#notice').classList.contains('hidden') && /jiné zařízení/.test(document.querySelector('#notice').textContent) && !!document.querySelector('#notice button')`, 15000);
     const nb = await noticeText(b);
     check('souběh u otevřené písně: editor v kopii „Zimní (souběžná úprava …)“, lišta o jiném zařízení s [Otevřít verzi z jiného zařízení]',
       /^Píseň mezitím změnilo jiné zařízení\. Aby se nic nepřepsalo, změny z tohoto zařízení jsou uložené jako kopie „Zimní \(souběžná úprava \d+\. \d+\.\)“\.$/.test(nb) &&
       (await b.isVisible('#notice button:has-text("Otevřít verzi z jiného zařízení")')) && (await b.evaluate(`JSON.stringify(lyriconDebug.song())`)).includes('z telefonu'), nb);
     await shot(b, 's05-soubeh-otevrena');
     await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    for (let k = 0; k < 80 && files().length !== 3; k++) await b.waitForTimeout(100);
     check('po návratu online se kopie sama odeslala do repa', files().length === 3, files().join(', '));
     await b.click('#notice button:has-text("Otevřít verzi z jiného zařízení")');
-    await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
+    await waitFor(b, `lyriconDebug.song().t === 'Zimní' && JSON.stringify(lyriconDebug.song()).includes('znovu z počítače')`);
     check('Otevřít verzi z jiného zařízení: otevře původní píseň s úpravou z počítače', (await b.evaluate(`JSON.stringify(lyriconDebug.song())`)).includes('znovu z počítače'));
 
     // Souběh u neotevřené písně: lišta [Zobrazit] otevře kopii.
@@ -243,7 +246,7 @@ module.exports = async function smokeSync(t) {
     check('smazání s připojeným GitHubem: lišta „Píseň „Zimní“ smazána i z GitHubu.“ [Vrátit]',
       (await toastText(a)) === 'Píseň „Zimní“ smazána i z GitHubu.' && (await a.isVisible('#toast button:has-text("Vrátit")')), await toastText(a));
     await shot(a, 's07-smazano-i-z-githubu');
-    await waitFor(b, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent)`, 20000);
+    await waitFor(b, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent) && !document.querySelector('#notice').classList.contains('hidden') && lyriconDebug.song().t !== 'Zimní'`, 20000);
     check('B: otevřená píseň smazaná jinde → lišta „Píseň „Zimní“ byla smazána na jiném zařízení. …“, editor na jiné písni',
       /^Píseň „Zimní“ byla smazána na jiném zařízení\./.test(await noticeText(b)) && (await b.evaluate('lyriconDebug.song().t')) !== 'Zimní', await noticeText(b));
     await shot(b, 's08-smazano-jinde');
@@ -251,7 +254,7 @@ module.exports = async function smokeSync(t) {
     // Chyba: token přestal fungovat → GitHub neukládá (červeně, varovná ikona), lišta jednou.
     await b.evaluate(`(() => { window.__tokenToasts = 0; const el = document.querySelector('#toast'); new MutationObserver(() => { if (!el.classList.contains('hidden') && /token přestal fungovat/.test(el.textContent)) window.__tokenToasts++; }).observe(el, { childList: true, subtree: true }); })()`);
     fake.tokens.delete(TOKEN_B);
-    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
+    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'error' && /token přestal fungovat/.test(document.querySelector('#toast').textContent) && /GitHub neukládá/.test(document.querySelector('#cloud-live').textContent)`, 10000);
     i = await ind(b);
     check('chyba: „GitHub neukládá“ s varovnou ikonou červeně (--danger #b3261e), popisek s hláškou', i.text === 'GitHub neukládá' && i.icon === 'warn' && i.color === 'rgb(179, 38, 30)' && /GitHub token přestal fungovat/.test(i.title), JSON.stringify(i));
     check('chyba: lišta jednou s Vyměnit token', /GitHub token přestal fungovat/.test(await toastText(b)) && (await b.isVisible('#toast button:has-text("Vyměnit token")')));
@@ -348,7 +351,7 @@ module.exports = async function smokeSync(t) {
     await a2.check('.gh-delete-songs');
     await a2.click('.gh-do-disconnect');
     await waitFor(a2, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
-    await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent)`, 5000);
+    await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent) && lyriconDebug.song().id !== ${JSON.stringify(openId)}`, 5000);
     check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ byla smazána v jiné kartě, proto se tady zavřela.“ (D4), editor prázdný',
       (await noticeText(a)) === 'Píseň „' + openT + '“ byla smazána v jiné kartě, proto se tady zavřela.' && (await a.evaluate('lyriconDebug.song().id')) !== openId, await noticeText(a));
     await shot(a, 's13-smazano-v-jine-karte');
@@ -390,7 +393,7 @@ module.exports = async function smokeSync(t) {
     const copyT = await d1.evaluate('lyriconDebug.song().t');
     await openDialog(d2);
     await d2.click('.gh-sync');
-    await waitFor(d1, `/už v knihovně je/.test(document.querySelector('#notice').textContent)`, 15000);
+    await waitFor(d1, `/už v knihovně je/.test(document.querySelector('#notice').textContent) && !!document.querySelector('#notice button')`, 15000);
     const merged = { text: await noticeText(d1), open: await d1.isVisible('#notice button:has-text("Otevřít")'), last: await d2.evaluate('JSON.stringify(lyriconDebug.cloud().last && lyriconDebug.cloud().last.merged)') };
     check('jiná karta sloučila otevřenou kopii z odkazu: „Píseň „…“ už v knihovně je – synchronizace ji spojila s původní písní, proto se tady zavřela.“ [Otevřít]',
       merged.text === 'Píseň „' + copyT + '“ už v knihovně je – synchronizace ji spojila s původní písní, proto se tady zavřela.' && merged.open, JSON.stringify(merged));
@@ -406,7 +409,7 @@ module.exports = async function smokeSync(t) {
     check('E: smazání je po klidu i v repu', !files().some((p) => p.includes(coffeeId)), files().join(','));
     await openDialog(d2);
     await d2.click('.gh-sync');
-    await waitFor(d1, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent)`, 15000);
+    await waitFor(d1, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent) && lyriconDebug.song().id !== ${JSON.stringify(coffeeId)}`, 15000);
     check('jiná karta stáhla smazání otevřené písně: „Píseň „Ranní káva“ byla smazána na jiném zařízení, proto se tady zavřela. …“',
       (await noticeText(d1)) === 'Píseň „Ranní káva“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.' && (await d1.evaluate('lyriconDebug.song().id')) !== coffeeId, await noticeText(d1));
     await shot(d1, 's16-smazano-na-jinem-zarizeni-jina-karta');
