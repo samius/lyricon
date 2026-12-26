@@ -79,9 +79,8 @@
   let aiTags = new Set();
   /**
    * Filtr knihovny podle štítků (UX štítků 4.2): rozbalený, vybrané klíče. Nepamatuje se (jen v paměti karty).
-   * @type {{ open: boolean, sel: string[] }}
    */
-  const tagFilter = { open: false, sel: [] };
+  const tagFilter = LC.tagui.createFilter();
   /** Přejmenování v knihovně: id písně, jejíž název se právě upravuje. */
   /** @type {string | null} */
   let renaming = null;
@@ -1589,8 +1588,8 @@
     const cur = song();
     const lib = libTags();
     // Filtr podle štítků (UX štítků 4.2): seznam z knihovny, otevřená píseň v něm vždy.
-    const filt = LC.tagui.filter(library.map((x) => (x.id === cur.id ? { ...x, g: LC.tags.of(cur) } : x)), tagFilter.sel, lib);
-    tagFilter.sel = filt.sel;
+    // Výběr se tu jen čte: štítek, který v knihovně na chvíli chybí, po návratu filtruje dál.
+    const filt = tagFilter.view(library.map((x) => (x.id === cur.id ? { ...x, g: LC.tags.of(cur) } : x)), lib);
     if (!lib.size) tagFilter.open = false;
     const items = library.filter((x) => !filt.active || filt.hits.has(x.id) || x.id === cur.id);
     const foot = cloud && cloud.footer();
@@ -1618,7 +1617,7 @@
       ...(lib.size ? [renderTagFilter(filt)] : []),
       ...(filt.active && !filt.hits.size ? [h('div', { className: 'filter-empty' }, [
         h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
-        h('button', { type: 'button', className: 'filter-clear', text: 'Zrušit filtr', dataset: { lfocus: 'filter-clear' }, onclick: () => setFilter([]) }),
+        h('button', { type: 'button', className: 'filter-clear', text: 'Zrušit filtr', dataset: { lfocus: 'filter-clear' }, onclick: () => setFilter(() => tagFilter.clear()) }),
       ])] : []),
       ...(items.length
         ? [h('ul', { className: 'songs' }, items.map((x) => {
@@ -1722,7 +1721,7 @@
           title: c.tag, dataset: { lfocus: 'chip:' + c.key },
           onclick: () => {
             if (off) return;
-            setFilter(c.on ? tagFilter.sel.filter((k) => k !== c.key) : tagFilter.sel.concat(c.key));
+            setFilter(() => tagFilter.toggle(filt, c.key));
           },
         }, [
           c.on ? h('span', { className: 'filter-check', text: '✓ ', 'aria-hidden': 'true' }) : null,
@@ -1732,14 +1731,14 @@
       })) : null,
       filt.active ? h('p', { className: 'filter-count' }, [
         h('span', { text: filt.hits.size + ' z ' + T.count(library.length, ['písně', 'písní', 'písní']) }),
-        h('button', { type: 'button', className: 'filter-cancel linklike', text: 'Zrušit', dataset: { lfocus: 'filter-cancel' }, onclick: () => setFilter([]) }),
+        h('button', { type: 'button', className: 'filter-cancel linklike', text: 'Zrušit', dataset: { lfocus: 'filter-cancel' }, onclick: () => setFilter(() => tagFilter.clear()) }),
       ]) : null,
     ]);
   }
 
-  /** Nastaví filtr a oznámí výsledek čtečce (UX štítků 7). @param {string[]} sel */
-  function setFilter(sel) {
-    tagFilter.sel = sel;
+  /** Změní výběr filtru (klik na čip, Zrušit) a oznámí výsledek čtečce (UX štítků 7). @param {() => void} change */
+  function setFilter(change) {
+    change();
     renderLibrary();
     if (!tagFilter.sel.length) announce('Filtr zrušen, zobrazeny všechny písně.');
     else {

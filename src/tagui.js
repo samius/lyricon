@@ -99,8 +99,8 @@
   /**
    * Filtr knihovny (UX 4.2): víc štítků = A zároveň. `hits` = id písní se všemi vybranými štítky,
    * `chips` = štítky knihovny (podle počtu písní, pak abecedně) s počtem písní, které by zůstaly,
-   * kdyby se štítek k filtru přidal (u vybraného = současný výsledek). `sel` bez štítků, které
-   * v knihovně už nejsou (poslední píseň s nimi smazána: z filtru se vyřadí).
+   * kdyby se štítek k filtru přidal (u vybraného = současný výsledek). `sel` = výběr bez štítků, které
+   * v knihovně teď nejsou (poslední píseň s nimi smazána: nefiltrují, čip není vidět).
    * @param {{ id: string, g?: string[] }[]} songs @param {string[]} sel klíče vybraných štítků
    * @param {TagLib} lib
    */
@@ -116,6 +116,31 @@
       return { key: k, tag: x.tag, songs: x.songs, n, on };
     }).sort(byUse);
     return { sel: keys, hits, chips, active: keys.length > 0 };
+  }
+
+  /**
+   * Výběr filtru knihovny (UX 4.2, jen v paměti). `sel` = co uživatel vybral; vykreslení ho jen čte
+   * (view), takže štítek, který v knihovně na chvíli není (jiná karta, synchronizace, Vrátit), nefiltruje,
+   * ale po návratu se filtr zase uplatní. Štítky mimo knihovnu z výběru vypadnou až akcí uživatele
+   * (toggle podle zobrazeného výběru, clear).
+   */
+  function createFilter() {
+    return {
+      open: false,
+      /** @type {string[]} */
+      sel: [],
+      /** Filtr pro vykreslení, výběr nemění. @param {{ id: string, g?: string[] }[]} songs @param {TagLib} lib */
+      view(songs, lib) {
+        return filter(songs, this.sel, lib);
+      },
+      /** Klik na čip: přidá nebo odebere štítek k zobrazenému výběru. @param {ReturnType<typeof filter>} filt @param {string} key */
+      toggle(filt, key) {
+        this.sel = filt.sel.includes(key) ? filt.sel.filter((k) => k !== key) : filt.sel.concat(key);
+      },
+      clear() {
+        this.sel = [];
+      },
+    };
   }
 
   /** Dlouhý název zkrácený s trojtečkou. @param {string} tag @param {number} [n] */
@@ -149,7 +174,7 @@
     return after.map(G.key).filter((k) => !bk.has(k));
   }
 
-  const api = { MAX_SUGGEST, CHIP_LEN, COUNTER_FROM, display, unify, fieldText, counter, suggest, filter, short, aiText, addedKeys };
+  const api = { MAX_SUGGEST, CHIP_LEN, COUNTER_FROM, display, unify, fieldText, counter, suggest, filter, createFilter, short, aiText, addedKeys };
   LC.tagui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

@@ -100,6 +100,42 @@ test('filtr: A zároveň, počty „kolik zůstane“, neexistující štítek s
   assert.deepEqual(gone.sel, ['dejavu']);
 });
 
+test('výběr filtru: překreslení ho nemění, štítek dočasně mimo knihovnu se po návratu znovu uplatní', () => {
+  const lib = G.library(LIB);
+  const f = TU.createFilter();
+  assert.deepEqual([f.open, f.sel], [false, []]);
+  f.toggle(f.view(LIB, lib), 'nápad');
+  assert.deepEqual([...f.view(LIB, lib).hits], ['s4']);
+  // Jiná karta, synchronizace nebo Vrátit: poslední píseň se štítkem ho na chvíli nemá.
+  const without = LIB.map((s) => (s.id === 's4' ? { ...s, g: [] } : s));
+  const gone = f.view(without, G.library(without));
+  assert.equal(gone.active, false, 'štítek, který v knihovně není, nefiltruje');
+  assert.equal(gone.hits.size, LIB.length);
+  // Další překreslení se štítkem zpět: filtr platí dál, ne všechny písně.
+  const back = f.view(LIB, lib);
+  assert.equal(back.active, true);
+  assert.deepEqual([...back.hits], ['s4']);
+  assert.deepEqual(back.chips.filter((c) => c.on).map((c) => c.tag), ['nápad']);
+});
+
+test('výběr filtru: klik na čip a Zrušit pracují se zobrazeným výběrem (štítek mimo knihovnu vypadne)', () => {
+  const lib = G.library(LIB);
+  const f = TU.createFilter();
+  f.toggle(f.view(LIB, lib), 'dejavu');
+  f.toggle(f.view(LIB, lib), 'hotovo');
+  assert.deepEqual([...f.view(LIB, lib).hits], ['s1']);
+  f.toggle(f.view(LIB, lib), 'hotovo');
+  assert.deepEqual([...f.view(LIB, lib).hits], ['s0', 's1']);
+  // Štítek dejavu v knihovně chybí: klik na jiný čip ho z výběru vyřadí, po návratu už nefiltruje.
+  const without = LIB.map((s) => ({ ...s, g: s.g.filter((t) => t !== 'Dejavu') }));
+  f.toggle(f.view(without, G.library(without)), 'setlist');
+  assert.deepEqual(f.sel, ['setlist']);
+  assert.deepEqual([...f.view(LIB, lib).hits], ['s3']);
+  f.clear();
+  assert.deepEqual(f.sel, []);
+  assert.equal(f.view(LIB, lib).active, false);
+});
+
 test('filtr: velikost písmen se nerozlišuje (smíšené tvary z odkazu)', () => {
   const mixed = songs([[['Hotovo'], 1], [['hotovo'], 2], [['HOTOVO', 'x'], 3]]);
   const lib = G.library(mixed);
