@@ -915,8 +915,10 @@ body.marking .layout { padding-bottom: 96px; }
 .variant .vtext { width: 100%; border: 0; border-radius: var(--radius-s); background: transparent; font: var(--text-lyric-s); color: var(--text); padding: var(--space-1) var(--space-2) 0; }
 .variant .vtext:focus { outline-offset: 0; }
 .variant .vfoot { grid-column: 2; display: flex; align-items: center; gap: var(--space-1); min-height: 32px; }
-.vtags { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-2); color: var(--text-muted); font: var(--text-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vtags .chain-icon { width: 12px; height: 12px; }
+/* Názvy kombinací se zalamují (text je tu to hlavní), ⛓ zarovnaná k prvnímu řádku, ♥ 💬 ✕ zůstávají vpravo. */
+.vtags { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) 0 var(--space-1) var(--space-2); color: var(--text-muted); font: var(--text-caption); }
+.vtags .chain-icon { flex: none; width: 12px; height: 12px; margin-top: 2px; }
+.vtags-text { min-width: 0; overflow-wrap: anywhere; }
 .variant .vfoot button { min-width: 32px; min-height: 32px; padding: 0; background: transparent; color: var(--text-muted); }
 .variant .vfoot button:hover { background: var(--hover); color: var(--text); }
 .variant .vfoot .ico { width: 18px; height: 18px; }

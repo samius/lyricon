@@ -868,7 +868,7 @@
           ]),
           // Text varianty přes celou šířku karty, akce v řádku pod ním (redesign kap. 5).
           h('div', { className: 'vfoot' }, [
-            h('span', { className: 'vtags', title: tags.length ? 'Kombinace s touto variantou' : false }, tags.length ? [LC.dom.chainIcon(), document.createTextNode(' ' + tags.join(', '))] : []),
+            h('span', { className: 'vtags', title: tags.length ? 'Kombinace s touto variantou' : false }, tags.length ? [LC.dom.chainIcon(), h('span', { className: 'vtags-text', text: ' ' + tags.join(', ') })] : []),
             h('button', {
               type: 'button', className: 'heart' + (v.h ? ' on' : ''), 'aria-pressed': v.h ? 'true' : 'false',
               'aria-label': 'Líbí se mi', title: 'Líbí se mi',
