@@ -227,7 +227,10 @@
       // Starý synchronizátor (jiné nastavení / odpojení) už nesmí nic zapsat.
       if (syncer) syncer.stop();
       gen++;
-      syncer = cfg ? LC.sync.createSync({ storage, provider: provider(), getHref: deps.getHref, locks: deps.locks, online: deps.online }) : null;
+      syncer = cfg ? LC.sync.createSync({
+        storage, provider: provider(), getHref: deps.getHref, locks: deps.locks, online: deps.online,
+        connected: () => LC.auth.has(storage),
+      }) : null;
     }
     rebuild();
 
@@ -258,8 +261,9 @@
       } finally {
         syncing = false;
       }
-      if (g !== gen) {
-        // Mezitím odpojeno nebo připojeno jinam: výsledek starého připojení nic neznamená.
+      if (g !== gen || (res.error && res.error.code === 'stopped')) {
+        // Mezitím odpojeno nebo připojeno jinam (i v jiné kartě, než dorazí událost storage):
+        // výsledek starého připojení nic neznamená.
         changed();
         return null;
       }

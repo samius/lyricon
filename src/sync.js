@@ -243,12 +243,22 @@
    *   digest?: (text: string) => Promise<string>,
    *   locks?: { request(name: string, opts: { ifAvailable: boolean }, cb: (lock: unknown) => Promise<any>): Promise<any> } | null,
    *   online?: () => boolean,
-   * }} env
+   *   connected?: () => boolean,
+   * }} env connected = je připojení pořád uložené (u GitHubu token); čte se synchronně před
+   *   každým zápisem, protože odpojení v jiné kartě ohlásí událost storage až později
    */
   function createSync(env) {
     /** Zastavený průchod (odpojení, jiné nastavení v jiné kartě) už nic nezapíše. */
     let stopped = false;
+    /** Úložiště poskytovatele (`lyricon:sync-of`), pro které průchod píše; null = zatím žádný průchod. @type {string | null} */
+    let ofNow = null;
+    /**
+     * Platí připojení i podle úložiště? Odpojení v jiné kartě smaže token a `lyricon:sync-of` hned,
+     * ale událost storage dorazí až po chvíli – do té doby by tato karta ještě zapsala píseň a záznam.
+     */
+    const connected = () => (ofNow === null || env.storage.getItem(OF_KEY) === ofNow) && (!env.connected || env.connected());
     const alive = () => {
+      if (!stopped && !connected()) stopped = true;
       if (stopped) throw new SyncError('stopped');
     };
     /** Úložiště, do kterého po stop() nejde zapisovat (zápis vyhodí SyncError('stopped')). @type {StorageLike} */
@@ -649,6 +659,9 @@
       try {
         // Jiné úložiště (repo, větev, složka) = staré záznamy neplatí, začíná se slučováním.
         const of = provider.kind + ':' + provider.id();
+        // Odpojení v jiné kartě od minulého průchodu (sync-of pryč nebo jiný) = zastaveno.
+        alive();
+        ofNow = null;
         if (storage.getItem(OF_KEY) !== of) {
           for (const k of syncKeys(storage)) if (k.startsWith(REC_PREFIX)) storage.removeItem(k);
           storage.removeItem(DIRTY_KEY);
@@ -656,6 +669,7 @@
           for (const k of Object.keys(prevBroken)) delete prevBroken[k];
           setItem(OF_KEY, of);
         }
+        ofNow = of;
         const fresh = storage.getItem(DIRTY_KEY) !== null;
         setItem(DIRTY_KEY, '1');
         // Záznamy z doby před výpisem: co se zapíše až během výpisu, je novější než výpis.
@@ -810,7 +824,7 @@
        * @param {string} id @param {string} [title] název pro zprávu commitu
        */
       markDeleted(id, title) {
-        if (stopped) return;
+        if (stopped || !connected()) return;
         const rec = readRecord(id);
         if (!rec) return;
         /** @type {SyncRecord} */
@@ -821,7 +835,7 @@
       },
       /** Vrátit po smazání (před synchronizací). @param {string} id */
       unmarkDeleted(id) {
-        if (stopped) return;
+        if (stopped || !connected()) return;
         const rec = readRecord(id);
         if (!rec || !rec.d) return;
         /** @type {SyncRecord} */

@@ -46,7 +46,7 @@ function edit(s, n) {
 function device(repo, opts = {}) {
   const storage = opts.storage || memStorage();
   const provider = opts.provider || repo.provider(opts);
-  const sync = S.createSync({ storage, provider, getHref: () => HREF + '#x', now: () => NOW, rng: seq(), locks: opts.locks, online: opts.online });
+  const sync = S.createSync({ storage, provider, getHref: () => HREF + '#x', now: () => NOW, rng: seq(), locks: opts.locks, online: opts.online, connected: opts.connected });
   return {
     storage,
     provider,
@@ -622,6 +622,35 @@ test('jiné úložiště (repo, složka) → staré záznamy neplatí, začíná
   ok(await d2.sync.run(), { uploaded: ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc', 'dddddddddd'] });
   assert.equal(other.files.size, 4);
   assert.equal(d.storage.getItem(S.OF_KEY), 'fake:repo-2');
+});
+
+test('D-a: odpojení v jiné kartě během průchodu (sync-of pryč, událost storage ještě nedorazila) → nic se nezapíše', async () => {
+  const repo = new FakeRepo();
+  const d = await synced(repo, song('aaaaaaaaaa'));
+  remotePut(repo, song('bbbbbbbbbb', 'Z jiného zařízení'));
+  // Jiná karta odpojí (forget) těsně před čtením nové písně; tato karta o tom zatím neví.
+  repo.before('read', async () => S.forget(d.storage));
+  const res = await d.sync.run();
+  assert.equal(res.error && res.error.code, 'stopped');
+  assert.equal(d.storage.getItem(SONG + 'bbbbbbbbbb'), null, 'píseň se nezapsala');
+  assert.deepEqual([...d.storage.map.keys()].filter((k) => k.startsWith(S.CONFIG_KEY)), [], 'žádný záznam ani sync-of');
+  assert.equal((await d.sync.run()).error.code, 'stopped', 'zastavené zůstane');
+  d.sync.markDeleted('aaaaaaaaaa', 'x');
+  assert.equal(d.rec('aaaaaaaaaa'), null, 'ani čekající smazání');
+});
+
+test('D-a: zmizí připojení (connected, u GitHubu token) během průchodu → nic se nezapíše', async () => {
+  const repo = new FakeRepo();
+  remotePut(repo, song('aaaaaaaaaa'));
+  let on = true;
+  const d = device(repo, { connected: () => on });
+  repo.before('read', async () => {
+    on = false;
+  });
+  const res = await d.sync.run();
+  assert.equal(res.error && res.error.code, 'stopped');
+  assert.equal(d.storage.getItem(SONG + 'aaaaaaaaaa'), null);
+  assert.equal(d.rec('aaaaaaaaaa'), null);
 });
 
 // --- dvě zařízení, offline ------------------------------------------------------------------

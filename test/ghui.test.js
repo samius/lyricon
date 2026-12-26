@@ -307,3 +307,23 @@ test('D1: odpojení v jiné kartě během synchronizace v této – zdržené st
   assert.equal(await run, null);
   assert.deepEqual(leftovers(storage), []);
 });
+
+test('D-a: odpojení v jiné kartě během synchronizace, událost storage ještě nedorazila – zdržené stažení se nezapíše', async () => {
+  const { fake, rid } = await repoWithSong();
+  const storage = memStorage();
+  connect(storage, rid);
+  let release;
+  const held = new Promise((r) => (release = r));
+  let reading;
+  const blobAsked = new Promise((r) => (reading = r));
+  const { cloud, toasts } = ui(storage, fake, (url) => (url.includes('/git/blobs/') ? (reading(), held) : null));
+  const run = cloud.syncNow({ quiet: true });
+  await blobAsked;
+  // Jiná karta odpojí (token i záznamy pryč); tahle karta storageChanged nedostane.
+  LC.sync.forget(storage);
+  LC.auth.forget(storage);
+  release();
+  assert.equal(await run, null, 'výsledek zastaveného průchodu se zahodí');
+  assert.deepEqual(leftovers(storage), [], 'žádná píseň, záznam ani sync-of');
+  assert.deepEqual(toasts, []);
+});
