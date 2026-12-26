@@ -135,6 +135,29 @@
     write(storage, { ...r, u: login });
   }
 
+  /** Uloží přihlášení přes aplikaci (záznam z finish). @param {StorageLike} storage @param {AppRecord} rec */
+  function saveApp(storage, rec) {
+    write(storage, rec);
+  }
+
+  /**
+   * Přechod z vlastního tokenu na přihlášení po volbě repa (UX 4.1): uloží přihlášení a hned zavolá
+   * `commit` (zápis nastavení). Když commit selže (plné úložiště), vrátí původní záznam (vlastní
+   * token) a výjimku pustí dál – nikdy nezůstane nastavení „vlastní token“ s tokenem aplikace.
+   * @param {StorageLike} storage @param {AppRecord} rec @param {() => void} commit
+   */
+  function switchToApp(storage, rec, commit) {
+    const old = storage.getItem(KEY);
+    write(storage, rec);
+    try {
+      commit();
+    } catch (e) {
+      if (old === null) storage.removeItem(KEY);
+      else storage.setItem(KEY, old);
+      throw e;
+    }
+  }
+
   /** Odhlásit / zapomenout token. @param {StorageLike} storage */
   function forget(storage) {
     storage.removeItem(KEY);
@@ -291,11 +314,14 @@
 
   /**
    * Dokončení přihlášení (tech 5.2 bod 4): ověří state (přesná shoda, max. 10 min) a vymění kód za
-   * tokeny. Rozpracované přihlášení se smaže vždy. Chyby (SyncError): gh-login-denied (zrušeno na
+   * tokeny. Vrátí záznam tokenů, NEUKLÁDÁ ho: uloží ho volající (saveApp), jen když tok mezitím nikdo
+   * nezrušil (Odhlásit / Zrušit během „Dokončuji…“), a při přechodu z vlastního tokenu až po volbě
+   * repa (UX 4.1, kontrola D1). Rozpracované přihlášení se smaže vždy. Chyby (SyncError): gh-login-denied (zrušeno na
    * GitHubu), gh-login-state (cizí/starý/chybějící state – nic se neposílá), gh-login-failed (kód
    * neplatí, chyba na GitHubu), gh-auth-server (služba nejde), gh-offline.
    * @param {{ session: StorageLike, storage: StorageLike, config: GithubConfig, origin: string,
    *   ret: NonNullable<ReturnType<typeof parseReturn>>, fetch?: FetchLike, now?: () => number }} o
+   * @returns {Promise<AppRecord>}
    */
   async function finish(o) {
     const SyncError = LC.sync.SyncError;
@@ -309,7 +335,7 @@
     const doFetch = o.fetch || ((u, i) => globalThis.fetch(u, i));
     const out = await post(doFetch, o.origin + TOKEN_PATH, { client_id: o.config.clientId, code: ret.code, code_verifier: rec.verifier });
     if (!out.ok) throw new SyncError(out.error === 'bad_code' ? 'gh-login-failed' : 'gh-auth-server');
-    write(o.storage, appRecord(out.data, now(), ''));
+    return appRecord(out.data, now(), '');
   }
 
   /** Smaže rozpracované přihlášení a příznak instalace (odhlášení). @param {StorageLike} session */
@@ -352,6 +378,16 @@
     /** @param {AppRecord} r */
     const fresh = (r) => r.ae === null || r.ae - now() > REFRESH_BEFORE_MS;
 
+    /**
+     * Je v úložišti pořád ten záznam, ze kterého obnova vyšla? Během čekání na službu se mohl uživatel
+     * odhlásit (i v jiné kartě), přejít na vlastní token nebo se přihlásit znovu: pak obnova nesmí nic
+     * zapsat (review kola 1, B1). @param {AppRecord} cur
+     */
+    function still(cur) {
+      const r = read(storage);
+      return !!r && r.k === 'app' && r.x !== 1 && r.at === cur.at && r.rt === cur.rt;
+    }
+
     /** @param {string} u */
     function markExpired(u) {
       try {
@@ -378,9 +414,12 @@
           // Bez Web Locks mohla obnovit jiná karta mezi naším čtením a požadavkem.
           const again = read(storage);
           if (again && again.k === 'app' && again.x !== 1 && again.rt !== cur.rt) return again.at;
+          if (!still(cur)) throw new (SyncError())('gh-auth');
           throw markExpired(cur.u);
         }
         const rec = appRecord(out.data, now(), cur.u);
+        // Odhlášeno (nebo jiné přihlášení) během čekání na službu: nový pár zahodit, nic nezapsat.
+        if (!still(cur)) throw new (SyncError())('gh-auth');
         write(storage, rec);
         return rec.at;
       };
@@ -417,7 +456,7 @@
   }
 
   const api = {
-    createAuth, clean, validToken, kind, has, via, expired, user, setUser, savePat, forget,
+    createAuth, clean, validToken, kind, has, via, expired, user, setUser, savePat, saveApp, switchToApp, forget,
     loginConfig, installUrl, challengeOf, base64url, begin, parseReturn, backUrl, finish, forgetLogin, installTried, readLogin,
     KEY, LOGIN_KEY, INSTALL_KEY, CALLBACK_PATH, LOGIN_MAX_MS, REFRESH_BEFORE_MS,
   };

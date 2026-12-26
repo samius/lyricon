@@ -69,10 +69,14 @@ async function setup(opts = {}) {
   fake.addUser('tomas-pise');
   if (!opts.noInstall) fake.addInstallation('tomas-pise', [FULL, ...(opts.more || [])]);
   for (const r of opts.more || []) fake.addRepo(r, { private: !r.endsWith('web') });
-  const service = { offline: false, secret: SECRET };
+  const service = { offline: false, secret: SECRET, gate: null, waiting: 0 };
   const fetch = async (url, init = {}) => {
     if (String(url).startsWith(ORIGIN + '/auth/')) {
       if (service.offline) throw new TypeError('Failed to fetch');
+      if (service.gate) {
+        service.waiting++;
+        await service.gate;
+      }
       return handle(new Request(url, { ...init, headers: { ...(init.headers || {}), Origin: ORIGIN } }), { GITHUB_CLIENT_SECRET: service.secret }, fake.oauthFetch);
     }
     return fake.fetch(url, init);
@@ -229,6 +233,99 @@ test('připojeno vlastním tokenem → Přihlásit přes GitHub ke stejnému rep
   assert.equal(A.via(x.storage), 'app');
   assert.ok(!x.storage.getItem(A.KEY).includes(PAT));
   assert.equal(LC.gh.readConfig(x.storage).via, 'app');
+});
+
+/** Připojení vlastním tokenem k `full` (jako v kroku 3). */
+async function connectPat(x, full) {
+  x.fake.addToken(PAT, [full]);
+  const [owner, repo] = full.split('/');
+  const gh = LC.gh.createGitHub({ fetch: x.fetch, auth: A.createAuth(x.storage, PAT), owner, repo });
+  const info = await gh.check();
+  A.savePat(x.storage, PAT);
+  LC.gh.writeConfig(x.storage, { p: 'github', owner, repo, branch: '', dir: 'lyricon', rid: info.rid, etag: null, at: 0, via: 'pat', txt: 0 });
+  x.cloud.storageChanged(null);
+}
+
+test('D1: vlastní token → přihlášení → Zrušit ve výběru repa: zůstává „Připojeno vlastním tokenem“ s tím samým tokenem', async () => {
+  const x = await setup({ more: ['tomas-pise/pisne-2024'] });
+  x.fake.addRepo('tomas-pise/stare-texty');
+  await connectPat(x, 'tomas-pise/stare-texty');
+  const before = x.storage.getItem(A.KEY);
+  await loginRoundTrip(x);
+  assert.equal(x.cloud.flow.phase, 'pick', 'repo s tokenem v instalaci není → výběr');
+  assert.equal(x.storage.getItem(A.KEY), before, 'během výběru vlastní token beze změny');
+  assert.equal(LC.gh.readConfig(x.storage).via, 'pat');
+  x.cloud.cancelLogin();
+  await settle(x.cloud);
+  assert.equal(x.cloud.flow.phase, 'idle');
+  assert.equal(x.storage.getItem(A.KEY), before, 'po Zrušit pořád ten samý vlastní token');
+  assert.equal(LC.gh.readConfig(x.storage).via, 'pat');
+  assert.ok(x.cloud.connected());
+  // Token pořád funguje: synchronizace prochází.
+  await x.cloud.syncNow();
+  await settle(x.cloud);
+  assert.equal(x.cloud.status().kind, 'ok');
+});
+
+test('D1: vlastní token → přihlášení s jediným jiným repem: token se vymění až s volbou repa, nikdy pat s tokenem aplikace', async () => {
+  const x = await setup();
+  x.fake.addRepo('tomas-pise/stare-texty');
+  await connectPat(x, 'tomas-pise/stare-texty');
+  // Hlídač: po každém zápisu (kromě samotného tokenu, za kterým v témže synchronním kroku hned
+  // následuje nastavení – switchToApp) musí být via a druh tokenu ve shodě.
+  const seen = [];
+  const set = x.storage.setItem;
+  x.storage.setItem = (k, v) => {
+    set(k, v);
+    const c = LC.gh.readConfig(x.storage);
+    if (k !== A.KEY && c && A.has(x.storage)) seen.push(c.via + '/' + A.via(x.storage));
+  };
+  await loginRoundTrip(x);
+  x.storage.setItem = set;
+  const cfg = LC.gh.readConfig(x.storage);
+  assert.deepEqual([cfg.repo, cfg.via, A.via(x.storage)], ['lyricon-texty', 'app', 'app']);
+  assert.ok(!x.storage.getItem(A.KEY).includes(PAT));
+  assert.equal(A.user(x.storage), 'tomas-pise');
+  assert.ok(!seen.includes('pat/app'), 'nikdy „vlastní token“ s tokenem aplikace: ' + [...new Set(seen)].join(', '));
+});
+
+test('B1: Odhlásit během „Dokončuji…“ – výměna kódu doběhne později a token se neuloží', async () => {
+  const x = await setup();
+  let release;
+  x.service.gate = new Promise((r) => (release = r));
+  const p = loginRoundTrip(x);
+  for (let i = 0; i < 50 && x.cloud.flow.phase !== 'finishing'; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(x.cloud.flow.phase, 'finishing');
+  await x.cloud.disconnect(false, { quiet: true });
+  x.service.gate = null;
+  release();
+  await p;
+  assert.equal(x.storage.getItem(A.KEY), null, 'žádný token po odhlášení');
+  assert.equal(x.cloud.connected(), false);
+  assert.equal(x.cloud.flow.phase, 'idle');
+});
+
+test('B1: Odhlásit během obnovy tokenu – obnova doběhne po odhlášení a nic nezapíše', async () => {
+  const x = await setup();
+  await loginRoundTrip(x);
+  // Access token neplatí → obnova; služba odpoví až po odhlášení.
+  const rec = JSON.parse(x.storage.getItem(A.KEY));
+  x.fake.tokens.delete(rec.at);
+  let release;
+  x.service.gate = new Promise((r) => (release = r));
+  x.storage.setItem(LC.store.SONG_PREFIX + 'bbbbbbbbbb', LC.codec.withFragment(HREF, LC.codec.encodeSync(song('bbbbbbbbbb', 'Ranní tramvaj'))));
+  const sync = x.cloud.syncNow();
+  for (let i = 0; i < 500 && !x.service.waiting; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(x.service.waiting, 1, 'obnova čeká na službu');
+  const leaving = x.cloud.disconnect(false);
+  await new Promise((r) => setTimeout(r, 10));
+  x.service.gate = null;
+  release();
+  await Promise.all([sync, leaving]);
+  await settle(x.cloud);
+  assert.equal(x.storage.getItem(A.KEY), null, 'nový pár tokenů se po odhlášení neuložil');
+  assert.deepEqual([...x.storage.map.keys()].filter((k) => k.startsWith('lyricon:gh') || k.startsWith('lyricon:sync')), []);
+  assert.equal(x.cloud.connected(), false);
 });
 
 test('Odhlásit z GitHubu: přihlášení, nastavení, záznamy i rozpracované přihlášení pryč, lišta', async () => {

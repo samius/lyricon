@@ -333,6 +333,8 @@
     const session = deps.session || null;
     /** Přihlášení pro gh.js (u GitHub App s obnovou tokenu pod zámkem). */
     const authFor = () => LC.auth.createAuth(storage, undefined, { fetch: deps.fetch, locks: deps.locks, now, config: appConfig, origin });
+    /** Přihlášení pro tok (seznam rep, ověření repa): čekající přihlášení, jinak uložené. */
+    const flowAuth = () => (pendingApp ? LC.auth.createAuth(storage, pendingApp.at) : authFor());
     /**
      * Přihlašování přes GitHub App (UX 3): fáze toku, sdílená všemi otevřeními dialogu (dokončení
      * doběhne i se zavřeným dialogem). idle = nic neběží; notice = hláška v úvodním pohledu (zrušeno,
@@ -346,6 +348,12 @@
     const flow = { phase: 'idle', notice: '', slow: false, user: '', repos: [], all: false, choice: 0, err: '', change: false, result: null };
     /** Běh toku (nový pokus zneplatní starý). */
     let flowGen = 0;
+    /**
+     * Přihlášení přes aplikaci čekající na volbu repa, když je připojený vlastní token (UX 4.1,
+     * kontrola D1): jen v paměti, token se přepíše až po volbě repa; Zrušit ho zahodí a vlastní
+     * token zůstane beze změny. @type {Awaited<ReturnType<typeof LC.auth.finish>> | null}
+     */
+    let pendingApp = null;
     /** Hlavní tlačítko po kliknutí „Přesměrovávám na GitHub…“ (UX 3.1). */
     let redirecting = false;
     /** Začátek přihlášení právě běží (dvojklik). */
@@ -679,6 +687,7 @@
       const old = syncer;
       const wasApp = LC.auth.via(storage) === 'app';
       flowGen++;
+      pendingApp = null;
       resetFlow();
       try {
         // Běžící průchod od teď nic nezapíše (stop v rebuild) a token je pryč hned.
@@ -692,8 +701,10 @@
         // Počkat, až průchod doběhne (požadavek s tokenem už mohl odejít), pak teprve mazat.
         if (old) await old.idle();
         if (deleteSongs) await deps.deleteAllSongs();
-        // Pojistka: cokoli synchronizace, co by se mezitím objevilo, pryč.
+        // Pojistka: cokoli synchronizace i přihlášení, co by se mezitím objevilo (obnova tokenu, která
+        // čekala na službu), pryč (review kola 1, B1).
         LC.sync.forget(storage);
+        LC.auth.forget(storage);
       } finally {
         leaving = false;
       }
@@ -872,8 +883,10 @@
           changed();
         }
       }, LOGIN_SLOW_MS);
+      /** @type {Awaited<ReturnType<typeof LC.auth.finish>>} */
+      let rec;
       try {
-        await LC.auth.finish({ session, storage, config: login, origin, ret, fetch: deps.fetch, now });
+        rec = await LC.auth.finish({ session, storage, config: login, origin, ret, fetch: deps.fetch, now });
       } catch (e) {
         clearTimer(slow);
         if (my !== flowGen) return;
@@ -890,8 +903,36 @@
         return;
       }
       clearTimer(slow);
+      // Zrušeno během „Dokončuji…“ (Odhlásit, nový pokus): token zahodit, nic neukládat (B1).
       if (my !== flowGen) return;
+      pendingApp = null;
+      // Připojeno vlastním tokenem: přihlášení jen v paměti, token se vymění až po volbě repa (D1).
+      if (LC.auth.via(storage) === 'pat') pendingApp = rec;
+      else {
+        try {
+          LC.auth.saveApp(storage, rec);
+        } catch {
+          resetFlow();
+          flow.notice = 'failed';
+          changed();
+          return;
+        }
+      }
       await afterToken(false, my);
+    }
+
+    /**
+     * Uloží čekající přihlášení spolu s nastavením (`commit`). Bez čekajícího přihlášení jen commit.
+     * @param {() => void} commit
+     */
+    function commitLogin(commit) {
+      const rec = pendingApp;
+      if (!rec) {
+        commit();
+        return;
+      }
+      LC.auth.switchToApp(storage, rec, commit);
+      pendingApp = null;
     }
 
     /**
@@ -905,13 +946,14 @@
       flow.err = '';
       flow.slow = false;
       setPhase('listing');
-      const acct = G.createAccount({ fetch: deps.fetch, auth: authFor(), now });
+      const acct = G.createAccount({ fetch: deps.fetch, auth: flowAuth(), now });
       let insts;
       /** @type {typeof flow.repos} */
       let repos = [];
       try {
         flow.user = await acct.user();
-        LC.auth.setUser(storage, flow.user);
+        if (pendingApp) pendingApp.u = flow.user;
+        else LC.auth.setUser(storage, flow.user);
         insts = await acct.installations();
         if (my !== flowGen) return;
         if (!insts.length && !change && session && !LC.auth.installTried(session, now())) {
@@ -991,12 +1033,22 @@
     async function keepSame(r, my) {
       const c = /** @type {GhConfig} */ (cfg);
       const wasPat = c.via === 'pat';
-      cfg = { ...c, via: 'app', inst: r.inst, nr: flow.repos.length };
+      /** @type {GhConfig} */
+      const next = { ...c, via: 'app', inst: r.inst, nr: flow.repos.length };
       try {
-        G.writeConfig(storage, cfg);
+        commitLogin(() => G.writeConfig(storage, next));
       } catch {
+        if (pendingApp) {
+          // Plné úložiště při přechodu z tokenu: vlastní token zůstává (nikdy pat s tokenem aplikace).
+          pendingApp = null;
+          resetFlow();
+          changed();
+          deps.toast('Úložiště prohlížeče je plné, přihlášení se nepodařilo uložit. Zůstává vlastní token.');
+          return;
+        }
         /* plné úložiště: platí v paměti */
       }
+      cfg = next;
       last = null;
       rebuild();
       resetFlow();
@@ -1019,7 +1071,7 @@
       flow.choice = r.rid;
       flow.err = '';
       setPhase('checking');
-      const gh = G.createGitHub({ fetch: deps.fetch, auth: authFor(), owner: r.owner, repo: r.repo, dir: G.DEFAULT_DIR, now });
+      const gh = G.createGitHub({ fetch: deps.fetch, auth: flowAuth(), owner: r.owner, repo: r.repo, dir: G.DEFAULT_DIR, now });
       let info;
       try {
         info = await gh.inspect();
@@ -1040,11 +1092,13 @@
       if (my !== flowGen) return;
       const same = !!(cfg && cfg.rid === info.rid && !cfg.branch && cfg.dir === G.DEFAULT_DIR);
       try {
-        cfg = {
+        /** @type {GhConfig} */
+        const next = {
           p: 'github', owner: r.owner, repo: r.repo, branch: '', dir: G.DEFAULT_DIR, rid: info.rid,
           etag: same && cfg ? cfg.etag : null, at: same && cfg ? cfg.at : 0, via: 'app', txt: same && cfg && cfg.txt ? 1 : 0, inst: r.inst, nr: flow.repos.length,
         };
-        G.writeConfig(storage, cfg);
+        cfg = next;
+        commitLogin(() => G.writeConfig(storage, next));
       } catch {
         flow.err = 'Úložiště prohlížeče je plné, připojení se nepodařilo uložit.';
         cfg = G.readConfig(storage);
@@ -1082,6 +1136,8 @@
     /** Zrušit výběr repa / odhlásit rozpracované přihlášení (UX 3.3: přihlášení se zahodí). */
     function dropLogin() {
       flowGen++;
+      // Přechod z vlastního tokenu zrušen: token zůstává beze změny („Připojeno vlastním tokenem“, D1).
+      pendingApp = null;
       resetFlow();
       if (cfg) {
         changed();
@@ -1889,6 +1945,8 @@
       takeReturn,
       /** Dokončení přihlášení po startu. */
       resumeLogin,
+      /** Zrušit ve výběru repa / Odhlásit rozpracované přihlášení (testy; v dialogu tlačítko Zrušit). */
+      cancelLogin: () => dropLogin(),
       /** Stav přihlašování (smoke). */
       get flow() {
         return { phase: flow.phase, notice: flow.notice, user: flow.user, repos: flow.repos.length, all: flow.all };

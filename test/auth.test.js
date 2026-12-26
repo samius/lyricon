@@ -67,7 +67,7 @@ async function loggedIn(fetch, fake, storage, now = Date.now()) {
   const session = memStorage();
   const url = new URL(await A.begin({ session, config: CONFIG, origin: ORIGIN, back: ORIGIN + '/#lc1.x', now }));
   const code = fake.authorize('tomas-pise', Object.fromEntries(url.searchParams));
-  await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch, now: () => now });
+  A.saveApp(storage, await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch, now: () => now }));
 }
 
 test('PKCE: code_challenge = base64url(SHA-256(verifier)) podle RFC 7636 (příloha B)', async () => {
@@ -132,14 +132,16 @@ test('návrat z GitHubu ve fragmentu: kód, zrušení, chyba; jiný fragment nen
   assert.equal(A.backUrl(session, ORIGIN), ORIGIN + '/');
 });
 
-test('dokončení: platný state → tokeny jen v lyricon:gh-auth; rozpracované přihlášení se smaže vždy', async () => {
+test('dokončení: platný state → tokeny až po saveApp jen v lyricon:gh-auth; rozpracované přihlášení se smaže vždy', async () => {
   const { fake, fetch, calls } = await setup();
   const storage = memStorage();
   const session = memStorage();
   const url = new URL(await A.begin({ session, config: CONFIG, origin: ORIGIN, back: '', now: 5000 }));
   const code = fake.authorize('tomas-pise', Object.fromEntries(url.searchParams));
-  await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch, now: () => 6000 });
+  const got = await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch, now: () => 6000 });
   assert.equal(session.getItem(A.LOGIN_KEY), null);
+  assert.equal(storage.getItem(A.KEY), null, 'finish sám nic neukládá (B1: zrušený tok token zahodí)');
+  A.saveApp(storage, got);
   assert.deepEqual(calls, [ORIGIN + '/auth/github/token']);
   const rec = JSON.parse(storage.getItem(A.KEY));
   assert.equal(rec.k, 'app');
@@ -277,6 +279,71 @@ test('obnova odmítnuta (zrušeno na GitHubu) nebo refresh token vypršel → gh
   await assert.rejects(A.createAuth(s3, undefined, { fetch, now: () => r3.ae, config: CONFIG, origin: ORIGIN }).token(), (e) => e.code === 'gh-offline');
 });
 
+test('B1: odhlášení během obnovy – nový pár z čekající obnovy se nezapíše; ani „vypršelo“ po odhlášení', async () => {
+  for (const locks of [fakeLocks(), null]) {
+    const { fake, fetch } = await setup();
+    const storage = memStorage();
+    await loggedIn(fetch, fake, storage, 1_000_000);
+    const rec = JSON.parse(storage.getItem(A.KEY));
+    // Služba odpoví až po odhlášení (třeba v jiné kartě).
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const slow = async (u, i) => {
+      const res = await fetch(u, i);
+      await gate;
+      return res;
+    };
+    const auth = A.createAuth(storage, undefined, { fetch: slow, locks, now: () => rec.ae, config: CONFIG, origin: ORIGIN });
+    const p = auth.token();
+    await new Promise((r) => setTimeout(r, 20));
+    A.forget(storage);
+    release();
+    await assert.rejects(p, (e) => e.code === 'gh-auth');
+    assert.equal(storage.getItem(A.KEY), null, 'po odhlášení žádný token');
+    // Odmítnutá obnova po odhlášení nezapíše ani záznam „vypršelo“.
+    await loggedIn(fetch, fake, storage, 1_000_000);
+    const r2 = JSON.parse(storage.getItem(A.KEY));
+    fake.revoke('tomas-pise');
+    let release2;
+    const gate2 = new Promise((r) => (release2 = r));
+    const slow2 = async (u, i) => {
+      const res = await fetch(u, i);
+      await gate2;
+      return res;
+    };
+    const p2 = A.createAuth(storage, undefined, { fetch: slow2, locks, now: () => r2.ae, config: CONFIG, origin: ORIGIN }).token();
+    await new Promise((r) => setTimeout(r, 20));
+    A.forget(storage);
+    release2();
+    await assert.rejects(p2, (e) => e.code === 'gh-auth');
+    assert.equal(storage.getItem(A.KEY), null);
+    // Přechod na vlastní token během obnovy: token zůstane.
+    await loggedIn(fetch, fake, storage, 1_000_000);
+    const r3 = JSON.parse(storage.getItem(A.KEY));
+    let release3;
+    const gate3 = new Promise((r) => (release3 = r));
+    const p3 = A.createAuth(storage, undefined, { fetch: async (u, i) => { const res = await fetch(u, i); await gate3; return res; }, locks, now: () => r3.ae, config: CONFIG, origin: ORIGIN }).token();
+    await new Promise((r) => setTimeout(r, 20));
+    A.savePat(storage, 'github_pat_11TOMASJINYTOKEN00000000000000');
+    release3();
+    await assert.rejects(p3, (e) => e.code === 'gh-auth');
+    assert.equal(A.via(storage), 'pat');
+  }
+});
+
+test('přechod z vlastního tokenu: switchToApp při chybě zápisu nastavení vrátí vlastní token', () => {
+  const storage = memStorage();
+  A.savePat(storage, 'github_pat_11TOMASPUVODNI0000000000000000');
+  const rec = { k: 'app', at: 'ghu_falesny000000000000', ae: null, rt: null, re: null, u: 'tomas-pise' };
+  assert.throws(() => A.switchToApp(storage, rec, () => {
+    throw new Error('QuotaExceededError');
+  }));
+  assert.equal(A.via(storage), 'pat');
+  A.switchToApp(storage, rec, () => {});
+  assert.equal(A.via(storage), 'app');
+  assert.equal(A.user(storage), 'tomas-pise');
+});
+
 test('gh.js po 401 jednou obnoví a zopakuje; podruhé 401 = konec, žádná smyčka; vlastní token se neobnovuje', async () => {
   const { fake, fetch } = await setup();
   const storage = memStorage();
@@ -311,7 +378,7 @@ test('účet: přihlášený login, instalace (All repositories), repa se strán
   const session = memStorage();
   const url = new URL(await A.begin({ session, config: CONFIG, origin: ORIGIN, back: '' }));
   const code = fake.authorize('jana-pise', Object.fromEntries(url.searchParams));
-  await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch });
+  A.saveApp(storage, await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch }));
   const acct = LC.gh.createAccount({ fetch, auth: A.createAuth(storage, undefined, { fetch, config: CONFIG, origin: ORIGIN }) });
   assert.equal(await acct.user(), 'jana-pise');
   assert.deepEqual(await acct.installations(), [{ id: all, all: true, account: 'jana-pise' }]);
