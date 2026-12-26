@@ -38,6 +38,14 @@
 //     (.lyricon-knihovna) → obnovení v prázdném profilu (potvrzení, Zrušit, podruhé nic nového), soubor s písní
 //     a cizí soubor v Obnovit ze zálohy, záloha přetažená na stránku do plné knihovny (kopie, poškozená píseň),
 //     persist() přes http s podvrženým StorageManager (kdy se žádá, řádek Toto zařízení, jednorázová lišta).
+// 19. v1.1 krok 3: GitHub vlastním tokenem proti falešnému GitHubu (tools/smoke-github.js): formulář, chyby,
+//     připojení, dvě zařízení, souběh, smazání, chyby v provozu, odpojení, persist(), telefon, nic nejde ven.
+//     Jen sekce 19: SMOKE_ONLY=19.
+// 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp (tools/smoke-ai.js): párování, úpravy od AI
+//     (pauza psaní, ✦, Zpět, stale, jiná píseň, jiná karta), potvrzení smazání, obnovení stránky, jiná karta,
+//     odpojení, konec klienta, Rýmy (odkaz, výběr, Alt+R), telefon, file://. Jen sekce 20: SMOKE_ONLY=20.
+// 21. Štítky v UI (tools/smoke-tags.js): řádek štítků a našeptávač, odebrání s Vrátit, knihovna a filtr,
+//     Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon, lišty od AI. Jen sekce 21: SMOKE_ONLY=21 (souhrn a exit kód jako u celé sady).
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -68,6 +76,9 @@ function callerLine() {
   const own = lines.filter((l) => l.includes(__filename));
   return (own[2] || own[own.length - 1] || '').trim().replace(/^at\s+/, '');
 }
+/** Nové ID písně: UUID v4 jako 32 hex znaků (docs/url-format.md kap. 2). */
+const UUID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+
 /** @param {string} name @param {boolean} ok @param {string} [detail] */
 function check(name, ok, detail = '') {
   if (ok) passed++;
@@ -196,6 +207,19 @@ async function typeLine(page, text) {
   await page.keyboard.type(text);
 }
 
+/**
+ * Nová prázdná píseň z nabídky. Otevírá se asynchronně (newSong počká na uložení staré), proto
+ * počkat na novou píseň s jedním prázdným řádkem a fokusem v něm – jinak se trefí řádky té staré.
+ */
+async function openBlank(page) {
+  const prev = await page.evaluate('lyriconDebug.song().id');
+  await page.click('.new-song');
+  await page.click('.menu button:has-text("Prázdná")');
+  await waitFor(page, `(() => { const s = lyriconDebug.song(); const a = document.activeElement;
+    return s.id !== ${JSON.stringify(prev)} && s.p.length === 1 && LC.model.lineOrder(s).length === 1 &&
+      document.querySelectorAll('#editor .line').length === 1 && !!a && a.matches('#editor .line .text') && a.value === ''; })()`);
+}
+
 /** Texty používaných variant po částech. */
 function mainTexts(page) {
   return page.evaluate('(() => { const s = lyriconDebug.song(); return s.p.map((p) => p.r.map((l) => s.a[s.r[l].m].x)); })()');
@@ -272,6 +296,13 @@ async function main() {
   const server = await serve();
   const port = server.address().port;
   try {
+    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js' }[process.env.SMOKE_ONLY || ''];
+    sections: {
+    if (only) {
+      await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+      break sections;
+    }
     // ---------- 0. statický server nic mimo repo neobslouží ----------
     {
       const os = require('node:os');
@@ -323,6 +354,7 @@ async function main() {
     const sq = await a.evaluate(`getComputedStyle(document.querySelector('.line:not(.multi) .count'), '::before').content`);
     check('řádek s jednou variantou: v okraji žádný čtvereček', sq === 'none' || sq === 'normal', sq);
     const s1 = await a.evaluate('lyriconDebug.song()');
+    check('nová píseň: id je UUID v4 (32 hex znaků)', UUID_RE.test(s1.id), s1.id);
     const l2 = s1.p[0].r[1];
     if (process.env.SMOKE_DEBUG) console.log(JSON.stringify(s1));
     check('dva řádky, druhý se 2 variantami, hlavní beze změny, srdíčko u první',
@@ -395,6 +427,7 @@ async function main() {
     const s3 = await a3.evaluate('lyriconDebug.song()');
     check('vrácený odkaz: nová kopie (nové id, o = původní, název s příponou)',
       s3.id !== s1.id && s3.o === s1.id && s3.f === 1 && /^Noční vlak \(z odkazu \d+\. \d+\.\)$/.test(s3.t), `${s3.id} ${s3.o} ${s3.t}`);
+    check('vrácený odkaz: kopie má nové UUID', UUID_RE.test(s3.id), s3.id);
     check('vrácený odkaz: hláška o kopii', /nová kopie/.test(await a3.textContent('#notice')));
     check('vrácený odkaz: původní píseň v úložišti beze změny',
       (await a3.evaluate(`localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})`)) === origStored);
@@ -624,8 +657,7 @@ async function main() {
     await lp.fill('#title', 'Noční vlak');
     await lp.evaluate('lyriconDebug.flush()');
     const idA = await lp.evaluate('lyriconDebug.song().id');
-    await lp.click('.new-song');
-    await lp.click('.menu button:has-text("Prázdná")');
+    await openBlank(lp);
     await typeLine(lp, 'druhá píseň');
     await lp.fill('#title', 'Zimní');
     await lp.evaluate('lyriconDebug.flush()');
@@ -676,10 +708,7 @@ async function main() {
       await rp.waitForSelector('.line .text');
       const songOf = (url) => rp.evaluate(`LC.codec.decode(${JSON.stringify(url)}).then((r) => ({ id: r.song.id, x: r.song.a[r.song.r[r.song.p[0].r[0]].m].x }))`);
       const stored = (id) => rp.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:${id}')).then((r) => r.song.a[r.song.r[r.song.p[0].r[0]].m].x)`);
-      const newBlank = async () => {
-        await rp.click('.new-song');
-        await rp.click('.menu button:has-text("Prázdná")');
-      };
+      const newBlank = () => openBlank(rp);
       await typeLine(rp, 'píseň A');
       await rp.evaluate('lyriconDebug.flush()');
       const idA = await rp.evaluate('lyriconDebug.song().id');
@@ -767,6 +796,8 @@ async function main() {
       await waitFor(rp, 'lyriconDebug.library().length === 3');
       check('duplikát: lišta „Vytvořena kopie „… (kopie)“.“, kopie se neotevře',
         /Vytvořena kopie „.+ \(kopie\)“\./.test(await rp.textContent('#toast')) && (await rp.evaluate('lyriconDebug.song().id')) === idB, await rp.textContent('#toast'));
+      const dup = await rp.evaluate(`(async () => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('lyricon:song:')) continue; const s = (await LC.codec.decode(localStorage.getItem(k))).song; if (/ \\(kopie\\)$/.test(s.t)) return { id: s.id, o: s.o || null }; } return null; })()`);
+      check('duplikát: nové UUID a v o id původní písně', !!dup && UUID_RE.test(dup.id) && dup.o === idA, JSON.stringify(dup));
       // Smazaná otevřená píseň se přes Zpět v prohlížeči nevrátí jako „z odkazu“.
       await rp.click(`[data-song="${idB}"] .song-menu`);
       await rp.click('.menu button:has-text("Smazat")');
@@ -803,8 +834,7 @@ async function main() {
       await typeLine(wp, 'jedna');
       await wp.evaluate('lyriconDebug.flush()');
       const idA = await wp.evaluate('lyriconDebug.song().id');
-      await wp.click('.new-song');
-      await wp.click('.menu button:has-text("Prázdná")');
+      await openBlank(wp);
       await typeLine(wp, 'druha');
       await wp.evaluate('lyriconDebug.flush()');
       const idB = await wp.evaluate('lyriconDebug.song().id');
@@ -1260,9 +1290,7 @@ async function main() {
       check('karta kombinace: přejmenování', (await song()).c[1].t === 'Rým na „dva“' && (await c.textContent(chip(K2))).startsWith('Rým na „dva“'));
 
       // Příklad 2: čtyřřádkový refrén v nové písni.
-      await c.click('.new-song');
-      await c.click('.menu button:has-text("Prázdná")');
-      await c.waitForSelector('.line .text');
+      await openBlank(c);
       await paste(c, '.line .text', 'Sloka jedna\nSloka dvě\nSloka tři\n\n[Refrén]\nA1\nB1\nC1\nD1');
       s = await song();
       const [, , v3, a, b, cc, d] = M_lines(s);
@@ -1667,10 +1695,8 @@ async function main() {
 
       // Příklad 2: čtyřřádkový refrén, A1+B1+C1+D1 a A1+B2+C2+D1 jako celé skupiny; kombinace bez variant s nápovědou.
       await v.keyboard.press('Alt+1');
-      await v.click('.new-song');
-      await v.click('.menu button:has-text("Prázdná")');
       // Nová píseň se otevírá asynchronně: počkat na prázdnou píseň, ne na řádky té staré.
-      await waitFor(v, '!lyriconDebug.song().c && LC.model.lineOrder(lyriconDebug.song()).length === 1 && !!document.querySelector(".line .text")');
+      await openBlank(v);
       await paste(v, '.line .text', 'Sloka jedna\nSloka dvě\n\n[Refrén]\nA1\nB1\nC1\nD1');
       await waitFor(v, 'LC.model.lineOrder(lyriconDebug.song()).length === 6');
       const ids = await v.evaluate(`(() => {
@@ -1837,7 +1863,7 @@ async function main() {
       await shot(m, 'd22-poznamky-inicialy');
       const oldUrl = await shareUrl(m);
       check('Sdílet: upozornění podle UX (i s iniciálami) a „Odkaz není šifrovaný.“, délka odkazu',
-        /Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace a poznámky \(i s iniciálami\)\. Odkaz není šifrovaný\./.test(await m.textContent('.share-warn')) &&
+        /Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky \(i s iniciálami\) a štítky\. Odkaz není šifrovaný\./.test(await m.textContent('.share-warn')) &&
         (await m.textContent('.share-len')).replace(/\u00a0/g, ' ') === `Odkaz má ${String(oldUrl.length).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} znaků.` &&
         !(await m.$('.share-long')) && (await m.isVisible('.share-file.linklike')) && (await m.isVisible('.share-txt button')));
       await shot(m, 'd23-sdilet');
@@ -2015,6 +2041,7 @@ async function main() {
         st2.id !== tId && st2.o === tId && /\(souběžná úprava \d+\. \d+\.\)$/.test(st2.t) && LC_text(st2) === 'společný řádek z karty 2' &&
         /Píseň mezitím změnila jiná karta\. Aby se nic nepřepsalo, změny z této karty jsou uložené jako kopie/.test(await t2.textContent('#notice')) &&
         (await t2.evaluate(`localStorage.getItem('lyricon:song:${st2.id}')`)) !== null, `${st2.id} ${st2.t}`);
+      check('dvě karty: kopie má nové UUID', UUID_RE.test(st2.id), st2.id);
       await shot(t2, 'd29-dve-karty-kopie');
       await typeLine(t2, '!');
       await flushedUrl(t2);
@@ -2215,7 +2242,7 @@ async function main() {
       await u.waitForSelector('dialog.help-dialog[open]');
       const helpRows = await u.locator('.help-dialog tbody tr').count();
       const helpText = await u.textContent('.help-dialog');
-      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 13 && /Alt\+U/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
+      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 14 && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
       await shot(u, 'd34-napoveda-zkratek');
       await u.keyboard.press('Escape');
       await waitFor(u, "!document.querySelector('dialog[open]')", 3000);
@@ -2416,9 +2443,9 @@ async function main() {
         await b.keyboard.press('Alt+u');
         await b.waitForSelector('dialog.storage-dialog[open]');
         const dlgB = await b.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { h2: d.querySelector('h2').textContent, lead: d.querySelector('.storage-lead').textContent, h3: [...d.querySelectorAll('h3')].filter((x) => x.offsetParent).map((x) => x.textContent), text: d.textContent, focus: document.activeElement.className }; })()`);
-        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Záloha do souboru, fokus na Stáhnout zálohu',
-          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Záloha do souboru' && dlgB.focus === 'backup-download', JSON.stringify(dlgB));
-        check('dialog: žádný GitHub ani Google Drive (ani šedě)', !/GitHub|Google|Drive/i.test(dlgB.text));
+        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Uložit do GitHubu a Záloha do souboru, fokus na Připojit GitHub (krok 3)',
+          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Uložit do GitHubu|Záloha do souboru' && dlgB.focus === 'primary gh-start', JSON.stringify(dlgB));
+        check('dialog: žádný Google Drive (ani šedě) a bez konfigurace žádné Přihlásit přes GitHub', !/Google|Drive|Přihlásit přes GitHub/i.test(dlgB.text));
         check('file://: řádek Trvalé úložiště prohlížeče se nezobrazuje', !dlgB.h3.includes('Toto zařízení') && !/Trvalé úložiště/.test(dlgB.text));
         await b.click('.backup-download');
         await waitFor(b, `document.querySelector('.backup-msg').textContent !== ''`);
@@ -2590,6 +2617,7 @@ async function main() {
           afterMerge.length === 3 && afterMerge.find((x) => x.id === zimniId).key === zimniBefore && !!copyZ && copyZ.t === `Zimní (ze zálohy ${dm})` &&
           (await content(b)) === zimniBefore && (await b.inputValue('#title')) === 'Zimní', JSON.stringify(afterMerge.map((x) => x.t)));
         check('sloučení: kopie je v knihovně', (await libTitles(b)).includes(`Zimní (ze zálohy ${dm})`));
+        check('sloučení: kopie ze zálohy má nové UUID', !!copyZ && UUID_RE.test(copyZ.id), copyZ && copyZ.id);
         await shot(b, 'z07-slouceno');
         check('file:// záloha: bez chyb konzole', errB.length === 0, errB.join(' | '));
         await ctxB.close();
@@ -2611,7 +2639,7 @@ async function main() {
         await waitFor(d, `/Trvalé/.test(document.querySelector('.storage-dialog .persist-row').textContent)`);
         const devD = await d.evaluate(`({ row: document.querySelector('.persist-row').textContent, hint: document.querySelector('.persist-hint').textContent, vis: !!document.querySelector('.device-section').offsetParent })`);
         check('Toto zařízení (nepovolené): „Trvalé úložiště prohlížeče: nepovolené.“ + šedé vysvětlení bez GitHubu',
-          devD.vis && devD.row === 'Trvalé úložiště prohlížeče: nepovolené.' && /^Prohlížeč může písně smazat, když dojde místo\. Občas si stáhni zálohu knihovny\./.test(devD.hint), JSON.stringify(devD));
+          devD.vis && devD.row === 'Trvalé úložiště prohlížeče: nepovolené.' && /^Prohlížeč může písně smazat, když dojde místo\. Připoj GitHub nebo si občas stáhni zálohu knihovny\./.test(devD.hint), JSON.stringify(devD));
         await shot(d, 'z08-toto-zarizeni-nepovolene');
         await d.keyboard.press('Escape');
         await d.click('.line .text');
@@ -2636,7 +2664,7 @@ async function main() {
         await typeLine(d, '!');
         await waitFor(d, `document.querySelector('#notice').dataset.kind === 'persist-tip'`);
         check('jednorázová lišta po zamítnutí (3 vlastní písně): text a [Úložiště a záloha]',
-          (await noticeText(d)) === 'Prohlížeč může písně při nedostatku místa smazat. Ulož si je do souboru.' && (await d.isVisible('#notice button:has-text("Úložiště a záloha")')), await noticeText(d));
+          (await noticeText(d)) === 'Prohlížeč může písně při nedostatku místa smazat. Ulož si je do GitHubu nebo do souboru.' && (await d.isVisible('#notice button:has-text("Úložiště a záloha")')), await noticeText(d));
         await shot(d, 'z09-lista-persist');
         await d.click('#notice > .close');
         check('lišta zavřená: pamatuje si to lyricon:persist-tip', (await d.evaluate(`localStorage.getItem('lyricon:persist-tip')`)) === '1');
@@ -2692,6 +2720,13 @@ async function main() {
         fs.rmSync(tmpB, { recursive: true, force: true });
       }
     }
+    // ---------- 19. v1.1 krok 3: GitHub vlastním tokenem (falešný GitHub) ----------
+    await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp, Rýmy ----------
+    await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 21. štítky v UI ----------
+    await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    } // sections
   } catch (e) {
     await dumpFailure(e);
     failures++;

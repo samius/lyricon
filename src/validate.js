@@ -64,6 +64,26 @@
       else if (out.n) out.nb = src.nb;
     }
 
+    /**
+     * Hlasy u srdíčka `hb` (formát pro kapelu, kap. 2a): 1–20 různých platných iniciál, jen se
+     * srdíčkem `h`. Neplatné se zahodí s varováním (srdíčko zůstane), bez srdíčka se vynechají.
+     * @param {Record<string, any>} src @param {Record<string, any>} out
+     */
+    function voters(src, out) {
+      const hb = src.hb;
+      if (hb === undefined) return;
+      if (!Array.isArray(hb) || hb.length === 0 || hb.length > L.voters || !hb.every(U.isSign) || new Set(hb).size !== hb.length) {
+        addWarn('band-dropped');
+      } else if (out.h) out.hb = hb.slice();
+    }
+
+    /** Akordy `k` (kap. 2a); neplatné se zahodí celé s varováním. @param {Record<string, any>} src @param {Record<string, any>} out */
+    function chordsOf(src, out) {
+      if (src.k === undefined) return;
+      if (validChords(src.k)) out.k = src.k.map((/** @type {[number, string]} */ x) => [x[0], x[1]]);
+      else addWarn('band-dropped');
+    }
+
     // --- píseň ---
     const id = obj.id;
     if (typeof id !== 'string' || !U.SONG_ID_RE.test(id)) bad('neplatné id písně');
@@ -149,7 +169,15 @@
         return vid;
       });
       if (typeof ln.m !== 'string' || !v.includes(ln.m)) bad('hlavní varianta nepatří řádku');
-      return extras(ln, C.LINE_KEYS, { m: ln.m, v });
+      /** @type {Record<string, any>} */
+      const out = { m: ln.m, v };
+      // Rozhodnuto (kap. 2a): 1 nebo nic; jiná hodnota se zahodí s varováním.
+      if (ln.d !== undefined && ln.d !== 0) {
+        if (ln.d === 1) out.d = 1;
+        else addWarn('band-dropped');
+      }
+      chordsOf(ln, out);
+      return extras(ln, C.LINE_KEYS, out);
     }
 
     /** @param {unknown} va */
@@ -160,6 +188,8 @@
       if (flag(va.h, 'srdíčko varianty')) out.h = 1;
       if (va.n !== undefined && va.n !== '') out.n = text(va.n, L.note, U.CTRL_NOTE, 'poznámka varianty');
       sign(va, out);
+      voters(va, out);
+      chordsOf(va, out);
       return extras(va, C.VARIANT_KEYS, out);
     }
 
@@ -206,6 +236,7 @@
       if (cn) out.n = cn;
       sign(c, out);
       out.m = m;
+      voters(c, out);
       return /** @type {Combo} */ (extras(c, C.COMBO_KEYS, out));
     }
 
@@ -230,6 +261,12 @@
       const ui = uiState(obj.ui, r);
       if (ui.dropped) addWarn('ui-dropped');
       if (Object.keys(ui.value).length) song.ui = ui.value;
+    }
+
+    // --- štítky: stejná pravidla jako při zadání, delší se zkrátí, 11. a další vypadnou, bez hlášky (UX štítků 6) ---
+    if (obj.g !== undefined) {
+      const g = LC.tags.normalizeList(obj.g);
+      if (g.length) song.g = g;
     }
 
     // --- neznámá pole písně ---
@@ -265,6 +302,24 @@
     if (v.length > max) bad(what + ' je příliš dlouhý');
     if (ctrl.test(v)) bad(what + ' obsahuje řídicí znaky');
     return v;
+  }
+
+  /**
+   * Platné akordy: 1–200 dvojic [pozice, akord], pozice celé číslo 0…2000 rostoucí, akord 1–16
+   * znaků bez mezer a řídicích znaků.
+   * @param {unknown} k
+   */
+  function validChords(k) {
+    if (!Array.isArray(k) || k.length === 0 || k.length > L.chords) return false;
+    let prev = -1;
+    for (const x of k) {
+      if (!Array.isArray(x) || x.length !== 2) return false;
+      const [p, c] = x;
+      if (!Number.isInteger(p) || p <= prev || p > L.lineText) return false;
+      if (typeof c !== 'string' || c.length === 0 || c.length > L.chordText || /[\s\u0000-\u001f\u007f]/.test(c)) return false;
+      prev = p;
+    }
+    return true;
   }
 
   /** @param {unknown} v @param {string} what */

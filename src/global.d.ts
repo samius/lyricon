@@ -4,6 +4,8 @@
 
 interface LCNamespace {
   util: typeof import('./util.js');
+  tags: typeof import('./tags.js');
+  tagui: typeof import('./tagui.js');
   model: typeof import('./model.js');
   canon: typeof import('./canon.js');
   ops: typeof import('./ops.js');
@@ -20,6 +22,14 @@ interface LCNamespace {
   dom: typeof import('./dom.js');
   demo: typeof import('./demo.js');
   pwa: typeof import('./pwa.js');
+  sync: typeof import('./sync.js');
+  auth: typeof import('./auth.js');
+  gh: typeof import('./gh.js');
+  actions: typeof import('./actions.js');
+  aiconnect: typeof import('./aiconnect.js');
+  ghui: typeof import('./ghui.js');
+  aiui: typeof import('./aiui.js');
+  webmcp: typeof import('./webmcp.js');
 }
 
 declare var LC: LCNamespace;
@@ -40,10 +50,14 @@ interface Song {
   a: Record<string, Variant>;
   c?: Combo[];
   ui?: UiState;
+  /** štítky (docs/url-format.md kap. 2) */
+  g?: string[];
   [extra: string]: unknown;
 }
 interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }
-interface Line { m: string; v: string[]; [extra: string]: unknown }
-interface Variant { x: string; h?: number; n?: string; nb?: string; [extra: string]: unknown }
-interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; [extra: string]: unknown }
+/** Akordy nad textem: [pozice v textu (kódové body), akord] (kap. 2a). */
+type Chords = [number, string][];
+interface Line { m: string; v: string[]; d?: number; k?: Chords; [extra: string]: unknown }
+interface Variant { x: string; h?: number; n?: string; nb?: string; hb?: string[]; k?: Chords; [extra: string]: unknown }
+interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; hb?: string[]; [extra: string]: unknown }
 interface UiState { w?: 'e' | 'f' | 'r'; s?: string; d?: string[] }

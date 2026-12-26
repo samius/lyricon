@@ -1,7 +1,7 @@
 name: deploy
 
 # Po merge do main: testy, pak nasazení na Cloudflare Pages.
-#   app.lyricon.cz  ← projekt lyricon-app      (výstup `npm run dist` + cloudflare/_headers)
+#   app.lyricon.cz  ← projekt lyricon-app      (výstup `npm run dist:cloudflare` = soubory aplikace + cloudflare/_headers)
 #   lyricon.cz      ← projekt lyricon-landing  (složka landing/)
 # Pull requesty jen testují, nic nenasazují.
 #
@@ -31,7 +31,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
       - run: npm ci
+      # Testy mostu lyricon-mcp (mcp/test/) potřebují jeho závislosti (samostatný balíček v mcp/).
+      - run: npm run mcp:install
       - run: npm run lint
       - run: npm test
       - name: Ověřit, že sw.js odpovídá souborům aplikace
@@ -52,10 +57,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Sestavit aplikaci
-        run: |
-          npm run dist
-          rm -f dist/.lyricon-dist
-          cp cloudflare/_headers dist/_headers
+        run: npm run dist:cloudflare
       - name: Nasadit app.lyricon.cz
         uses: cloudflare/wrangler-action@v3
         with:

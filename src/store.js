@@ -122,8 +122,7 @@
 
     /** Kopie písně při souběhu dvou karet (nové id, které v úložišti není). @param {Song} song */
     function conflictCopy(song) {
-      let id;
-      do id = U.randomSongId(); while (storage && storage.getItem(SONG_PREFIX + id) !== null);
+      const id = U.newSongId((x) => !!storage && storage.getItem(SONG_PREFIX + x) !== null);
       /** @type {Song} */
       const copy = { ...song, id, o: song.id, t: conflictTitle(song.t, now()) };
       delete copy.f;
@@ -299,6 +298,28 @@
         } catch {
           setStatus('quota');
           return { result: 'failed', url: null };
+        }
+      },
+      /**
+       * Zapíše jinou než otevřenou píseň jen tehdy, když je v úložišti pořád `expect` (URL, ze které
+       * se píseň přečetla) – compare-and-swap pro akce (src/actions.js). Kontrola je synchronní až
+       * po zakódování, těsně před zápisem. Adresu, kartu ani `lyricon:last` nemění.
+       * @param {Song} song @param {string} expect
+       * @returns {Promise<'ok' | 'conflict' | 'failed'>} conflict = záznam mezitím změnila jiná karta
+       */
+      async replace(song, expect) {
+        const url = LC.codec.withFragment(env.getHref(), await LC.codec.encode(song));
+        if (!storage) return 'failed';
+        try {
+          if (storage.getItem(SONG_PREFIX + song.id) !== expect) return 'conflict';
+          storage.setItem(SONG_PREFIX + song.id, url);
+          // `known` (CAS otevřené písně) se tu nemění: když uživatel tutéž píseň otevřel během
+          // await kódování, zná editor adresu, ze které ji přečetl, a jeho další zápis tak skončí
+          // jako kopie (souběh), místo aby tiše přepsal tento zápis (review v1.2 kroku 1).
+          return 'ok';
+        } catch {
+          setStatus('quota');
+          return 'failed';
         }
       },
       /** Uložená URL písně, nebo null. @param {string} id */
