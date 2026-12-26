@@ -534,13 +534,25 @@
         const all = await songs(ctx);
         const taken = new Set(all.map((s) => s.id));
         const t = now(ctx);
-        let song = songFromParts(LC.paste.parseText(input.text), { id: U.newSongId((x) => taken.has(x)), t: input.title.trim(), now: t });
+        const parts = LC.paste.parseText(input.text);
+        // Zjevné překročení limitu odmítnout hned, srozumitelně (ne až po vytvoření písně).
+        const lines = parts.reduce((n, p) => n + Math.max(1, p.lines.length), 0);
+        if (parts.length > L.parts || lines > L.lines) {
+          throw new ActionError('invalid', 'Text je na jednu píseň moc dlouhý: ' + parts.length + ' částí a ' + lines + ' řádků, píseň může mít nejvýš ' + L.parts + ' částí a ' + L.lines + ' řádků. Nic se nezměnilo.');
+        }
+        let song = songFromParts(parts, { id: U.newSongId((x) => taken.has(x)), t: input.title.trim(), now: t });
         /** @type {Record<string, unknown>} */
         const extra = {};
+        const cut = cutRows(input.text);
         if (input.tags && input.tags.length) {
           const res = changeTags([], input.tags, [])(G.library(all));
           if (res.tags.length) song = { ...song, g: res.tags };
           Object.assign(extra, tagMessages(res));
+        }
+        if (cut) {
+          const msg = (cut === 1 ? '1 řádek byl delší' : cut + ' řádků bylo delších') + ' než ' + L.lineText + ' znaků a ' + (cut === 1 ? 'byl zkrácen' : 'byly zkráceny') + '.';
+          extra.message = extra.message ? msg + ' ' + extra.message : msg;
+          extra.truncatedLines = cut;
         }
         for (let i = 0; ; i++) {
           const res = await ctx.store.putNew(song);
@@ -653,6 +665,18 @@
       bridge: true,
     },
   ];
+
+  /**
+   * Kolik řádků vloženého textu paste.parseText zkrátí na limit délky řádku (L.lineText).
+   * @param {string} text
+   */
+  function cutRows(text) {
+    let n = 0;
+    for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+      if (raw.length > L.lineText && U.cleanLine(raw, Infinity).trim() !== U.cleanLine(raw).trim()) n++;
+    }
+    return n;
+  }
 
   /** Texty k štítkům pro AI (UX štítků kap. 6). @param {{ notAdded: string[], unified: { asked: string, saved: string }[] }} res */
   function tagMessages(res) {

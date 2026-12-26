@@ -215,8 +215,6 @@ test('hash se nemění přepnutím pohledu (ui), id ani časem; mění se obsahe
   assert.notEqual(await LC.sync.contentHash(run(s, { type: 'setText', variant: s.r[s.p[0].r[0]].m, x: 'x' }).song), h);
 });
 
-// --- vytvoření ----------------------------------------------------------------------------
-
 test('create_song: stejný výsledek jako vložení textu v UI, nové UUID, štítky sjednocené s knihovnou', async () => {
   const other = { ...song('aaaaaaaaaa'), g: ['Hotovo'] };
   const env = setup([other]);
@@ -243,6 +241,34 @@ test('create_song: plné úložiště → storage_error', async () => {
     throw new Error('quota');
   };
   await fails(env.call('lyricon_create_song', { title: 'x', text: 'a' }), 'storage_error');
+});
+
+test('create_song: obrovský text (~100 tis. řádků) → invalid se srozumitelnou zprávou, nic se neuloží', async () => {
+  const env = setup([]);
+  const e = await fails(env.call('lyricon_create_song', { title: 'Velká', text: 'a\n'.repeat(99999) }), 'invalid', /moc dlouhý: 1 částí a 99999 řádků.*nejvýš 500 částí a 5000 řádků\. Nic se nezměnilo\.$/);
+  assert.doesNotMatch(e.message, /stack/i);
+  const parts = await fails(env.call('lyricon_create_song', { title: 'Části', text: 'a\n\n'.repeat(501) }), 'invalid', /501 částí/);
+  assert.ok(parts);
+  assert.equal(env.storage.map.size, 0);
+  // Pod limitem projde (songFromParts má přechodně i výchozí část, proto 4 999 jako vložení v UI).
+  const r = await ok(env.call('lyricon_create_song', { title: 'Hrana', text: 'a\n'.repeat(4999) }));
+  assert.equal(r.lines, 4999);
+});
+
+test('create_song: zkrácené dlouhé řádky hlásí v message', async () => {
+  const env = setup([]);
+  const long = 'x'.repeat(2001);
+  const r = await ok(env.call('lyricon_create_song', { title: 'Dlouhá', text: long + '\nkrátký\n' + long + '\n' + 'y'.repeat(2000) + '   ' }));
+  assert.equal(r.truncatedLines, 2);
+  assert.equal(r.message, '2 řádků bylo delších než 2000 znaků a byly zkráceny.');
+  const one = await ok(env.call('lyricon_create_song', { title: 'Jedna', text: long, tags: ['nápad'] }));
+  assert.equal(one.truncatedLines, 1);
+  assert.equal(one.message, '1 řádek byl delší než 2000 znaků a byl zkrácen.');
+  const saved = await env.get(one.id);
+  assert.equal(saved.a[saved.r[saved.p[0].r[0]].m].x.length, 2000);
+  const none = await ok(env.call('lyricon_create_song', { title: 'Krátká', text: 'ahoj' }));
+  assert.equal(none.message, undefined);
+  assert.equal(none.truncatedLines, undefined);
 });
 
 // --- úpravy -------------------------------------------------------------------------------
