@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { startBridge, connect, fakeApp, codeFrom, freePort, sleep, TOOLS_HASH } from './helpers.js';
-import { clientName, originAllowed, normalizeOrigin, hostAllowed, printable, CLOSE, PROTOCOL, createBridge, LIMITS } from '../bridge.js';
+import { cleanArg, clientName, originAllowed, normalizeOrigin, hostAllowed, printable, CLOSE, PROTOCOL, createBridge, LIMITS } from '../bridge.js';
 
 /** Hodiny pro testy: posun přes clock.t. */
 function clock() {
@@ -485,4 +485,13 @@ test('aplikace a most se shodnou: porty, verze protokolu, dialog smazání krat�
   assert.deepEqual(LCapp.aiconnect.PORTS, PORTS);
   assert.equal(LCapp.aiconnect.PROTOCOL, PROTOCOL);
   assert.ok(LCapp.aiconnect.CONFIRM_MS + 5_000 <= LIMITS.confirmTimeoutMs, 'aplikace odpoví timeoutem dřív, než most');
+});
+
+test('cleanArg: neviditelné znaky z argumentu pryč (přepínač zkopírovaný ze stránky)', () => {
+  assert.equal(cleanArg('-\u2060-\u2060allow-\u2060origin'), '--allow-origin');
+  assert.equal(cleanArg('\ufeff--port\u200b'), '--port');
+  assert.equal(cleanArg('https://moje\u00ad.example\u00a0'), 'https://moje.example');
+  assert.equal(cleanArg('\u200e--allow-origin=https://moje.example\u200f'), '--allow-origin=https://moje.example');
+  assert.equal(cleanArg('https://písně.example'), 'https://písně.example');
+  assert.equal(cleanArg('\u2060'), '');
 });

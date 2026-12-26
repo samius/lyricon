@@ -89,7 +89,8 @@ test('proces: bez LYRICON_MCP_TEST se pevný kód nepoužije', async () => {
 
 test('proces: --allow-origin null a vlastní adresa; neplatné volby = konec s kódem 2', async () => {
   const port = await freePort();
-  const p = spawnBridge(['--port', String(port), '--allow-origin', 'null', '--allow-origin=https://moje.example']);
+  // Druhý přepínač s U+2060 a nezlomitelnou mezerou, jak by se zkopíroval ze staré hlášky aplikace.
+  const p = spawnBridge(['--port', String(port), '--allow-origin', 'null', '-\u2060-\u2060allow-\u2060origin=https://moje.example\u00a0']);
   await p.ready();
   for (const origin of ['null', 'https://moje.example']) {
     const r = await connect(port, { origin });

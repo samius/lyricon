@@ -39,6 +39,16 @@ export const LIMITS = {
 export const CLOSE = { normal: 1000, going: 1001, policy: 1008, tooMany: 1013, replaced: 4001, protocol: 4002, idle: 4003 };
 
 /**
+ * Argument příkazové řádky bez neviditelných znaků (formátovací znaky Unicode – U+2060 word joiner,
+ * U+200B–U+200F, U+FEFF, měkký spojovník…) a bez bílých znaků na krajích (i nezlomitelná mezera).
+ * Přepínač zkopírovaný z webu nebo z hlášky je pak pořád platný (review v1.2).
+ * @param {string} s
+ */
+export function cleanArg(s) {
+  return String(s).replace(/\p{Cf}/gu, '').replace(/^\s+|\s+$/g, '');
+}
+
+/**
  * Normalizuje hodnotu --allow-origin: 'null', nebo přesný původ http(s)://host[:port] bez cesty.
  * @param {string} s @returns {string | null}
  */

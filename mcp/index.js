@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBridge, hashTools, normalizeOrigin, PORTS } from './bridge.js';
+import { cleanArg, createBridge, hashTools, normalizeOrigin, PORTS } from './bridge.js';
 import { createServer, serveStdio } from './mcp.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +33,8 @@ function log(msg) {
 function parseArgs(argv) {
   /** @type {{ allowOrigins: string[], ports: number[] | null }} */
   const out = { allowOrigins: [], ports: null };
+  // Neviditelné znaky (třeba U+2060 z textu zkopírovaného ze stránky) pryč dřív, než se volby čtou.
+  argv = argv.map(cleanArg).filter((x) => x !== '');
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const [flag, inline] = a.startsWith('--') && a.includes('=') ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
