@@ -176,11 +176,11 @@
 
     /** Řádek patičky knihovny (UX 2.1); na telefonu a dotyku skrytý v CSS. */
     function footer() {
+      // ✦ jako ikona sady (redesign kap. 8), text beze změny.
       return h('button', {
         type: 'button', className: 'lib-ai' + (C.connected ? ' on' : ''),
-        text: C.connected ? '✦ AI připojena · ' + clientNames() : '✦ Připojit AI',
         onclick: () => openDialog(),
-      });
+      }, [LC.dom.icon('spark'), h('span', { text: C.connected ? 'AI připojena · ' + clientNames() : 'Připojit AI' })]);
     }
 
     /** Podpis stavu pro překreslení knihovny. */

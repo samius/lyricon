@@ -33,6 +33,8 @@ module.exports = async function smokeTags(t) {
   const waitToast = (page, re, ms = 8000) => waitFor(page, `(() => { const t = document.querySelector('#toast:not(.hidden) .toast-text'); return !!t && ${re}.test(t.textContent); })()`, ms)
     .catch(async (err) => { throw new Error(err.message + ' – lišta: ' + JSON.stringify(await toastText(page))); });
   const libRows = (page) => page.evaluate(`[...document.querySelectorAll('#library .song')].map((li) => li.querySelector('.song-title').textContent + ' | ' + li.querySelector('.song-meta').textContent)`);
+  // Text přepínače filtru jako dřív se šipkou: ▾/▴ je teď ikona (redesign), ✓ u čipu taky.
+  const filterToggle = (page) => page.evaluate(`(() => { const t = document.querySelector('#library .filter-toggle'); return t.querySelector('.filter-label').textContent + (t.querySelector('svg.ico-up') ? ' ▴' : t.querySelector('svg.ico-down') ? ' ▾' : ''); })()`);
   const focused = (page) => page.evaluate(`(() => { const a = document.activeElement; return a ? (a.dataset.focus || a.dataset.lfocus || a.className) : ''; })()`);
 
   /** Nová píseň s názvem, jedním řádkem a štítky (štítky přímo operací, UI se testuje jinde). */
@@ -64,10 +66,11 @@ module.exports = async function smokeTags(t) {
     await page.evaluate(`lyriconDebug.act({ type: 'setTitle', t: 'Noční vlak' })`);
     await page.evaluate('lyriconDebug.flush()');
     const empty = await page.evaluate(`(() => { const row = document.querySelector('#editor .tags-row'); const first = document.querySelector('#editor > *'); const add = row && row.querySelector('.tag-add');
-      return { first: first && first.className, add: add ? add.textContent : null, chips: row ? row.querySelectorAll('.tag-chip').length : -1, ul: row && row.querySelector('ul.tag-list').getAttribute('aria-label'),
+      return { first: first && first.className, add: add ? add.textContent : null, plus: !!(add && add.querySelector('svg.ico-plus')), chips: row ? row.querySelectorAll('.tag-chip').length : -1, ul: row && row.querySelector('ul.tag-list').getAttribute('aria-label'),
         color: add ? getComputedStyle(add).color : '', size: add ? getComputedStyle(add).fontSize : '', filter: !!document.querySelector('#library .tag-filter') }; })()`);
-    check('štítky: bez štítků jen šedý „+ Štítek“ 12 px nad první částí, filtr v knihovně skrytý',
-      empty.first === 'tags-row' && empty.add === '+ Štítek' && empty.chips === 0 && empty.ul === 'Štítky písně' && empty.color === 'rgb(96, 112, 110)' && empty.size === '12px' && !empty.filter, JSON.stringify(empty));
+    // Redesign: + je ikona, popisek footnote 13 px v --text-muted.
+    check('štítky: bez štítků jen šedý „+ Štítek“ (ikona +, 13 px) nad první částí, filtr v knihovně skrytý',
+      empty.first === 'tags-row' && empty.add === 'Štítek' && empty.plus && empty.chips === 0 && empty.ul === 'Štítky písně' && empty.color === 'rgb(85, 92, 124)' && empty.size === '13px' && !empty.filter, JSON.stringify(empty));
     await shot(page, 't01-bez-stitku');
 
     // Knihovna s několika písněmi se štítky (pro našeptávač a filtr).
@@ -75,7 +78,7 @@ module.exports = async function smokeTags(t) {
     await makeSong(page, 'Kopec', ['Dejavu', 'hotovo', 'setlist']);
     await makeSong(page, 'Řeka', ['nápad']);
     await makeSong(page, 'Vítr', ['Dejavu', 'rozepsáno']);
-    check('štítky: po první písni se štítkem je filtr v knihovně vidět (zavřený)', (await page.textContent('#library .filter-toggle')) === 'Filtr podle štítků ▾');
+    check('štítky: po první písni se štítkem je filtr v knihovně vidět (zavřený)', (await filterToggle(page)) === 'Filtr podle štítků ▾');
     await page.click('#library .song[data-song] .song-open >> text=Noční vlak');
     await waitFor(page, `lyriconDebug.song().t === 'Noční vlak'`);
 
@@ -194,9 +197,9 @@ module.exports = async function smokeTags(t) {
     await waitFor(page, `[...document.querySelectorAll('#library .song')].some((li) => /Noční vlak/.test(li.textContent) && /nápad · Dejavu · hotovo/.test(li.textContent))`);
     const row = await page.evaluate(`(() => { const li = [...document.querySelectorAll('#library .song')].find((x) => /Kopec/.test(x.textContent)); const tg = li.querySelector('.song-tags'); const s = getComputedStyle(tg);
       return { text: li.querySelector('.song-meta').textContent, title: tg.title, label: li.querySelector('.song-open').getAttribute('aria-label'), size: s.fontSize, ellipsis: s.textOverflow, chip: !!li.querySelector('.tag-chip') }; })()`);
-    check('knihovna: štítky šedě 12 px za datem oddělené tečkou, title s celým seznamem, čtečka „…, štítky …“, bez čipů',
+    check('knihovna: štítky šedě 13 px (footnote) za datem oddělené tečkou, title s celým seznamem, čtečka „…, štítky …“, bez čipů',
       /^dnes \d+:\d\d· Dejavu · hotovo · setlist$/.test(row.text) && row.title === 'Dejavu, hotovo, setlist' && /^Kopec, upraveno dnes \d+:\d\d, štítky Dejavu, hotovo, setlist$/.test(row.label) &&
-      row.size === '12px' && row.ellipsis === 'ellipsis' && !row.chip, JSON.stringify(row));
+      row.size === '13px' && row.ellipsis === 'ellipsis' && !row.chip, JSON.stringify(row));
 
     // ---------- 21e. filtr ----------
     await page.click('#library .filter-toggle');
@@ -205,7 +208,7 @@ module.exports = async function smokeTags(t) {
       f0.exp === 'true' && JSON.stringify(f0.chips) === JSON.stringify(['Dejavu 3', 'hotovo 3', 'nápad 2', 'Rosa nocturna 1', 'rozepsáno 1', 'setlist 1']) && !f0.count, JSON.stringify(f0));
     await page.click('#library .filter-chip:has-text("Dejavu")');
     await waitFor(page, `!!document.querySelector('#library .filter-count')`);
-    const f1 = await page.evaluate(`({ on: [...document.querySelectorAll('#library .filter-chip.on')].map((c) => c.textContent), pressed: document.querySelector('#library .filter-chip.on').getAttribute('aria-pressed'), label: document.querySelector('#library .filter-chip:not(.on)').getAttribute('aria-label'),
+    const f1 = await page.evaluate(`({ on: [...document.querySelectorAll('#library .filter-chip.on')].map((c) => (c.querySelector('.filter-check svg.ico-check') ? '✓ ' : '') + c.textContent), pressed: document.querySelector('#library .filter-chip.on').getAttribute('aria-pressed'), label: document.querySelector('#library .filter-chip:not(.on)').getAttribute('aria-label'),
       count: document.querySelector('#library .filter-count').textContent, songs: [...document.querySelectorAll('#library .song-title')].map((x) => x.textContent), focus: document.activeElement.dataset.lfocus,
       off: [...document.querySelectorAll('#library .filter-chip[aria-disabled="true"]')].map((c) => c.textContent) })`);
     check('filtr Dejavu: stisknutý čip „✓ Dejavu“ (aria-pressed), „3 z 5 písní Zrušit“, jen písně s Dejavu, fokus zůstane na čipu',
@@ -220,7 +223,7 @@ module.exports = async function smokeTags(t) {
     check('víc štítků = A zároveň (Dejavu + hotovo → Noční vlak, Kopec)', JSON.stringify(await page.evaluate(`[...document.querySelectorAll('#library .song-title')].map((x) => x.textContent)`)) === '["Noční vlak","Kopec"]');
     await shot(page, 't04-filtr-otevreny');
     await page.click('#library .filter-toggle');
-    const closed = await page.evaluate(`({ t: document.querySelector('#library .filter-toggle').textContent, chips: document.querySelectorAll('#library .filter-chip').length, count: document.querySelector('#library .filter-count').textContent })`);
+    const closed = await page.evaluate(`({ t: (() => { const t = document.querySelector('#library .filter-toggle'); return t.querySelector('.filter-label').textContent + (t.querySelector('svg.ico-up') ? ' ▴' : t.querySelector('svg.ico-down') ? ' ▾' : ''); })(), chips: document.querySelectorAll('#library .filter-chip').length, count: document.querySelector('#library .filter-count').textContent })`);
     check('zavřený filtr: „Filtr: Dejavu, hotovo ▾“ a „2 z 5 písní [Zrušit]“ zůstane vidět', closed.t === 'Filtr: Dejavu, hotovo ▾' && closed.chips === 0 && closed.count === '2 z 5 písníZrušit', JSON.stringify(closed));
     await shot(page, 't05-filtr-zavreny');
     // Otevřená píseň mimo filtr: odebrat jí hotovo.
@@ -244,7 +247,7 @@ module.exports = async function smokeTags(t) {
     check('filtr nic nenajde: bez stavu prázdné knihovny (Tady budou tvoje písně / ukázková píseň)', !(await page.$('#library .lib-empty')) && !(await page.$('#library .demo-song')));
     await shot(page, 't07-filtr-prazdny');
     await page.click('#library .filter-clear');
-    check('Zrušit filtr: všechny písně, bez „N z M“', (await page.$$('#library .song')).length === 5 && !(await page.$('#library .filter-count')) && (await page.textContent('#library .filter-toggle')) === 'Filtr podle štítků ▾');
+    check('Zrušit filtr: všechny písně, bez „N z M“', (await page.$$('#library .song')).length === 5 && !(await page.$('#library .filter-count')) && (await filterToggle(page)) === 'Filtr podle štítků ▾');
     // Nová píseň štítky filtru nedostává; filtr se po obnovení stránky nepamatuje.
     await page.click('#library .filter-toggle');
     await page.click('#library .filter-chip:has-text("Dejavu")');
@@ -253,7 +256,7 @@ module.exports = async function smokeTags(t) {
     await page.reload();
     await page.waitForSelector('html[data-ready="1"]');
     await waitFor(page, `document.querySelectorAll('#library .song').length === 5`);
-    check('filtr se po obnovení stránky nepamatuje', (await page.textContent('#library .filter-toggle')) === 'Filtr podle štítků ▾' && !(await page.$('#library .filter-count')));
+    check('filtr se po obnovení stránky nepamatuje', (await filterToggle(page)) === 'Filtr podle štítků ▾' && !(await page.$('#library .filter-count')));
     // Poslední píseň se štítkem smazána: štítek z filtru vypadne.
     await page.click('#library .filter-toggle');
     await page.click('#library .filter-chip:has-text("Rosa nocturna")');

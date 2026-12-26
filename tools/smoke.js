@@ -53,6 +53,9 @@
 //  23. v1.1 kroky 5–6 (tools/smoke-login.js): přihlášení přes GitHub App proti falešnému GitHubu a skutečné
 //     Pages Function (server/github-auth.mjs) – zrušení, 0 instalací, žádné repo, výběr, veřejné repo, chyba
 //     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
+//  24. Redesign krok 1 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
+//     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
+//     akce (TXT, Klávesové zkratky). Jen sekce 24: SMOKE_ONLY=24.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -304,7 +307,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -581,7 +584,7 @@ async function main() {
     await k.keyboard.press('Alt+ArrowUp');
     check('Alt+↑ přepne zpět', (await k.inputValue(`[data-line="${l2}"] .text`)) === 'vlak už dávno odjel');
     await k.keyboard.press('Alt+l');
-    check('Alt+L srdíčko používané varianty', (await k.textContent(`[data-line="${l2}"] .mark`)) === '♥');
+    check('Alt+L srdíčko používané varianty (plné zlaté srdíčko, SVG ikona)', !!(await k.$(`[data-line="${l2}"] .mark svg.ico-heartf`)));
     await shot(k, 'd01-psani-varianty');
     // Smazání varianty a části s lištou Vrátit.
     await k.click('.variant:nth-of-type(2) .del');
@@ -601,7 +604,7 @@ async function main() {
     // Fokus a vybraný řádek (UX kontrola kroku 1, bod 3).
     await k.click(`[data-line="${l2}"] .text`);
     const look = await k.evaluate(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const row = document.querySelector('.line.selected'); return { o: cs.outlineWidth + ' ' + cs.outlineColor, bg: row ? getComputedStyle(row).backgroundColor : '' }; })()`);
-    check('fokus 3px #db8638, vybraný řádek mátový', look.o === '3px rgb(219, 134, 56)' && look.bg === 'rgb(225, 238, 230)', JSON.stringify(look));
+    check('fokus 3px #a5761a, vybraný řádek --primary-tint', look.o === '3px rgb(165, 118, 26)' && look.bg === 'rgb(231, 234, 248)', JSON.stringify(look));
     // Smazání varianty v kombinacích: dialog se seznamem a skloňováním (krok 3 místo window.confirm).
     const l1 = kSong.p[0].r[0];
     const l3 = kSong.p[1].r[0];
@@ -1455,7 +1458,8 @@ async function main() {
       const box = await m.evaluate(`(() => { const r = document.querySelector('[data-line="${ml[2]}"] .count.check').getBoundingClientRect(); return [r.width, r.height]; })()`);
       check('telefon: Vybrat více řádků – zaškrtávátka u řádků aspoň 44×44 px, panel zavřený',
         box[0] >= 44 && box[1] >= 44 && !(await m.evaluate('document.body.classList.contains("sheet-open")')), JSON.stringify(box));
-      const dis = await m.evaluate(`(() => { const b = document.querySelector('#markbar .save-combo'); const cs = getComputedStyle(b); return { t: b.textContent, d: b.disabled, fg: cs.color, bg: cs.backgroundColor, op: cs.opacity }; })()`);
+      // Průsvitná výplň (--fill) složená s plochou lišty: kontrast se počítá proti výsledné barvě.
+      const dis = await m.evaluate(`(() => { const b = document.querySelector('#markbar .save-combo'); const cs = getComputedStyle(b); const num = (c) => c.match(/[\\d.]+/g).map(Number); const f = num(cs.backgroundColor); const under = num(getComputedStyle(document.getElementById('markbar')).backgroundColor); const a = f.length > 3 ? f[3] : 1; const bg = 'rgb(' + [0, 1, 2].map((i) => Math.round(f[i] * a + under[i] * (1 - a))).join(', ') + ')'; return { t: b.textContent, d: b.disabled, fg: cs.color, bg, op: cs.opacity }; })()`);
       check('neaktivní „Označ aspoň 2 řádky“: kontrast textu aspoň 4,5:1', dis.d && dis.t === 'Označ aspoň 2 řádky' && dis.op === '1' && contrast(dis.fg, dis.bg) >= 4.5,
         JSON.stringify(dis) + ' ' + contrast(dis.fg, dis.bg).toFixed(2));
       await shot(m, 'm09-oznacen-1-radek');
@@ -1616,7 +1620,8 @@ async function main() {
         JSON.stringify(await order()));
       check('Oblíbené: hlavní varianta výrazně, ostatní oblíbená menším písmem pod ní s Používat, řádek bez srdíček ztlumený',
         (await v.textContent(`[data-fav-line="${l2}"] .fav-main`)) === 'verš B1' && (await v.textContent(`[data-fav-line="${l2}"] .fav-alt-text`)) === 'verš B2' &&
-        (await v.evaluate(`parseFloat(getComputedStyle(document.querySelector('[data-fav-line="${l2}"] .fav-main')).fontSize) - parseFloat(getComputedStyle(document.querySelector('[data-fav-line="${l2}"] .fav-alt-text')).fontSize) >= 4`)) &&
+        // Redesign: hlavní 20 px (lyric-fav), ostatní 17 px (lyric-s) a ztlumeně.
+        (await v.evaluate(`(() => { const a = getComputedStyle(document.querySelector('[data-fav-line="${l2}"] .fav-main')); const b = getComputedStyle(document.querySelector('[data-fav-line="${l2}"] .fav-alt-text')); return parseFloat(a.fontSize) - parseFloat(b.fontSize) >= 3 && a.color !== b.color; })()`)) &&
         (await v.isVisible(`[data-fav-line="${l2}"] .fav-use`)) && (await v.getAttribute(`[data-fav-line="${l1}"]`, 'class')).includes('dim'));
       check('Oblíbené: A+B1 ✓ Použito, A+B2 s Použít',
         (await v.isVisible(`${card(K1)} .used`)) && (await v.textContent(`${card(K1)} .used`)) === '✓ Použito' && (await v.isVisible(`${card(K2)} .apply`)));
@@ -1832,10 +1837,10 @@ async function main() {
       check('Hotovo zavře editor, poznámka se štítkem (TK) před textem, čtečka „Poznámka od TK: …“',
         (await m.textContent(`.variant[data-variant="${V2}"] .note .sign-tag`)) === 'TK' &&
         /^Poznámka od TK: rytmus sedí,\nrým slabší/.test(await m.getAttribute(`.variant[data-variant="${V2}"] .note`, 'aria-label')));
-      check('💬 na konci řádku s poznámkou, popisek řádku „… poznámka“', (await m.textContent(`[data-line="${L2}"] .note-mark`)) === '💬' &&
-        /poznámka/.test(await m.getAttribute(`[data-line="${L2}"] .text`, 'aria-label')) && (await m.textContent(`[data-line="${L1}"] .note-mark`)) === '');
+      check('💬 na konci řádku s poznámkou (ikona bubliny), popisek řádku „… poznámka“', !!(await m.$(`[data-line="${L2}"] .note-mark svg.ico-note`)) &&
+        /poznámka/.test(await m.getAttribute(`[data-line="${L2}"] .text`, 'aria-label')) && (await m.evaluate(`document.querySelector('[data-line="${L1}"] .note-mark').childElementCount`)) === 0);
       const tagStyle = await m.evaluate(`(() => { const t = document.querySelector('.sign-tag'); const c = getComputedStyle(t); return { h: t.getBoundingClientRect().height, fw: c.fontWeight, fs: c.fontSize, color: c.color, border: c.borderTopColor, radius: parseFloat(c.borderTopLeftRadius) }; })()`);
-      check('štítek iniciál: 20 px, 12 px tučně, rámeček #60706e, inkoust, kulatý', Math.round(tagStyle.h) === 20 && Number(tagStyle.fw) >= 700 && tagStyle.fs === '12px' && tagStyle.border === 'rgb(96, 112, 110)' && tagStyle.color === 'rgb(23, 46, 45)' && tagStyle.radius >= 8, JSON.stringify(tagStyle));
+      check('štítek iniciál: 20 px, 12 px tučně, rámeček --border #7d84a1, text --text, kulatý', Math.round(tagStyle.h) === 20 && Number(tagStyle.fw) >= 700 && tagStyle.fs === '12px' && tagStyle.border === 'rgb(125, 132, 161)' && tagStyle.color === 'rgb(20, 27, 61)' && tagStyle.radius >= 8, JSON.stringify(tagStyle));
       // Vzkaz k písni přes 💬 v hlavičce: rovnou editor, Podpis předvyplněný.
       await m.click('#song-note');
       await m.waitForSelector('[data-note-editor="s"] .note-area');
@@ -2319,8 +2324,9 @@ async function main() {
       await shot(t3, 'm21-hlavicka-320');
       await t3.tap('#lib-toggle');
       await t3.waitForSelector('#library .lib-song-note', { state: 'visible' });
-      const libBtns = await t3.evaluate(`[...document.querySelectorAll('#library .lib-foot button')].filter((b) => b.offsetParent).map((b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height) }))`);
-      check('telefon 320: v knihovně ☁ Úložiště a záloha, 💬 Vzkaz k písni a Klávesové zkratky (44 px)', libBtns.length === 3 && /^☁ Úložiště a záloha/.test(libBtns[0].t) && libBtns.every((b) => b.h >= 44), JSON.stringify(libBtns));
+      const libBtns = await t3.evaluate(`[...document.querySelectorAll('#library .lib-foot button')].filter((b) => b.offsetParent).map((b) => ({ t: b.textContent, ico: b.querySelector('svg.ico') ? b.querySelector('svg.ico').getAttribute('class') : '', h: Math.round(b.getBoundingClientRect().height) }))`);
+      check('telefon 320: v knihovně ☁ Úložiště a záloha, 💬 Vzkaz k písni a Klávesové zkratky s ikonami (44 px)', libBtns.length === 3 && /^Úložiště a záloha/.test(libBtns[0].t) &&
+        /ico-cloud\b/.test(libBtns[0].ico) && /ico-note/.test(libBtns[1].ico) && /ico-help/.test(libBtns[2].ico) && libBtns.every((b) => b.h >= 44), JSON.stringify(libBtns));
       await t3.waitForTimeout(400); // vysouvání knihovny
       await shot(t3, 'm22-knihovna-320');
       await t3.tap('#library .lib-song-note');
@@ -2443,9 +2449,9 @@ async function main() {
         // --- file://, počítač: řádek v patičce, dialog bez GitHubu, prázdná knihovna ---
         const ctxB = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         const { page: b, errors: errB } = await open(ctxB, fileUrl);
-        const foot = await b.evaluate(`(() => { const el = document.querySelector('#library .lib-storage'); return el && { vis: !!el.offsetParent, t: el.textContent, h: Math.round(el.getBoundingClientRect().height) }; })()`);
-        check('patička knihovny (počítač): ☁ Úložiště a záloha + „Písně jsou jen v tomto prohlížeči.“, cíl ≥ 44 px',
-          !!foot && foot.vis && foot.t === '☁ Úložiště a zálohaPísně jsou jen v tomto prohlížeči.' && foot.h >= 44, JSON.stringify(foot));
+        const foot = await b.evaluate(`(() => { const el = document.querySelector('#library .lib-storage'); return el && { vis: !!el.offsetParent, t: el.textContent, ico: !!el.querySelector('svg.ico-cloud'), h: Math.round(el.getBoundingClientRect().height) }; })()`);
+        check('patička knihovny (počítač): ☁ (ikona) Úložiště a záloha + „Písně jsou jen v tomto prohlížeči.“, cíl ≥ 44 px',
+          !!foot && foot.vis && foot.ico && foot.t === 'Úložiště a zálohaPísně jsou jen v tomto prohlížeči.' && foot.h >= 44, JSON.stringify(foot));
         check('patička knihovny (počítač): Klávesové zkratky a 💬 dál jen na telefonu', await b.evaluate(`!document.querySelector('#library .lib-help').offsetParent && !document.querySelector('#library .lib-song-note').offsetParent`));
         await b.click('.brand');
         await b.keyboard.press('Alt+u');
@@ -2738,6 +2744,8 @@ async function main() {
     await require('./smoke-sync.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 23. v1.1 kroky 5–6: přihlášení přes GitHub App (falešný GitHub + Pages Function) ----------
     await require('./smoke-login.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 24. redesign krok 1: kontrast nabídky a fokusu, přetečení na telefonu, ikony, iPad ⋯ ----------
+    await require('./smoke-design.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
