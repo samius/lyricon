@@ -102,6 +102,10 @@ Přihlášení přes GitHub (GitHub App) přijde později, až bude doména lyri
    token, v *Pokročilé* případně větev (prázdná = výchozí) a složka (výchozí `lyricon`, prázdná = kořen repa).
 3. **Připojit tokenem** ověří token a repo a hned synchronizuje. U klasického tokenu (`ghp_…`, platí pro
    všechna tvá repa) a u veřejného repa se nejdřív zeptá.
+   Token jen pro čtení (*Contents: Read-only*) se při připojení pozná jen tehdy, když ve složce ještě není
+   `README.md` (lyricon ho zkusí založit). Když README už je, připojení projde (GitHub u fine-grained tokenu
+   hlásí práva uživatele, ne tokenu, a jiný způsob ověření by musel něco zapsat do repa) a hláška
+   „Token nemá právo zapisovat“ přijde až s první synchronizací, která něco odesílá.
 
 V repu: `<složka>/README.md` (co tam je a že soubory needitovat ručně) a `<složka>/songs/<id>.lyricon` –
 jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložení i smazání je commit
@@ -300,8 +304,8 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
 skutečná schránka a systémové Sdílet na telefonu; vzhled na skutečném telefonu; přenos odkazu mezi dvěma
 počítači; skutečné `navigator.storage.persist()` (dialog ve Firefoxu, rozhodnutí Chromia a Safari)
-a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné repo, CORS odpovědi 304) – ověří se ručně
-s tokenem po kroku 4. Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
+a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné repo, CORS odpovědi 304, token jen pro
+čtení u repa s README) – ověří se ručně s tokenem po kroku 4. Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
 
 ## Vývoj
 

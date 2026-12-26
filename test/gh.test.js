@@ -334,3 +334,11 @@ test('synchronizace přes falešný GitHub: dvě zařízení, 304 bez čtení, s
   fake.offline = false;
   assert.deepEqual((await b.sync.run()).uploaded, ['cccccccccc']);
 });
+
+test('token jen pro čtení: s README ve složce připojení projde (permissions.push = práva uživatele), první zápis = gh-forbidden', async () => {
+  const fake = setup();
+  await provider(fake).check();
+  const ro = provider(fake, { token: RO_TOKEN });
+  await ro.check();
+  assert.equal(await code(() => ro.write('aaaaaaaaaa.lyricon', 'x', null, 'm')), 'gh-forbidden');
+});

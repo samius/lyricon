@@ -162,3 +162,7 @@ Poznámky:
    Clear site data), Obnovit ze zálohy → všechny písně zpět. Totéž na telefonu (stažení a výběr souboru).
 9. v1.1 trvalé úložiště: v dialogu řádek *Trvalé úložiště prohlížeče* v Chrome, Firefoxu (po první úpravě
    se může zeptat dialogem) a Safari; na `file://` se řádek nezobrazuje.
+10. v1.1 GitHub, token jen pro čtení: fine-grained token s *Contents: Read-only* k repu, kde už je
+    `lyricon/README.md` → připojení projde (GitHub hlásí práva uživatele, ne tokenu); po úpravě písně
+    a Synchronizovat teď musí přijít „Token nemá právo zapisovat.“ s Vyměnit token a nic se neztratí.
+    U repa bez README musí hláška přijít už při připojení.
