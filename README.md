@@ -9,6 +9,8 @@ Stav: **první verze (kroky 1–6)** – knihovna písní, psaní jako v textov�
 odkazem a souborem, rozložení pro telefon, instalace a offline, ukázková píseň, nápověda zkratek.
 **v1.1 krok 1:** záloha celé knihovny do souboru a obnovení se sloučením, trvalé úložiště prohlížeče
 (GitHub jako úložiště přijde v dalších krocích).
+**v1.1 krok 2:** logika synchronizace knihovny s úložištěm (`src/sync.js`, rozhraní poskytovatele,
+testy nad falešným poskytovatelem `test/fake-provider.js`); aplikace ji zatím nevolá.
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
