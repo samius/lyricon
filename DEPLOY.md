@@ -319,7 +319,7 @@ Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je n
 
 | Pole | Hodnota |
 |---|---|
-| Slug | **`lyriconcz`** (`github.com/apps/lyriconcz`) |
+| Slug | **`lyricon-lyricon-cz`** (`github.com/apps/lyricon-lyricon-cz`; mění se při přejmenování App – pak upravit `config.js`) |
 | Client ID | **`Iv23lidGZ0biYMlJsvVW`** (veřejné; jediné místo v kódu je `config.js`) |
 | Homepage URL | `https://lyricon.cz` |
 | Callback URL | **`https://app.lyricon.cz/auth/github/callback`** (jediná, wildcard matching vypnuté) |
