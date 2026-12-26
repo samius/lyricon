@@ -85,7 +85,8 @@ module.exports = async function smokeAi(t) {
     await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
     const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
     check('AI: most neběží → „lyricon-mcp na tomto počítači neběží“, návod rozbalený, role=alert, fokus v poli',
-      /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k lyriconu“/.test(notRunning.err) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
+      /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k lyriconu“/.test(notRunning.err) &&
+      /Na vlastní adrese lyriconu ho spusť s --allow-origin http:\/\/127\.0\.0\.1:\d+ \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
     const guide = await page.evaluate(`document.querySelector('dialog.ai-dialog details.ai-install').textContent`);
     check('AI: návod k instalaci – Node.js 22, Claude Code i Desktop, příkazy ke kopírování', /Node\.js 22/.test(guide) && /claude mcp add --scope user lyricon -- node \/cesta\/k\/lyricon\/mcp\/index\.js/.test(guide) && /claude_desktop_config\.json/.test(guide) && !/Node\.js 20/.test(guide), guide.slice(0, 200));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
@@ -107,6 +108,10 @@ module.exports = async function smokeAi(t) {
     const wrong = await page.evaluate(`document.querySelector('dialog.ai-dialog .ai-error').textContent`);
     check('AI: chybný kód → „Kód nesedí. … Zbývají 4 pokusy.“ (odešle se samo po 6. číslici)', wrong === 'Kód nesedí. Zkontroluj ho v odpovědi AI. Zbývají 4 pokusy.', wrong);
     await shot(page, 'ai02-kod-nesedi');
+    // Široké číslice: celý kód se do pole vejde (bez události input, nic se neodešle).
+    const fits = await page.evaluate(`(() => { const i = document.querySelector('dialog.ai-dialog input.ai-code-input'); i.value = '888 888'; return { sw: i.scrollWidth, cw: i.clientWidth }; })()`);
+    check('AI: pole kódu – „888 888“ se vejde celé (nic se neusekne)', fits.sw <= fits.cw, JSON.stringify(fits));
+    await shot(page, 'ai02b-kod-888');
     await page.fill('dialog.ai-dialog input.ai-code-input', '');
     await page.type('dialog.ai-dialog input.ai-code-input', '135 7');
     check('AI: pole kódu doplní mezeru po 3. číslici', (await page.inputValue('dialog.ai-dialog input.ai-code-input')) === '135 7');
@@ -177,6 +182,14 @@ module.exports = async function smokeAi(t) {
     await page.keyboard.press('End');
     await page.keyboard.type('.');
     check('AI: úprava řádku uživatelem zruší ✦', !(await page.evaluate(`document.querySelectorAll('#editor .line.ai').length`)));
+    // Jen nová varianta od AI (text řádku stejný) → řádek dostane ✦ (UX kontrola kroku 3, bod 4).
+    st = (await tool(b1, 'lyricon_get_song', { id: created.data.id, format: 'structure' })).data;
+    const addV = await tool(b1, 'lyricon_edit_song', { id: created.data.id, baseHash: st.hash, ops: [{ type: 'addVariant', line: line1.id, x: 'vítr se láme' }] });
+    check('AI: přidání varianty projde', !addV.isError, addV.text.slice(0, 100));
+    await waitToast(page, /^AI upravila 1 řádek \(Sloka 1\)\.$/);
+    const vMarks = await page.evaluate(`[...document.querySelectorAll('#editor .line')].slice(0, 2).map((r) => r.querySelector('.ai-mark').textContent)`);
+    check('AI: nová varianta od AI → ✦ u řádku, jiné řádky bez ✦', vMarks[1] === '✦' && vMarks[0] === '', JSON.stringify(vMarks));
+    await shot(page, 'ai04b-varianta-od-ai');
     await page.evaluate('lyriconDebug.flush()');
 
     // Jiná (zavřená) píseň; předchozí lišty od AI mimo okno slučování (5 s).
@@ -197,15 +210,18 @@ module.exports = async function smokeAi(t) {
     await page.waitForSelector('dialog.ai-dialog[open] .ai-changes');
     const overview = await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-change')].map((li) => li.querySelector('.ai-what').textContent + ' [' + [...li.querySelectorAll('button')].map((b) => b.textContent + (b.disabled ? '-' : '')).join(',') + ']')`);
     check('AI: přehled změn – nejnovější nahoře, Vrátit jen u poslední změny každé písně',
-      overview[0] === 'Upravila píseň. [Vrátit]' && overview[1] === 'Upravila „Zimní“. [Otevřít,Vrátit]' && overview[2] === 'Vytvořila píseň „Zimní“. [Otevřít]' &&
-      overview.includes('Upravila 1 řádek (Sloka 1). []') && overview.length === 5, overview.join(' / '));
+      overview[0] === 'Upravila „Kopec“. [Vrátit]' && overview[1] === 'Upravila „Zimní“. [Otevřít,Vrátit]' && overview[2] === 'Vytvořila píseň „Zimní“. [Otevřít]' &&
+      overview.filter((x) => x === 'Upravila „Kopec“ – 1 řádek (Sloka 1). []').length === 2 && overview.length === 6, overview.join(' / '));
     check('AI: přehled – kdo a odkdy', /^✦ Claude Code · připojeno od \d+:\d\d · tato karta$/.test(await page.textContent('dialog.ai-dialog .ai-who')));
+    const row = await page.evaluate(`(() => { const bs = [...document.querySelectorAll('dialog.ai-dialog .ai-actions button')]; const r = bs.map((b) => b.getBoundingClientRect()); const db = document.querySelector('dialog.ai-dialog .dialog-buttons'); return { labels: bs.map((b) => b.textContent), sameRow: r.length === 2 && Math.abs(r[0].top - r[1].top) < 2, leftFirst: r.length === 2 && r[0].left < r[1].left, bottomHidden: !db || db.offsetParent === null }; })()`);
+    check('AI: dialog „AI připojena“ – Odpojit AI vlevo a Zavřít vpravo v jedné řadě', row.labels.join(',') === 'Odpojit AI,Zavřít' && row.sameRow && row.leftFirst && row.bottomHidden, JSON.stringify(row));
     await shot(page, 'ai05-prehled-zmen');
     // Vrátit úpravu zavřené písně z přehledu.
     await page.click('dialog.ai-dialog .ai-change:nth-child(2) button:last-child');
     await waitFor(page, `(async () => { const u = localStorage.getItem('lyricon:song:' + ${JSON.stringify(other.data.id)}); const s = (await LC.codec.decode(u)).song; return s.p[0].r.length === 2; })()`);
     check('AI: Vrátit u zavřené písně vrátí stav před AI (CAS)', true);
-    await page.keyboard.press('Escape');
+    await page.click('dialog.ai-dialog .ai-actions .ai-close');
+    await waitFor(page, `!document.querySelector('dialog.ai-dialog')`);
 
     // Píseň otevřená v jiné kartě: AI ji změní, druhá karta pak píše → kopie, nic se nepřepíše.
     const { page: p2 } = await open(ctx, base);

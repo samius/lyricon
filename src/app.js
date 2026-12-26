@@ -1655,22 +1655,26 @@
   }
 
   /**
-   * Text lišty po změně od AI (UX MCP 4.1).
+   * Texty po změně od AI: `bar` = lišta (UX MCP 4.1), `list` = řádek přehledu změn, vždy s názvem
+   * písně, aby bylo jasné, co Vrátit vrátí (UX 4.3).
    * @param {string} type @param {Song} a před @param {Song} b po @param {boolean} open
+   * @returns {{ bar: string, list: string }}
    */
   function describeAi(type, a, b, open) {
-    if (type === 'tags') return 'AI změnila štítky písně ' + quoted(b.t) + '.';
+    const same = (/** @type {string} */ t) => ({ bar: t, list: t });
+    if (type === 'tags') return same('AI změnila štítky písně ' + quoted(b.t) + '.');
     const lines = diffLines(a, b);
-    const same = LC.canon.contentKey(a) === LC.canon.contentKey(b);
-    if (a.t !== b.t && same) return 'AI přejmenovala ' + quoted(a.t) + ' na ' + quoted(b.t) + '.';
-    if (!open) return 'AI upravila ' + quoted(b.t) + '.';
-    if (!lines.size) return 'AI upravila píseň.';
+    if (a.t !== b.t && LC.canon.contentKey(a) === LC.canon.contentKey(b)) return same('AI přejmenovala ' + quoted(a.t) + ' na ' + quoted(b.t) + '.');
+    const whole = 'AI upravila ' + quoted(b.t) + '.';
+    if (!open) return same(whole);
+    if (!lines.size) return { bar: 'AI upravila píseň.', list: whole };
     const parts = M.partOfLine(b);
     const names = [...new Set([...lines].map((lid) => parts.get(lid)))].map((pid) => {
       const p = b.p.find((x) => x.i === pid);
       return p ? p.t.trim() || 'Bez názvu' : '';
     }).filter(Boolean);
-    return 'AI upravila ' + T.lines(lines.size) + (names.length ? ' (' + names.join(', ') + ')' : '') + '.';
+    const what = T.lines(lines.size) + (names.length ? ' (' + names.join(', ') + ')' : '') + '.';
+    return { bar: 'AI upravila ' + what, list: 'AI upravila ' + quoted(b.t) + ' – ' + what };
   }
 
   /**
@@ -1704,7 +1708,8 @@
       const revert = () => {
         if (can()) undo();
       };
-      ai.record({ id: e.id, title, at, kind: e.type, text: describeAi(e.type, before, after, true), revert, canRevert: can }, [{ label: 'Vrátit', run: revert }]);
+      const d = describeAi(e.type, before, after, true);
+      ai.record({ id: e.id, title, at, kind: e.type, text: d.bar, summary: d.list, revert, canRevert: can }, [{ label: 'Vrátit', run: revert }]);
       renderLibrary();
       return;
     }
@@ -1718,7 +1723,8 @@
       else if ((await store.replace(back, /** @type {string} */ (url))) !== 'ok') toast.show('Píseň se od té doby změnila, změnu od AI už nejde vrátit.');
       await refreshLibrary();
     };
-    ai.record({ id: e.id, title, at, kind: e.type, text: describeAi(e.type, before, after, false), open: true, revert: () => void revert(), canRevert: can },
+    const d = describeAi(e.type, before, after, false);
+    ai.record({ id: e.id, title, at, kind: e.type, text: d.bar, summary: d.list, open: true, revert: () => void revert(), canRevert: can },
       [{ label: 'Otevřít', run: () => void switchTo(e.id) }, { label: 'Vrátit', run: () => void revert() }]);
     void refreshLibrary();
     // Uživatel tutéž píseň otevřel, zatímco ji AI zapisovala (store.replace): načíst změnu od AI,

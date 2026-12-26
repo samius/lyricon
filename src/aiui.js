@@ -22,7 +22,8 @@
   const BURST_MS = 5000;
 
   /**
-   * @typedef {{ id: string, title: string, at: number, text: string, kind: string,
+   * `text` = lišta, `summary` = řádek přehledu změn (vždy s názvem písně, UX 4.3); bez něj text.
+   * @typedef {{ id: string, title: string, at: number, text: string, summary?: string, kind: string,
    *   open?: boolean, revert?: (() => void) | null, canRevert?: () => boolean }} Change
    * @typedef {{
    *   connector: ReturnType<typeof LC.aiconnect.createConnector>,
@@ -244,6 +245,7 @@
         lastView = view;
         const nodes = view === 'on' ? connectedView(() => dlg.close()) : connectView(() => dlg.close());
         body.replaceChildren(.../** @type {Node[]} */ (nodes.filter(Boolean)));
+        if (dlg) dlg.classList.toggle('ai-on', view === 'on');
         const title = dlg && dlg.querySelector('h2');
         if (title) title.textContent = view === 'on' ? 'AI připojena' : 'Připojit AI';
       };
@@ -351,7 +353,7 @@
           default:
             showError('lyricon-mcp na tomto počítači neběží.',
               'Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
-              (origin ? ' Na vlastní instalaci (' + origin + ') ho spusť s povolenou adresou – viz návod, bod „Vlastní instalace“.' : ''));
+              ' Na vlastní adrese lyriconu ho spusť s --allow-origin ' + (origin || 'https://tvoje-adresa.cz') + ' (návod, bod „Vlastní instalace“).');
             /** @type {HTMLDetailsElement} */ (install).open = true;
         }
         input.focus();
@@ -407,7 +409,7 @@
         const can = first && ch.revert && ch.canRevert ? ch.canRevert() : false;
         return h('li', { className: 'ai-change' }, [
           h('span', { className: 'ai-when', text: hhmm(ch.at) }),
-          h('span', { className: 'ai-what', text: ch.text.replace(/^AI /, '').replace(/^./, (x) => x.toUpperCase()) }),
+          h('span', { className: 'ai-what', text: (ch.summary || ch.text).replace(/^AI /, '').replace(/^./, (x) => x.toUpperCase()) }),
           ch.open ? h('button', { type: 'button', text: 'Otevřít', onclick: () => {
             close();
             env.openSong(ch.id);
@@ -427,13 +429,14 @@
         h('h3', { className: 'ai-changes-head', text: 'Změny od AI' }),
         rows.length ? h('ul', { className: 'ai-changes' }, rows) : h('p', { className: 'muted', text: 'AI zatím nic nezměnila.' }),
         trustDetails(),
+        // Odpojit AI vlevo, Zavřít vpravo v jedné řadě (spodní Zavřít dialogu je v tomto pohledu skryté).
         h('div', { className: 'ai-actions' }, [h('button', { type: 'button', className: 'ai-unpair', text: 'Odpojit AI', onclick: () => {
           C.disconnect();
           changes = [];
           close();
           env.toast('AI odpojena.');
           env.onChange();
-        } })]),
+        } }), h('button', { type: 'button', className: 'ai-close', text: 'Zavřít', onclick: () => close() })]),
       ];
     }
 

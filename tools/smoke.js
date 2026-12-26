@@ -205,6 +205,19 @@ async function typeLine(page, text) {
   await page.keyboard.type(text);
 }
 
+/**
+ * Nová prázdná píseň z nabídky. Otevírá se asynchronně (newSong počká na uložení staré), proto
+ * počkat na novou píseň s jedním prázdným řádkem a fokusem v něm – jinak se trefí řádky té staré.
+ */
+async function openBlank(page) {
+  const prev = await page.evaluate('lyriconDebug.song().id');
+  await page.click('.new-song');
+  await page.click('.menu button:has-text("Prázdná")');
+  await waitFor(page, `(() => { const s = lyriconDebug.song(); const a = document.activeElement;
+    return s.id !== ${JSON.stringify(prev)} && s.p.length === 1 && LC.model.lineOrder(s).length === 1 &&
+      document.querySelectorAll('#editor .line').length === 1 && !!a && a.matches('#editor .line .text') && a.value === ''; })()`);
+}
+
 /** Texty používaných variant po částech. */
 function mainTexts(page) {
   return page.evaluate('(() => { const s = lyriconDebug.song(); return s.p.map((p) => p.r.map((l) => s.a[s.r[l].m].x)); })()');
@@ -643,8 +656,7 @@ async function main() {
     await lp.fill('#title', 'Noční vlak');
     await lp.evaluate('lyriconDebug.flush()');
     const idA = await lp.evaluate('lyriconDebug.song().id');
-    await lp.click('.new-song');
-    await lp.click('.menu button:has-text("Prázdná")');
+    await openBlank(lp);
     await typeLine(lp, 'druhá píseň');
     await lp.fill('#title', 'Zimní');
     await lp.evaluate('lyriconDebug.flush()');
@@ -695,10 +707,7 @@ async function main() {
       await rp.waitForSelector('.line .text');
       const songOf = (url) => rp.evaluate(`LC.codec.decode(${JSON.stringify(url)}).then((r) => ({ id: r.song.id, x: r.song.a[r.song.r[r.song.p[0].r[0]].m].x }))`);
       const stored = (id) => rp.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:${id}')).then((r) => r.song.a[r.song.r[r.song.p[0].r[0]].m].x)`);
-      const newBlank = async () => {
-        await rp.click('.new-song');
-        await rp.click('.menu button:has-text("Prázdná")');
-      };
+      const newBlank = () => openBlank(rp);
       await typeLine(rp, 'píseň A');
       await rp.evaluate('lyriconDebug.flush()');
       const idA = await rp.evaluate('lyriconDebug.song().id');
@@ -824,8 +833,7 @@ async function main() {
       await typeLine(wp, 'jedna');
       await wp.evaluate('lyriconDebug.flush()');
       const idA = await wp.evaluate('lyriconDebug.song().id');
-      await wp.click('.new-song');
-      await wp.click('.menu button:has-text("Prázdná")');
+      await openBlank(wp);
       await typeLine(wp, 'druha');
       await wp.evaluate('lyriconDebug.flush()');
       const idB = await wp.evaluate('lyriconDebug.song().id');
@@ -1281,9 +1289,7 @@ async function main() {
       check('karta kombinace: přejmenování', (await song()).c[1].t === 'Rým na „dva“' && (await c.textContent(chip(K2))).startsWith('Rým na „dva“'));
 
       // Příklad 2: čtyřřádkový refrén v nové písni.
-      await c.click('.new-song');
-      await c.click('.menu button:has-text("Prázdná")');
-      await c.waitForSelector('.line .text');
+      await openBlank(c);
       await paste(c, '.line .text', 'Sloka jedna\nSloka dvě\nSloka tři\n\n[Refrén]\nA1\nB1\nC1\nD1');
       s = await song();
       const [, , v3, a, b, cc, d] = M_lines(s);
@@ -1688,10 +1694,8 @@ async function main() {
 
       // Příklad 2: čtyřřádkový refrén, A1+B1+C1+D1 a A1+B2+C2+D1 jako celé skupiny; kombinace bez variant s nápovědou.
       await v.keyboard.press('Alt+1');
-      await v.click('.new-song');
-      await v.click('.menu button:has-text("Prázdná")');
       // Nová píseň se otevírá asynchronně: počkat na prázdnou píseň, ne na řádky té staré.
-      await waitFor(v, '!lyriconDebug.song().c && LC.model.lineOrder(lyriconDebug.song()).length === 1 && !!document.querySelector(".line .text")');
+      await openBlank(v);
       await paste(v, '.line .text', 'Sloka jedna\nSloka dvě\n\n[Refrén]\nA1\nB1\nC1\nD1');
       await waitFor(v, 'LC.model.lineOrder(lyriconDebug.song()).length === 6');
       const ids = await v.evaluate(`(() => {
