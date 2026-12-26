@@ -187,6 +187,10 @@ module.exports = async function smokeSync(t) {
     check('offline: „Uloženo v zařízení · offline“ (šedě, ne chyba)', i.text === 'Uloženo v zařízení · offline' && !/172, 72, 28|ac481c/.test(i.color), JSON.stringify(i));
     await shot(b, 's04-ukazatel-offline');
     await edit(b, ' z telefonu');
+    const footSub = (pg) => pg.evaluate(`(document.querySelector('#library .lib-storage-sub') || { textContent: '' }).textContent`);
+    await waitFor(b, `(document.querySelector('#library .lib-storage-sub') || {}).textContent === '1 změna čeká na připojení'`, 8000);
+    check('offline: patička knihovny „1 změna čeká na připojení“ (UX kontrola D5)', (await footSub(b)) === '1 změna čeká na připojení', await footSub(b));
+    await shot(b, 'r2-d5-offline-1-zmena-ceka');
     await edit(a, ' znovu z počítače');
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
     const bWrites = songWrites();
@@ -311,12 +315,21 @@ module.exports = async function smokeSync(t) {
     await c.click('.gh-submit');
     await waitFor(c, `/Načítám písně z GitHubu… \\d+ z 40/.test(document.querySelector('.gh-busy') ? document.querySelector('.gh-busy').textContent : '')`, 10000);
     const prog = await c.textContent('.gh-busy');
-    blobHold = null;
-    go();
     check('průběh: „Načítám písně z GitHubu… N z 40“', /^Načítám písně z GitHubu… \d+ z 40$/.test(prog), prog);
     await shot(c, 's12-prubeh');
-    await c.waitForSelector('.gh-done', { timeout: 30000 });
-    check('velká knihovna: Z GitHubu přidáno 40 písní', /Z GitHubu přidáno 40 písní\./.test(await c.textContent('.gh-section')));
+    // D3: knihovna při první synchronizaci místo prázdného stavu s ukázkou ukazuje průběh.
+    await c.evaluate(`document.querySelector('dialog.storage-dialog[open]').close()`);
+    await waitFor(c, `!!document.querySelector('#library .lib-loading')`, 5000);
+    const libLoad = await c.evaluate(`(() => { const e = document.querySelector('#library .lib-loading'); return { text: e ? e.textContent : '', demo: !!document.querySelector('#library .demo-song'), ind: document.querySelector('#cloud').querySelector('.cloud-text').textContent }; })()`);
+    check('první synchronizace: knihovna „Načítám písně z GitHubu… N z 40“, bez Otevřít ukázkovou píseň, ukazatel „Ukládám… ☁“ (D3, D2)',
+      /^Načítám písně z GitHubu… \d+ z 40$/.test(libLoad.text) && !libLoad.demo && libLoad.ind === 'Ukládám… ☁', JSON.stringify(libLoad));
+    await shot(c, 'r2-d3-knihovna-nacitam');
+    blobHold = null;
+    go();
+    // Dialog je zavřený: výsledek první synchronizace přijde lištou (UX v1.0 3.2).
+    await waitFor(c, `/Z GitHubu přidáno 40 písní/.test(document.querySelector('#toast').textContent)`, 30000);
+    check('velká knihovna: Z GitHubu přidáno 40 písní', /Z GitHubu přidáno 40 písní\./.test(await toastText(c)), await toastText(c));
+    check('po první synchronizaci knihovna se 40 písněmi, bez „Načítám“', (await c.evaluate(`document.querySelectorAll('#library .song').length`)) >= 40 && !(await c.$('#library .lib-loading')));
     check('průběh: bez chyb konzole', errorsOf(errC).length === 0, errorsOf(errC).join(' | '));
 
     // ---------- karta s písní smazanou v jiné kartě (Odpojit a smazat) ----------
@@ -329,9 +342,9 @@ module.exports = async function smokeSync(t) {
     await a2.check('.gh-delete-songs');
     await a2.click('.gh-do-disconnect');
     await waitFor(a2, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
-    await waitFor(a, `/mezitím smazala jiná karta/.test(document.querySelector('#notice').textContent)`, 5000);
-    check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ mezitím smazala jiná karta…“, editor prázdný',
-      (await noticeText(a)).startsWith('Píseň „' + openT + '“ mezitím smazala jiná karta.') && (await a.evaluate('lyriconDebug.song().id')) !== openId, await noticeText(a));
+    await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent)`, 5000);
+    check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ byla smazána v jiné kartě, proto se tady zavřela.“ (D4), editor prázdný',
+      (await noticeText(a)) === 'Píseň „' + openT + '“ byla smazána v jiné kartě, proto se tady zavřela.' && (await a.evaluate('lyriconDebug.song().id')) !== openId, await noticeText(a));
     await shot(a, 's13-smazano-v-jine-karte');
     await a.click('.line .text');
     await typeLine(a, 'nový text');

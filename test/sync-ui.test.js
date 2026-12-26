@@ -65,6 +65,13 @@ function clock() {
 /** @type {{ syncing: boolean } | null} Právě testovaná instance (settle počká, až průchod doběhne). */
 let active = null;
 
+/** Počká, až patička ukáže čekaný text (počet změn se počítá asynchronně). */
+async function footerIs(cloud, text) {
+  const until = Date.now() + 5000;
+  while (cloud.footer().sub !== text && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
+  return cloud.footer().sub;
+}
+
 async function settle() {
   for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
   // SHA-1 (crypto.subtle) běží mimo hlavní vlákno: pod zátěží může průchod trvat déle než 200 kol.
@@ -93,12 +100,12 @@ async function setup(opts = {}) {
   LC.gh.writeConfig(storage, { p: 'github', owner, repo, branch: '', dir: 'lyricon', rid: info.rid, etag: null, at: 0, via: 'pat', txt: opts.txt ? 1 : 0 });
   const c = clock();
   const toasts = [];
-  const state = { online: true, visible: true, open: null, busy: false };
+  const state = { online: true, visible: true, open: null, busy: false, changes: 0 };
   const cloud = UI.create({
     storage, fetch: fake.fetch, protocol: 'file:', online: () => state.online, visible: () => state.visible,
     getHref: () => HREF, locks: { request: (name, o, cb) => cb(state.busy ? null : {}) }, flush: async () => {}, localIds: () => new Set(), songCount: () => 0,
     requestPersist: () => {}, toast: (text, actions = []) => toasts.push({ text, actions: actions.map((a) => a.label) }),
-    onSynced: () => {}, onChange: () => {}, deleteAllSongs: async () => {}, openDialog: () => {},
+    onSynced: () => {}, onChange: () => state.changes++, deleteAllSongs: async () => {}, openDialog: () => {},
     openSong: () => {}, openId: () => state.open, txt: (s) => LC.text.toTxt(s),
     now: c.now, setTimer: c.setTimer, clearTimer: c.clearTimer,
   });
@@ -344,4 +351,140 @@ test('store.drop(): neuložený stav ani pozdě doběhlý zápis smazanou píse�
   store.flushSync();
   assert.equal(storage.getItem(SONG + s.id), null);
   assert.ok(store.idle);
+});
+
+test('úhoz nepřekresluje: onChange jen při přechodu do „čeká na odeslání“ (review kola 1, bod 1)', async () => {
+  const { cloud, state, storage } = await setup();
+  put(storage, song('aaaaaaaaaa', 'Noční vlak'));
+  const n = state.changes;
+  cloud.edited();
+  assert.equal(state.changes, n + 1);
+  for (let i = 0; i < 20; i++) cloud.edited();
+  assert.equal(state.changes, n + 1, 'další úhozy už nic nepřekreslují');
+  assert.equal(cloud.status().kind, 'waiting');
+});
+
+test('store.contentPending: změna pohledu ne, úprava obsahu (i od AI) ano, po zápisu ne (review kola 1, bod 2)', async () => {
+  const storage = memStorage();
+  const timers = [];
+  const store = LC.store.createStore({
+    storage, getHref: () => HREF, replaceUrl: () => {},
+    setTimer: (fn) => (timers.push(fn), timers.length), clearTimer: () => {},
+  });
+  const s = song('aaaaaaaaaa', 'Noční vlak');
+  await store.save(s);
+  assert.equal(store.contentPending, false);
+  store.schedule({ ...s, ui: { ...s.ui, v: 'r' } }, { ui: true });
+  assert.equal(store.idle, false);
+  assert.equal(store.contentPending, false, 'jen pohled: smí se zahodit');
+  store.schedule({ ...s, t: 'Noční vlak (AI)' });
+  store.schedule({ ...s, t: 'Noční vlak (AI)', ui: { ...s.ui, v: 'e' } }, { ui: true });
+  assert.equal(store.contentPending, true, 'úprava obsahu čeká, i když po ní přišla změna pohledu');
+  await store.flush();
+  assert.equal(store.contentPending, false);
+  assert.equal(store.idle, true);
+  store.schedule({ ...s, t: 'Zase' });
+  store.drop();
+  assert.equal(store.contentPending, false, 'drop = nic nečeká');
+});
+
+test('chyba TXT (převod i zápis) neskryje chybu písně ani nezastaví odeslání (review kola 1, body 3 a 5)', async () => {
+  const fake = new FakeGitHub();
+  fake.addRepo(FULL);
+  fake.addToken(TOKEN, [FULL]);
+  const storage = memStorage();
+  const fetch = (url, init) => {
+    // Zápis TXT selže a zároveň přestane platit token: další zápis písně musí ohlásit gh-auth.
+    if (/\/txt\//.test(decodeURIComponent(String(url))) && init && init.method === 'PUT') {
+      fake.tokens.delete(TOKEN);
+      return Promise.resolve(new Response('{"message":"Server Error"}', { status: 502, headers: { 'content-type': 'application/json' } }));
+    }
+    return fake.fetch(url, init);
+  };
+  const gh = LC.gh.createGitHub({ fetch, auth: LC.auth.createAuth(storage, TOKEN), owner: 'tomas-pise', repo: 'lyricon-texty', dir: 'lyricon' });
+  await gh.check();
+  put(storage, song('aaaaaaaaaa', 'První'));
+  put(storage, song('bbbbbbbbbb', 'Druhá'));
+  // Převod na TXT hodí výjimku: písně se odešlou, chyba žádná.
+  const throwing = await LC.sync.createSync({ storage, provider: gh, getHref: () => HREF, txt: () => {
+    throw new Error('toTxt');
+  } }).run();
+  assert.equal(throwing.error, null);
+  assert.equal(throwing.uploaded.length, 2);
+  // Zápis TXT první písně selže (502) a token přestane platit: druhá píseň ohlásí gh-auth.
+  put(storage, song('aaaaaaaaaa', 'První', 'změna'));
+  put(storage, song('bbbbbbbbbb', 'Druhá', 'změna'));
+  const r = await LC.sync.createSync({ storage, provider: gh, getHref: () => HREF, txt: (x) => (x ? LC.text.toTxt(x) : '') }).run();
+  assert.equal(r.uploaded.length, 1);
+  assert.ok(r.error, 'chyba písně se neztratí');
+  assert.equal(r.error.code, 'gh-auth');
+});
+
+test('jiná karta drží synchronizaci (busy): automatika to zkusí znovu za 5 s, ne až za 2 min (review kola 1, bod 4)', async () => {
+  const { fake, cloud, state, storage, clock: c } = await setup();
+  put(storage, song('aaaaaaaaaa', 'Noční vlak'));
+  state.busy = true;
+  await cloud.pull();
+  await settle();
+  assert.equal(songWrites(fake), 0);
+  assert.deepEqual(c.pending(), [UI.BUSY_RETRY_MS]);
+  state.busy = false;
+  await c.advance(UI.BUSY_RETRY_MS);
+  assert.equal(songWrites(fake), 1);
+  assert.deepEqual(c.pending(), [UI.PULL_MS], 'po úspěchu zase každé 2 min');
+});
+
+test('ukazatel a patička (UX kontrola kroku 4): D1 čtečka, D2 první synchronizace, D3 knihovna, D5 offline s počtem, D6 GitHub neodpovídá, D8 limit', async () => {
+  const { fake, cloud, state, storage, clock: c } = await setup();
+  // D2 + D3: první synchronizace (at = 0) hned „Ukládám… ☁“ a knihovna „Načítám písně z GitHubu…“.
+  for (const id of ['cccccccccc', 'dddddddddd']) fake.put(FULL, 'lyricon/songs/' + id + '.lyricon', LC.sync.fileText(song(id, 'P ' + id)));
+  let mid = null;
+  fake.hooks.push(() => {
+    mid = { status: cloud.status(), loading: cloud.loading() };
+  });
+  await cloud.pull();
+  await settle();
+  assert.equal(mid.status.kind, 'saving');
+  assert.equal(mid.status.text, 'Ukládám… ☁');
+  assert.match(mid.loading, /^Načítám písně z GitHubu…/);
+  assert.equal(cloud.loading(), null, 'po první synchronizaci už ne');
+  // D1: čekání a uloženo zní pro čtečku jinak.
+  assert.equal(cloud.status().label, 'Uloženo v GitHubu');
+  put(storage, song('aaaaaaaaaa', 'Noční vlak'));
+  cloud.edited();
+  assert.equal(cloud.status().label, 'Uloženo v zařízení, do GitHubu se odešle za chvíli');
+  // D5: offline s počtem čekajících změn.
+  state.online = false;
+  await c.advance(UI.PUSH_IDLE_MS);
+  await settle();
+  assert.equal(await footerIs(cloud, '1 změna čeká na připojení'), '1 změna čeká na připojení');
+  put(storage, song('eeeeeeeeee', 'Druhá'));
+  put(storage, song('ffffffffff', 'Třetí'));
+  cloud.refresh();
+  await settle();
+  assert.equal(await footerIs(cloud, '3 změny čekají na připojení'), '3 změny čekají na připojení');
+  for (const id of ['g', 'h', 'i'].map((x) => x.repeat(10))) put(storage, song(id, 'Další'));
+  cloud.refresh();
+  await settle();
+  assert.equal(await footerIs(cloud, '6 změn čeká na připojení'), '6 změn čeká na připojení');
+  assert.equal(cloud.status().title, 'Změny se uloží do GitHubu po připojení k internetu.');
+  // Bez čekajících změn jen „Offline“.
+  state.online = true;
+  await cloud.syncNow({ quiet: true });
+  state.online = false;
+  cloud.refresh();
+  await settle();
+  assert.equal(await footerIs(cloud, 'Offline'), 'Offline');
+  // D6: GitHub neodpovídá (internet je) – jiný popisek.
+  state.online = true;
+  fake.failing = 100;
+  await cloud.pull();
+  await settle();
+  assert.equal(cloud.status().kind, 'offline');
+  assert.equal(cloud.status().title, 'GitHub teď neodpovídá. Změny se odešlou samy později.');
+  assert.equal(cloud.footer().sub, 'GitHub teď neodpovídá. Změny se odešlou samy později.');
+  fake.failing = 0;
+  // D8: limit požadavků – aplikace to zkusí sama.
+  const at = new Date(2026, 11, 26, 14, 35).getTime();
+  assert.equal(UI.runError('gh-rate', { owner: 'a', repo: 'b', branch: '' }, { retryAt: at }).text, 'Zkusím to znovu v 14:35.');
 });
