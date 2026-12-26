@@ -4,6 +4,7 @@
 
 interface LCNamespace {
   util: typeof import('./util.js');
+  tags: typeof import('./tags.js');
   model: typeof import('./model.js');
   canon: typeof import('./canon.js');
   ops: typeof import('./ops.js');
@@ -44,10 +45,14 @@ interface Song {
   a: Record<string, Variant>;
   c?: Combo[];
   ui?: UiState;
+  /** štítky (docs/url-format.md kap. 2) */
+  g?: string[];
   [extra: string]: unknown;
 }
 interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }
-interface Line { m: string; v: string[]; [extra: string]: unknown }
-interface Variant { x: string; h?: number; n?: string; nb?: string; [extra: string]: unknown }
-interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; [extra: string]: unknown }
+/** Akordy nad textem: [pozice v textu (kódové body), akord] (kap. 2a). */
+type Chords = [number, string][];
+interface Line { m: string; v: string[]; d?: number; k?: Chords; [extra: string]: unknown }
+interface Variant { x: string; h?: number; n?: string; nb?: string; hb?: string[]; k?: Chords; [extra: string]: unknown }
+interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; hb?: string[]; [extra: string]: unknown }
 interface UiState { w?: 'e' | 'f' | 'r'; s?: string; d?: string[] }

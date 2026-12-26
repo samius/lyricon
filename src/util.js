@@ -23,6 +23,10 @@
     title: 300,
     extraJson: 10000,
     extraDepth: 8,
+    /** Formát pro kapelu (docs/url-format.md kap. 2a): hlasy u srdíčka, akordy na řádek, délka akordu. */
+    voters: 20,
+    chords: 200,
+    chordText: 16,
     /** Soubor .lyricon (plán kap. 6.3). */
     fileBytes: 4 * 1024 * 1024,
   });
