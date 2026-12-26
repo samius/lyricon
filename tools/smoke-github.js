@@ -20,6 +20,7 @@ const TOKEN = 'github_pat_11TOMASSMOKE000000000000000000000';
 const TOKEN2 = 'github_pat_11TOMASSMOKENOVY0000000000000000';
 const TOKEN_B = 'github_pat_11TOMASTELEFON00000000000000000';
 const CLASSIC = 'ghp_TOMASKLASICKY0000000000000000000000';
+const CLASSIC2 = 'ghp_TOMASKLASICKYDRUHY00000000000000000';
 /** Chyby, které vypisuje prohlížeč sám u odpovědí API (404 složky, 409…), ne naše console.*. */
 const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
 
@@ -29,13 +30,17 @@ module.exports = async function smokeGithub(t) {
   const fake = new FakeGitHub();
   fake.addRepo(FULL);
   fake.addRepo('tomas-pise/verejne', { private: false });
-  fake.addToken(TOKEN, [FULL, 'tomas-pise/verejne']);
+  fake.addRepo('tomas-pise/verejne2', { private: false });
+  fake.addToken(TOKEN, [FULL, 'tomas-pise/verejne', 'tomas-pise/verejne2']);
   fake.addToken(TOKEN_B, [FULL]);
   fake.addToken(CLASSIC, '*');
+  fake.addToken(CLASSIC2, '*');
   /** Požadavky, které by šly ven (mimo 127.0.0.1 a falešné api.github.com). */
   const outside = [];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-gh-'));
   const contexts = [];
+  /** Zdržení čtení blobů (odpojení během synchronizace): { hold: Promise, seen: () => void } nebo null. */
+  let blobGate = null;
 
   /** Kontext s falešným GitHubem a hlídačem. */
   async function ghContext(opts = {}) {
@@ -45,6 +50,11 @@ module.exports = async function smokeGithub(t) {
       const req = route.request();
       const u = req.url();
       if (u.startsWith('https://api.github.com/')) {
+        if (blobGate && u.includes('/git/blobs/')) {
+          const g = blobGate;
+          g.seen();
+          await g.hold;
+        }
         const out = fake.handle({ method: req.method(), url: u, headers: req.headers(), body: req.postData() });
         return route.fulfill({ status: out.status, headers: out.headers, body: out.body });
       }
@@ -156,26 +166,52 @@ module.exports = async function smokeGithub(t) {
     check('klasický token: mezikrok „Tohle je klasický token.“ [Zpět] [Přesto použít]',
       /Tohle je klasický token\./.test(await a.textContent('.gh-section')) && (await a.isVisible('button:has-text("Zpět")')));
     await a.click('.gh-section button:has-text("Zpět")');
-    await submitForm(a, { repo: 'tomas-pise/verejne', token: TOKEN });
+    await submitForm(a, { repo: 'tomas-pise/verejne', token: TOKEN, branch: 'neni' });
     await a.waitForSelector('.gh-confirm');
     check('veřejné repo: mezikrok „Repo … je veřejné.“ [Zrušit] [Přesto připojit]',
       /Repo „tomas-pise\/verejne“ je veřejné\./.test(await a.textContent('.gh-section')) && (await a.textContent('.gh-confirm')) === 'Přesto připojit');
     await shot(a, 'g04-verejne-repo');
+    // Souhlas platí jen pro repo / token, ke kterému byl dán (review D2).
+    await a.click('.gh-confirm');
+    fe = await fieldError(a, 'branch');
+    check('veřejné repo potvrzeno, připojení selže na větvi: hláška pod Větev', /^Větev „neni“/.test(fe.text), JSON.stringify(fe));
+    await a.fill('#gh-repo', 'tomas-pise/verejne2');
+    await a.fill('#gh-branch', '');
+    await a.click('.gh-submit');
+    await a.waitForSelector('.gh-confirm');
+    check('jiné veřejné repo po potvrzení prvního: mezikrok znovu (souhlas se nepřenáší)', /Repo „tomas-pise\/verejne2“ je veřejné\./.test(await a.textContent('.gh-section')));
     await a.click('.gh-section button:has-text("Zrušit")');
+    await a.fill('#gh-repo', 'tomas-pise/neni');
+    await a.fill('#gh-token', CLASSIC);
+    await a.click('.gh-submit');
+    await a.waitForSelector('.gh-confirm');
+    await a.click('.gh-confirm');
+    await fieldError(a, 'repo');
+    await a.fill('#gh-token', CLASSIC2);
+    await a.click('.gh-submit');
+    await a.waitForSelector('.gh-confirm', { timeout: 5000 }).catch(() => {});
+    check('jiný klasický token po potvrzení prvního: mezikrok znovu', /Tohle je klasický token\./.test(await a.textContent('.gh-section')));
+    await a.click('.gh-section button:has-text("Zpět")');
     check('nic z toho nic neuložilo (token ani nastavení)', await a.evaluate(`localStorage.getItem('lyricon:gh-auth') === null && localStorage.getItem('lyricon:sync') === null`));
     check('chybné pokusy nic nezapsaly do repa', fake.commits.length === 0, JSON.stringify(fake.commits));
 
     // Připojení.
     await submitForm(a, { repo: 'https://github.com/tomas-pise/lyricon-texty', token: '  ' + TOKEN + '\n' });
     await a.waitForSelector('.gh-done', { timeout: 10000 });
-    const resA = await a.textContent('.gh-section');
+    const resA = await a.textContent('dialog.storage-dialog');
     check('připojeno: „GitHub je připojený“, kam se ukládá, „Z tohoto zařízení uloženy 2 písně.“',
       /GitHub je připojený/.test(resA) && /✓ Písně se ukládají do tomas-pise\/lyricon-texty \(složka lyricon\)\./.test(resA) && /Z tohoto zařízení uloženy 2 písně\./.test(resA), resA);
+    const resView = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const vis = (e) => !!(e && e.offsetParent); return { h2: d.querySelector('h2').textContent, h3: [...d.querySelectorAll('.gh-section h3')].length, backup: vis(d.querySelector('.backup-section')), primary: [...d.querySelectorAll('button.primary')].filter(vis).map((b) => b.textContent), focus: document.activeElement.className }; })()`);
+    check('výsledek nahradí obsah dialogu: nadpis „GitHub je připojený“, záloha a Zavřít skryté, jediné hlavní tlačítko Hotovo (s fokusem)',
+      resView.h2 === 'GitHub je připojený' && resView.h3 === 0 && !resView.backup && resView.primary.join('|') === 'Hotovo' && /gh-done/.test(resView.focus), JSON.stringify(resView));
     await shot(a, 'g05-vysledek');
     check('v repu README ve složce a jeden soubor na píseň (songs/<id>.lyricon), commity s názvem písně',
       files().length === 3 && files().includes('lyricon/README.md') && files().filter((f) => /^lyricon\/songs\/[0-9a-z]+\.lyricon$/.test(f)).length === 2 &&
       fake.commits.some((c) => c.message === 'lyricon: Noční vlak') && fake.commits.some((c) => c.message === 'lyricon: Zimní'), JSON.stringify(files()));
     await a.click('.gh-done');
+    await waitFor(a, "!document.querySelector('dialog[open]')", 3000);
+    check('Hotovo dialog zavře', true);
+    await openDialog(a);
     await waitFor(a, `/Uloženo v GitHubu/.test(document.querySelector('.gh-when').textContent)`);
     const conA = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { when: d.querySelector('.gh-when').textContent, repo: d.querySelector('.gh-repo').textContent, text: d.textContent, href: d.querySelector('.gh-web').href, target: d.querySelector('.gh-web').target, backup: !!d.querySelector('.backup-section').offsetParent, focus: document.activeElement.className }; })()`);
     check('připojeno: „☁✓ Uloženo v GitHubu dnes …“, repo a složka, Otevřít na GitHubu (nová karta), Vyměnit token, Odpojit a zapomenout token, záloha zůstává',
@@ -195,6 +231,8 @@ module.exports = async function smokeGithub(t) {
     await closeDialog(a);
     const footA = await a.evaluate(`(() => { const f = document.querySelector('#library .lib-foot'); return { title: f.querySelector('.lib-storage-title').textContent, sync: f.querySelector('.lib-sync') && f.querySelector('.lib-sync').textContent }; })()`);
     check('patička knihovny: „☁ GitHub · uloženo dnes …“ + Synchronizovat teď', /^☁ GitHub · uloženo dnes \d+:\d\d$/.test(footA.title) && footA.sync === 'Synchronizovat teď', JSON.stringify(footA));
+    const footBox = await a.evaluate(`(() => { const t = document.querySelector('#library .lib-storage-title').getBoundingClientRect(); const b = document.querySelector('#library .lib-sync'); const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { gap: Math.round(r.top - t.bottom), border: cs.borderTopWidth + ' ' + cs.borderTopStyle }; })()`);
+    check('patička: Synchronizovat teď hned pod řádkem GitHubu (mezera ≤ 16 px) a s rámečkem jako tlačítko', footBox.gap <= 16 && footBox.border === '1px solid', JSON.stringify(footBox));
     await shot(a, 'g07-paticka');
 
     // ---------- B: druhé zařízení – sloučení, úpravy, souběh, smazání ----------
@@ -207,7 +245,7 @@ module.exports = async function smokeGithub(t) {
     check('druhé zařízení: sloučení – „Z GitHubu přidány 2 písně.“ a „Z tohoto zařízení uložena 1 píseň.“, nic se nesmazalo',
       /Z GitHubu přidány 2 písně\./.test(resB) && /Z tohoto zařízení uložena 1 píseň\./.test(resB) && files().length === 4, resB);
     await b.click('.gh-done');
-    await closeDialog(b);
+    await waitFor(b, "!document.querySelector('dialog[open]')", 3000);
     check('druhé zařízení: v knihovně všechny 3 písně', (await libTitles(b)).join('|') === 'Jarní|Noční vlak|Zimní', (await libTitles(b)).join('|'));
     await b.click('#library .song-open:has-text("Zimní")');
     await b.click('.line .text');
@@ -286,6 +324,8 @@ module.exports = async function smokeGithub(t) {
     await waitFor(a, `!!document.querySelector('.gh-problem') && /nepodařilo přečíst/.test(document.querySelector('.gh-section').textContent)`);
     check('poškozený soubor v repu: „1 soubor v repu se nepodařilo přečíst (zzzzzzzzzz.lyricon).“ v dialogu i v liště, nic se nesmazalo',
       /1 soubor v repu se nepodařilo přečíst \(zzzzzzzzzz\.lyricon\)\./.test(await a.textContent('.gh-section')) && /nepodařilo přečíst/.test(await toastText(a)) && fake.text(FULL, 'lyricon/songs/zzzzzzzzzz.lyricon') === 'tohle není píseň');
+    const boldBroken = await a.evaluate(`[...document.querySelectorAll('.gh-section .gh-problem strong')].map((e) => e.textContent).join('|')`);
+    check('poškozený soubor: tučně jen začátek „⚠ 1 soubor v repu se nepodařilo přečíst“', boldBroken === '⚠ 1 soubor v repu se nepodařilo přečíst', boldBroken);
     await shot(a, 'g10-poskozeny-soubor');
     await ctxA.setOffline(true);
     await waitFor(a, `document.querySelector('.gh-sync').disabled`);
@@ -316,15 +356,39 @@ module.exports = async function smokeGithub(t) {
     check('odpojeno: token ani lyricon:sync* v úložišti nejsou, písně zůstaly, patička zase „Písně jsou jen v tomto prohlížeči.“',
       afterA.keys.length === 0 && afterA.songs === 3 && afterA.foot === '☁ Úložiště a záloha' + 'Písně jsou jen v tomto prohlížeči.' && afterA.start, JSON.stringify(afterA));
     await closeDialog(a);
+    // Odpojení během synchronizace (review B1, D1): B synchronizuje a čtení blobu nové písně čeká;
+    // druhá karta téhož prohlížeče mezitím odpojí a smaže písně.
+    const { page: b2, errors: errB2 } = await open(ctxB, fileUrl);
+    const fileText = await b.evaluate(`LC.sync.fileText(Object.assign({}, lyriconDebug.song(), { id: 'nnnnnnnnnn', t: 'Zdržená' }))`);
+    fake.put(FULL, 'lyricon/songs/nnnnnnnnnn.lyricon', fileText);
+    /** @type {() => void} */
+    let seen = () => {};
+    const seenP = new Promise((r) => (seen = r));
+    /** @type {() => void} */
+    let release = () => {};
+    blobGate = { hold: new Promise((r) => (release = r)), seen };
+    await b.click('#library .lib-sync');
+    await seenP;
     await openDialog(b);
-    await b.click('.gh-disconnect');
-    await b.check('.gh-delete-songs');
-    check('Smazat písně i z tohoto zařízení: červené „Odpojit a smazat“', (await b.textContent('.gh-do-disconnect')) === 'Odpojit a smazat' && (await b.getAttribute('.gh-do-disconnect', 'class')).includes('danger'));
-    await b.click('.gh-do-disconnect');
-    await waitFor(b, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
-    check('odpojit a smazat: v prohlížeči žádná píseň ani token, v repu písně zůstaly',
-      await b.evaluate(`Object.keys(localStorage).every((k) => !k.startsWith('lyricon:song:') && !k.startsWith('lyricon:sync') && k !== 'lyricon:gh-auth') && document.querySelectorAll('#library .song').length === 0`) && files().length >= 4);
-    check('GitHub A/B: bez chyb konzole', errorsOf(errA).length === 0 && errorsOf(errB).length === 0, [...errorsOf(errA), ...errorsOf(errB)].join(' | '));
+    const busyB = await b.evaluate(`({ dis: document.querySelector('.gh-disconnect').disabled, when: document.querySelector('.gh-when').textContent })`);
+    check('během synchronizace je Odpojit a zapomenout token neaktivní', busyB.dis && /Synchronizuji/.test(busyB.when), JSON.stringify(busyB));
+    await shot(b, 'g14-odpojit-behem-synchronizace');
+    await closeDialog(b);
+    await openDialog(b2);
+    await b2.click('.gh-disconnect');
+    await b2.check('.gh-delete-songs');
+    check('Smazat písně i z tohoto zařízení: červené „Odpojit a smazat“', (await b2.textContent('.gh-do-disconnect')) === 'Odpojit a smazat' && (await b2.getAttribute('.gh-do-disconnect', 'class')).includes('danger'));
+    await b2.click('.gh-do-disconnect');
+    await waitFor(b2, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
+    await waitFor(b, `!document.querySelector('#library .lib-sync') && /jen v tomto prohlížeči/.test(document.querySelector('#library .lib-storage').textContent)`);
+    check('první karta se dozví o odpojení v jiné kartě (patička bez GitHubu)', true);
+    blobGate = null;
+    release();
+    await b.waitForTimeout(800);
+    const leftB = await b.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('lyricon:song:') || k.startsWith('lyricon:sync') || k === 'lyricon:gh-auth')`);
+    check('odpojit a smazat v jiné kartě během zdrženého čtení blobu: v prohlížeči žádná píseň, záznam ani token ani po doběhnutí čtení, v repu písně zůstaly',
+      leftB.length === 0 && (await b2.evaluate(`document.querySelectorAll('#library .song').length`)) === 0 && files().length >= 5, leftB.join(', '));
+    check('GitHub A/B: bez chyb konzole', errorsOf(errA).length === 0 && errorsOf(errB).length === 0 && errorsOf(errB2).length === 0, [...errorsOf(errA), ...errorsOf(errB), ...errorsOf(errB2)].join(' | '));
 
     // ---------- obnova po smazaném prohlížeči + persist() přes http ----------
     const ctxC = await ghContext();
@@ -338,10 +402,12 @@ module.exports = async function smokeGithub(t) {
     const { page: c, errors: errC } = await open(ctxC, `http://127.0.0.1:${port}/sub/dir/index.html`);
     await submitForm(c, { repo: FULL, token: TOKEN_B });
     await c.waitForSelector('.gh-done', { timeout: 10000 });
-    check('prázdný prohlížeč: po vložení tokenu se všechno obnoví z repa (3 písně, poškozený soubor se nestáhne)',
-      /Z GitHubu přidány 3 písně\./.test(await c.textContent('.gh-section')) && /nepodařilo přečíst/.test(await c.textContent('.gh-section')), await c.textContent('.gh-section'));
+    check('prázdný prohlížeč: po vložení tokenu se všechno obnoví z repa (4 písně vč. Zdržené, poškozený soubor se nestáhne)',
+      /Z GitHubu přidány 4 písně\./.test(await c.textContent('.gh-section')) && /nepodařilo přečíst/.test(await c.textContent('.gh-section')), await c.textContent('.gh-section'));
     check('persist(): žádost z kliknutí na Připojit tokenem', (await c.evaluate('window.__persist.calls')) === 1);
     await c.click('.gh-done');
+    await waitFor(c, "!document.querySelector('dialog[open]')", 3000);
+    await openDialog(c);
     await waitFor(c, `/Nevadí/.test(document.querySelector('.persist-hint').textContent)`);
     check('Toto zařízení (nepovolené, GitHub připojený): „Nevadí – písně jsou uložené v GitHubu.“', (await c.textContent('.persist-hint')) === 'Nevadí – písně jsou uložené v GitHubu.');
     await shot(c, 'g12-nevadi-github');
@@ -363,6 +429,12 @@ module.exports = async function smokeGithub(t) {
     const phone = await ph.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog').getBoundingClientRect(); const els = [...document.querySelectorAll('.storage-dialog button, .storage-dialog .gh-input, .storage-dialog summary')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)); return { w: Math.round(d.width), vw: innerWidth, minH: Math.min(...els), sw: document.querySelector('dialog.storage-dialog').scrollWidth <= innerWidth }; })()`);
     check('telefon: formulář na celou šířku, tlačítka, pole i rozbalovací ≥ 44 px, nic nepřetéká do šířky', phone.w === phone.vw && phone.minH >= 44 && phone.sw, JSON.stringify(phone));
     await shot(ph, 'g13-telefon-formular');
+    const arrow = async () => ph.evaluate(`[...document.querySelectorAll('.gh-guide summary, .gh-adv summary')].map((e) => getComputedStyle(e, '::before').content).join('|')`);
+    const closedArrows = await arrow();
+    await ph.tap('.gh-adv summary');
+    const openArrows = await arrow();
+    await ph.tap('.gh-adv summary');
+    check('telefon: Návod a Pokročilé mají šipku ▸, rozbalené ▾', /^"▸"( \/ "")?\|"▸"( \/ "")?$/.test(closedArrows) && /\|"▾"/.test(openArrows), closedArrows + ' → ' + openArrows);
     check('telefon: bez chyb konzole', errorsOf(errP).length === 0, errorsOf(errP).join(' | '));
 
     check('nic nešlo ven: žádný požadavek mimo 127.0.0.1 a falešné api.github.com', outside.length === 0, outside.join(' | '));
