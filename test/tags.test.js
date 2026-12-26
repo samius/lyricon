@@ -15,6 +15,10 @@ test('čištění: mezery, úvodní #, čárka a konce řádků; diakritika a em
   assert.equal(G.clean('rozepsáno 🎸'), 'rozepsáno 🎸');
   assert.equal(G.clean('café'), 'café', 'NFC');
   assert.equal(G.clean(',#'), '', 'samotný # není štítek');
+  assert.equal(G.clean('# #x'), 'x', 'úvodní # a mezery opakovaně');
+  assert.equal(G.clean('# # #'), '');
+  for (const x of ['# #x', ' ## # a#b ', '#', 'a  b', ', # ,x']) assert.equal(G.clean(G.clean(x)), G.clean(x), 'clean je idempotentní: ' + x);
+  assert.deepEqual(G.normalizeList(['# #x', 'x']), ['x'], 'po vyčištění stejný štítek jen jednou');
 });
 
 test('limity: 30 znaků (emoji = 1 znak) a 10 štítků; duplicity bez ohledu na velikost písmen', () => {

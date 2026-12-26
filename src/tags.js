@@ -31,7 +31,8 @@
       .replace(/[\u0000-\u001f\u007f\u2028\u2029,]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/^#+\s*/, '');
+      // Úvodní # i mezery opakovaně („# #x“ → „x“), aby clean(clean(x)) === clean(x).
+      .replace(/^[#\s]+/, '');
   }
 
   /** Štítek zkrácený na limit (pro data z odkazu: delší se zkrátí bez hlášky). @param {unknown} s */
