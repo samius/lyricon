@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
-const { dist, MARK, CF_HEADERS } = require('../tools/dist.js');
+const { dist, MARK, CF_HEADERS, CF_ROUTES } = require('../tools/dist.js');
 const LC = require('./load.js');
 const { ORDER } = LC;
 
@@ -22,10 +22,11 @@ test('všechny soubory pro web existují a jsou to soubory', () => {
   for (const f of webFiles()) assert.ok(fs.statSync(path.join(root, f)).isFile(), f);
 });
 
-test('index.html odkazuje jen na soubory pro web a načítá každý skript ze src/', () => {
+test('index.html odkazuje jen na soubory pro web a načítá každý skript ze src/ a config.js (jako první)', () => {
   const files = new Set(webFiles());
   for (const r of htmlRefs) assert.ok(files.has(r), 'index.html odkazuje na ' + r + ', který není v seznamu pro web');
-  const srcJs = webFiles().filter((f) => f.startsWith('src/'));
+  assert.equal(scripts[0], 'config.js', 'config.js se načítá před ostatními skripty (tech 7)');
+  const srcJs = webFiles().filter((f) => f.startsWith('src/') || f === 'config.js');
   assert.deepEqual([...srcJs].sort(), [...scripts].sort(), 'každý src/*.js má být v index.html (a nic navíc)');
 });
 
@@ -238,13 +239,14 @@ test('npm run dist odmítne kořen disku, repo a nad ním i cizí neprázdnou sl
   }
 });
 
-test('npm run dist:cloudflare: výstup = soubory pro web + _headers (bez značky), hlavičky = CSP z index.html + nginx', () => {
+test('npm run dist:cloudflare: výstup = soubory pro web + _headers + _routes.json (bez značky), hlavičky = CSP z index.html + nginx', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
   try {
     const walk = (/** @type {string} */ dir, d = dir) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir, path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join('/')]));
     const { dir, files } = dist(path.join(out, 'cf'), { cloudflare: true });
-    assert.deepEqual(walk(dir).sort(), [...webFiles(), CF_HEADERS].sort());
-    assert.deepEqual(files.sort(), [...webFiles(), CF_HEADERS].sort());
+    assert.deepEqual(walk(dir).sort(), [...webFiles(), CF_HEADERS, CF_ROUTES].sort());
+    assert.deepEqual(files.sort(), [...webFiles(), CF_HEADERS, CF_ROUTES].sort());
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, CF_ROUTES), 'utf8')).include, ['/auth/*']);
     dist(dir, { cloudflare: true }); // opakovaně do stejné složky (bez značky, jen soubory pro web + _headers)
     dist(dir); // a zpět na běžný dist
     assert.ok(fs.existsSync(path.join(dir, MARK)));

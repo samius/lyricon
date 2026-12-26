@@ -314,9 +314,9 @@ module.exports = async function smokeGithub(t) {
     await openDialog(a);
     check('dialog: oranžový rámeček s hláškou a Vyměnit token', /GitHub token přestal fungovat\. Písně se ukládají jen do zařízení\./.test(await a.textContent('.gh-problem')));
     await shot(a, 'g09-token-nefunguje');
+    check('token nefunguje: Synchronizovat teď vypnuté v dialogu i v knihovně (kontrola přihlášení D2)', await a.evaluate(`document.querySelector('.gh-sync').disabled && document.querySelector('#library .lib-sync').disabled`));
     await closeDialog(a);
-    await a.click('#library .lib-sync');
-    await waitFor(a, `/GitHub token přestal fungovat/.test(document.querySelector('#toast').textContent)`);
+    // Synchronizovat teď je vypnuté (D2): Vyměnit token z lišty, která chybu ohlásila (zůstává do akce).
     await a.click('#toast button:has-text("Vyměnit token")');
     await a.waitForSelector('dialog.storage-dialog[open] #gh-token');
     check('Vyměnit token z lišty: dialog jen s polem Token, fokus v něm', (await a.evaluate('document.activeElement.id')) === 'gh-token' && !(await a.isVisible('#gh-repo')));

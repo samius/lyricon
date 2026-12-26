@@ -50,6 +50,9 @@
 //     ukazatel v hlavičce (desktop/telefon), přenačtení otevřené písně, souběh = kopie s lištou, smazání jinde,
 //     offline/online, průběh 40 písní, TXT vedle písně, smazaná píseň v jiné kartě, štítek ze zálohy,
 //     persist() ve Firefoxu. Jen sekce 22: SMOKE_ONLY=22.
+//  23. v1.1 kroky 5–6 (tools/smoke-login.js): přihlášení přes GitHub App proti falešnému GitHubu a skutečné
+//     Pages Function (server/github-auth.mjs) – zrušení, 0 instalací, žádné repo, výběr, veřejné repo, chyba
+//     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -301,7 +304,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2733,6 +2736,8 @@ async function main() {
     await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 22. v1.1 krok 4: automatická synchronizace (falešný GitHub) ----------
     await require('./smoke-sync.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 23. v1.1 kroky 5–6: přihlášení přes GitHub App (falešný GitHub + Pages Function) ----------
+    await require('./smoke-login.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

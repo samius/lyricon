@@ -3,6 +3,7 @@
 // (v prohlížeči přes <script defer>, v Node přes require).
 
 interface LCNamespace {
+  config: typeof import('../config.js');
   util: typeof import('./util.js');
   tags: typeof import('./tags.js');
   tagui: typeof import('./tagui.js');

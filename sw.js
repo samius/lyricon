@@ -5,10 +5,11 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '09200c6826ee';
+const VERSION = '0342ff83faa1';
 const FILES = [
   './',
   'app.css',
+  'config.js',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -73,6 +74,8 @@ self.addEventListener('fetch', (event) => {
   const scope = new URL(self.registration.scope);
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const rel = url.pathname.slice(scope.pathname.length);
+  // Přihlašovací služba (/auth/*, Pages Functions) jde vždy na server, nikdy do cache.
+  if (url.pathname.startsWith('/auth/')) return;
   // Stránka aplikace (s jakýmkoli fragmentem – ten se sem neposílá) = index.html z cache.
   const isIndex = req.mode === 'navigate' && (rel === '' || rel === 'index.html');
   event.respondWith(

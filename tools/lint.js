@@ -3,6 +3,8 @@
 // v1.1 (tech v2.0 kap. 5.9, 10.1): token GitHubu (klíč lyricon:gh-auth, předpony tokenů) jen
 // v auth.js, síť (fetch) jen v gh.js, žádné console.* v src/.
 // v1.2 krok 3: WebSocket (spojení s mostem lyricon-mcp) jen v aiconnect.js.
+// v1.1 kroky 5+6: fetch i v auth.js (jen /auth/github/* na vlastním původu); přihlašovací služba
+// (server/, functions/) bez console.*.
 // v1.2 (tech v1.2 kap. 2.1): v mostu mcp/*.js patří stdout jen MCP – žádné console.* ani
 // process.stdout.write (logy přes process.stderr, odpovědi jen serveStdio v mcp.js).
 'use strict';
@@ -28,7 +30,8 @@ const JS_RULES = [
 /** Pravidla jen pro některé soubory: [vzor, název, soubory, kde je to dovolené]. */
 const ONLY_IN = [
   [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
-  [/\bfetch\s*\(/, 'fetch mimo gh.js', ['gh.js']],
+  // auth.js: jen přihlašovací služba na vlastním původu (/auth/github/*, tech 10.1).
+  [/\bfetch\s*\(/, 'fetch mimo gh.js a auth.js', ['gh.js', 'auth.js']],
   // v1.2 krok 3: spojení s lyricon-mcp jen v aiconnect.js (a jen na 127.0.0.1).
   [/\bWebSocket\b/, 'WebSocket mimo aiconnect.js', ['aiconnect.js']],
 ];
@@ -36,6 +39,12 @@ const ONLY_IN = [
 const MCP_RULES = [
   [/\bconsole\s*\./, 'console.* v mostu (stdout patří MCP, logy na stderr)'],
   [/\bprocess\.stdout\.write\b/, 'process.stdout.write v mostu (odpovědi jen přes serveStdio)'],
+];
+
+/** Přihlašovací služba (server/, functions/): nic do logu – ani kód, ani token (tech 6.3). */
+const SERVER_RULES = [
+  [/\bconsole\s*\./, 'console.* v přihlašovací službě (nic se neloguje)'],
+  [/\beval\s*\(|\bnew\s+Function\b/, 'eval / new Function'],
 ];
 
 const HTML_RULES = [
@@ -67,6 +76,17 @@ function check() {
   const mcp = path.join(root, 'mcp');
   for (const f of fs.readdirSync(mcp).filter((f) => f.endsWith('.js'))) scan(path.join(mcp, f), MCP_RULES, true);
   scan(path.join(root, 'index.html'), HTML_RULES, false);
+  scan(path.join(root, 'config.js'), JS_RULES, true);
+  for (const f of fs.readdirSync(path.join(root, 'server')).filter((f) => /\.m?js$/.test(f))) scan(path.join(root, 'server', f), SERVER_RULES, true);
+  /** @param {string} dir */
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.m?js$/.test(e.name)) scan(p, SERVER_RULES, true);
+    }
+  };
+  walk(path.join(root, 'functions'));
   return problems;
 }
 
@@ -74,7 +94,7 @@ if (require.main === module) {
   const problems = check();
   for (const p of problems) console.error(`${p.file}:${p.line}: zakázané ${p.rule}`);
   if (problems.length) process.exit(1);
-  console.log('lint: zakázaná API nenalezena (src/*.js, mcp/*.js, index.html)');
+  console.log('lint: zakázaná API nenalezena (src/*.js, mcp/*.js, index.html, config.js, server/, functions/)');
 }
 
-module.exports = { check, JS_RULES, HTML_RULES, MCP_RULES, ONLY_IN };
+module.exports = { check, JS_RULES, HTML_RULES, MCP_RULES, SERVER_RULES, ONLY_IN };
