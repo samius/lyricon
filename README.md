@@ -15,6 +15,9 @@ testy nad falešným poskytovatelem `test/fake-provider.js`); aplikace ji zatím
 `lyricon-mcp` a WebMCP; aplikace je zatím nevystavuje), štítky písně jako data (pole `g`, filtr v nástrojích,
 UI přijde později) a formát pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – jen schéma, viz
 [docs/url-format.md](docs/url-format.md) kap. 2a).
+**v1.2 krok 2:** most `lyricon-mcp` ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
+a Claude Desktop, spojení s otevřenou kartou přes WebSocket jen na 127.0.0.1, párování jednorázovým kódem;
+tlačítko *Připojit AI* v aplikaci přijde v kroku 3.
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
@@ -269,14 +272,17 @@ na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / �
 ## Testy
 
 Potřeba Node.js 22. Aplikace nemá žádné závislosti; vývojové jsou `typescript` (jen kontrola JSDoc)
-a `playwright-core` (smoke test).
+a `playwright-core` (smoke test). Most `mcp/` je samostatný balíček s jedinou závislostí `ws` (testy mostu
+běží v `npm test`, proto i `npm run mcp:install`).
 
 ```sh
 npm install
+npm run mcp:install   # npm ci ve složce mcp/ (ws pro most a jeho testy)
 npm run lint    # tsc --checkJs nad src/ + kontrola zakázaných API (innerHTML, eval…)
 npm test        # unit testy (node:test), bez prohlížeče: model, kodek, validace, úložiště, ukázka,
                 # seznam souborů pro web, manifest a ikony, service worker (instalace, aktivace, fetch), dist,
-                # akce pro AI, štítky, formát pro kapelu
+                # akce pro AI, štítky, formát pro kapelu; most lyricon-mcp (mcp/test/: falešný MCP klient
+                # + falešná aplikace přes WebSocket, Origin/Host, párování, resume, timeouty, porty)
 npm run smoke   # headless Chromium, ~1–1,5 min (na atlasu: nice -n 19 npm run smoke);
                 # SMOKE_SHOTS=<složka> uloží screenshoty, při výjimce diagnostika do smoke-out/fail-<čas>/
 ```
@@ -306,6 +312,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | v1.1: záloha knihovny → smazaná data → obnovení, nic nechybí; obnovení do plné knihovny nic nepřepíše | smoke 18 (záloha → nový profil → obnovení, stejný obsah; podruhé nic nového; změněná píseň + záloha → kopie; soubor s písní a cizí soubor v obou vstupech); unit `backup` |
 | v1.1: trvalé úložiště | smoke 18 (http s podvrženým `navigator.storage`: nežádá se při spuštění, žádost při první úpravě a stažení zálohy, řádek Toto zařízení, jednorázová lišta, `file://` bez řádku); unit `persist` |
 | v1.2 krok 1: akce pro AI (čtení, vytvoření, úpravy s `baseHash`, štítky, smazání s potvrzením), štítky v odkazu / souboru / synchronizaci, formát pro kapelu, duplikát se při synchronizaci neslučuje | unit `actions`, `tags`, `band-format`, `sync` (R1); aplikace akce zatím nevystavuje, smoke beze změny |
+| v1.2 krok 2: most lyricon-mcp – MCP přes stdio, Origin/Host, párování kódem (vypršení, 5 pokusů), resume, jedna karta, zavřená aplikace, timeouty, omezení, porty, konec stdin | unit `mcp/test/bridge.test.js` (most v procesu + falešná aplikace), `mcp/test/mcp.test.js` (skutečný proces `mcp/index.js` se stdio klientem), `test/mcp-package` (aplikace bez závislostí); aplikace se zatím nepřipojuje, smoke beze změny |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
@@ -391,7 +398,8 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
 | `tools/` | `smoke.js` (+ `smoke-github.js`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
-| `mcp/tools.json` | definice nástrojů pro most `lyricon-mcp` (generované z `src/actions.js`) |
+| `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
+| `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |
 | `docs/url-format.md` | formát odkazu |
 
