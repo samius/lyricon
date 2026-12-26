@@ -2237,7 +2237,7 @@ async function main() {
       await u.waitForSelector('dialog.help-dialog[open]');
       const helpRows = await u.locator('.help-dialog tbody tr').count();
       const helpText = await u.textContent('.help-dialog');
-      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 13 && /Alt\+U/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
+      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 14 && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
       await shot(u, 'd34-napoveda-zkratek');
       await u.keyboard.press('Escape');
       await waitFor(u, "!document.querySelector('dialog[open]')", 3000);
