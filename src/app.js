@@ -207,8 +207,8 @@
     openSong: (id) => void switchTo(id),
     openId: () => (dirty ? song().id : null),
     txt: (s) => T.toTxt(s),
+    // Podpis knihovny obsahuje patičku i syncing, takže se překreslí, jen když se něco změnilo.
     onChange: () => {
-      librarySig = '';
       renderLibrary();
       paintStatus(store.status);
       if (document.querySelector('.storage-dialog .persist-row')) void paintPersist();
@@ -306,10 +306,15 @@
     const text = kind === 'saving' && st.kind !== 'saving' ? 'Ukládám… ☁' : st.text;
     el.dataset.kind = kind;
     el.title = st.title;
-    el.setAttribute('aria-label', text.replace(/[☁✓⚠]/g, '').trim() + (kind === 'error' ? ' – ' + st.title : '') + '. Úložiště a záloha');
+    // Čtečka: vlastní text stavu (čekání ≠ uloženo v GitHubu, D1), jen místní ukládání podle textu.
+    const label = kind === st.kind ? st.label : text.replace(/[☁✓⚠]/g, '').trim();
+    el.setAttribute('aria-label', label + (kind === 'error' ? ' – ' + st.title : '') + '. Úložiště a záloha');
     const icon = kind === 'error' ? '⚠' : kind === 'offline' ? '☁⨯' : '';
     el.replaceChildren(h('span', { className: 'cloud-text', text }), h('span', { className: 'cloud-icon', 'aria-hidden': 'true', text: icon }));
-    if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : 'GitHub zase ukládá.');
+    // Z chyby do offline neříkat „zase ukládá“ (D7).
+    if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') {
+      announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : kind === 'offline' ? 'Jsi offline, změny počkají v zařízení.' : 'GitHub zase ukládá.');
+    }
     cloudKind = kind;
   }
   /** Oznámení čtečce (aria-live jen při přechodu do chyby a z ní). @param {string} text */
@@ -416,13 +421,44 @@
    * nesmí další úpravou uložit zpět. Neuložený stav se zahodí, otevře se prázdná píseň a lišta řekne proč.
    */
   function goneElsewhere() {
-    const t = T.songTitle(song());
+    const cur = song();
+    const t = T.songTitle(cur);
+    // Příčina (review kroku 4, bod 6): kopie z odkazu sloučená synchronizací v jiné kartě s původní
+    // písní, smazání na jiném zařízení (synchronizace v jiné kartě smazala i záznam, který píseň
+    // měla), jinak smazání v jiné kartě (knihovna, Odpojit a smazat).
+    const into = cur.f && cur.o && store.urlOf(cur.o) !== null ? cur.o : null;
+    const device = !into && openRec !== null && !isDeletedRec(openRec) && readRec(cur.id) === null;
     store.drop();
     globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     loadSong(M.createSong(), { dirty: false });
     render();
     void refreshLibrary();
-    notice('Píseň „' + t + '“ mezitím smazala jiná karta. Další úpravy by se neuložily, proto je otevřená nová prázdná píseň.', { kind: 'gone' });
+    if (into) {
+      notice('Píseň „' + t + '“ je stejná jako píseň v GitHubu, proto se sloučila s ní a tady se zavřela.', {
+        kind: 'gone',
+        actions: [{ label: 'Otevřít', run: () => void switchTo(into) }],
+      });
+    } else if (device) notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.', { kind: 'gone' });
+    else notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone' });
+  }
+
+  /**
+   * Záznam synchronizace otevřené písně, jak ho tato karta naposledy viděla (goneElsewhere podle
+   * něj pozná smazání na jiném zařízení: událost smazání písně přijde dřív než smazání záznamu).
+   * @type {string | null}
+   */
+  let openRec = null;
+  /** @param {string} id */
+  function readRec(id) {
+    return cloudStorage ? cloudStorage.getItem(LC.sync.REC_PREFIX + id) : null;
+  }
+  /** @param {string} rec */
+  function isDeletedRec(rec) {
+    try {
+      return !!JSON.parse(rec).d;
+    } catch {
+      return false;
+    }
   }
 
   /** Jiná karta uložila otevřenou píseň a tato nemá nic rozepsaného: nabídnout načtení. */
@@ -510,12 +546,12 @@
   function setUi(ui) {
     if (shown !== loaded) return;
     history.setUi(LC.ops.apply(song(), { type: 'setUi', ui }).song);
-    if (dirty) persistLater();
+    if (dirty) persistLater(true);
   }
 
-  /** Naplánuje uložení otevřené písně. */
-  function persistLater() {
-    store.schedule(song());
+  /** Naplánuje uložení otevřené písně. `ui`: jen pohled nebo výběr. @param {boolean} [ui] */
+  function persistLater(ui) {
+    store.schedule(song(), { ui });
     if (leaving) store.detach();
   }
 
@@ -1532,7 +1568,8 @@
     if (!lib.size) tagFilter.open = false;
     const items = library.filter((x) => !filt.active || filt.hits.has(x.id) || x.id === cur.id);
     const foot = cloud && cloud.footer();
-    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
+    const loadingLib = cloud ? cloud.loading() : null;
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
     // Fokus v knihovně (čip filtru, Zrušit) přežije překreslení.
@@ -1594,7 +1631,10 @@
           ]);
         }))]
         // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru (UX kontrola štítků 1).
-        : filt.active ? [] : [h('div', { className: 'lib-empty' }, [
+        : filt.active ? []
+          // První stahování z GitHubu: písně teprve přijdou, ne prázdný stav s ukázkou (D3).
+          : loadingLib ? [h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])]
+          : [h('div', { className: 'lib-empty' }, [
           h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
           h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', onclick: () => void openDemo() }),
         ])]),
@@ -1774,6 +1814,7 @@
     loaded++;
     leaving = false;
     history = LC.history.createHistory(s);
+    openRec = readRec(s.id);
     dirty = opts.dirty !== false;
     fresh = null;
     undoable = null;
@@ -3556,6 +3597,7 @@
    * kopií a „změněno na jiném zařízení“ přijdou v kroku 4). @param {Awaited<ReturnType<ReturnType<typeof LC.sync.createSync>['run']>>} res
    */
   async function synced(res) {
+    openRec = readRec(song().id);
     await refreshLibrary();
     if (!dirty) return;
     const id = song().id;
@@ -3584,7 +3626,9 @@
    */
   async function remoteUpdate(id) {
     remoteChanged.add(id);
-    const typing = Date.now() - lastEdit < TYPING_MS || composing;
+    // Čekající změna obsahu (i úprava od AI, která lastEdit nenastavuje) se nesmí zahodit: stejně
+    // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii (review kroku 4, bod 2).
+    const typing = Date.now() - lastEdit < TYPING_MS || composing || store.contentPending;
     if (typing) {
       notice('Píseň se mezitím změnila na jiném zařízení.', {
         kind: 'elsewhere',
@@ -3592,8 +3636,8 @@
       });
       return;
     }
-    // Čeká jen změna pohledu nebo výběru (úpravy starší než pár sekund už jsou zapsané, novější =
-    // typing): zahodit, jinak by její zápis udělal z písně kopii.
+    // Čeká jen změna pohledu nebo výběru (změna obsahu = typing výše): zahodit, jinak by její zápis
+    // udělal z písně kopii.
     if (!store.idle) store.drop();
     await reloadRemote(id);
   }
@@ -3827,6 +3871,7 @@
     addEventListener('storage', (e) => {
       // GitHub připojený / odpojený / jinak nastavený v jiné kartě (nastavení, token).
       if (cloud) cloud.storageChanged(e.key);
+      if (e.key === LC.sync.REC_PREFIX + song().id) openRec = e.newValue;
       if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
       if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
       // Otevřenou píseň smazala jiná karta: neukládat ji zpět (ani jako kopii).
