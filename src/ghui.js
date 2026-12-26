@@ -217,10 +217,21 @@
 
     function provider() {
       const c = /** @type {GhConfig} */ (cfg);
-      return G.createGitHub({
+      const g = gen;
+      const gh = G.createGitHub({
         fetch: deps.fetch, auth: LC.auth.createAuth(storage), owner: c.owner, repo: c.repo, branch: c.branch,
-        dir: c.dir, rid: c.rid, etag: c.etag, onEtag: (etag) => G.patchConfig(storage, { etag }),
+        dir: c.dir, rid: c.rid, etag: c.etag,
+        // ETag patří jen tomuto připojení: po odpojení nebo jiném nastavení (i v jiné kartě, než
+        // dorazí událost storage) by se zapsal do nového nastavení a jeho první výpis by dostal 304.
+        onEtag: (etag) => {
+          if (g !== gen || leaving || !LC.auth.has(storage)) return;
+          const now = G.readConfig(storage);
+          if (!now || now.rid !== c.rid || now.owner !== c.owner || now.repo !== c.repo || now.branch !== c.branch || now.dir !== c.dir) return;
+          if (storage.getItem(LC.sync.OF_KEY) !== gh.kind + ':' + gh.id()) return;
+          G.patchConfig(storage, { etag });
+        },
       });
+      return gh;
     }
 
     function rebuild() {

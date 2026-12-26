@@ -384,6 +384,7 @@
       }
       /** Průchod byl úplný (smí se smazat DIRTY_KEY). */
       let clean = true;
+      let freshOf = false;
       /**
        * Záznamy, jak byly při výpisu (a jak je tento průchod zapsal). Záznam, který mezitím zapsal
        * jiný průchod (karta bez Web Locks), je novější než výpis: podle výpisu se o písni nerozhoduje.
@@ -668,9 +669,12 @@
           storage.removeItem(BROKEN_KEY);
           for (const k of Object.keys(prevBroken)) delete prevBroken[k];
           setItem(OF_KEY, of);
+          // Nové úložiště (i po odpojení a novém připojení): úplný výpis, ETag ze starého
+          // připojení by vrátil „beze změny“ a zařízení by zůstalo prázdné.
+          freshOf = true;
         }
         ofNow = of;
-        const fresh = storage.getItem(DIRTY_KEY) !== null;
+        const fresh = freshOf || storage.getItem(DIRTY_KEY) !== null;
         setItem(DIRTY_KEY, '1');
         // Záznamy z doby před výpisem: co se zapíše až během výpisu, je novější než výpis.
         for (let i = 0; i < storage.length; i++) {

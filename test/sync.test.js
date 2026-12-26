@@ -653,6 +653,25 @@ test('D-a: zmizí připojení (connected, u GitHubu token) během průchodu → 
   assert.equal(d.rec('aaaaaaaaaa'), null);
 });
 
+test('D-b: nové připojení (jiné nebo znovu stejné úložiště) začne úplným výpisem, starý ETag nevadí', async () => {
+  const repo = new FakeRepo();
+  const d = await synced(repo, song('aaaaaaaaaa'), song('bbbbbbbbbb'));
+  ok(await d.sync.run());
+  ok(await d.sync.run());
+  assert.equal(d.provider.calls.unchanged, 1, 'poskytovatel má ETag aktuálního výpisu');
+  // Odpojit a smazat písně; poskytovatel si pamatuje ETag starého připojení (jako ETag zapsaný
+  // starým připojením do nového nastavení).
+  S.forget(d.storage);
+  d.storage.map.clear();
+  const again = device(repo, { storage: d.storage, provider: d.provider });
+  const unchanged = d.provider.calls.unchanged;
+  ok(await again.sync.run(), { downloaded: ['aaaaaaaaaa', 'bbbbbbbbbb'] });
+  assert.equal(d.provider.calls.unchanged, unchanged, 'první výpis nového připojení není „beze změny“');
+  // Další průchod už ETag smí použít.
+  ok(await again.sync.run());
+  assert.equal(d.provider.calls.unchanged, unchanged + 1);
+});
+
 // --- dvě zařízení, offline ------------------------------------------------------------------
 
 test('dvě zařízení: střídavé úpravy, souběžná úprava → kopie, smazání se rozšíří, úprava vyhraje nad smazáním', async () => {

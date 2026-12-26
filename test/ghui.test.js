@@ -327,3 +327,39 @@ test('D-a: odpojení v jiné kartě během synchronizace, událost storage ješt
   assert.deepEqual(leftovers(storage), [], 'žádná píseň, záznam ani sync-of');
   assert.deepEqual(toasts, []);
 });
+
+test('D-b: ETag starého připojení doručený po odpojení a novém připojení se do nového nastavení nezapíše', async () => {
+  for (const event of [false, true]) {
+    const { fake, rid } = await repoWithSong();
+    const storage = memStorage();
+    connect(storage, rid);
+    let release;
+    const held = new Promise((r) => (release = r));
+    let listing;
+    const listAsked = new Promise((r) => (listing = r));
+    let first = true;
+    const { cloud } = ui(storage, fake, (url) => {
+      if (!first || !/\/contents\/lyricon\/songs(\?|$)/.test(url)) return null;
+      first = false;
+      listing();
+      return held;
+    });
+    const run = cloud.syncNow({ quiet: true });
+    await listAsked;
+    // Jiná karta odpojí, smaže písně a připojí znovu stejné repo (nové nastavení bez ETagu).
+    LC.sync.forget(storage);
+    LC.auth.forget(storage);
+    if (event) cloud.storageChanged(LC.auth.KEY);
+    for (const k of [...storage.map.keys()]) if (k.startsWith(SONG)) storage.removeItem(k);
+    connect(storage, rid);
+    if (event) cloud.storageChanged(LC.sync.CONFIG_KEY);
+    release();
+    assert.equal(await run, null);
+    assert.equal(LC.gh.readConfig(storage).etag, null, 'ETag starého připojení se nezapsal' + (event ? ' (s událostí)' : ''));
+    // Nové připojení (nová karta) stáhne písně z repa.
+    const fresh = ui(storage, fake).cloud;
+    const r = await fresh.syncNow({ quiet: true });
+    assert.deepEqual([...r.res.downloaded], ['aaaaaaaaaa']);
+    assert.ok(LC.gh.readConfig(storage).etag, 'ETag nového připojení se zapamatuje');
+  }
+});
