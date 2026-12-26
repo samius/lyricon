@@ -89,13 +89,50 @@ Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (pa
   jsou aspoň 3 vlastní písně, ukáže se jednou lišta s odkazem na zálohu; po zavření už nikdy
   (`lyricon:persist-tip` v `localStorage`).
 
+### Ukládání do GitHubu (vlastní token)
+
+Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server lyriconu nic
+neukládá: prohlížeč volá přímo `api.github.com` (Contents API) tokenem, který si vytvoříš sám.
+Přihlášení přes GitHub (GitHub App) přijde později, až bude doména lyricon.cz; zatím je jen token.
+
+1. Na GitHubu založ **soukromé** repo (třeba `lyricon-texty`) a vytvoř **fine-grained token**
+   (Settings → Developer settings → Fine-grained tokens): *Only select repositories* → to jedno repo,
+   *Permissions → Contents: Read and write*. Podrobný návod je přímo v aplikaci (odkaz ve formuláři).
+2. **☁ Úložiště a záloha → Připojit GitHub**: repo (`vlastník/repo` nebo adresa `https://github.com/…`),
+   token, v *Pokročilé* případně větev (prázdná = výchozí) a složka (výchozí `lyricon`, prázdná = kořen repa).
+3. **Připojit tokenem** ověří token a repo a hned synchronizuje. U klasického tokenu (`ghp_…`, platí pro
+   všechna tvá repa) a u veřejného repa se nejdřív zeptá.
+
+V repu: `<složka>/README.md` (co tam je a že soubory needitovat ručně) a `<složka>/songs/<id>.lyricon` –
+jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložení i smazání je commit
+„lyricon: <název písně>“ / „lyricon: smazáno – <název>“.
+
+- **Synchronizovat teď** (dialog a patička knihovny) pošle změny a stáhne novější verze. V tomto kroku jen
+  ručně; automatická synchronizace přijde v dalším kroku. Offline je tlačítko neaktivní.
+- Píseň změněná na dvou zařízeních zároveň: nic se nepřepíše, vznikne kopie „… (souběžná úprava D. M.)“.
+- Smazání písně se při synchronizaci smaže i v repu a na dalších zařízeních. Když by se mělo naráz smazat
+  víc písní (polovina a víc), aplikace se zeptá.
+- Druhé zařízení se stejným repem písně **sloučí** (nic se nesmaže); prázdný prohlížeč po vložení tokenu
+  stáhne všechno.
+- Chyby (token přestal fungovat, repo nenalezeno, jen pro čtení, limit GitHubu, offline…) se ukážou
+  v dialogu i v liště s akcí (Vyměnit token, Upravit připojení). Soubor v repu, který nejde přečíst,
+  se přeskočí a vypíše; nic se kvůli němu nesmaže.
+- **Odpojit a zapomenout token**: token i nastavení zmizí z prohlížeče, písně v GitHubu zůstanou. Volitelně
+  smaže písně i z tohoto zařízení (cizí počítač). Token dál platí, dokud ho nezrušíš na GitHubu.
+
+**Token** je uložený jen v `localStorage` tohoto prohlížeče (`lyricon:gh-auth`). Nikdy není v odkazu,
+souboru `.lyricon`, záloze knihovny, v repu, v adrese požadavku ani v hláškách a konzoli (hlídá lint
+a smoke 19). Kdo má přístup k profilu prohlížeče, token přečte – nepřipojuj GitHub na cizím počítači.
+Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečnější je lyricon na webu.
+
 ### Soukromí odkazu
 
 - Odkaz **není šifrovaný**. Komprese a Base64URL text jen zkrátí. Kdo má odkaz nebo soubor, uvidí
   celou píseň: i nepoužité varianty, srdíčka, kombinace, poznámky a iniciály. Dialog Sdílet to říká.
 - Část za `#` prohlížeč na server neposílá (ani na lyricon.samius.cz), ale odkaz uvidí každá služba,
   přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.
-- Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`); texty nikam neodesílá.
+- Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`);
+  texty odesílá jen do tvého GitHub repa, když ho připojíš.
 
 ### Formát odkazu a jeho omezení
 
@@ -257,12 +294,14 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | Telefon | smoke 11–18 (spodní panely, 44 px, 320/360/390 px) |
 | v1.1: záloha knihovny → smazaná data → obnovení, nic nechybí; obnovení do plné knihovny nic nepřepíše | smoke 18 (záloha → nový profil → obnovení, stejný obsah; podruhé nic nového; změněná píseň + záloha → kopie; soubor s písní a cizí soubor v obou vstupech); unit `backup` |
 | v1.1: trvalé úložiště | smoke 18 (http s podvrženým `navigator.storage`: nežádá se při spuštění, žádost při první úpravě a stažení zálohy, řádek Toto zařízení, jednorázová lišta, `file://` bez řádku); unit `persist` |
+| v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
 a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
 skutečná schránka a systémové Sdílet na telefonu; vzhled na skutečném telefonu; přenos odkazu mezi dvěma
 počítači; skutečné `navigator.storage.persist()` (dialog ve Firefoxu, rozhodnutí Chromia a Safari)
-a stažení / výběr zálohy na telefonu. Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
+a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné repo, CORS odpovědi 304) – ověří se ručně
+s tokenem po kroku 4. Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
 
 ## Vývoj
 
@@ -270,6 +309,18 @@ a stažení / výběr zálohy na telefonu. Seznam pro kontrolu po nasazení je v
   `npm run sw`: přepíše v `sw.js` seznam souborů a verzi cache (otisk obsahu). Bez toho `npm test` selže
   a `npm run dist` odmítne pokračovat – jinak by nainstalované aplikace dál běžely ze staré cache.
 - Nový skript v `src/` patří do `index.html` (pevné pořadí) i do `test/load.js`; test to hlídá.
+- **Synchronizace a poskytovatelé** (`src/sync.js`): poskytovatel smí házet jen `SyncError` s kódem
+  (`gh-auth`, `gh-forbidden`, `gh-not-found`, `gh-branch`, `gh-readonly`, `gh-empty`, `gh-public`, `gh-rate`,
+  `gh-offline`, `gh-server`, `gh-too-many`, `quota`, `conflict`); texty k nim jsou v `src/ghui.js`.
+  `list({fresh: true})` musí obejít ETag (úplný výpis). Klíče v `localStorage`: `lyricon:sync` (nastavení
+  bez tokenu), `lyricon:gh-auth` (token), `lyricon:sync:<id>`, `lyricon:sync-of`, `lyricon:sync-dirty`,
+  `lyricon:sync-broken`.
+- **TXT vedle písně (rozhodnutí kroku 3, vratné)**: volitelné `.txt` nebude součástí knihovny ani
+  `list()`. Zapisuje ho `sync.js` po úspěšném zápisu písně přes volitelné metody poskytovatele
+  `writeDerived(path, text, message)` / `removeDerived(path, message)` s cestou relativní ke složce
+  poskytovatele, `txt/<id>.txt` (mimo `songs/`, takže výpis písní zůstane jen `.lyricon`), přepis bez
+  kontroly verze (odvozený soubor, poslední vyhrává). Poskytovatel bez těch metod TXT neumí. Zatím je
+  nikdo nevolá (krok 4).
 - Ikony: zdroje `icons/icon.svg` a `icons/maskable.svg`, PNG vyrobí `npm run icons` (headless Chromium)
   a commitnou se.
 - `npm run dist` → `dist/` (jen soubory pro web, viz [DEPLOY.md](DEPLOY.md)); `dist/` do gitu nepatří.
@@ -295,12 +346,16 @@ a stažení / výběr zálohy na telefonu. Seznam pro kontrolu po nasazení je v
 | `src/text.js` | skloňování, datum v knihovně, export TXT, jméno souboru |
 | `src/backup.js` | záloha knihovny `.lyricon-knihovna`, rozlišení souborů podle `format`, sloučení bez přepsání |
 | `src/persist.js` | `navigator.storage.persist()`: kdy žádat, jednorázová lišta |
+| `src/sync.js` | synchronizace knihovny s úložištěm (rozhraní poskytovatele, záznamy `lyricon:sync:<id>`, souběh = kopie, sloučení, poškozené soubory `lyricon:sync-broken`) |
+| `src/auth.js` | token GitHubu v `lyricon:gh-auth` (jediné místo, kde se token čte a zapisuje) |
+| `src/gh.js` | poskytovatel GitHub (Contents API, ETag, chyby `gh-*`), nastavení `lyricon:sync` (jediné místo s `fetch`) |
+| `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička |
 | `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js`, `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js` |
-| `test/` | unit testy |
+| `tools/` | `smoke.js` (+ `smoke-github.js`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js` |
+| `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |
 | `docs/url-format.md` | formát odkazu |
 
 Moduly jsou klasické skripty (ne ES moduly, ty Chrome z `file://` nespustí); v Node je načte `test/load.js`.
