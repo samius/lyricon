@@ -34,10 +34,13 @@ function memStorage() {
   };
 }
 
-async function settle(cloud) {
+/** away: aplikace odešla na GitHub (assign), fáze tak může zůstat rozběhnutá – nečekat na konec. */
+async function settle(cloud, { away = false } = {}) {
   for (let i = 0; i < 300; i++) await new Promise((r) => setImmediate(r));
+  const busy = () => cloud && (cloud.syncing || ['finishing', 'listing', 'checking', 'syncing'].includes(cloud.flow.phase));
   const until = Date.now() + 5000;
-  while (cloud && (cloud.syncing || ['finishing', 'listing', 'checking', 'syncing'].includes(cloud.flow.phase)) && Date.now() < until) await new Promise((r) => setTimeout(r, 2));
+  while (busy() && Date.now() < until) await new Promise((r) => setTimeout(r, 2));
+  if (busy() && !away) assert.fail(`settle: po 5 s pořád běží (syncing ${cloud.syncing}, fáze ${cloud.flow.phase})`);
   for (let i = 0; i < 100; i++) await new Promise((r) => setImmediate(r));
 }
 
@@ -110,7 +113,7 @@ async function loginRoundTrip(x, login = 'tomas-pise', over = {}) {
   const t = x.cloud.takeReturn(back);
   assert.ok(t, 'návrat poznán');
   await x.cloud.resumeLogin(t);
-  await settle(x.cloud);
+  await settle(x.cloud, { away: !!over.away });
   return t;
 }
 
@@ -137,7 +140,7 @@ test('přihlášení s jedním repem: návrat (adresa zpět na píseň), repo sa
 
 test('žádná instalace: jednou sama na instalaci aplikace, po návratu (Setup URL) přihlášená → žádné repo; po instalaci repo', async () => {
   const x = await setup({ noInstall: true });
-  await loginRoundTrip(x);
+  await loginRoundTrip(x, 'tomas-pise', { away: true });
   assert.deepEqual(x.state.assigned, ['https://github.com/apps/lyricon-test/installations/new']);
   // Setup URL po instalaci bez repa: přihlášený → seznam znovu, už žádné přesměrování.
   const t = x.cloud.takeReturn(ORIGIN + '/?gh=installed&installation_id=999&setup_action=install');
@@ -294,7 +297,8 @@ test('B1: Odhlásit během „Dokončuji…“ – výměna kódu doběhne pozd�
   let release;
   x.service.gate = new Promise((r) => (release = r));
   const p = loginRoundTrip(x);
-  for (let i = 0; i < 50 && x.cloud.flow.phase !== 'finishing'; i++) await new Promise((r) => setImmediate(r));
+  const until = Date.now() + 3000;
+  while (x.cloud.flow.phase !== 'finishing' && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
   assert.equal(x.cloud.flow.phase, 'finishing');
   await x.cloud.disconnect(false, { quiet: true });
   x.service.gate = null;
@@ -315,7 +319,8 @@ test('B1: Odhlásit během obnovy tokenu – obnova doběhne po odhlášení a n
   x.service.gate = new Promise((r) => (release = r));
   x.storage.setItem(LC.store.SONG_PREFIX + 'bbbbbbbbbb', LC.codec.withFragment(HREF, LC.codec.encodeSync(song('bbbbbbbbbb', 'Ranní tramvaj'))));
   const sync = x.cloud.syncNow();
-  for (let i = 0; i < 500 && !x.service.waiting; i++) await new Promise((r) => setImmediate(r));
+  const until = Date.now() + 3000;
+  while (!x.service.waiting && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
   assert.equal(x.service.waiting, 1, 'obnova čeká na službu');
   const leaving = x.cloud.disconnect(false);
   await new Promise((r) => setTimeout(r, 10));
