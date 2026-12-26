@@ -436,7 +436,7 @@
     // písní, smazání na jiném zařízení (synchronizace v jiné kartě smazala i záznam, který píseň
     // měla), jinak smazání v jiné kartě (knihovna, Odpojit a smazat).
     const into = cur.f && cur.o && store.urlOf(cur.o) !== null ? cur.o : null;
-    const device = !into && openRec !== null && !isDeletedRec(openRec) && readRec(cur.id) === null;
+    const seen = openRec;
     store.drop();
     globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     loadSong(M.createSong(), { dirty: false });
@@ -447,9 +447,26 @@
         kind: 'gone',
         actions: [{ label: 'Otevřít', run: () => void switchTo(into) }],
       });
-    } else if (device) notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.', { kind: 'gone' });
-    else notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone' });
+      return;
+    }
+    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.', { kind: 'gone' });
+    const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone' });
+    // Bez platného záznamu (nepřipojeno, Odpojit a smazat maže záznamy dřív než písně) = jiná karta.
+    if (seen === null || isDeletedRec(seen)) return tab();
+    // Píseň mizí dřív než záznam, a to v obou případech: synchronizace záznam smaže (jiné zařízení),
+    // smazání v knihovně ho označí d (jiná karta). Změna záznamu může přijít o chvíli později.
+    const id = cur.id;
+    const t0 = Date.now();
+    const decide = () => {
+      const rec = readRec(id);
+      if (rec === null) return device();
+      if (rec !== seen || Date.now() - t0 > GONE_WAIT_MS) return tab();
+      setTimeout(decide, 50);
+    };
+    decide();
   }
+  /** Jak dlouho goneElsewhere čeká na změnu záznamu synchronizace smazané písně (ms). */
+  const GONE_WAIT_MS = 1000;
 
   /**
    * Záznam synchronizace otevřené písně, jak ho tato karta naposledy viděla (goneElsewhere podle

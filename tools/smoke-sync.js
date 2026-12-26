@@ -18,6 +18,10 @@ const FULL = 'tomas-pise/lyricon-texty';
 const TOKEN_A = 'github_pat_11TOMASSYNCA0000000000000000000';
 const TOKEN_B = 'github_pat_11TOMASSYNCB0000000000000000000';
 const TOKEN_C = 'github_pat_11TOMASSYNCC0000000000000000000';
+const TOKEN_D = 'github_pat_11TOMASSYNCD0000000000000000000';
+const TOKEN_E = 'github_pat_11TOMASSYNCE0000000000000000000';
+/** Automatika „skoro nikdy“: synchronizuje jen Synchronizovat teď (karta, která má zůstat pasivní). */
+const NEVER = `lyriconDebug.syncTiming({ idle: 1e7, max: 1e7, pull: 1e7, transient: 1e7 })`;
 const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
 const TIMING = `lyriconDebug.syncTiming({ idle: 1500, max: 5000, pull: 2500, transient: 2500 })`;
 
@@ -29,6 +33,8 @@ module.exports = async function smokeSync(t) {
   fake.addToken(TOKEN_A, [FULL]);
   fake.addToken(TOKEN_B, [FULL]);
   fake.addToken(TOKEN_C, [FULL]);
+  fake.addToken(TOKEN_D, [FULL]);
+  fake.addToken(TOKEN_E, [FULL]);
   const outside = [];
   const contexts = [];
   /** Zdržení čtení blobů (průběh): Promise, na kterou čeká každé čtení, nebo null. */
@@ -351,6 +357,60 @@ module.exports = async function smokeSync(t) {
     await a.evaluate('lyriconDebug.flush()');
     const back = await a.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('lyricon:song:')).map((k) => k.slice(13))`);
     check('další úprava smazanou píseň neuloží zpět (ani jako kopii), vznikne jen nová píseň', !back.includes(openId) && back.length === 1 && !/souběžná/.test(await a.evaluate('lyriconDebug.song().t')), back.join(','));
+
+    // ---------- jiná karta téhož zařízení sloučila / smazala otevřenou píseň (review kroku 4) ----------
+    // D = zařízení se dvěma kartami (d1 má píseň otevřenou a sama nesynchronizuje, d2 synchronizuje),
+    // E = jiné zařízení, které píseň upraví a pak smaže.
+    const ctxD = await ghContext();
+    const { page: d1, errors: errD1 } = await open(ctxD, fileUrl);
+    await d1.evaluate(TIMING);
+    await newSong(d1, 'Ranní káva', 'Pára nad hrnkem', true);
+    await connect(d1, TOKEN_D);
+    await waitFor(d1, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    const coffeeId = await d1.evaluate('lyriconDebug.song().id');
+    await d1.evaluate(NEVER);
+    const { page: d2, errors: errD2 } = await open(ctxD, fileUrl);
+    await d2.evaluate(NEVER);
+    await waitFor(d2, `!!lyriconDebug.cloud() && !!lyriconDebug.cloud().last && !lyriconDebug.cloud().syncing`, 10000);
+    const ctxE = await ghContext();
+    const { page: e1, errors: errE } = await open(ctxE, fileUrl);
+    await e1.evaluate(TIMING);
+    await connect(e1, TOKEN_E);
+    await e1.click('#library .song:has(.song-title:text-is("Ranní káva")) .song-open');
+    await waitFor(e1, `lyriconDebug.song().t === 'Ranní káva'`);
+    const coffeeWrites = () => fake.commits.filter((c) => c.op === 'write' && c.path.includes(coffeeId)).length;
+    const writesBefore = coffeeWrites();
+    await edit(e1, ' a v okně svítá');
+    for (let i = 0; i < 100 && coffeeWrites() === writesBefore; i++) await e1.waitForTimeout(100);
+    await waitFor(e1, `!lyriconDebug.cloud().syncing`, 10000);
+    const linkV2 = await e1.evaluate('lyriconDebug.flush().then(() => location.hash)');
+    // d1 otevře odkaz na novější verzi, d1 ji má ještě starou → kopie „(z odkazu …)“ s o = původní.
+    await d1.evaluate(`location.hash = ${JSON.stringify(linkV2)}`);
+    await waitFor(d1, `lyriconDebug.song().o === ${JSON.stringify(coffeeId)} && lyriconDebug.song().f === 1`, 8000);
+    const copyT = await d1.evaluate('lyriconDebug.song().t');
+    await openDialog(d2);
+    await d2.click('.gh-sync');
+    await waitFor(d1, `/už v knihovně je/.test(document.querySelector('#notice').textContent)`, 15000);
+    const merged = { text: await noticeText(d1), open: await d1.isVisible('#notice button:has-text("Otevřít")'), last: await d2.evaluate('JSON.stringify(lyriconDebug.cloud().last && lyriconDebug.cloud().last.merged)') };
+    check('jiná karta sloučila otevřenou kopii z odkazu: „Píseň „…“ už v knihovně je – synchronizace ji spojila s původní písní, proto se tady zavřela.“ [Otevřít]',
+      merged.text === 'Píseň „' + copyT + '“ už v knihovně je – synchronizace ji spojila s původní písní, proto se tady zavřela.' && merged.open, JSON.stringify(merged));
+    await shot(d1, 's15-sloucila-se');
+    await d1.click('#notice button:has-text("Otevřít")');
+    await waitFor(d1, `lyriconDebug.song().id === ${JSON.stringify(coffeeId)}`, 5000);
+    check('Otevřít ukáže původní píseň s úpravou z druhého zařízení', /a v okně svítá/.test(await d1.evaluate('JSON.stringify(lyriconDebug.song().a)')));
+    await closeDialog(d2);
+    // E píseň smaže, d2 to stáhne a smaže i záznam → d1 pozná smazání na jiném zařízení.
+    await e1.click('#library .song:has(.song-title:text-is("Ranní káva")) .song-menu');
+    await e1.click('.menu [role="menuitem"]:has-text("Smazat")');
+    for (let i = 0; i < 100 && files().some((p) => p.includes(coffeeId)); i++) await e1.waitForTimeout(100);
+    check('E: smazání je po klidu i v repu', !files().some((p) => p.includes(coffeeId)), files().join(','));
+    await openDialog(d2);
+    await d2.click('.gh-sync');
+    await waitFor(d1, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent)`, 15000);
+    check('jiná karta stáhla smazání otevřené písně: „Píseň „Ranní káva“ byla smazána na jiném zařízení, proto se tady zavřela. …“',
+      (await noticeText(d1)) === 'Píseň „Ranní káva“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.' && (await d1.evaluate('lyriconDebug.song().id')) !== coffeeId, await noticeText(d1));
+    await shot(d1, 's16-smazano-na-jinem-zarizeni-jina-karta');
+    check('sloučení/smazání v jiné kartě: bez chyb konzole', errorsOf([...errD1, ...errD2, ...errE]).length === 0, errorsOf([...errD1, ...errD2, ...errE]).join(' | '));
 
     // ---------- štítek ze zálohy, Firefox a persist() ----------
     const ctxF = await ghContext({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
