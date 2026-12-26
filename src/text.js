@@ -175,7 +175,8 @@
     const last = (/** @type {string} */ x) => {
       // Samotné kombinující znaky (bez písmena) slovo nejsou.
       const words = (x.match(/[\p{L}\p{M}]+/gu) || []).filter((w) => /\p{L}/u.test(w));
-      return words.length ? words[words.length - 1].toLocaleLowerCase('cs') : null;
+      // NFC: text vložený s rozloženou diakritikou (NFD, např. z macOS) dá stejnou adresu jako psaný.
+      return words.length ? words[words.length - 1].normalize('NFC').toLocaleLowerCase('cs') : null;
     };
     const x = String(text);
     // Výběr bez slova (mezera, interpunkce) se nebere: platí poslední slovo řádku.

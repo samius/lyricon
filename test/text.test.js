@@ -96,4 +96,10 @@ test('Rýmy: slovo z řádku a z výběru, URL na rymovac.cz (UX Rýmy kap. 2)',
   assert.equal(T.rhymeWord(line, 4, 5), 'domů', 'výběr bez slova → poslední slovo řádku');
   assert.equal(T.rhymeUrl('pryč'), 'https://rymovac.cz/rymy/pry%C4%8D');
   assert.equal(T.rhymeUrl('láska'), 'https://rymovac.cz/rymy/l%C3%A1ska');
+  // Rozložená diakritika (NFD, např. text z macOS) → stejné slovo i adresa jako psané (NFC).
+  const nfd = 'Moje Láska'.normalize('NFD');
+  assert.notEqual(nfd, 'Moje Láska');
+  assert.equal(T.rhymeWord(nfd), 'láska');
+  assert.equal(T.rhymeUrl(T.rhymeWord(nfd) || ''), 'https://rymovac.cz/rymy/l%C3%A1ska');
+  assert.equal(T.rhymeWord(nfd, 5, nfd.length), 'láska');
 });
