@@ -68,14 +68,20 @@ most → {type:'paired', …}  |  {type:'resume_failed'}               (3× resu
 most → {type:'call', id:7, name:'lyricon_edit_song', input:{…}}
 app  → {type:'result', id:7, ok:true, data:{…}}
      | {type:'result', id:7, ok:false, error:{code:'stale', message:'…'}}
-most → {type:'cancel', id:7}      (timeout mostu; pozdní result se zahodí)
+most → {type:'cancel', id:7}      (timeout mostu nebo AI klient volání zrušil; pozdní result se zahodí)
 ```
 
 - `data` musí být objekt; `error.code` a `error.message` řetězce (zpráva česky pro AI, zkrátí se na
   2 000 znaků). Cokoli jiného = AI dostane `app_error`.
 - Most vstupy jen předává, kontrolu dělá `LC.actions.call` v aplikaci (výsledek `call` jde rovnou do `result`).
-- Timeout mostu: 15 s, nástroje s `destructiveHint` (smazání čeká na potvrzení, UX 4.6: 2 min) 150 s.
-  Aplikace má vlastní limit potvrzení kratší než most (vrací `timeout` sama).
+- Timeout mostu: 15 s, nástroje s `destructiveHint` (smazání čeká na potvrzení) 55 s. Aplikace má
+  vlastní limit potvrzení 45 s (`LC.aiconnect.CONFIRM_MS`, vrací `declined`/`timeout` sama), aby
+  odpověděla dřív než most a celé volání skončilo pod 60 s (výchozí timeout nástroje u řady MCP klientů).
+  Test `mcp/test/bridge.test.js` hlídá, že limit mostu je aspoň o 5 s delší.
+- Zrušení klientem: MCP `notifications/cancelled` s `requestId` → most pošle aplikaci `cancel` a na
+  `tools/call` už neodpoví (MCP to tak chce). Aplikace přeruší akci (`AbortSignal`): otevřený dialog
+  potvrzení smazání se zavře jako *Nechat*.
+- Aplikace (`src/aiconnect.js`) po `cancel` výsledek neposílá; zápis, který už proběhl, zůstane.
 - Omezení na straně mostu: nejvýš 20 zápisů (nástroje bez `readOnlyHint`) a 100 volání za 10 s,
   nejvýš 8 souběžných volání → `rate_limited`, do aplikace nic nejde.
 - `lyricon_pair` aplikace nikdy nedostane (řeší most). `lyricon_status` most doplní o
@@ -89,6 +95,19 @@ app → {type:'unpair'}             (tlačítko Odpojit AI: most zapomene klíč
 
 - Zavření karty / výpadek spojení: klíč platí dál (pro obnovení stránky), nástroje vrací `app_closed`.
 - Konec AI klienta (EOF na stdin) → most zavře spojení kódem 1001 a skončí; port je volný.
+
+### Chování aplikace (`src/aiconnect.js`)
+
+- Spojuje se jen po kliknutí v dialogu *✦ Připojit AI* (kód), nikdy při startu. Po obnovení stránky
+  pošle `resume` s klíčem ze `sessionStorage` karty (`lyricon:ai`) bez dotazu.
+- **Víc mostů čeká na kód naráz** (dva AI klienti, oba právě řekli kód): aplikace posílá kód mostům
+  s `pairing:true` popořadě podle portu a skončí u prvního, kterému sedí. Mostům před ním se kód počítá
+  jako chybný pokus (z 5). Je to vzácné a stačí, aby AI dala nový kód; jiný mechanismus (např. otisk kódu
+  v `hello`) by prozradil kód každé stránce, která se k mostu připojí.
+- Po `replaced` / zavření 4001 karta klíč zahodí a znovu se nepřipojuje – platí i pro duplikovanou
+  kartu, která si zkopírovala `sessionStorage` (jinak by se obě karty donekonečna přebíraly).
+- Zavření 1000 (`unpair`) = klíč pryč. Jiný výpadek = 3 tiché pokusy o `resume` během ~10 s, pak
+  *AI se odpojila*.
 
 ## 3. Kódy zavření
 
@@ -111,7 +130,7 @@ Text = česká věta pro AI + řádek `(kód chyby: <kód>)`. Kódy z aplikace (
 |---|---|
 | `not_paired` | žádná spárovaná karta; text obsahuje kód pro uživatele |
 | `app_closed` | karta byla spárovaná, ale spojení není (zavřená, obnovuje se), nebo spadlo během volání; text s kódem |
-| `timeout` | aplikace neodpověděla (15 s / 150 s); u zápisu „nevím, jestli se změna provedla, načti znovu“ |
+| `timeout` | aplikace neodpověděla (15 s / 55 s); u zápisu „nevím, jestli se změna provedla, načti znovu“ |
 | `rate_limited` | omezení výše |
 | `no_port` | most nemohl otevřít žádný port |
 | `app_error` | neplatná odpověď aplikace |

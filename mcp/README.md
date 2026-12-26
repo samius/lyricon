@@ -14,8 +14,9 @@ psát nové a upravovat je. Smazání písně vždy potvrzuješ ty v aplikaci.
 
 AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Firefoxu. Safari zatím ne.
 
-> **Stav (v1.2 krok 2):** lyricon-mcp je hotový, tlačítko **✦ Připojit AI** v aplikaci přijde v dalším
-> kroku. Do té doby se s ním aplikace spojit neumí.
+> **Stav (v1.2 krok 3):** lyricon-mcp i připojení v aplikaci (**✦ Připojit AI** v patičce knihovny) jsou
+> hotové. Na skutečném Claude Desktopu, Chromu s dotazem na místní síť a Firefoxu zatím neověřeno
+> (kontrolní seznam dole).
 
 ## Instalace
 
@@ -128,13 +129,32 @@ Claude ──stdio (MCP, JSON-RPC)──▶ lyricon-mcp ──ws://127.0.0.1:478
 | Soubor | Obsah |
 |---|---|
 | `index.js` | spuštění, volby, stdio |
-| `mcp.js` | MCP bez SDK: `initialize`, `ping`, `tools/list`, `tools/call` (JSON-RPC 2.0 po řádcích) |
-| `bridge.js` | WebSocket server, kontrola Host (`127.0.0.1:<port>`) a Origin, párování kódem, klíč relace, jedna karta, předávání volání, timeouty (15 s, smazání 150 s), omezení (20 zápisů / 10 s) |
+| `mcp.js` | MCP bez SDK: `initialize`, `ping`, `tools/list`, `tools/call`, `notifications/cancelled` (JSON-RPC 2.0 po řádcích) |
+| `bridge.js` | WebSocket server, kontrola Host (`127.0.0.1:<port>`) a Origin, párování kódem, klíč relace, jedna karta, předávání volání, timeouty (15 s, smazání 55 s; aplikace se ptá 45 s), zrušení volání klientem, omezení (20 zápisů / 10 s) |
 | `tools.json` | definice nástrojů, generované z `src/actions.js` (`npm run mcp:tools` v kořeni repa; test hlídá shodu) |
 | `test/` | testy mostu (falešný MCP klient + falešná aplikace přes WebSocket), běží v `npm test` kořene repa |
 
 Protokol most ↔ aplikace: [docs/mcp-protocol.md](../docs/mcp-protocol.md). Testy: v kořeni repa
 `npm ci && npm run mcp:install && npm test`.
 
-**Ručně ověřit** (na atlasu nejde): Claude Desktop (macOS, Windows), skutečný Chrome s dotazem na místní
-síť proti lyricon.samius.cz, Firefox, instalace přes `npx` po zveřejnění.
+Automaticky ověřeno: `npm test` (most + falešná aplikace, skutečný proces `index.js`), smoke 20
+(aplikace v headless Chromiu ↔ skutečný most) a `npm run e2e` (opravdový Claude Code `claude -p` přes most
+a aplikaci; stojí ~0,01 USD s Haiku, potřebuje přihlášený `claude`, v `npm test` není).
+
+### Kontrolní seznam pro ruční ověření (na atlasu nejde)
+
+1. **Claude Code + Chrome (lyricon.samius.cz):** instalace podle návodu výše, v `claude` napsat *„Připoj se
+   k lyriconu“*, v Chromu ✦ Připojit AI → kód. Chrome se poprvé zeptá na přístup k místní síti
+   (*Local network access*) – během dotazu dialog ukáže *Čekám na povolení v prohlížeči…*; Povolit →
+   *✓ Připojeno: Claude Code*. Zkusit i Blokovat → *Prohlížeč lyriconu nedovolil spojení…*, pak povolit
+   v Nastavení webu a obnovit stránku.
+2. Požádat AI o novou píseň, úpravu otevřené písně (✦ u řádků, lišta s Vrátit, jeden krok Zpět) a smazání
+   (dialog: Nechat / Smazat, 45 s). Během psaní AI se zápis do otevřené písně odloží do pauzy.
+3. F5 → připojí se samo bez kódu. Druhá karta s novým kódem → první ukáže *AI se připojila k jiné kartě*.
+   Ukončit `claude` → *AI se odpojila*.
+4. **Claude Desktop (macOS, Windows):** config podle návodu (na Macu případně plná cesta k `node`),
+   restart, stejné kroky 1–3; dialog má ukázat *Připojeno: Claude Desktop*.
+5. **Firefox:** stejné kroky 1–3 (Firefox se na místní síť neptá).
+6. **Safari:** ✦ Připojit AI ukáže, že Safari zatím nepodporujeme (bez pole kódu).
+7. **Edge:** jako Chrome.
+8. Po zveřejnění repa: instalace přes `npx -y lyricon-mcp`.
