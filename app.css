@@ -381,11 +381,37 @@ button.linklike { border: 0; background: transparent; padding: 0 2px; min-height
 .gh-choice { margin: 8px 0; padding: 0; border: 0; }
 .gh-choice label { display: flex; gap: 6px; align-items: flex-start; min-height: 32px; padding: 6px 0; }
 button.danger { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
+/* Přihlášení přes GitHub (v1.1 kroky 5–6, UX v2.0 kap. 3). */
+button.gh-login { min-height: 40px; padding: 6px 16px; }
+button.gh-login:disabled { opacity: 0.75; cursor: progress; }
+.gh-trust { margin: 8px 0; font-size: 14px; }
+.gh-trust summary { padding: 4px 0; color: var(--main); cursor: pointer; }
+.storage-dialog .gh-trust p { margin: 4px 0; }
+.gh-spin::before { content: ''; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 8px; vertical-align: -0.1em; border: 2px solid var(--line); border-top-color: var(--main); border-radius: 50%; animation: gh-spin 0.9s linear infinite; }
+@keyframes gh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gh-spin::before { animation: none; } }
+.gh-repos { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.gh-repos .gh-repo-opt { display: flex; gap: 6px; align-items: center; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.gh-repos .gh-repo-opt:last-child { border-bottom: 0; }
+.gh-repos .gh-repo-opt:has(input:checked) { background: var(--mint); }
+.gh-repo-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.gh-repo-vis { flex: none; }
+.gh-steps { margin: 8px 0; padding-left: 22px; }
+.gh-steps li { margin: 0 0 14px; }
+.gh-steps h4 { margin: 0 0 4px; font-size: 15px; }
+.storage-dialog .gh-steps p { margin: 0 0 8px; }
+.gh-steps a.gh-open-new { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-decoration: none; }
+.gh-ok + .gh-line { margin-top: 4px; }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--heart); font-weight: 600; }
 @media (max-width: 759px) {
   /* Telefon: dialog na celou obrazovku, tlačítka dole přes celou šířku (UX 9). */
   .storage-dialog button, .gh-row a, .gh-input { min-height: 44px; }
   .gh-actions button { flex: 1 1 100%; }
+  /* Hlavní tlačítko přihlášení a kroky na telefonu přes celou šířku (UX v2.0 kap. 9). */
+  button.gh-login, button.gh-install, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
+  .gh-repos { max-height: none; }
+  .gh-repos .gh-repo-opt { min-height: 44px; }
+  .gh-trust summary { min-height: 44px; display: flex; align-items: center; }
   .gh-guide summary, .gh-adv summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
   /* display:flex schová značku <details>: šipka ▸/▾ sem (UX kontrola kroku 3, drobnost 1). */
   .gh-guide summary::before, .gh-adv summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
