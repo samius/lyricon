@@ -41,6 +41,9 @@
 // 19. v1.1 krok 3: GitHub vlastním tokenem proti falešnému GitHubu (tools/smoke-github.js): formulář, chyby,
 //     připojení, dvě zařízení, souběh, smazání, chyby v provozu, odpojení, persist(), telefon, nic nejde ven.
 //     Jen sekce 19: SMOKE_ONLY=19.
+// 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp (tools/smoke-ai.js): párování, úpravy od AI
+//     (pauza psaní, ✦, Zpět, stale, jiná píseň, jiná karta), potvrzení smazání, obnovení stránky, jiná karta,
+//     odpojení, konec klienta, Rýmy (odkaz, výběr, Alt+R), telefon, file://. Jen sekce 20: SMOKE_ONLY=20.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -280,6 +283,10 @@ async function main() {
   try {
     if (process.env.SMOKE_ONLY === '19') {
       await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+      return;
+    }
+    if (process.env.SMOKE_ONLY === '20') {
+      await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
       return;
     }
     // ---------- 0. statický server nic mimo repo neobslouží ----------
@@ -2710,6 +2717,8 @@ async function main() {
     }
     // ---------- 19. v1.1 krok 3: GitHub vlastním tokenem (falešný GitHub) ----------
     await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp, Rýmy ----------
+    await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
   } catch (e) {
     await dumpFailure(e);
     failures++;

@@ -107,8 +107,11 @@
   let quotaShown = false;
   /** Prohlížeč nabídl instalaci (beforeinstallprompt): tip „nainstaluj si lyricon“ dává smysl (UX v1.1 8). */
   let installable = false;
-  /** Řádky otevřené písně změněné AI (UX MCP 4.1): id řádku → čas změny (značka ✦, pozadí 3 s). */
-  /** @type {Map<string, number>} */
+  /**
+   * Řádky otevřené písně změněné AI (UX MCP 4.1): id řádku → čas změny a podpis řádku po ní. Značka ✦
+   * je vidět, dokud řádek vypadá tak, jak ho AI nechala (úprava uživatelem nebo Zpět ji schová, Znovu vrátí).
+   * @type {Map<string, { at: number, sig: string }>}
+   */
   let aiLines = new Map();
   /** Písně změněné AI v této kartě (v knihovně „· AI“ do další úpravy uživatelem). */
   /** @type {Set<string>} */
@@ -542,7 +545,8 @@
     const inCombos = M.combosWithLine(s, lid);
     const used = inCombos.some((c) => M.isComboActive(s, c));
     const hasNote = line.v.some((v) => !!s.a[v].n);
-    const aiAt = aiLines.get(lid);
+    const aiRec = aiLines.get(lid);
+    const aiAt = aiRec && aiRec.sig === lineSig(s, lid) ? aiRec.at : 0;
     const label = part.t + ', řádek ' + (k + 1) + (n > 1 ? ', ' + T.count(n, ['varianta', 'varianty', 'variant']) : '') +
       (inCombos.length ? ', ' + T.inCombos(inCombos.length) : '') + (hasNote ? ', poznámka' : '') + (main.h ? ', líbí se mi' : '') + (marked ? ', označený' : '') +
       (aiAt ? ', změnila AI' : '');
@@ -1614,7 +1618,7 @@
     persistLater();
     const lines = diffLines(before, next);
     const t = Date.now();
-    for (const lid of lines) aiLines.set(lid, t);
+    for (const lid of lines) aiLines.set(lid, { at: t, sig: lineSig(next, lid) });
     const d = marks(next);
     if (d.some((lid) => lines.has(lid) || !U.has(next.r, lid))) {
       markAnchor = null;
