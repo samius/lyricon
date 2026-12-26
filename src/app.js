@@ -1495,7 +1495,8 @@
   async function renameSong(id, t) {
     const res = await LC.actions.renameSong({ store, editor: editorFor(false) }, id, t);
     await refreshLibrary();
-    if (res === 'failed') toast.show('Nový název se nepodařilo uložit – ' + storageProblem() + '.');
+    if (res === 'stale') toast.show('Nový název se neuložil – píseň se mezitím změnila v jiné kartě. Zkus to znovu.');
+    else if (res === 'failed') toast.show('Nový název se nepodařilo uložit – ' + storageProblem() + '.');
   }
 
   /** @param {string} id */
@@ -1525,10 +1526,16 @@
   /**
    * Smazání písně s Vrátit 10 s (UX 9). Stejnou cestou maže i AI po potvrzení (ctx.remove akce
    * lyricon_delete_song): pak lištu ukáže aiNotify („AI smazala…“) a Vrátit je v aiRestore.
-   * @param {string} id @param {{ ai?: boolean }} [opts]
+   * `expect` (jen AI): smaže jen záznam s touto URL, u otevřené neuložené písně jen tento stav editoru;
+   * jinak vrátí 'stale' a nic nesmaže.
+   * @param {string} id @param {{ ai?: boolean, expect?: { url: string | null, song: Song } }} [opts]
+   * @returns {Promise<'stale' | void>}
    */
   async function deleteSong(id, opts = {}) {
     const isCur = song().id === id;
+    // Smazání od AI: jen stav, který akce zkontrolovala (CAS proti jiné kartě i psaní v této kartě).
+    const ex = opts.expect;
+    if (ex && !(ex.url === null ? isCur && song() === ex.song : store.urlOf(id) === ex.url && !(isCur && dirty))) return 'stale';
     if (isCur) await store.flush();
     const entry = library.find((x) => x.id === id);
     const t = isCur ? T.songTitle(song()) : (entry && entry.t.trim()) || 'Bez názvu';
@@ -1731,7 +1738,7 @@
   /** Kontext akcí pro jedno volání od AI. */
   const aiBase = {
     store,
-    remove: (/** @type {string} */ id) => deleteSong(id, { ai: true }),
+    remove: (/** @type {string} */ id, /** @type {string} */ _t, /** @type {{ url: string | null, song: Song }} */ expect) => deleteSong(id, { ai: true, expect }),
     open: (/** @type {string} */ id) => switchTo(id),
     notify: aiNotify,
     status: aiStatus,
@@ -1743,7 +1750,7 @@
    * @param {string} name @param {unknown} input @param {AbortSignal} signal
    */
   function aiHandle(name, input, signal) {
-    return LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => ai.confirmDelete(req, signal) }, name, input);
+    return LC.actions.call({ ...aiBase, editor: editorFor(true), signal, confirm: (req) => ai.confirmDelete(req, signal) }, name, input);
   }
 
   /** Oprávnění Chrome k místní síti (UX 3.4): 'denied' = uživatel ho zakázal. @returns {Promise<string | null>} */
