@@ -253,7 +253,7 @@ test('npm run dist:cloudflare: výstup = soubory pro web + _headers (bez značky
     /** @type {Record<string, Record<string, string>>} */
     const rules = {};
     let cur = '';
-    for (const line of read('tools/cloudflare/_headers').split('\n')) {
+    for (const line of read('cloudflare/_headers').split('\n')) {
       if (!line.trim() || line.startsWith('#')) continue;
       if (!/^\s/.test(line)) {
         cur = line.trim();

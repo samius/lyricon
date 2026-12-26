@@ -184,7 +184,17 @@ Poznámky:
 
 Ostrá verze běží na **Cloudflare Pages**, projekt např. `lyricon-app`, vlastní doména `app.lyricon.cz`.
 Obsah je stejný jako pro nginx (kap. 1), navíc soubor `_headers` s hlavičkami (Pages nemá konfiguraci
-serveru). Nasazuje se přímým nahráním (repo zatím není na GitHubu, Git integrace nejde):
+serveru).
+
+**Nasazení = merge do `main`** v repu na GitHubu: workflow `.github/workflows/deploy.yml` pustí
+`npm run lint`, `npm test` a kontrolu aktuálnosti `sw.js`, pak `npm run dist:cloudflare` a
+`wrangler pages deploy dist` do projektu `lyricon-app` (app.lyricon.cz) a složku `landing/` do projektu
+`lyricon-landing` (lyricon.cz). Pull requesty se jen testují, nic se nenasazuje. Secrets v repu:
+`CLOUDFLARE_API_TOKEN` (Account → Cloudflare Pages → Edit) a `CLOUDFLARE_ACCOUNT_ID`; job `deploy`
+běží v prostředí `production`. Testy mostu (`mcp/test/`) potřebují jeho závislosti, workflow proto
+pouští i `npm run mcp:install`.
+
+Ruční nasazení (náhradní cesta, např. když Actions nejdou):
 
 ```sh
 npm run dist:cloudflare    # = node tools/dist.js --cloudflare → dist/: soubory z kap. 1 + _headers
@@ -193,7 +203,8 @@ npx wrangler@4 pages deploy dist --project-name lyricon-app --branch main
 ```
 
 - `dist:cloudflare` nedává do výstupu značku `.lyricon-dist` (Pages nahrává i tečkové soubory) a přidá
-  `_headers` ze šablony `tools/cloudflare/_headers`. Běžné `npm run dist` (nginx) se nemění.
+  `_headers` z `cloudflare/_headers` (jediný zdroj pravdy, ruční i automatické nasazení berou ten).
+  Běžné `npm run dist` (nginx) se nemění.
 - Vlastní doména: Pages projekt → Custom domains → `app.lyricon.cz` (Cloudflare přidá CNAME do zóny).
 - Návrat ke starší verzi: Pages → Deployments → *Rollback*, nebo nasadit její `dist/` znovu.
 
@@ -213,7 +224,7 @@ Stejné hodnoty jako nginx v kap. 3; test `test/webfiles.test.js` hlídá shodu 
 `Permissions-Policy` záměrně ne: nginx ji nemá a aplikace žádné citlivé API nepoužívá; hlavička by navíc
 mohla omylem zakázat přístup k místní síti, který potřebuje připojení AI (`ws://127.0.0.1`).
 
-**Po změně CSP v `index.html`** (např. nová adresa v `connect-src`) uprav i `tools/cloudflare/_headers`,
+**Po změně CSP v `index.html`** (např. nová adresa v `connect-src`) uprav i `cloudflare/_headers`,
 jinak `npm test` selže.
 
 ### 5.2 Nastavení zóny lyricon.cz

@@ -1,6 +1,6 @@
 // Složka pro web (DEPLOY.md): zkopíruje jen soubory aplikace (tools/webfiles.js) do dist/
 // nebo do zadané složky: `npm run dist` / `node tools/dist.js <složka>`. Bez závislostí.
-// `--cloudflare` (npm run dist:cloudflare): navíc _headers z tools/cloudflare/ pro Cloudflare Pages
+// `--cloudflare` (npm run dist:cloudflare): navíc cloudflare/_headers pro Cloudflare Pages
 // (DEPLOY.md kap. 5) a bez značky MARK (Pages nahraje všechno, i tečkové soubory).
 // Odmítne pokračovat, když sw.js není aktuální (verze cache by neodpovídala obsahu).
 // Výstupní složku smaže a vytvoří znovu, proto odmítne kořen disku, repo a složky nad ním
@@ -57,7 +57,7 @@ function dist(out, opts = {}) {
     fs.copyFileSync(path.join(root, f), path.join(dir, f));
   }
   if (opts.cloudflare) {
-    fs.copyFileSync(path.join(root, 'tools', 'cloudflare', CF_HEADERS), path.join(dir, CF_HEADERS));
+    fs.copyFileSync(path.join(root, 'cloudflare', CF_HEADERS), path.join(dir, CF_HEADERS));
     return { dir, files: [...files, CF_HEADERS] };
   }
   fs.writeFileSync(path.join(dir, MARK), 'Složka vyrobená `npm run dist` (lyricon); příští dist ji smaže a vytvoří znovu.\n');
