@@ -16,7 +16,7 @@ const ERR = { parse: -32700, request: -32600, method: -32601, params: -32602, in
  *   tools: object[],
  *   info: { name: string, version: string },
  *   instructions?: string,
- *   callTool: (name: string, args: unknown) => Promise<ToolResult>,
+ *   callTool: (name: string, args: unknown, signal?: AbortSignal) => Promise<ToolResult>,
  *   onInitialize?: (params: any) => void,
  * }} ServerOptions
  */
@@ -26,8 +26,17 @@ function error(id, code, message) {
   return { jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } };
 }
 
+/** Klíč požadavku podle id (1 a '1' jsou různé). @param {string | number} id */
+function idKey(id) {
+  return typeof id + ':' + id;
+}
+
 /** @param {ServerOptions} opts */
 export function createServer(opts) {
+  /** Běžící tools/call podle id požadavku → zrušení přes notifications/cancelled. */
+  /** @type {Map<string, AbortController>} */
+  const inflight = new Map();
+
   /**
    * Zpracuje jednu zprávu od klienta. Vrátí odpověď, nebo null (notifikace, odpověď klienta).
    * @param {any} msg
@@ -35,16 +44,26 @@ export function createServer(opts) {
    */
   async function handle(msg) {
     if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0') {
-      return error(msg && typeof msg === 'object' && !Array.isArray(msg) ? msg.id : null, ERR.request, 'Invalid Request');
+      const bad = msg && typeof msg === 'object' && !Array.isArray(msg) ? msg.id : null;
+      return error(typeof bad === 'string' || typeof bad === 'number' ? bad : null, ERR.request, 'Invalid Request');
     }
-    const isRequest = 'id' in msg && msg.id !== null && (typeof msg.id === 'string' || typeof msg.id === 'number');
+    // id smí být jen řetězec nebo číslo (JSON-RPC 2.0); objekt, pole nebo boolean = neplatný požadavek.
+    if ('id' in msg && msg.id !== null && typeof msg.id !== 'string' && typeof msg.id !== 'number') return error(null, ERR.request, 'Invalid Request');
+    const isRequest = 'id' in msg && msg.id !== null;
     if (typeof msg.method !== 'string') {
       // Odpověď klienta na náš požadavek (žádné neposíláme) – ignorovat.
       return isRequest || 'result' in msg || 'error' in msg ? null : error(null, ERR.request, 'Invalid Request');
     }
-    if (!isRequest) return null; // notifikace (initialized, cancelled…) nic nevrací
-    const id = msg.id;
     const params = msg.params && typeof msg.params === 'object' ? msg.params : {};
+    if (!isRequest) {
+      // Klient volání zrušil (timeout klienta, uživatel přerušil): most pošle aplikaci cancel.
+      if (msg.method === 'notifications/cancelled' && (typeof params.requestId === 'string' || typeof params.requestId === 'number')) {
+        const ac = inflight.get(idKey(params.requestId));
+        if (ac) ac.abort();
+      }
+      return null; // notifikace (initialized, cancelled…) nic nevrací
+    }
+    const id = msg.id;
     switch (msg.method) {
       case 'initialize': {
         const asked = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
@@ -66,12 +85,19 @@ export function createServer(opts) {
         return { jsonrpc: '2.0', id, result: { tools: opts.tools } };
       case 'tools/call': {
         if (typeof params.name !== 'string') return error(id, ERR.params, 'tools/call: missing name');
+        const key = idKey(id);
+        const ac = new AbortController();
+        inflight.set(key, ac);
         let res;
         try {
-          res = await opts.callTool(params.name, params.arguments);
+          res = await opts.callTool(params.name, params.arguments, ac.signal);
         } catch (e) {
-          return error(id, ERR.internal, 'Internal error');
+          return ac.signal.aborted ? null : error(id, ERR.internal, 'Internal error');
+        } finally {
+          if (inflight.get(key) === ac) inflight.delete(key);
         }
+        // Zrušený požadavek: odpověď se už neposílá (MCP, cancellation).
+        if (ac.signal.aborted) return null;
         return {
           jsonrpc: '2.0',
           id,

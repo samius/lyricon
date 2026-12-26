@@ -136,3 +136,35 @@ test('MCP: neznámá verze protokolu → nejnovější podporovaná; notifikace 
   const failing = createServer({ tools: [], info: { name: 'x', version: '1' }, callTool: async () => { throw new Error('x'); } });
   assert.equal((await failing.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'a' } })).error.code, -32603);
 });
+
+test('MCP: id typu objekt / pole / boolean = Invalid Request (ne notifikace)', async () => {
+  const s = createServer({ tools: [], info: { name: 'x', version: '1' }, callTool: async () => ({ text: 'ok' }) });
+  for (const id of [{ a: 1 }, [1], true]) {
+    const r = await s.handle({ jsonrpc: '2.0', id, method: 'ping' });
+    assert.equal(r.error.code, -32600, JSON.stringify(id));
+    assert.equal(r.id, null, 'neplatné id se nevrací');
+  }
+  assert.equal((await s.handle({ id: { x: 1 }, method: 'ping' })).id, null);
+});
+
+test('MCP: notifications/cancelled zruší běžící tools/call (signal), odpověď se už nepošle', async () => {
+  /** @type {AbortSignal | undefined} */
+  let seen;
+  const s = createServer({
+    tools: [],
+    info: { name: 'x', version: '1' },
+    callTool: (name, args, signal) => new Promise((resolve) => {
+      seen = signal;
+      signal.addEventListener('abort', () => resolve({ text: 'zrušeno', isError: true }));
+    }),
+  });
+  const pending = s.handle({ jsonrpc: '2.0', id: 'a7', method: 'tools/call', params: { name: 'lyricon_delete_song' } });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(seen && !seen.aborted);
+  // Jiné id (číslo vs. řetězec) nic nezruší.
+  assert.equal(await s.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7 } }), null);
+  assert.ok(!seen.aborted);
+  assert.equal(await s.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'a7', reason: 'timeout' } }), null);
+  assert.ok(seen.aborted);
+  assert.equal(await pending, null, 'na zrušený požadavek se neodpovídá');
+});

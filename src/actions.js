@@ -28,12 +28,12 @@
    *     putNew(song: Song): Promise<{ result: string }>,
    *     remove(id: string): unknown,
    *   },
-   *   editor?: { songId(): string | null, current(): Song, apply(song: Song, label: string): void },
+   *   editor?: { songId(): string | null, current(): Song, apply(song: Song, label: string): void, ready?: () => Promise<boolean> },
    *   confirm?: (req: { type: 'delete', songs: { id: string, title: string, updated: string, lines: number }[] }) => Promise<'yes' | 'no' | 'timeout'>,
    *   remove?: (id: string, title: string) => Promise<void> | void,
    *   sync?: { markDeleted(id: string, title?: string): void },
    *   open?: (id: string) => Promise<void> | void,
-   *   notify?: (event: { type: string, id: string, title: string }) => void,
+   *   notify?: (event: { type: string, id: string, title: string, before?: Song, after?: Song, editor?: boolean }) => void,
    *   status?: () => Record<string, unknown>,
    *   hash?: (song: Song) => Promise<string>,
    *   now?: () => number,
@@ -262,12 +262,15 @@
    * Zápis úpravy písně s kontrolou baseHash. `change` dostane aktuální píseň a vrátí novou
    * (nebo vyhodí ActionError). Otevřená píseň jde přes editor (jeden krok Zpět), jiná přes
    * store.replace; když záznam mezitím změnila jiná karta, zkusí se znovu (obsah se znovu porovná).
+   * Otevřenou píseň zapíše až v pauze psaní (ctx.editor.ready, UX MCP 4.5): když pauza nepřijde
+   * včas, nebo uživatel mezitím píseň změnil, je to `stale`.
    * @param {ActionCtx} ctx @param {string} id @param {string | undefined} baseHash
    * @param {(song: Song) => Song} change
-   * @returns {Promise<Song>}
+   * @returns {Promise<{ before: Song, after: Song, editor: boolean }>}
    */
   async function write(ctx, id, baseHash, change) {
     for (let attempt = 0; attempt < CAS_TRIES; attempt++) {
+      if (ctx.editor && ctx.editor.ready && openId(ctx) === id && !(await ctx.editor.ready())) throw new ActionError('stale', MSG.stale);
       const cur = await read(ctx, id);
       if (baseHash !== undefined && (await hashOf(ctx, cur.song)) !== baseHash) throw new ActionError('stale', MSG.stale);
       const next = change(cur.song);
@@ -275,10 +278,10 @@
         // Mezi čtením a zápisem (await otisku) uživatel psal nebo přepnul píseň → znovu.
         if (ctx.editor.songId() !== id || ctx.editor.current() !== cur.song) continue;
         ctx.editor.apply(next, 'Úprava od AI');
-        return next;
+        return { before: cur.song, after: next, editor: true };
       }
       const res = await ctx.store.replace(next, /** @type {string} */ (cur.url));
-      if (res === 'ok') return next;
+      if (res === 'ok') return { before: cur.song, after: next, editor: false };
       if (res === 'failed') throw new ActionError('storage_error', MSG.storage_error);
     }
     throw new ActionError('stale', MSG.stale);
@@ -307,9 +310,12 @@
     return new Date(u).toISOString();
   }
 
-  /** @param {ActionCtx} ctx @param {string} type @param {Song} song */
-  function notify(ctx, type, song) {
-    if (ctx.notify) ctx.notify({ type, id: song.id, title: song.t });
+  /**
+   * Událost pro UI (lišta „AI upravila…“, přehled změn). `w` = výsledek write (před a po).
+   * @param {ActionCtx} ctx @param {string} type @param {Song} song @param {{ before: Song, after: Song, editor: boolean }} [w]
+   */
+  function notify(ctx, type, song, w) {
+    if (ctx.notify) ctx.notify(w ? { type, id: song.id, title: song.t, before: w.before, after: w.after, editor: w.editor } : { type, id: song.id, title: song.t, after: song });
   }
 
   /** Název pro texty („Bez názvu“). @param {string} t */
@@ -426,6 +432,17 @@
   }
 
   /**
+   * Nejvíc částí a řádků nové písně z textu: songFromParts vkládá do písně, která má přechodně
+   * výchozí prázdnou část s jedním řádkem, takže o jednu míň než limity písně (review v1.2 kroku 1).
+   */
+  const CREATE_MAX = { parts: L.parts - 1, lines: L.lines - 1 };
+
+  /** Číslo s mezerou po tisících („4 999“). @param {number} n */
+  function group(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  /**
    * Nová píseň z textu rozděleného paste.parseText – stejně jako vložení textu v UI (Nová píseň
    * z textu); bez částí zůstane prázdná „Sloka 1“. Překročení limitu = LcError('limit').
    * @param {{ t: string, lines: string[] }[]} parts @param {{ id?: string, t?: string, now?: number }} [opts]
@@ -537,8 +554,8 @@
         const parts = LC.paste.parseText(input.text);
         // Zjevné překročení limitu odmítnout hned, srozumitelně (ne až po vytvoření písně).
         const lines = parts.reduce((n, p) => n + Math.max(1, p.lines.length), 0);
-        if (parts.length > L.parts || lines > L.lines) {
-          throw new ActionError('invalid', 'Text je na jednu píseň moc dlouhý: ' + parts.length + ' částí a ' + lines + ' řádků, píseň může mít nejvýš ' + L.parts + ' částí a ' + L.lines + ' řádků. Nic se nezměnilo.');
+        if (parts.length > CREATE_MAX.parts || lines > CREATE_MAX.lines) {
+          throw new ActionError('invalid', 'Text je na jednu píseň moc dlouhý (části: ' + parts.length + ', řádky: ' + lines + '). Nová píseň může mít nejvýš ' + group(CREATE_MAX.parts) + ' částí a ' + group(CREATE_MAX.lines) + ' řádků. Rozděl text do víc písní. Nic se nezměnilo.');
         }
         let song = songFromParts(parts, { id: U.newSongId((x) => taken.has(x)), t: input.title.trim(), now: t });
         /** @type {Record<string, unknown>} */
@@ -575,7 +592,7 @@
       async run(ctx, input) {
         /** @type {{ op: number, ids: string[] }[]} */
         let created = [];
-        const song = await write(ctx, input.id, input.baseHash, (cur) => {
+        const w = await write(ctx, input.id, input.baseHash, (cur) => {
           created = [];
           let s = cur;
           input.ops.forEach((/** @type {{ type: string }} */ op, /** @type {number} */ i) => {
@@ -585,8 +602,8 @@
           });
           return s;
         });
-        notify(ctx, 'edit', song);
-        return { hash: await hashOf(ctx, song), created };
+        notify(ctx, 'edit', w.after, w);
+        return { hash: await hashOf(ctx, w.after), created };
       },
     },
     {
@@ -605,12 +622,12 @@
         const lib = G.library(await songs(ctx));
         /** @type {ReturnType<ReturnType<typeof changeTags>>} */
         let res = { tags: [], notAdded: [], unified: [] };
-        const song = await write(ctx, input.id, input.baseHash, (cur) => {
+        const w = await write(ctx, input.id, input.baseHash, (cur) => {
           res = changeTags(G.of(cur), input.add || [], input.remove || [])(lib);
           return applyOp(ctx, cur, { type: 'setTags', tags: res.tags }, 0).song;
         });
-        notify(ctx, 'tags', song);
-        return { tags: G.of(song), hash: await hashOf(ctx, song), ...tagMessages(res) };
+        notify(ctx, 'tags', w.after, w);
+        return { tags: G.of(w.after), hash: await hashOf(ctx, w.after), ...tagMessages(res) };
       },
     },
     {
@@ -639,7 +656,7 @@
           ctx.store.remove(input.id);
           if (ctx.sync) ctx.sync.markDeleted(input.id, title);
         }
-        notify(ctx, 'delete', again.song);
+        notify(ctx, 'delete', again.song, { before: again.song, after: again.song, editor: again.editor });
         return { deleted: true, message: 'Píseň „' + title + '“ smazána.' };
       },
     },
@@ -687,6 +704,23 @@
     return msgs.length ? { message: msgs.join(' '), notAdded: res.notAdded } : {};
   }
 
+  /**
+   * Přejmenování písně z knihovny (stejná cesta jako op setTitle od AI): otevřená píseň přes editor,
+   * jiná přes store.replace s compare-and-swap. Vrací 'ok', 'gone' (píseň mezitím zmizela)
+   * nebo 'failed' (úložiště).
+   * @param {ActionCtx} ctx @param {string} id @param {string} t
+   * @returns {Promise<'ok' | 'gone' | 'failed'>}
+   */
+  async function renameSong(ctx, id, t) {
+    try {
+      await write(ctx, id, undefined, (cur) => LC.ops.apply(cur, { type: 'setTitle', t }, { now: now(ctx) }).song);
+      return 'ok';
+    } catch (e) {
+      if (e instanceof ActionError) return e.code === 'not_found' ? 'gone' : 'failed';
+      throw e;
+    }
+  }
+
   /** @param {string} name */
   function get(name) {
     return ACTIONS.find((a) => a.name === name) || null;
@@ -724,7 +758,7 @@
     }));
   }
 
-  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, ActionError, call, get, validate, toolList, readable, songFromParts };
+  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, CREATE_MAX, ActionError, call, get, validate, toolList, readable, songFromParts, renameSong };
   LC.actions = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

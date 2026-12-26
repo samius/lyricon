@@ -19,7 +19,10 @@ export const LIMITS = {
   codeMinLeftMs: 60_000, // kratší zbytek platnosti = při dalším lyricon_pair nový kód
   codeAttempts: 5, // chybných pokusů na kód
   callTimeoutMs: 15_000, // odpověď aplikace
-  confirmTimeoutMs: 150_000, // nástroje, které čekají na potvrzení (dialog smazání čeká 2 min, UX 4.6)
+  // Nástroje, které čekají na potvrzení v aplikaci (smazání): pod 60 s, výchozím limitem volání
+  // v TS SDK MCP a Claude Desktop. Dialog v aplikaci čeká 45 s (src/aiconnect.js CONFIRM_MS) a vrátí
+  // timeout sám; most čeká o chvíli déle, aby odpověď aplikace stihl předat.
+  confirmTimeoutMs: 55_000,
   windowMs: 10_000,
   writesPerWindow: 20, // zápisů za 10 s (tech 1.5)
   callsPerWindow: 100, // všech volání za 10 s
@@ -87,6 +90,12 @@ export function clientName(info) {
   return clean || 'AI';
 }
 
+/** Text do logu bez řídicích znaků (Origin posílá prohlížeč, ale i cokoli jiného na portu). @param {string} s */
+export function printable(s) {
+  // eslint-disable-next-line no-control-regex
+  return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '?');
+}
+
 /** @param {number} n */
 function minutes(n) {
   if (n === 1) return '1 minutu';
@@ -117,6 +126,7 @@ export const TEXT = {
   timeoutRead: 'lyricon neodpověděl do 15 s. Zkus to znovu; když to trvá, ať uživatel zkontroluje, že je karta lyriconu otevřená.',
   timeoutWrite: 'lyricon neodpověděl do 15 s. Nevím, jestli se změna provedla: načti stav znovu (lyricon_get_song / lyricon_list_songs) a teprve pak to případně zkus znovu.',
   timeoutConfirm: 'Uživatel smazání v lyriconu nepotvrdil, píseň zůstala.',
+  cancelled: 'Volání bylo zrušeno; lyricon dostal pokyn ho nedokončit. Když šlo o úpravu, načti stav znovu.',
   rateLimited: 'Příliš mnoho volání naráz (nejvýš 20 úprav za 10 s). Chvíli počkej a pokračuj; víc změn jedné písně dej do jednoho lyricon_edit_song.',
   noPort: 'lyricon-mcp nemohl na tomto počítači otevřít port pro spojení s lyriconem (47815–47819 jsou obsazené). Řekni uživateli, ať zavře ostatní AI klienty, které používají lyricon-mcp, nebo restartuje Claude.',
   badResult: 'lyricon vrátil neplatnou odpověď. Zkus to znovu; když to trvá, ať uživatel obnoví stránku lyriconu.',
@@ -404,7 +414,7 @@ export function createBridge(opts) {
     const origin = req.headers.origin;
     const path = (req.url || '').split('?')[0];
     if (port === null || !hostAllowed(req.headers.host, port) || !originAllowed(origin, extra) || path !== '/') {
-      log('odmítnuto spojení: ' + (!hostAllowed(req.headers.host, port || 0) ? 'Host' : path !== '/' ? 'cesta' : 'Origin ' + String(origin || '(žádný)').slice(0, 100)));
+      log('odmítnuto spojení: ' + (!hostAllowed(req.headers.host, port || 0) ? 'Host' : path !== '/' ? 'cesta' : 'Origin ' + printable(String(origin || '(žádný)')).slice(0, 100)));
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       socket.destroy();
       return;
@@ -455,26 +465,47 @@ export function createBridge(opts) {
   }
 
   /**
-   * Předá volání spárované kartě a počká na výsledek.
-   * @param {string} name @param {object} input @returns {Promise<CallResult>}
+   * Předá volání spárované kartě a počká na výsledek. `signal` = klient volání zrušil
+   * (notifications/cancelled): aplikace dostane cancel jako při timeoutu.
+   * @param {string} name @param {object} input @param {AbortSignal} [signal] @returns {Promise<CallResult>}
    */
-  function callApp(name, input) {
+  function callApp(name, input, signal) {
     const tool = toolByName.get(name);
     const write = !(tool && tool.annotations && tool.annotations.readOnlyHint);
     const confirm = !!(tool && tool.annotations && tool.annotations.destructiveHint);
     const conn = session && session.conn;
     if (!conn) return Promise.resolve({ ok: false, error: { code: session ? 'app_closed' : 'not_paired', message: '' } });
     if (pending.size >= L.maxPending || rateLimited(write)) return Promise.resolve({ ok: false, error: { code: 'rate_limited', message: TEXT.rateLimited } });
+    if (signal && signal.aborted) return Promise.resolve({ ok: false, error: { code: 'cancelled', message: TEXT.cancelled } });
     const id = ++seq;
     return new Promise((resolve) => {
       const ms = confirm ? L.confirmTimeoutMs : L.callTimeoutMs;
-      const timer = setTimeout(() => {
+      /** @param {CallResult} r */
+      const stop = (r) => {
+        if (!pending.has(id)) return;
+        clearTimeout(timer);
         pending.delete(id);
+        if (signal) signal.removeEventListener('abort', onAbort);
         send(conn, { type: 'cancel', id });
-        resolve({ ok: false, error: { code: 'timeout', message: confirm ? TEXT.timeoutConfirm : write ? TEXT.timeoutWrite : TEXT.timeoutRead } });
+        resolve(r);
+      };
+      const onAbort = () => {
+        log('klient volání zrušil');
+        stop({ ok: false, error: { code: 'cancelled', message: TEXT.cancelled } });
+      };
+      const timer = setTimeout(() => {
+        stop({ ok: false, error: { code: 'timeout', message: confirm ? TEXT.timeoutConfirm : write ? TEXT.timeoutWrite : TEXT.timeoutRead } });
       }, ms);
       timer.unref();
-      pending.set(id, { resolve, timer, conn });
+      pending.set(id, {
+        resolve: (r) => {
+          if (signal) signal.removeEventListener('abort', onAbort);
+          resolve(r);
+        },
+        timer,
+        conn,
+      });
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
       send(conn, { type: 'call', id, name, input });
     });
   }
@@ -506,9 +537,10 @@ export function createBridge(opts) {
 
   /**
    * Zavolá nástroj MCP. Nikdy nevyhodí výjimku kvůli vstupu od AI.
-   * @param {string} name @param {unknown} args @returns {Promise<{ text: string, isError?: boolean }>}
+   * @param {string} name @param {unknown} args @param {AbortSignal} [signal] zrušení klientem
+   * @returns {Promise<{ text: string, isError?: boolean }>}
    */
-  async function callTool(name, args) {
+  async function callTool(name, args, signal) {
     if (!toolByName.has(name)) return format({ ok: false, error: { code: 'invalid', message: TEXT.unknownTool(name) } });
     const input = args === undefined || args === null ? {} : args;
     if (typeof input !== 'object' || Array.isArray(input)) return format({ ok: false, error: { code: 'invalid', message: TEXT.badArgs } });
@@ -519,7 +551,7 @@ export function createBridge(opts) {
       const lead = session ? TEXT.appClosed : TEXT.notPaired;
       return format({ ok: true, data: { paired: false, connected: false, message: lead + '\n\n' + c.text } });
     }
-    let r = await callApp(name, input);
+    let r = await callApp(name, input, signal);
     if (!r.ok && (r.error.code === 'not_paired' || r.error.code === 'app_closed') && !r.error.message) {
       const lead = r.error.code === 'app_closed' ? TEXT.appClosed : TEXT.notPaired;
       r = { ok: false, error: { code: r.error.code, message: lead + '\n\n' + codeText().text } };

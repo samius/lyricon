@@ -253,9 +253,11 @@ test('create_song: plné úložiště → storage_error', async () => {
 
 test('create_song: obrovský text (~100 tis. řádků) → invalid se srozumitelnou zprávou, nic se neuloží', async () => {
   const env = setup([]);
-  const e = await fails(env.call('lyricon_create_song', { title: 'Velká', text: 'a\n'.repeat(99999) }), 'invalid', /moc dlouhý: 1 částí a 99999 řádků.*nejvýš 500 částí a 5000 řádků\. Nic se nezměnilo\.$/);
+  const e = await fails(env.call('lyricon_create_song', { title: 'Velká', text: 'a\n'.repeat(99999) }), 'invalid', /^Text je na jednu píseň moc dlouhý \(části: 1, řádky: 99999\)\. Nová píseň může mít nejvýš 499 částí a 4 999 řádků\. Rozděl text do víc písní\. Nic se nezměnilo\.$/);
   assert.doesNotMatch(e.message, /stack/i);
-  const parts = await fails(env.call('lyricon_create_song', { title: 'Části', text: 'a\n\n'.repeat(501) }), 'invalid', /501 částí/);
+  const parts = await fails(env.call('lyricon_create_song', { title: 'Části', text: 'a\n\n'.repeat(501) }), 'invalid', /části: 501,/);
+  await fails(env.call('lyricon_create_song', { title: 'Hrana+', text: 'a\n'.repeat(5000) }), 'invalid', /řádky: 5000\)/);
+  await fails(env.call('lyricon_create_song', { title: 'Části+', text: 'a\n\n'.repeat(500) }), 'invalid', /části: 500,/);
   assert.ok(parts);
   assert.equal(env.storage.map.size, 0);
   // Pod limitem projde (songFromParts má přechodně i výchozí část, proto 4 999 jako vložení v UI).
@@ -532,4 +534,84 @@ test('limit velikosti písně → invalid, nic se nezapíše', async () => {
   const lines = Array.from({ length: 500 }, () => 'x');
   const ops = Array.from({ length: 11 }, () => ({ type: 'addPart', lines }));
   await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: hash, ops }), 'invalid', /limit/);
+});
+
+// --- krok 3: napojení na skutečný editor ------------------------------------------------------
+
+test('edit_song: událost pro UI nese stav před a po (lišta, Vrátit, přehled změn)', async () => {
+  const s = song('aaaaaaaaaa');
+  const env = setup([s]);
+  const { hash } = await ok(env.call('lyricon_get_song', { id: s.id }));
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: hash, ops: [{ type: 'setTitle', t: 'Jiný' }] }));
+  const e = env.events[0];
+  assert.equal(e.before.t, s.t);
+  assert.equal(e.after.t, 'Jiný');
+  assert.equal(e.editor, false);
+});
+
+test('otevřená píseň: zápis počká na pauzu psaní (editor.ready); bez pauzy → stale, nic se nezapíše', async () => {
+  const s = song('aaaaaaaaaa');
+  const editor = fakeEditor(s);
+  let pause = false;
+  let asked = 0;
+  editor.ready = async () => {
+    asked++;
+    return pause;
+  };
+  const env = setup([s], { editor });
+  const { hash } = await ok(env.call('lyricon_get_song', { id: s.id }));
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: hash, ops: [{ type: 'setTitle', t: 'AI' }] }), 'stale');
+  assert.equal(editor.song, s);
+  assert.deepEqual(editor.steps, []);
+  pause = true;
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: hash, ops: [{ type: 'setTitle', t: 'AI' }] }));
+  assert.equal(editor.song.t, 'AI');
+  assert.deepEqual(editor.steps, ['Úprava od AI']);
+  assert.equal(env.events[0].editor, true);
+  assert.equal(asked, 2);
+  // Jiná než otevřená píseň na pauzu nečeká.
+  const other = song('bbbbbbbbbb');
+  env.storage.setItem(SONG + other.id, LC.codec.withFragment(HREF, LC.codec.encodeSync(other)));
+  pause = false;
+  const h2 = (await ok(env.call('lyricon_get_song', { id: other.id }))).hash;
+  await ok(env.call('lyricon_edit_song', { id: other.id, baseHash: h2, ops: [{ type: 'setTitle', t: 'Jinde' }] }));
+  assert.equal(asked, 2);
+});
+
+test('renameSong (přejmenování v knihovně): otevřená přes editor, jiná přes CAS, zmizelá = gone', async () => {
+  const a = song('aaaaaaaaaa');
+  const b = song('bbbbbbbbbb');
+  const editor = fakeEditor(a);
+  const env = setup([a, b], { editor });
+  assert.equal(await A.renameSong(env.ctx, a.id, 'Otevřená'), 'ok');
+  assert.equal(editor.song.t, 'Otevřená');
+  assert.deepEqual(editor.steps, ['Úprava od AI']);
+  assert.equal(await A.renameSong(env.ctx, b.id, 'Zavřená'), 'ok');
+  assert.equal((await env.get(b.id)).t, 'Zavřená');
+  assert.equal(await A.renameSong(env.ctx, 'cccccccccc', 'x'), 'gone');
+  env.storage.setItem = () => {
+    throw new Error('quota');
+  };
+  assert.equal(await A.renameSong(env.ctx, b.id, 'Plno'), 'failed');
+});
+
+test('store.replace: píseň otevřená v editoru během await kódování → další uložení editoru nepřepíše zápis AI (kopie)', async () => {
+  const s = song('aaaaaaaaaa');
+  const env = setup([s]);
+  const oldUrl = env.storage.getItem(SONG + s.id);
+  const ai = run(s, { type: 'setTitle', t: 'Od AI' }).song;
+  const pending = env.store.replace(ai, oldUrl);
+  // Uživatel mezitím otevře tutéž píseň (switchTo: dekódování staré adresy, adopt).
+  env.store.adopt(s.id, oldUrl);
+  assert.equal(await pending, 'ok');
+  const aiUrl = env.storage.getItem(SONG + s.id);
+  assert.notEqual(aiUrl, oldUrl);
+  assert.ok(env.store.changedElsewhere(s.id), 'editor ví, že se píseň změnila');
+  // Editor pak uloží svůj (starý) stav s úhozem.
+  const typed = run(s, { type: 'setSongNote', n: 'uživatel' }).song;
+  await env.store.save(typed);
+  assert.equal(env.storage.getItem(SONG + s.id), aiUrl, 'zápis AI zůstal');
+  const all = await env.store.library();
+  assert.equal(all.songs.length, 2, 'úhoz uživatele je v kopii');
+  assert.ok(all.songs.some((x) => x.song.o === s.id && x.song.n === 'uživatel'));
 });

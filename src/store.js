@@ -313,7 +313,9 @@
         try {
           if (storage.getItem(SONG_PREFIX + song.id) !== expect) return 'conflict';
           storage.setItem(SONG_PREFIX + song.id, url);
-          known.set(song.id, url);
+          // `known` (CAS otevřené písně) se tu nemění: když uživatel tutéž píseň otevřel během
+          // await kódování, zná editor adresu, ze které ji přečetl, a jeho další zápis tak skončí
+          // jako kopie (souběh), místo aby tiše přepsal tento zápis (review v1.2 kroku 1).
           return 'ok';
         } catch {
           setStatus('quota');

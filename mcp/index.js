@@ -100,7 +100,7 @@ const mcp = createServer({
   tools,
   info: { name: 'lyricon-mcp', version: VERSION },
   instructions: INSTRUCTIONS,
-  callTool: (name, a) => bridge.callTool(name, a),
+  callTool: (name, a, signal) => bridge.callTool(name, a, signal),
   onInitialize: (params) => bridge.setClient(params && params.clientInfo),
 });
 

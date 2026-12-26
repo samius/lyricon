@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { startBridge, connect, fakeApp, codeFrom, freePort, sleep, TOOLS_HASH } from './helpers.js';
-import { clientName, originAllowed, normalizeOrigin, hostAllowed, CLOSE, PROTOCOL, createBridge } from '../bridge.js';
+import { clientName, originAllowed, normalizeOrigin, hostAllowed, printable, CLOSE, PROTOCOL, createBridge, LIMITS } from '../bridge.js';
 
 /** Hodiny pro testy: posun přes clock.t. */
 function clock() {
@@ -442,4 +442,38 @@ test('integrace: falešná aplikace se skutečnými LC.actions nad paměťovým 
   assert.match(bad.text, /kód chyby: stale/);
   const list = JSON.parse((await env.bridge.callTool('lyricon_list_songs', {})).text);
   assert.equal(list.songs.length, 1);
+});
+
+test('zrušení klientem (notifications/cancelled → signal): aplikace dostane cancel, pozdní odpověď se zahodí', async (t) => {
+  const env = await paired();
+  t.after(() => env.bridge.close());
+  let call = null;
+  env.app.onCall = (msg) => {
+    call = msg;
+    return undefined;
+  };
+  const ac = new AbortController();
+  const p = env.bridge.callTool('lyricon_delete_song', { id: 'abc123', baseHash: 'h' }, ac.signal);
+  while (!call) await sleep(5);
+  ac.abort();
+  const r = await p;
+  assert.equal(r.isError, true);
+  assert.match(r.text, /kód chyby: cancelled/);
+  assert.deepEqual(await env.app.next('cancel'), { type: 'cancel', id: call.id });
+  env.app.send({ type: 'result', id: call.id, ok: true, data: { deleted: true } });
+  assert.equal(env.bridge.state().pending, 0);
+  // Už zrušený signal: do aplikace nic nejde.
+  const before = env.app.calls.length;
+  const r2 = await env.bridge.callTool('lyricon_get_song', { id: 'abc123' }, AbortSignal.abort());
+  assert.match(r2.text, /kód chyby: cancelled/);
+  assert.equal(env.app.calls.length, before);
+});
+
+test('timeout smazání je pod 60 s (výchozí limit klientů MCP) a delší než dialog v aplikaci (45 s)', () => {
+  assert.ok(LIMITS.confirmTimeoutMs < 60_000);
+  assert.ok(LIMITS.confirmTimeoutMs > 45_000);
+});
+
+test('log: Origin bez řídicích znaků', () => {
+  assert.equal(printable('https://a\r\nfalešný řádek\u0007\u2028'), 'https://a??falešný řádek??');
 });
