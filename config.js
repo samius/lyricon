@@ -13,7 +13,7 @@
   const config = {
     github: {
       clientId: 'Iv23lidGZ0biYMlJsvVW',
-      appSlug: 'lyriconcz',
+      appSlug: 'lyricon-lyricon-cz',
       origins: ['https://app.lyricon.cz'],
     },
   };
