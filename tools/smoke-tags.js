@@ -1,7 +1,7 @@
 // Smoke 21 – štítky v UI (UX štítků kap. 2–7): řádek štítků nad první částí v Psaní, našeptávač
 // (diakritika, sjednocení tvaru, čárka, Tab, šipky, Esc, už přidaný štítek, 30 znaků, 10 štítků),
 // odebrání s Vrátit a Ctrl+Z, štítky v knihovně, filtr (A zároveň, počty, čip s 0, „N z M písní“,
-// Zrušit, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), štítky nejsou v Čtení/TXT/Oblíbených,
+// Zrušit, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se, štítek dočasně mimo knihovnu), štítky nejsou v Čtení/TXT/Oblíbených,
 // upozornění v Sdílet, odkaz se smíšenými tvary (Hotovo/hotovo), lišty po změně štítků od AI (skutečný
 // most lyricon-mcp), telefon (44 px, našeptávač pod polem), WebMCP s falešným navigator.modelContext.
 // Jména a texty jsou vymyšlené.
@@ -258,12 +258,55 @@ module.exports = async function smokeTags(t) {
     await page.click('#library .filter-toggle');
     await page.click('#library .filter-chip:has-text("Rosa nocturna")');
     await waitFor(page, `document.querySelector('#library .filter-count') && /^1 z 5/.test(document.querySelector('#library .filter-count').textContent)`);
+    const rosaOn = `!!document.querySelector('#library .filter-count') && /^1 z 5/.test(document.querySelector('#library .filter-count').textContent) && document.querySelectorAll('#library .song').length <= 2 && document.querySelector('#library .filter-label').textContent === 'Filtr: Rosa nocturna'`;
+    const rosaOff = `!document.querySelector('#library .filter-count') && document.querySelectorAll('#library .song').length === 5`;
+    // Štítek na chvíli mimo knihovnu (jiná karta ho odebere a vrátí): po návratu filtr platí dál, ne všechny písně.
+    {
+      const { page: p2 } = await open(ctx, base);
+      await p2.click('#library .song-open >> text=Zimní');
+      await waitFor(p2, `lyriconDebug.song().t === 'Zimní'`);
+      const before = await tags(p2);
+      await p2.evaluate((g) => lyriconDebug.act({ type: 'setTags', tags: g }), before.filter((x) => x !== 'Rosa nocturna'));
+      await p2.evaluate('lyriconDebug.flush()');
+      const gone = await waitFor(page, rosaOff, 5000).then(() => true, () => false);
+      await p2.evaluate((g) => lyriconDebug.act({ type: 'setTags', tags: g }), before);
+      await p2.evaluate('lyriconDebug.flush()');
+      const back = await waitFor(page, rosaOn, 5000).then(() => true, () => false);
+      check('filtr: štítek odebraný a vrácený v jiné kartě – mezitím nefiltruje, po návratu filtr zase platí (ne všechny písně)', gone && back,
+        JSON.stringify(await page.evaluate(`[document.querySelector('#library .filter-label').textContent, document.querySelectorAll('#library .song').length]`)));
+      await p2.close();
+    }
+    // Totéž v této kartě: × u štítku otevřené písně a Vrátit.
+    await page.click('#library .song-open >> text=Zimní');
+    await waitFor(page, `lyriconDebug.song().t === 'Zimní'`);
+    await page.click('#editor .tag-chip:has-text("Rosa nocturna") .tag-x');
+    await waitFor(page, `!document.querySelector('#library .filter-count')`);
+    await page.click('#toast button:has-text("Vrátit")');
+    check('filtr: × u štítku a Vrátit – filtr podle vráceného štítku zase platí',
+      await waitFor(page, rosaOn, 5000).then(() => true, () => false),
+      JSON.stringify(await page.evaluate(`[document.querySelector('#library .filter-label').textContent, document.querySelectorAll('#library .song').length]`)));
+    // Zpět na Vítr (mimo filtr) s filtrem Rosa nocturna, jako před touto částí.
+    await page.click('#library .filter-cancel');
+    await page.click('#library .song-open >> text=Vítr');
+    await waitFor(page, `lyriconDebug.song().t === 'Vítr'`);
+    await page.click('#library .filter-chip:has-text("Rosa nocturna")');
+    await waitFor(page, rosaOn);
     await page.click('#library .song:has-text("Zimní") .song-menu');
     await page.click('.menu button:has-text("Smazat")');
     const confirm = await page.$('dialog[open] .danger');
     if (confirm) await confirm.click();
     await waitFor(page, `!document.querySelector('#library .filter-count') && ![...document.querySelectorAll('#library .filter-chip')].some((c) => /Rosa/.test(c.textContent))`);
     check('poslední píseň se štítkem smazaná: štítek z filtru zmizí a filtr se vypne', (await page.$$('#library .song')).length === 4);
+    // Smazání vrácené (Vrátit): píseň je zpět a filtr podle jejího štítku zase platí.
+    await page.click('#toast button:has-text("Vrátit")');
+    check('smazání vrácené: filtr podle štítku vrácené písně zase platí', await waitFor(page, rosaOn, 5000).then(() => true, () => false),
+      JSON.stringify(await page.evaluate(`[document.querySelector('#library .filter-label').textContent, document.querySelectorAll('#library .song').length]`)));
+    // Zpátky na stav bez Zimní pro další části.
+    await page.click('#library .song:has-text("Zimní") .song-menu');
+    await page.click('.menu button:has-text("Smazat")');
+    const confirm2 = await page.$('dialog[open] .danger');
+    if (confirm2) await confirm2.click();
+    await waitFor(page, `!document.querySelector('#library .filter-count') && document.querySelectorAll('#library .song').length === 4`);
 
     // ---------- 21f. Čtení, TXT, Oblíbené ne; Sdílet ano ----------
     await page.click('#library .song-open >> text=Vítr');
