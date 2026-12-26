@@ -1,9 +1,12 @@
 // @ts-check
-// GitHub v dialogu Úložiště a záloha (UX v2.0 kap. 4, 5.5, 6, 7.1, 7.3; formulář, návod a hlášky
-// z UX v1.0 kap. 3.1–3.3, 4.2, 6.1, 6.2). Krok 3: připojení vlastním tokenem, nastavení repa,
+// GitHub v dialogu Úložiště a záloha (UX v2.0 kap. 4, 5, 6, 7.1, 7.3; formulář, návod a hlášky
+// z UX v1.0 kap. 3.1–3.3, 4, 5, 6.1, 6.2). Krok 3: připojení vlastním tokenem, nastavení repa,
 // větve a složky, ruční synchronizace (Synchronizovat teď), Vyměnit token, Upravit připojení,
-// Odpojit a zapomenout token. Automatická synchronizace, ukazatel v hlavičce a lišty kopií jsou
-// krok 4; přihlášení přes GitHub (GitHub App) krok 6 – bez konfigurace se nabízí jen vlastní token.
+// Odpojit a zapomenout token. Krok 4: automatická synchronizace (tech 3.2: odeslání 15 s po poslední
+// úpravě, při souvislém psaní nejpozději po 3 min, hned při odchodu z písně a ze stránky; stahování
+// při startu, návratu do karty, přechodu online a každé 2 min), stav pro ukazatel v hlavičce,
+// lišty po automatické synchronizaci, průběh velké knihovny, volitelný TXT vedle písně.
+// Přihlášení přes GitHub (GitHub App) je krok 6 – bez konfigurace se nabízí jen vlastní token.
 //  - Token zná jen auth.js a gh.js; tady je jen v poli formuláře (type=password) a v paměti, než se
 //    ověří a uloží. Nikdy do adresy, textu chyb ani konzole.
 //  - Texty a souhrny jsou čisté funkce (testy v Node), DOM jen v create().
@@ -14,6 +17,16 @@
    * @typedef {Awaited<ReturnType<ReturnType<typeof LC.sync.createSync>['run']>>} SyncResult
    * @typedef {NonNullable<ReturnType<typeof LC.gh.readConfig>>} GhConfig
    */
+
+  /** Odeslání po klidu, nejpozději při souvislém psaní, stahování (tech 3.2; vratné konstanty). */
+  const PUSH_IDLE_MS = 15000;
+  const PUSH_MAX_MS = 180000;
+  const PULL_MS = 120000;
+  /** GitHub neodpovídá / limit: do té doby „jako offline“, potom ⚠ (UX v1.0 6.2). */
+  const TRANSIENT_MS = 600000;
+  /** „Ukládám… ☁“ až po ~1 s (UX v1.0 4.1, jako dnes u ukládání do prohlížeče). */
+  const SAVING_AFTER_MS = 1000;
+  const TRANSIENT = ['gh-server', 'gh-rate'];
 
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
   const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
@@ -168,10 +181,50 @@
     if (res.copies.length) out.push(songsDid(res.copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
     const gone = res.deletedLocal.length;
     if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
-    if (res.kept.length) out.push(res.kept.length === 1 ? '1 píseň byla smazána na jiném zařízení, ale tady se mezitím změnila, takže zůstala.' : songs(res.kept.length) + ' smazaných jinde tu zůstalo, protože se tady změnily.');
-    if (res.restored.length) out.push(res.restored.length === 1 ? '1 smazaná píseň se vrátila – na jiném zařízení se mezitím změnila.' : songs(res.restored.length) + ' smazaných se vrátilo – na jiném zařízení se mezitím změnily.');
+    if (res.kept.length) out.push(keptText(res.kept.length));
+    if (res.restored.length) out.push(restoredText(res.restored.length));
     if (res.broken.length) out.push(brokenText(res.broken));
     return out.length ? out.join(' ') : 'Synchronizováno.';
+  }
+
+  /** Smazané jinde, tady změněné (zůstaly): 1 / 2–4 / 5+. @param {number} n */
+  function keptText(n) {
+    if (n === 1) return '1 píseň byla smazána na jiném zařízení, ale tady se mezitím změnila, takže zůstala.';
+    return n <= 4 ? n + ' písně smazané jinde tu zůstaly, protože se tady změnily.' : n + ' písní smazaných jinde tu zůstalo, protože se tady změnily.';
+  }
+  /** Smazané tady, jinde změněné (vrátily se): 1 / 2–4 / 5+. @param {number} n */
+  function restoredText(n) {
+    if (n === 1) return '1 smazaná píseň se vrátila – na jiném zařízení se mezitím změnila.';
+    return n <= 4 ? n + ' smazané písně se vrátily – na jiném zařízení se mezitím změnily.' : n + ' smazaných písní se vrátilo – na jiném zařízení se mezitím změnily.';
+  }
+
+  /**
+   * Lišta po automatické synchronizaci (UX v1.0 4.3, 5): stažené změny jsou tiché, hlásí se jen
+   * kopie ze souběhu, smazání jinde a návraty smazaných. Otevřenou píseň (kopie, smazání) hlásí
+   * lišta nahoře v aplikaci, proto se tu vynechá. `show` = píseň pro [Zobrazit].
+   * @param {SyncResult} res @param {string | null} openId
+   * @returns {{ text: string, show: string | null } | null}
+   */
+  function autoSummary(res, openId) {
+    const out = [];
+    /** @type {string | null} */
+    let show = null;
+    const copies = res.copies.filter((c) => c.from !== openId);
+    if (copies.length) {
+      out.push(songsDid(copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
+      show = copies[0].id;
+    }
+    const gone = res.deletedLocal.filter((id) => id !== openId).length;
+    if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
+    if (res.kept.length) {
+      out.push(keptText(res.kept.length));
+      if (!show && res.kept.length === 1 && res.kept[0] !== openId) show = res.kept[0];
+    }
+    if (res.restored.length) {
+      out.push(restoredText(res.restored.length));
+      if (!show && res.restored.length === 1) show = res.restored[0];
+    }
+    return out.length ? { text: out.join(' '), show } : null;
   }
 
   /**
@@ -182,6 +235,7 @@
    *   fetch?: (url: string, init: RequestInit) => Promise<Response>,
    *   protocol: string,
    *   online: () => boolean,
+   *   visible?: () => boolean,
    *   getHref: () => string,
    *   locks?: any,
    *   flush: () => Promise<void>,
@@ -189,24 +243,63 @@
    *   songCount: () => number,
    *   requestPersist: () => void,
    *   toast: (text: string, actions?: { label: string, run: () => void }[]) => void,
-   *   onSynced: (res: SyncResult) => Promise<void> | void,
+   *   onSynced: (res: SyncResult, info: { auto: boolean, before: Set<string> }) => Promise<void> | void,
    *   onChange: () => void,
    *   deleteAllSongs: () => Promise<void>,
    *   openDialog: (view?: string) => void,
+   *   openSong?: (id: string) => void,
+   *   openId?: () => string | null,
+   *   txt?: (song: Song) => string,
+   *   now?: () => number,
+   *   setTimer?: (fn: () => void, ms: number) => any,
+   *   clearTimer?: (t: any) => void,
    * }} Deps
+   *  visible = karta je vidět (stahování každé 2 min jen tehdy); openSong = [Zobrazit] v liště;
+   *  openId = id otevřené písně (její kopie a smazání hlásí aplikace lištou nahoře); txt = text
+   *  čitelného TXT vedle písně (zapíná se v Pokročilých).
    */
 
   /** @param {Deps} deps */
   function create(deps) {
     const G = LC.gh;
     const storage = deps.storage;
+    const now = deps.now || (() => Date.now());
+    // Časovače synchronizace nesmí držet naživu proces v Node testech (unref); v prohlížeči nic.
+    const setTimer = deps.setTimer || ((fn, ms) => {
+      const t = /** @type {any} */ (setTimeout(fn, ms));
+      if (t && typeof t.unref === 'function') t.unref();
+      return t;
+    });
+    const clearTimer = deps.clearTimer || ((t) => clearTimeout(t));
+    const visible = deps.visible || (() => true);
     let cfg = G.readConfig(storage);
     if (cfg && !LC.auth.has(storage)) cfg = null;
     /** @type {ReturnType<typeof LC.sync.createSync> | null} */
     let syncer = null;
     let syncing = false;
+    /** Začátek běžícího průchodu (ukazatel „Ukládám… ☁“ až po ~1 s). */
+    let syncingSince = 0;
+    /** Průběh stahování běžícího průchodu (8 z 40). @type {{ done: number, total: number } | null} */
+    let progress = null;
+    /** Běžící průchod této karty. @type {Promise<unknown> | null} */
+    let current = null;
+    /** Během průchodu přišla úprava nebo podnět: po něm ještě jeden automatický. */
+    let again = false;
     /** Poslední výsledek v této relaci (chyba, poškozené soubory, pojistka mazání). @type {SyncResult | null} */
     let last = null;
+    /** Od kdy GitHub neodpovídá / omezuje požadavky (0 = poslední průchod prošel). */
+    let failSince = 0;
+    /** Chyba, kterou už lišta ohlásila (lišta jen jednou při vzniku, UX v1.0 6.2). */
+    let shownErr = '';
+    /** Poškozené soubory, které už lišta ohlásila. */
+    let shownBroken = '';
+    /** Odeslání po klidu (tech 3.2): časovač a čas první neodeslané úpravy. @type {any} */
+    let pushTimer = null;
+    let firstEdit = 0;
+    /** Stahování každé 2 min. @type {any} */
+    let pullTimer = null;
+    /** Konstanty časování (smoke je zkracuje přes lyriconDebug.syncTiming). */
+    const timing = { idle: PUSH_IDLE_MS, max: PUSH_MAX_MS, pull: PULL_MS, transient: TRANSIENT_MS };
     /**
      * Generace připojení: odpojení nebo jiné nastavení (i z jiné karty) ji zvýší. Průchod spuštěný
      * ve staré generaci po doběhnutí nic nezapíše (čas synchronizace, onSynced, lišta).
@@ -238,39 +331,140 @@
       // Starý synchronizátor (jiné nastavení / odpojení) už nesmí nic zapsat.
       if (syncer) syncer.stop();
       gen++;
+      failSince = 0;
+      shownErr = '';
+      shownBroken = '';
+      clearPush();
       syncer = cfg ? LC.sync.createSync({
         storage, provider: provider(), getHref: deps.getHref, locks: deps.locks, online: deps.online,
         connected: () => LC.auth.has(storage),
+        // Čitelný TXT vedle písně jen se zaškrtnutým nastavením (tech kap. 2, výchozí vypnuto).
+        txt: (song) => (cfg && cfg.txt && deps.txt ? (song ? deps.txt(song) : '') : null),
       }) : null;
+      schedulePull();
     }
     rebuild();
 
-    /** Aktuální chyba k zobrazení (z posledního průchodu). */
-    function currentError() {
+    /**
+     * Chyba posledního průchodu k zobrazení. `delayed`: GitHub neodpovídá a limit požadavků jsou
+     * prvních 10 min jen „jako offline“ (ukazatel, patička, automatická lišta, UX v1.0 6.2).
+     * @param {boolean} [delayed]
+     */
+    function currentError(delayed) {
       if (!last || !cfg) return null;
       if (last.busy) return null;
-      if (last.error) return runError(last.error.code, cfg, { retryAt: last.error.retryAt });
+      if (last.error) {
+        if (delayed && TRANSIENT.includes(last.error.code) && (!failSince || now() - failSince < timing.transient)) return null;
+        return runError(last.error.code, cfg, { retryAt: last.error.retryAt });
+      }
       if (last.massDelete) return runError('gh-mass-delete', cfg, { massDelete: last.massDelete });
       return null;
     }
 
+    /** Odpojeno od internetu, nebo GitHub krátce neodpovídá (= jako offline). */
+    function isOffline() {
+      if (!deps.online()) return true;
+      const code = last && last.error && last.error.code;
+      return code === 'gh-offline' || (!!code && TRANSIENT.includes(code) && !currentError(true));
+    }
+
+    function clearPush() {
+      if (pushTimer !== null) clearTimer(pushTimer);
+      pushTimer = null;
+      firstEdit = 0;
+    }
+
+    /** Další stahování za 2 min (odkládá se po každém průchodu). */
+    function schedulePull() {
+      if (pullTimer !== null) clearTimer(pullTimer);
+      pullTimer = null;
+      if (!cfg) return;
+      pullTimer = setTimer(() => {
+        pullTimer = null;
+        // Neviditelná karta nestahuje (návrat do karty stáhne hned); čekající odeslání proběhne samo
+        // a stáhne zároveň, takže se při souvislém psaní necommituje častěji než po 3 min.
+        if (!visible() || pushTimer !== null) schedulePull();
+        else void auto();
+      }, timing.pull);
+    }
+
     /**
-     * Ruční synchronizace (Synchronizovat teď a první synchronizace po připojení).
+     * Automatický průchod (tichý): jen když nic neběží, je připojení k internetu a neplatí
+     * omezení požadavků GitHubu. Běží-li průchod, proběhne další hned po něm.
+     */
+    async function auto() {
+      if (!syncer || leaving) return null;
+      if (current) {
+        again = true;
+        return null;
+      }
+      if (!deps.online()) {
+        changed();
+        return null;
+      }
+      const e = last && last.error;
+      if (e && e.code === 'gh-rate' && e.retryAt && e.retryAt > now()) {
+        schedulePull();
+        return null;
+      }
+      clearPush();
+      return runPass({ auto: true });
+    }
+
+    /**
+     * Ruční synchronizace (Synchronizovat teď a první synchronizace po připojení). Běží-li
+     * automatický průchod, počká na něj a spustí vlastní.
      * @param {{ confirmMassDelete?: boolean, quiet?: boolean }} [opts]
      */
     async function syncNow(opts = {}) {
-      if (!syncer || syncing || leaving) return null;
-      const s = syncer;
+      if (!syncer || leaving) return null;
+      while (current) await current.catch(() => {});
+      if (!syncer || leaving) return null;
+      clearPush();
+      return runPass(opts);
+    }
+
+    /**
+     * Jeden průchod: flush editoru, synchronizace, výsledek do stavu, lišta.
+     * @param {{ confirmMassDelete?: boolean, quiet?: boolean, auto?: boolean }} opts
+     * @returns {Promise<{ res: SyncResult, before: Set<string> } | null>}
+     */
+    async function runPass(opts) {
+      const s = /** @type {NonNullable<typeof syncer>} */ (syncer);
       const g = gen;
+      const isAuto = !!opts.auto;
       syncing = true;
+      syncingSince = now();
+      progress = null;
       changed();
-      let res;
+      const slow = setTimer(() => {
+        if (syncing) changed();
+      }, SAVING_AFTER_MS + 50);
       const before = deps.localIds();
+      const p = (async () => {
+        try {
+          await deps.flush();
+          return await s.run({
+            confirmMassDelete: opts.confirmMassDelete,
+            onProgress: (done, total) => {
+              if (g !== gen) return;
+              progress = { done, total };
+              changed();
+            },
+          });
+        } finally {
+          syncing = false;
+          progress = null;
+          clearTimer(slow);
+        }
+      })();
+      current = p;
+      /** @type {SyncResult} */
+      let res;
       try {
-        await deps.flush();
-        res = await s.run({ confirmMassDelete: opts.confirmMassDelete });
+        res = await p;
       } finally {
-        syncing = false;
+        if (current === p) current = null;
       }
       if (g !== gen || (res.error && res.error.code === 'stopped')) {
         // Mezitím odpojeno nebo připojeno jinam (i v jiné kartě, než dorazí událost storage):
@@ -278,21 +472,76 @@
         changed();
         return null;
       }
-      last = res;
+      // Jiná karta synchronizuje (Web Locks): stav z minula platí dál.
+      if (!(isAuto && res.busy)) last = res;
+      const code = res.error ? res.error.code : '';
+      if (TRANSIENT.includes(code)) {
+        if (!failSince) failSince = now();
+      } else if (!res.busy && code !== 'gh-offline') failSince = 0;
       if (!res.error && !res.busy && cfg) {
-        cfg.at = Date.now();
+        cfg.at = now();
         G.patchConfig(storage, { at: cfg.at });
       }
-      await deps.onSynced(res);
+      await deps.onSynced(res, { auto: isAuto, before });
       changed();
-      if (!opts.quiet) {
-        const err = res.busy ? runError('busy', /** @type {any} */ (cfg)) : currentError();
-        if (err) deps.toast(err.title + (err.text ? ' ' + err.text : ''), err.actions.includes('confirm')
-          ? [{ label: 'Smazat i tady', run: () => void syncNow({ confirmMassDelete: true }) }]
-          : err.actions.includes('token') ? [{ label: 'Vyměnit token', run: () => deps.openDialog('token') }] : []);
-        else deps.toast(summary(res, before));
+      const err = res.busy ? null : currentError(isAuto);
+      const errKey = err && err.warn ? err.title : '';
+      if (isAuto) {
+        // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
+        const broken = res.broken.join('|');
+        if (errKey && errKey !== shownErr) toastError(/** @type {NonNullable<typeof err>} */ (err));
+        else if (!errKey) {
+          const sum = autoSummary(res, deps.openId ? deps.openId() : null);
+          const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken) : '';
+          const text = [sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
+          if (text) deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
+        }
+        if (!res.error) shownBroken = broken;
+      } else if (!opts.quiet) {
+        const shown = res.busy ? runError('busy', /** @type {any} */ (cfg)) : err;
+        if (shown) toastError(shown);
+        else {
+          const sum = autoSummary(res, deps.openId ? deps.openId() : null);
+          deps.toast(summary(res, before), sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
+        }
+        if (!res.error) shownBroken = res.broken.join('|');
+      }
+      if (!res.busy) shownErr = errKey;
+      schedulePull();
+      if (again) {
+        again = false;
+        void auto();
       }
       return { res, before };
+    }
+
+    /** Lišta s chybou a akcí (Vyměnit token, Smazat i tady). @param {ReturnType<typeof runError>} err */
+    function toastError(err) {
+      deps.toast(err.title + (err.text ? ' ' + err.text : ''), err.actions.includes('confirm')
+        ? [{ label: 'Smazat i tady', run: () => void syncNow({ confirmMassDelete: true }) }]
+        : err.actions.includes('token') ? [{ label: 'Vyměnit token', run: () => deps.openDialog('token') }] : []);
+    }
+
+    /**
+     * Úprava písně (editor, knihovna, AI): odeslat 15 s po poslední, při souvislém psaní nejpozději
+     * 3 min po první neodeslané (tech 3.2).
+     */
+    function edited() {
+      if (!syncer || leaving) return;
+      const t = now();
+      if (!firstEdit) firstEdit = t;
+      if (pushTimer !== null) clearTimer(pushTimer);
+      pushTimer = setTimer(() => {
+        pushTimer = null;
+        firstEdit = 0;
+        void auto();
+      }, Math.max(0, Math.min(timing.idle, firstEdit + timing.max - t)));
+      changed();
+    }
+
+    /** Odchod z písně (jiná píseň, odchod ze stránky): čekající úpravy odeslat hned. */
+    function flushPending() {
+      if (pushTimer !== null) void auto();
     }
 
     /** Odpojit a zapomenout token (UX v1.0 6.1). @param {boolean} deleteSongs */
@@ -333,16 +582,27 @@
       const same = !!(cfg && next && cfg.rid === next.rid && cfg.owner === next.owner && cfg.repo === next.repo &&
         cfg.branch === next.branch && cfg.dir === next.dir);
       if (same) {
-        // Stejné připojení: jen čas synchronizace, ETag, nebo vyměněný token (chyba tokenu pryč).
-        /** @type {GhConfig} */ (cfg).at = /** @type {GhConfig} */ (next).at;
-        /** @type {GhConfig} */ (cfg).etag = /** @type {GhConfig} */ (next).etag;
-        if (key !== LC.sync.CONFIG_KEY) last = null;
+        // Stejné připojení: jen čas synchronizace, ETag, TXT, nebo vyměněný token (chyba tokenu pryč).
+        const c = /** @type {GhConfig} */ (cfg);
+        const n = /** @type {GhConfig} */ (next);
+        c.at = n.at;
+        c.etag = n.etag;
+        c.txt = n.txt;
+        if (key !== LC.sync.CONFIG_KEY) {
+          last = null;
+          shownErr = '';
+        }
       } else if (cfg || next) {
         cfg = next;
         last = null;
         rebuild();
       }
       changed();
+    }
+
+    /** „Načítám písně z GitHubu… 8 z 40“ (UX 3.5; průběh jen u víc než jedné písně). */
+    function loadingText() {
+      return 'Načítám písně z GitHubu…' + (progress && progress.total > 1 ? ' ' + progress.done + ' z ' + progress.total : '');
     }
 
     /** Ostatní části aplikace (patička knihovny, otevřený dialog) se překreslí. */
@@ -364,7 +624,7 @@
       /** @type {string} */
       let view = start === 'token' && cfg ? 'form' : cfg ? 'connected' : 'start';
       /** Rozepsaný formulář (jen v paměti, dokud je dialog otevřený). */
-      const draft = { repo: '', token: '', branch: '', dir: G.DEFAULT_DIR, classicOk: false, publicOk: false, showToken: false };
+      const draft = { repo: '', token: '', branch: '', dir: G.DEFAULT_DIR, txt: false, classicOk: false, publicOk: false, showToken: false };
       /** Odpojit: smazat písně i z tohoto zařízení (volba přežije překreslení). */
       let delSongs = false;
       /** @type {{ res: SyncResult, before: Set<string> } | null} */
@@ -383,8 +643,14 @@
           watchers.delete(watch);
           return;
         }
+        // Průběh první synchronizace (8 z 40) jen přepíše text.
+        if (view === 'syncing') {
+          const busyEl = sec.querySelector('.gh-busy');
+          if (busyEl) busyEl.textContent = loadingText();
+          return;
+        }
         // Rozepsaný formulář se nepřekresluje (fokus a kurzor by se ztratily).
-        if (view === 'form' || view === 'confirm' || view === 'syncing') return;
+        if (view === 'form' || view === 'confirm') return;
         // Odpojeno / připojeno (i v jiné kartě).
         if (!cfg && (view === 'connected' || view === 'disconnect' || view === 'result')) view = 'start';
         else if (cfg && view === 'start') view = 'connected';
@@ -518,10 +784,18 @@
         }, '', h('span', {}, [toggle, status])));
         parts.push(warning());
         if (!isToken) {
-          const adv = h('details', { className: 'gh-adv', open: !!(draft.branch || draft.dir !== G.DEFAULT_DIR || (formErr && (formErr.field === 'branch' || formErr.field === 'dir'))) }, [
-            h('summary', { text: 'Pokročilé (větev, složka)' }),
+          const adv = h('details', { className: 'gh-adv', open: !!(draft.branch || draft.dir !== G.DEFAULT_DIR || draft.txt || (formErr && (formErr.field === 'branch' || formErr.field === 'dir'))) }, [
+            h('summary', { text: 'Pokročilé (větev, složka, TXT)' }),
             field('branch', 'Větev', { type: 'text', value: draft.branch, placeholder: 'výchozí větev repa', oninput: (/** @type {Event} */ e) => (draft.branch = /** @type {HTMLInputElement} */ (e.target).value) }, 'Prázdné = výchozí větev repa.'),
             field('dir', 'Složka', { type: 'text', value: draft.dir, oninput: (/** @type {Event} */ e) => (draft.dir = /** @type {HTMLInputElement} */ (e.target).value) }, 'Výchozí lyricon; prázdné = kořen repa.'),
+            // Čitelný TXT vedle písně (tech kap. 2): výchozí vypnutý, každá změna je pak druhý commit.
+            h('div', { className: 'gh-field gh-check' }, [
+              h('label', { for: 'gh-txt' }, [
+                h('input', { type: 'checkbox', id: 'gh-txt', checked: draft.txt, disabled: busy, 'aria-describedby': 'gh-txt-hint', onchange: (/** @type {Event} */ e) => (draft.txt = /** @type {HTMLInputElement} */ (e.target).checked) }),
+                document.createTextNode(' Ukládat vedle písně i čitelný TXT'),
+              ]),
+              h('p', { id: 'gh-txt-hint', className: 'muted gh-hint', text: 'Složka txt: text písně k přečtení přímo na GitHubu. Každá změna je pak o jeden commit navíc.' }),
+            ]),
           ]);
           parts.push(adv);
         }
@@ -585,7 +859,8 @@
         try {
           if (token) LC.auth.savePat(storage, token);
           const keepEtag = cfg && cfg.rid === info.rid && cfg.branch === branch && cfg.dir === dir ? cfg.etag : null;
-          cfg = { p: 'github', owner: c.owner, repo: c.repo, branch, dir, rid: info.rid, etag: keepEtag, at: cfg ? cfg.at : 0, via: 'pat' };
+          const txt = mode === 'token' && cfg ? (cfg.txt ? 1 : 0) : draft.txt ? 1 : 0;
+          cfg = { p: 'github', owner: c.owner, repo: c.repo, branch, dir, rid: info.rid, etag: keepEtag, at: cfg ? cfg.at : 0, via: 'pat', txt };
           G.writeConfig(storage, cfg);
         } catch {
           return fail({ field: 'form', text: 'Úložiště prohlížeče je plné, připojení se nepodařilo uložit.' });
@@ -683,6 +958,7 @@
         draft.repo = repoName(c);
         draft.branch = c.branch;
         draft.dir = c.dir;
+        draft.txt = !!c.txt;
         draft.token = '';
         go('form', 'edit');
       }
@@ -691,7 +967,7 @@
         const c = /** @type {GhConfig} */ (cfg);
         const n = deps.songCount();
         const when = c.at ? LC.text.libraryDate(c.at) : '';
-        const head = syncing ? 'Synchronizuji…'
+        const head = syncing ? (progress ? loadingText() : 'Synchronizuji…')
           : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
             : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
         const err = currentError();
@@ -709,7 +985,7 @@
           broken ? errorBox({ ...brokenParts(/** @type {SyncResult} */ (last).broken), actions: ['web'], warn: true }) : null,
           h('h3', { text: 'GitHub' }),
           h('p', { text: 'Připojeno vlastním tokenem' }),
-          h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.branch ? ' · větev ' + c.branch : '') }),
+          h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.branch ? ' · větev ' + c.branch : '') + (c.txt ? ' · i čitelný TXT' : '') }),
           h('div', { className: 'gh-row' }, [
             ext(G.webUrl(c), 'Otevřít na GitHubu', 'gh-web'),
             h('button', { type: 'button', className: 'gh-token', text: 'Vyměnit token', onclick: () => go('form', 'token') }),
@@ -780,7 +1056,7 @@
         let body;
         if (view === 'form') body = formView();
         else if (view === 'confirm') body = confirmView();
-        else if (view === 'syncing') body = [h('p', { className: 'gh-busy', role: 'status', text: 'Načítám písně z GitHubu…' })];
+        else if (view === 'syncing') body = [h('p', { className: 'gh-busy', role: 'status', text: loadingText() })];
         else if (view === 'result') body = resultView();
         else if (view === 'disconnect') body = disconnectView();
         else if (view === 'connected' && cfg) body = connectedView();
@@ -814,28 +1090,63 @@
       get syncing() {
         return syncing;
       },
-      /** Patička knihovny (UX 2.1): nadpis a věta. */
+      /** Patička knihovny (UX 2.1, v1.0 4.2): nadpis a věta. */
       footer() {
         if (!cfg) return null;
-        const err = currentError();
+        const err = currentError(true);
         return {
           title: '☁ GitHub' + (cfg.at ? ' · uloženo ' + LC.text.libraryDate(cfg.at) : ''),
-          sub: syncing ? 'Synchronizuji…' : err && err.warn ? '⚠ GitHub neukládá' : '',
+          sub: syncing ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : isOffline() ? 'Offline – změny počkají v zařízení' : '',
           error: !!(err && err.warn),
         };
       },
-      /** Smazání písně v knihovně se při další synchronizaci provede i v GitHubu. @param {string} id @param {string} t */
+      /**
+       * Ukazatel v hlavičce (UX v1.0 4.1, v2.0 5.1): ok = uloženo i v GitHubu, waiting = uloženo
+       * v zařízení a odeslání čeká na klid (15 s), saving = synchronizace běží déle než ~1 s,
+       * offline, error. null = GitHub nepřipojený (ukazatel se neukazuje).
+       * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string } | null}
+       */
+      status() {
+        if (!cfg) return null;
+        const err = currentError(true);
+        if (err && err.warn) return { kind: 'error', text: '⚠ GitHub neukládá', title: err.title + (err.text ? ' ' + err.text : '') };
+        if (isOffline()) return { kind: 'offline', text: 'Uloženo v zařízení · offline', title: 'Změny se uloží do GitHubu po připojení k internetu.' };
+        if (syncing && now() - syncingSince >= SAVING_AFTER_MS) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu' };
+        const when = cfg.at ? 'Uloženo v GitHubu ' + LC.text.libraryDate(cfg.at) : 'Zatím nesynchronizováno';
+        if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli. ' + when };
+        return { kind: 'ok', text: 'Uloženo ☁✓', title: when };
+      },
+      /** Úprava písně: odeslat po klidu (tech 3.2). */
+      edited,
+      /** Odchod z písně nebo ze stránky: čekající úpravy odeslat hned. */
+      flushPending,
+      /** Start aplikace, návrat do karty, přechod online: stáhnout změny (a odeslat čekající). */
+      pull: () => void auto(),
+      /** Smoke: zkrácené časování. @param {Partial<typeof timing>} t */
+      setTiming(t) {
+        Object.assign(timing, t);
+        schedulePull();
+      },
+      /** Smazání písně v knihovně se při další synchronizaci provede i v GitHubu. Vrací, jestli píseň v GitHubu je. @param {string} id @param {string} t */
       markDeleted(id, t) {
-        if (syncer) syncer.markDeleted(id, t);
+        if (!syncer) return false;
+        const inRepo = storage.getItem(LC.sync.REC_PREFIX + id) !== null;
+        syncer.markDeleted(id, t);
+        edited();
+        return inRepo;
       },
       /** Vrátit smazání. @param {string} id */
       unmarkDeleted(id) {
         if (syncer) syncer.unmarkDeleted(id);
       },
+      /** Poslední výsledek (smoke). */
+      get last() {
+        return last;
+      },
     };
   }
 
-  const api = { create, formError, runError, resultLines, summary, brokenText, brokenParts, where };
+  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

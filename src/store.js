@@ -248,6 +248,20 @@
         }
       },
       /**
+       * Otevřenou píseň smazala jiná karta: ještě nezapsaný stav se zahodí (nic se nezapíše, ani
+       * pozdě doběhlý async zápis), aby se smazaná píseň další úpravou neuložila zpět.
+       */
+      drop() {
+        if (timer !== null) {
+          clearTimer(timer);
+          timer = null;
+        }
+        pending = null;
+        latest = null;
+        detachedSeq = seq;
+        writtenSeq = seq;
+      },
+      /**
        * Synchronní zápis při odchodu ze stránky: když nejnovější stav ještě není zapsaný
        * (čeká na debounce nebo na async gzip), zapíše ho hned jako lc1.j.
        * @returns {string | null} URL zápisu, nebo null, když nebylo co zapsat
