@@ -26,6 +26,8 @@
   const TRANSIENT_MS = 600000;
   /** „Ukládám… ☁“ až po ~1 s (UX v1.0 4.1, jako dnes u ukládání do prohlížeče). */
   const SAVING_AFTER_MS = 1000;
+  /** Synchronizaci drží jiná karta (Web Locks): krátký opakovaný pokus, ne až za 2 min. */
+  const BUSY_RETRY_MS = 5000;
   const TRANSIENT = ['gh-server', 'gh-rate'];
 
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
@@ -103,7 +105,8 @@
       case 'gh-not-found': return { title: 'Repo ' + name + ' se nenašlo.', text: 'Mohlo být přejmenované nebo smazané.', actions: ['edit'], warn: true };
       case 'gh-branch': return { title: 'Větev „' + c.branch + '“ v repu není.', text: local, actions: ['edit'], warn: true };
       case 'gh-readonly': return { title: 'Do repa nejde zapisovat (archivované).', text: local, actions: ['edit'], warn: true };
-      case 'gh-rate': return { title: 'GitHub dočasně omezil požadavky.', text: x.retryAt ? 'Zkus to znovu v ' + clock(x.retryAt) + '.' : 'Zkus to znovu za pár minut.', actions: [], warn: true };
+      // Aplikace to zkusí sama (UX v1.0 6.2, kontrola kroku 4 D8).
+      case 'gh-rate': return { title: 'GitHub dočasně omezil požadavky.', text: x.retryAt ? 'Zkusím to znovu v ' + clock(x.retryAt) + '.' : 'Zkusím to znovu za pár minut.', actions: [], warn: true };
       case 'gh-offline': return { title: 'Jsi offline.', text: 'Změny počkají v zařízení, synchronizovat půjde po připojení k internetu.', actions: [], warn: false };
       case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní lyricon zatím neumí. Zvol jinou složku.', actions: ['edit'], warn: true };
       case 'gh-mass-delete': {
@@ -299,7 +302,11 @@
     /** Stahování každé 2 min. @type {any} */
     let pullTimer = null;
     /** Konstanty časování (smoke je zkracuje přes lyriconDebug.syncTiming). */
-    const timing = { idle: PUSH_IDLE_MS, max: PUSH_MAX_MS, pull: PULL_MS, transient: TRANSIENT_MS };
+    const timing = { idle: PUSH_IDLE_MS, max: PUSH_MAX_MS, pull: PULL_MS, transient: TRANSIENT_MS, busy: BUSY_RETRY_MS };
+    /** Změny čekající na odeslání (patička offline, D5); -1 = ještě nespočítané. */
+    let waitingN = -1;
+    let countingWaiting = false;
+    let recountWaiting = false;
     /**
      * Generace připojení: odpojení nebo jiné nastavení (i z jiné karty) ji zvýší. Průchod spuštěný
      * ve staré generaci po doběhnutí nic nezapíše (čas synchronizace, onSynced, lišta).
@@ -374,8 +381,11 @@
       firstEdit = 0;
     }
 
-    /** Další stahování za 2 min (odkládá se po každém průchodu). */
-    function schedulePull() {
+    /**
+     * Další stahování za 2 min (odkládá se po každém průchodu); `ms` = dřív (jiná karta drží
+     * synchronizaci). @param {number} [ms]
+     */
+    function schedulePull(ms) {
       if (pullTimer !== null) clearTimer(pullTimer);
       pullTimer = null;
       if (!cfg) return;
@@ -385,7 +395,7 @@
         // a stáhne zároveň, takže se při souvislém psaní necommituje častěji než po 3 min.
         if (!visible() || pushTimer !== null) schedulePull();
         else void auto();
-      }, timing.pull);
+      }, ms === undefined ? timing.pull : ms);
     }
 
     /**
@@ -509,7 +519,8 @@
         if (!res.error) shownBroken = res.broken.join('|');
       }
       if (!res.busy) shownErr = errKey;
-      schedulePull();
+      // Jiná karta drží synchronizaci: zkusit znovu za chvíli (review kroku 4, bod 4).
+      schedulePull(res.busy && isAuto ? timing.busy : undefined);
       if (again) {
         again = false;
         void auto();
@@ -532,13 +543,15 @@
       if (!syncer || leaving) return;
       const t = now();
       if (!firstEdit) firstEdit = t;
-      if (pushTimer !== null) clearTimer(pushTimer);
+      const was = pushTimer !== null;
+      if (was) clearTimer(pushTimer);
       pushTimer = setTimer(() => {
         pushTimer = null;
         firstEdit = 0;
         void auto();
       }, Math.max(0, Math.min(timing.idle, firstEdit + timing.max - t)));
-      changed();
+      // Překreslit jen při přechodu do „čeká na odeslání“, ne při každém úhozu (review kroku 4, bod 1).
+      if (!was) changed();
     }
 
     /** Odchod z písně (jiná píseň, odchod ze stránky): čekající úpravy odeslat hned. */
@@ -611,6 +624,34 @@
     function changed() {
       for (const fn of watchers) fn();
       deps.onChange();
+      if (cfg && isOffline()) countWaiting();
+    }
+
+    /** Spočítá změny čekající na odeslání (patička offline, D5); při změně počtu překreslí. */
+    function countWaiting() {
+      if (!syncer) return;
+      // Počítá se právě teď: po doběhnutí ještě jednou (stav se mezitím mohl změnit).
+      if (countingWaiting) {
+        recountWaiting = true;
+        return;
+      }
+      const s = syncer;
+      countingWaiting = true;
+      recountWaiting = false;
+      const done = (/** @type {number | null} */ n) => {
+        countingWaiting = false;
+        if (s === syncer && n !== null && n !== waitingN) {
+          waitingN = n;
+          changed();
+        } else if (recountWaiting && cfg && isOffline()) countWaiting();
+      };
+      s.pending().then(done, () => done(null));
+    }
+
+    /** Je chyba posledního průchodu jen krátkodobá (GitHub neodpovídá, limit), ne offline? */
+    function transientNow() {
+      const code = last && last.error && last.error.code;
+      return deps.online() && !!code && TRANSIENT.includes(code);
     }
     /** @type {Set<() => void>} */
     const watchers = new Set();
@@ -796,7 +837,7 @@
                 h('input', { type: 'checkbox', id: 'gh-txt', checked: draft.txt, disabled: busy, 'aria-describedby': 'gh-txt-hint', onchange: (/** @type {Event} */ e) => (draft.txt = /** @type {HTMLInputElement} */ (e.target).checked) }),
                 document.createTextNode(' Ukládat vedle písně i čitelný TXT'),
               ]),
-              h('p', { id: 'gh-txt-hint', className: 'muted gh-hint', text: 'Složka txt: text písně k přečtení přímo na GitHubu. Každá změna je pak o jeden commit navíc.' }),
+              h('p', { id: 'gh-txt-hint', className: 'muted gh-hint', text: 'Text písně jako obyčejný soubor ve složce txt, čitelný přímo na GitHubu. Každá úprava je pak o jeden commit navíc. Písně, které už v repu jsou, dostanou TXT při své další úpravě.' }),
             ]),
           ]);
           parts.push(adv);
@@ -972,7 +1013,8 @@
         const head = syncing ? (progress ? loadingText() : 'Synchronizuji…')
           : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
             : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
-        const err = currentError();
+        // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
+        const err = currentError(true);
         const broken = last && !last.error && last.broken.length ? brokenText(last.broken) : '';
         return [
           h('div', { className: 'gh-state' }, [
@@ -1098,7 +1140,9 @@
         const err = currentError(true);
         return {
           title: '☁ GitHub' + (cfg.at ? ' · uloženo ' + LC.text.libraryDate(cfg.at) : ''),
-          sub: syncing ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : isOffline() ? 'Offline – změny počkají v zařízení' : '',
+          sub: syncing ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : !isOffline() ? ''
+            : transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.'
+              : waitingN > 0 ? count(waitingN, ['změna čeká', 'změny čekají', 'změn čeká']) + ' na připojení' : 'Offline',
           error: !!(err && err.warn),
         };
       },
@@ -1106,17 +1150,30 @@
        * Ukazatel v hlavičce (UX v1.0 4.1, v2.0 5.1): ok = uloženo i v GitHubu, waiting = uloženo
        * v zařízení a odeslání čeká na klid (15 s), saving = synchronizace běží déle než ~1 s,
        * offline, error. null = GitHub nepřipojený (ukazatel se neukazuje).
-       * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string } | null}
+       * `label` = text pro čtečku (bez ikon; čekání a uloženo se musí lišit, D1).
+       * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string, label: string } | null}
        */
       status() {
         if (!cfg) return null;
         const err = currentError(true);
-        if (err && err.warn) return { kind: 'error', text: '⚠ GitHub neukládá', title: err.title + (err.text ? ' ' + err.text : '') };
-        if (isOffline()) return { kind: 'offline', text: 'Uloženo v zařízení · offline', title: 'Změny se uloží do GitHubu po připojení k internetu.' };
-        if (syncing && now() - syncingSince >= SAVING_AFTER_MS) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu' };
+        if (err && err.warn) return { kind: 'error', text: '⚠ GitHub neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: 'GitHub neukládá' };
+        if (isOffline()) {
+          // GitHub neodpovídá / limit (internet je): jiný popisek než offline (D6).
+          const title = transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží do GitHubu po připojení k internetu.';
+          return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: 'Uloženo v zařízení, offline' };
+        }
+        // První synchronizace (v GitHubu ještě nic není): „Ukládám…“ hned, ne ☁✓ (D2).
+        if (syncing && (!cfg.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu', label: 'Ukládám do GitHubu' };
         const when = cfg.at ? 'Uloženo v GitHubu ' + LC.text.libraryDate(cfg.at) : 'Zatím nesynchronizováno';
-        if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli. ' + when };
-        return { kind: 'ok', text: 'Uloženo ☁✓', title: when };
+        if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli. ' + when, label: 'Uloženo v zařízení, do GitHubu se odešle za chvíli' };
+        return { kind: 'ok', text: 'Uloženo ☁✓', title: when, label: cfg.at ? 'Uloženo v GitHubu' : 'Uloženo v zařízení, zatím nesynchronizováno' };
+      },
+      /**
+       * Knihovna při první synchronizaci (v GitHubu ještě nebylo nic staženo): „Načítám písně
+       * z GitHubu… 3 z 40“ místo prázdného stavu (D3). null = neplatí.
+       */
+      loading() {
+        return cfg && !cfg.at && syncing ? loadingText() : null;
       },
       /** Úprava písně: odeslat po klidu (tech 3.2). */
       edited,
@@ -1148,7 +1205,7 @@
     };
   }
 
-  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS };
+  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
