@@ -76,4 +76,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.177.0'
-          command: pages deploy landing --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}
+          # Ze složky landing/, jinak by wrangler přibalil i functions/ z kořene repa.
+          workingDirectory: landing
+          command: pages deploy . --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}
