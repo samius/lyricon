@@ -411,11 +411,10 @@ button.gh-login:disabled { opacity: 0.75; cursor: progress; }
   button.gh-login, button.gh-install, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
   .gh-repos { max-height: none; }
   .gh-repos .gh-repo-opt { min-height: 44px; }
-  .gh-trust summary { min-height: 44px; display: flex; align-items: center; }
-  .gh-guide summary, .gh-adv summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+  .gh-guide summary, .gh-adv summary, .gh-trust summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
   /* display:flex schová značku <details>: šipka ▸/▾ sem (UX kontrola kroku 3, drobnost 1). */
-  .gh-guide summary::before, .gh-adv summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
-  .gh-guide[open] > summary::before, .gh-adv[open] > summary::before { content: '▾'; content: '▾' / ''; }
+  .gh-guide summary::before, .gh-adv summary::before, .gh-trust summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
+  .gh-guide[open] > summary::before, .gh-adv[open] > summary::before, .gh-trust[open] > summary::before { content: '▾'; content: '▾' / ''; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; flex-direction: column; }
   .storage-dialog[open] { display: flex; }
   .storage-dialog .dialog-buttons { margin-top: auto; padding-top: 16px; }
