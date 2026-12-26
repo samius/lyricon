@@ -366,6 +366,8 @@ module.exports = async function smokeGithub(t) {
     // Odpojení během synchronizace (review B1, D1): B synchronizuje a čtení blobu nové písně čeká;
     // druhá karta téhož prohlížeče mezitím odpojí a smaže písně.
     const { page: b2, errors: errB2 } = await open(ctxB, fileUrl);
+    // Nová karta při startu sama stahuje – počkat, ať zdržené čtení blobu chytí až karta B.
+    await waitFor(b2, `!!lyriconDebug.cloud() && !!lyriconDebug.cloud().last && !lyriconDebug.cloud().syncing`, 8000);
     const fileText = await b.evaluate(`LC.sync.fileText(Object.assign({}, lyriconDebug.song(), { id: 'nnnnnnnnnn', t: 'Zdržená' }))`);
     fake.put(FULL, 'lyricon/songs/nnnnnnnnnn.lyricon', fileText);
     /** @type {() => void} */
@@ -378,7 +380,7 @@ module.exports = async function smokeGithub(t) {
     await seenP;
     await openDialog(b);
     const busyB = await b.evaluate(`({ dis: document.querySelector('.gh-disconnect').disabled, when: document.querySelector('.gh-when').textContent })`);
-    check('během synchronizace je Odpojit a zapomenout token neaktivní', busyB.dis && /Synchronizuji/.test(busyB.when), JSON.stringify(busyB));
+    check('během synchronizace je Odpojit a zapomenout token neaktivní', busyB.dis && /Synchronizuji|Načítám písně z GitHubu/.test(busyB.when), JSON.stringify(busyB));
     await shot(b, 'g14-odpojit-behem-synchronizace');
     await closeDialog(b);
     await openDialog(b2);

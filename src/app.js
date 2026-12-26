@@ -51,7 +51,7 @@
   /** Telefonní rozložení: úzké okno, nebo telefon na šířku (dotyk + malá výška, UX 2.2). */
   const NARROW = '(max-width: 759px), (pointer: coarse) and (max-height: 500px)';
   const WIDE = '(min-width: 1100px)';
-  /** Úhoz před méně než tolika ms = uživatel právě píše (změna z jiného zařízení se nevpisuje). */
+  /** Úprava před méně než tolika ms = uživatel právě píše (změna z jiného zařízení se nevpisuje). */
   const TYPING_MS = 3000;
   /** Firefox (persist() jen z klidných akcí). */
   const FIREFOX = /\bFirefox\//.test(navigator.userAgent);
@@ -142,6 +142,8 @@
   const aiRestore = new Map();
   /** Poslední úhoz nebo vstup uživatele (zápis AI do otevřené písně až v pauze psaní, UX MCP 4.5). */
   let lastInput = 0;
+  /** Poslední úprava otevřené písně (act): uživatel právě píše = změna z jiného zařízení se nevpisuje. */
+  let lastEdit = 0;
   /** Probíhá skládání znaku (IME). */
   let composing = false;
   /** Výběr v řádku editoru pro Rýmy (UX Rýmy kap. 2): poslední známý, i když fokus odešel do panelu. */
@@ -208,7 +210,7 @@
     onChange: () => {
       librarySig = '';
       renderLibrary();
-      paintCloud();
+      paintStatus(store.status);
       if (document.querySelector('.storage-dialog .persist-row')) void paintPersist();
     },
     deleteAllSongs: () => deleteAllSongs(),
@@ -520,6 +522,7 @@
   /** @param {boolean} rerender */
   function changed(rerender) {
     dirty = true;
+    lastEdit = Date.now();
     persistLater();
     if (cloud) cloud.edited();
     if (rerender) render();
@@ -3570,7 +3573,7 @@
       if (next) await switchTo(next.id, { replace: true });
       else await newSong(undefined, { replace: true });
       notice('Píseň „' + t + '“ byla smazána na jiném zařízení. V historii repa na GitHubu zůstala.', { kind: 'gone' });
-    } else if (res.downloaded.includes(id) || res.restored.includes(id)) remoteUpdate(id);
+    } else if (res.downloaded.includes(id) || res.restored.includes(id)) await remoteUpdate(id);
   }
 
   /**
@@ -3579,9 +3582,9 @@
    * nevpisuje – lišta nabídne Načíst změny, a když dopíše dřív, uloží se jeho stav jako kopie.
    * @param {string} id
    */
-  function remoteUpdate(id) {
+  async function remoteUpdate(id) {
     remoteChanged.add(id);
-    const typing = !store.idle || Date.now() - lastInput < TYPING_MS || composing;
+    const typing = Date.now() - lastEdit < TYPING_MS || composing;
     if (typing) {
       notice('Píseň se mezitím změnila na jiném zařízení.', {
         kind: 'elsewhere',
@@ -3589,7 +3592,10 @@
       });
       return;
     }
-    void reloadRemote(id);
+    // Čeká jen změna pohledu nebo výběru (úpravy starší než pár sekund už jsou zapsané, novější =
+    // typing): zahodit, jinak by její zápis udělal z písně kopii.
+    if (!store.idle) store.drop();
+    await reloadRemote(id);
   }
 
   /** @param {string} id */

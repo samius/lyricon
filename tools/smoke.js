@@ -46,6 +46,10 @@
 //     odpojení, konec klienta, Rýmy (odkaz, výběr, Alt+R), telefon, file://. Jen sekce 20: SMOKE_ONLY=20.
 // 21. Štítky v UI (tools/smoke-tags.js): řádek štítků a našeptávač, odebrání s Vrátit, knihovna a filtr,
 //     Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon, lišty od AI. Jen sekce 21: SMOKE_ONLY=21 (souhrn a exit kód jako u celé sady).
+//  22. v1.1 krok 4 (tools/smoke-sync.js): automatická synchronizace proti falešnému GitHubu – odeslání po klidu,
+//     ukazatel v hlavičce (desktop/telefon), přenačtení otevřené písně, souběh = kopie s lištou, smazání jinde,
+//     offline/online, průběh 40 písní, TXT vedle písně, smazaná píseň v jiné kartě, štítek ze zálohy,
+//     persist() ve Firefoxu. Jen sekce 22: SMOKE_ONLY=22.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -297,7 +301,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2726,6 +2730,8 @@ async function main() {
     await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 21. štítky v UI ----------
     await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 22. v1.1 krok 4: automatická synchronizace (falešný GitHub) ----------
+    await require('./smoke-sync.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

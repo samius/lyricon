@@ -482,6 +482,8 @@
         cfg.at = now();
         G.patchConfig(storage, { at: cfg.at });
       }
+      // Otevřená píseň před tím, než ji aplikace přepne (kopie, smazání): její lištu dává aplikace.
+      const openId = deps.openId ? deps.openId() : null;
       await deps.onSynced(res, { auto: isAuto, before });
       changed();
       const err = res.busy ? null : currentError(isAuto);
@@ -491,7 +493,7 @@
         const broken = res.broken.join('|');
         if (errKey && errKey !== shownErr) toastError(/** @type {NonNullable<typeof err>} */ (err));
         else if (!errKey) {
-          const sum = autoSummary(res, deps.openId ? deps.openId() : null);
+          const sum = autoSummary(res, openId);
           const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken) : '';
           const text = [sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
           if (text) deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
@@ -501,7 +503,7 @@
         const shown = res.busy ? runError('busy', /** @type {any} */ (cfg)) : err;
         if (shown) toastError(shown);
         else {
-          const sum = autoSummary(res, deps.openId ? deps.openId() : null);
+          const sum = autoSummary(res, openId);
           deps.toast(summary(res, before), sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
         }
         if (!res.error) shownBroken = res.broken.join('|');

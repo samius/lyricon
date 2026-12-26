@@ -1,0 +1,350 @@
+// Smoke 22 – v1.1 krok 4: automatická synchronizace v aplikaci proti falešnému GitHubu (test/fake-github.js)
+// v procesu testu; požadavek mimo 127.0.0.1 a falešné api.github.com test shodí (nic nejde ven). Časování
+// automatiky je zkrácené přes lyriconDebug.syncTiming (klid 1,5 s, nejpozději 5 s, stahování po 2,5 s).
+// Tokeny, účty a repa jsou vymyšlené (Tomáš TK).
+//  - TXT vedle písně v Pokročilých (výchozí vypnutý), automatické odeslání po klidu bez klikání, TXT v repu;
+//  - ukazatel v hlavičce: Uloženo ☁✓ / Uloženo ☁ (čeká) / offline / ⚠ GitHub neukládá (lišta jednou),
+//    klik = dialog; telefon jen ☁⨯ a ⚠ (44×44);
+//  - druhé zařízení: otevřená píseň se sama přenačte (lišta „aktualizována z jiného zařízení“), souběh
+//    u otevřené písně = kopie + lišta [Otevřít verzi z jiného zařízení], u neotevřené lišta [Zobrazit],
+//    smazání jinde u otevřené písně (lišta), „smazána i z GitHubu“ [Vrátit];
+//  - po návratu online se změny odešlou samy; průběh „Načítám písně z GitHubu… N z 40“;
+//  - karta s písní, kterou jiná karta smazala (Odpojit a smazat), ji další úpravou neuloží zpět;
+//  - štítek „ze zálohy“ pod názvem; Firefox: persist() ne při psaní, jen ze zálohy.
+'use strict';
+const { FakeGitHub } = require('../test/fake-github.js');
+
+const FULL = 'tomas-pise/lyricon-texty';
+const TOKEN_A = 'github_pat_11TOMASSYNCA0000000000000000000';
+const TOKEN_B = 'github_pat_11TOMASSYNCB0000000000000000000';
+const TOKEN_C = 'github_pat_11TOMASSYNCC0000000000000000000';
+const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
+const TIMING = `lyriconDebug.syncTiming({ idle: 1500, max: 5000, pull: 2500, transient: 2500 })`;
+
+/** @param {any} t pomocníci ze smoke.js */
+module.exports = async function smokeSync(t) {
+  const { browser, port, fileUrl, check, open, shot, waitFor, typeLine } = t;
+  const fake = new FakeGitHub();
+  fake.addRepo(FULL);
+  fake.addToken(TOKEN_A, [FULL]);
+  fake.addToken(TOKEN_B, [FULL]);
+  fake.addToken(TOKEN_C, [FULL]);
+  const outside = [];
+  const contexts = [];
+  /** Zdržení čtení blobů (průběh): Promise, na kterou čeká každé čtení, nebo null. */
+  let blobHold = null;
+
+  async function ghContext(opts = {}) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts });
+    contexts.push(ctx);
+    await ctx.route(() => true, async (route) => {
+      const req = route.request();
+      const u = req.url();
+      if (u.startsWith('https://api.github.com/')) {
+        if (blobHold && u.includes('/git/blobs/')) await blobHold;
+        const out = fake.handle({ method: req.method(), url: u, headers: req.headers(), body: req.postData() });
+        return route.fulfill({ status: out.status, headers: out.headers, body: out.body });
+      }
+      if (/^http:\/\/127\.0\.0\.1:\d+\//.test(u) || u.startsWith('file:') || u.startsWith('data:')) return route.continue();
+      outside.push(u);
+      return route.abort();
+    });
+    return ctx;
+  }
+  const errorsOf = (errs) => errs.filter((e) => !NET_NOISE.test(e));
+  const files = (pre = 'lyricon/songs/') => [...(fake.files(FULL) || new Map()).keys()].filter((p) => p.startsWith(pre)).sort();
+  const songWrites = () => fake.commits.filter((c) => c.op === 'write' && c.path.startsWith('lyricon/songs/')).length;
+  const ind = (pg) => pg.evaluate(`(() => { const e = document.querySelector('#cloud'); const r = e.getBoundingClientRect(); return { hidden: e.classList.contains('hidden') || !e.offsetParent, kind: e.dataset.kind, text: e.querySelector('.cloud-text') ? e.querySelector('.cloud-text').textContent : '', icon: e.querySelector('.cloud-icon') ? e.querySelector('.cloud-icon').textContent : '', title: e.title, w: Math.round(r.width), h: Math.round(r.height), color: getComputedStyle(e).color, status: document.querySelector('#status').textContent }; })()`);
+  const noticeText = (pg) => pg.evaluate(`document.querySelector('#notice').classList.contains('hidden') ? '' : document.querySelector('#notice .notice-text').textContent`);
+  const toastText = (pg) => pg.evaluate(`document.querySelector('#toast').classList.contains('hidden') ? '' : document.querySelector('#toast .toast-text').textContent`);
+
+  async function newSong(pg, title, text, first = false) {
+    if (!first) {
+      await pg.click('.new-song');
+      await pg.click('.menu [role="menuitem"]:has-text("Prázdná")');
+      await waitFor(pg, `lyriconDebug.song().p.length === 1 && !!document.activeElement && document.activeElement.matches('#editor .line .text') && document.activeElement.value === ''`);
+    }
+    await pg.click('.line .text');
+    await typeLine(pg, text);
+    await pg.fill('#title', title);
+    await pg.evaluate('lyriconDebug.flush()');
+  }
+  async function openDialog(pg) {
+    if (await pg.evaluate(`!!document.querySelector('dialog.storage-dialog[open]')`)) return;
+    await pg.click('#library .lib-storage');
+    await pg.waitForSelector('dialog.storage-dialog[open]');
+  }
+  async function closeDialog(pg) {
+    await pg.keyboard.press('Escape');
+    await waitFor(pg, "!document.querySelector('dialog[open]')", 3000);
+  }
+  async function connect(pg, token, opts = {}) {
+    await openDialog(pg);
+    await pg.click('.gh-start');
+    await pg.waitForSelector('#gh-repo');
+    await pg.fill('#gh-repo', FULL);
+    await pg.fill('#gh-token', token);
+    if (opts.txt) {
+      await pg.click('.gh-adv summary');
+      check('Pokročilé: zaškrtávátko „Ukládat vedle písně i čitelný TXT“ je výchozí vypnuté', !(await pg.isChecked('#gh-txt')) && /Ukládat vedle písně i čitelný TXT/.test(await pg.textContent('.gh-adv')));
+      await pg.check('#gh-txt');
+      if (opts.shot) await shot(pg, opts.shot);
+    }
+    await pg.click('.gh-submit');
+    await pg.waitForSelector('.gh-done', { timeout: 15000 });
+    await pg.click('.gh-done');
+    await waitFor(pg, "!document.querySelector('dialog[open]')", 3000);
+  }
+  /** Úprava řádku otevřené písně (na konec prvního řádku). */
+  async function edit(pg, text) {
+    await pg.click('.line .text');
+    await pg.keyboard.press('End');
+    await typeLine(pg, text);
+    await pg.evaluate('lyriconDebug.flush()');
+  }
+
+  try {
+    // ---------- A: připojení s TXT, ukazatel, automatické odeslání ----------
+    const ctxA = await ghContext();
+    const { page: a, errors: errA } = await open(ctxA, fileUrl);
+    await a.evaluate(TIMING);
+    await newSong(a, 'Noční vlak', 'Na nádraží svítí lampa', true);
+    await newSong(a, 'Zimní', 'Sníh padá potichu');
+    check('bez GitHubu ukazatel v hlavičce není (aplikace jako v1)', (await ind(a)).hidden && (await ind(a)).status === 'Uloženo');
+    await connect(a, TOKEN_A, { txt: true, shot: 's01-pokrocile-txt' });
+    check('nastavení: TXT zapnutý (txt: 1)', await a.evaluate(`JSON.parse(localStorage.getItem('lyricon:sync')).txt === 1`));
+    check('první synchronizace s TXT: v repu txt/<id>.txt pro obě písně', files('lyricon/txt/').length === 2 && /^Zimní\n\n\[Sloka 1\]\nSníh padá potichu\n$/.test(fake.text(FULL, files('lyricon/txt/').find((p) => fake.text(FULL, p).startsWith('Zimní')) || '') || ''), files('lyricon/txt/').join(', '));
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`);
+    let i = await ind(a);
+    check('ukazatel u názvu: „Uloženo ☁✓“, popisek „Uloženo v GitHubu dnes …“, místní „Uloženo“ se neopakuje', !i.hidden && i.text === 'Uloženo ☁✓' && /^Uloženo v GitHubu dnes \d+:\d\d$/.test(i.title) && i.status === '', JSON.stringify(i));
+    await shot(a, 's02-ukazatel-ulozeno');
+    const writes0 = songWrites();
+    await edit(a, ' a dál');
+    i = await ind(a);
+    check('po úpravě: „Uloženo ☁“ (v zařízení, do GitHubu po klidu), zatím žádný commit', i.kind === 'waiting' && i.text === 'Uloženo ☁' && songWrites() === writes0, JSON.stringify(i));
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    const zimniId = await a.evaluate('lyriconDebug.song().id');
+    check('automatické odeslání po klidu bez klikání: commit písně i TXT',
+      songWrites() === writes0 + 1 && /a dál/.test(fake.text(FULL, 'lyricon/txt/' + zimniId + '.txt') || ''), String(songWrites() - writes0));
+    // Ukládám… ☁ při pomalé synchronizaci (> 1 s).
+    let release = () => {};
+    const slow = new Promise((r) => (release = r));
+    await ctxA.route('https://api.github.com/**', async (route) => {
+      await slow;
+      await route.fallback();
+    });
+    await a.click('#library .lib-sync');
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'saving'`, 4000);
+    i = await ind(a);
+    check('pomalá synchronizace: „Ukládám… ☁“ (až po ~1 s)', i.text === 'Ukládám… ☁', JSON.stringify(i));
+    release();
+    await ctxA.unroute('https://api.github.com/**');
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`);
+    await a.click('#cloud');
+    await a.waitForSelector('dialog.storage-dialog[open]');
+    check('klik na ukazatel = dialog Úložiště a záloha (repo s „i čitelný TXT“)', /i čitelný TXT/.test(await a.textContent('.gh-repo')));
+    await closeDialog(a);
+
+    // ---------- B: druhé zařízení, přenačtení, souběh, smazání ----------
+    const ctxB = await ghContext();
+    const { page: b, errors: errB } = await open(ctxB, fileUrl);
+    await b.evaluate(TIMING);
+    await connect(b, TOKEN_B);
+    await b.click('#library .song-open:has-text("Zimní")');
+    await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
+    await edit(a, ' z počítače');
+    await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('z počítače')`, 15000);
+    check('B: otevřená píseň se sama přenačetla (bez klikání), lišta „Píseň byla aktualizována z jiného zařízení.“', (await noticeText(b)) === 'Píseň byla aktualizována z jiného zařízení.', await noticeText(b));
+    await shot(b, 's03-aktualizovano-z-jineho-zarizeni');
+
+    // Offline: ukazatel, změny čekají, po online se odešlou samy; souběh u otevřené písně = kopie.
+    await ctxB.setOffline(true);
+    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    i = await ind(b);
+    check('offline: „Uloženo v zařízení · offline“ (šedě, ne chyba)', i.text === 'Uloženo v zařízení · offline' && !/172, 72, 28|ac481c/.test(i.color), JSON.stringify(i));
+    await shot(b, 's04-ukazatel-offline');
+    await edit(b, ' z telefonu');
+    await edit(a, ' znovu z počítače');
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    const bWrites = songWrites();
+    await b.waitForTimeout(2000);
+    check('offline nic neodešle', songWrites() === bWrites);
+    await ctxB.setOffline(false);
+    await waitFor(b, `/souběžná úprava/.test(lyriconDebug.song().t)`, 15000);
+    const nb = await noticeText(b);
+    check('souběh u otevřené písně: editor v kopii „Zimní (souběžná úprava …)“, lišta o jiném zařízení s [Otevřít verzi z jiného zařízení]',
+      /^Píseň mezitím změnilo jiné zařízení\. Aby se nic nepřepsalo, změny z tohoto zařízení jsou uložené jako kopie „Zimní \(souběžná úprava \d+\. \d+\.\)“\.$/.test(nb) &&
+      (await b.isVisible('#notice button:has-text("Otevřít verzi z jiného zařízení")')) && (await b.evaluate(`JSON.stringify(lyriconDebug.song())`)).includes('z telefonu'), nb);
+    await shot(b, 's05-soubeh-otevrena');
+    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    check('po návratu online se kopie sama odeslala do repa', files().length === 3, files().join(', '));
+    await b.click('#notice button:has-text("Otevřít verzi z jiného zařízení")');
+    await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
+    check('Otevřít verzi z jiného zařízení: otevře původní píseň s úpravou z počítače', (await b.evaluate(`JSON.stringify(lyriconDebug.song())`)).includes('znovu z počítače'));
+
+    // Souběh u neotevřené písně: lišta [Zobrazit] otevře kopii.
+    await ctxB.setOffline(true);
+    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    await b.click('#library .song:has-text("Noční vlak") .song-menu');
+    await b.click('.menu [role="menuitem"]:has-text("Přejmenovat")');
+    await b.fill('#library input', 'Noční vlak (telefon)');
+    await b.keyboard.press('Enter');
+    await a.click('#library .song-open:has-text("Noční vlak")');
+    await waitFor(a, `lyriconDebug.song().t === 'Noční vlak'`);
+    await edit(a, ' v noci');
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    await ctxB.setOffline(false);
+    await waitFor(b, `/dvou zařízeních/.test(document.querySelector('#toast').textContent)`, 15000);
+    check('souběh u neotevřené písně: lišta „1 píseň se změnila na dvou zařízeních – máš obě verze.“ [Zobrazit]',
+      (await toastText(b)) === '1 píseň se změnila na dvou zařízeních – máš obě verze.' && (await b.isVisible('#toast button:has-text("Zobrazit")')), await toastText(b));
+    await shot(b, 's06-soubeh-zobrazit');
+    await b.click('#toast button:has-text("Zobrazit")');
+    await waitFor(b, `/^Noční vlak \\(telefon\\) \\(souběžná úprava/.test(lyriconDebug.song().t)`);
+    check('Zobrazit otevře kopii s úpravou z tohoto zařízení', true);
+
+    // Smazání: A smaže Zimní (B ji má otevřenou) → lišta s Vrátit, po klidu i v repu, B dostane lištu.
+    await b.click('#library .song:has(.song-title:text-is("Zimní")) .song-open');
+    await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
+    await a.click('#library .song:has(.song-title:text-is("Zimní")) .song-menu');
+    await a.click('.menu [role="menuitem"]:has-text("Smazat")');
+    check('smazání s připojeným GitHubem: lišta „Píseň „Zimní“ smazána i z GitHubu.“ [Vrátit]',
+      (await toastText(a)) === 'Píseň „Zimní“ smazána i z GitHubu.' && (await a.isVisible('#toast button:has-text("Vrátit")')), await toastText(a));
+    await shot(a, 's07-smazano-i-z-githubu');
+    await waitFor(b, `/byla smazána na jiném zařízení/.test(document.querySelector('#notice').textContent)`, 20000);
+    check('B: otevřená píseň smazaná jinde → lišta „Píseň „Zimní“ byla smazána na jiném zařízení. …“, editor na jiné písni',
+      /^Píseň „Zimní“ byla smazána na jiném zařízení\./.test(await noticeText(b)) && (await b.evaluate('lyriconDebug.song().t')) !== 'Zimní', await noticeText(b));
+    await shot(b, 's08-smazano-jinde');
+
+    // Chyba: token přestal fungovat → ⚠ GitHub neukládá (oranžově), lišta jednou.
+    await b.evaluate(`(() => { window.__tokenToasts = 0; const el = document.querySelector('#toast'); new MutationObserver(() => { if (!el.classList.contains('hidden') && /token přestal fungovat/.test(el.textContent)) window.__tokenToasts++; }).observe(el, { childList: true, subtree: true }); })()`);
+    fake.tokens.delete(TOKEN_B);
+    await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
+    i = await ind(b);
+    check('chyba: „⚠ GitHub neukládá“ oranžově (#ac481c), popisek s hláškou', i.text === '⚠ GitHub neukládá' && i.color === 'rgb(172, 72, 28)' && /GitHub token přestal fungovat/.test(i.title), JSON.stringify(i));
+    check('chyba: lišta jednou s Vyměnit token', /GitHub token přestal fungovat/.test(await toastText(b)) && (await b.isVisible('#toast button:has-text("Vyměnit token")')));
+    check('čtečka: přechod do chyby oznámen (aria-live)', /GitHub neukládá/.test(await b.textContent('#cloud-live')));
+    await shot(b, 's09-ukazatel-chyba');
+    const shows = await b.evaluate('window.__tokenToasts');
+    await b.waitForTimeout(6000);
+    check('stejná chyba při dalších pokusech (stahování po 2,5 s) lištu znovu neukáže', (await b.evaluate('window.__tokenToasts')) === shows && shows >= 1, shows + ' → ' + (await b.evaluate('window.__tokenToasts')));
+    fake.addToken(TOKEN_B, [FULL]);
+    check('GitHub A/B: bez chyb konzole', errorsOf(errA).length === 0 && errorsOf(errB).length === 0, [...errorsOf(errA), ...errorsOf(errB)].join(' | '));
+
+    // ---------- telefon: ukazatel jen offline / chyba ----------
+    const ctxP = await ghContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const { page: ph, errors: errP } = await open(ctxP, fileUrl);
+    await ph.evaluate(TIMING);
+    await ph.tap('#lib-toggle');
+    await ph.waitForSelector('#library .lib-storage', { state: 'visible' });
+    await ph.waitForTimeout(400);
+    await ph.tap('#library .lib-storage');
+    await ph.waitForSelector('dialog.storage-dialog[open]');
+    await ph.tap('.gh-start');
+    await ph.fill('#gh-repo', FULL);
+    await ph.fill('#gh-token', TOKEN_C);
+    await ph.tap('.gh-submit');
+    await ph.waitForSelector('.gh-done', { timeout: 15000 });
+    await ph.tap('.gh-done');
+    await waitFor(ph, "!document.querySelector('dialog[open]')", 3000);
+    await waitFor(ph, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`);
+    check('telefon: v normálním stavu v hlavičce nic nového', (await ind(ph)).hidden);
+    await ctxP.setOffline(true);
+    await waitFor(ph, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    i = await ind(ph);
+    check('telefon offline: jen ☁⨯ (44×44)', !i.hidden && i.icon === '☁⨯' && i.w >= 44 && i.h >= 44, JSON.stringify(i));
+    await shot(ph, 's10-telefon-offline');
+    await ctxP.setOffline(false);
+    fake.tokens.delete(TOKEN_C);
+    await waitFor(ph, `document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
+    i = await ind(ph);
+    check('telefon chyba: jen ⚠ (44×44, klikací)', !i.hidden && i.icon === '⚠' && i.w >= 44 && i.h >= 44, JSON.stringify(i));
+    await shot(ph, 's11-telefon-chyba');
+    await ph.tap('#cloud');
+    await ph.waitForSelector('dialog.storage-dialog[open]');
+    check('telefon: klepnutí na ⚠ otevře dialog s oranžovým rámečkem', /GitHub token přestal fungovat/.test(await ph.textContent('.gh-problem')));
+    check('telefon: bez chyb konzole', errorsOf(errP).length === 0, errorsOf(errP).join(' | '));
+
+    // ---------- průběh velké knihovny (40 písní) ----------
+    const tpl = await a.evaluate(`LC.sync.fileText(Object.assign({}, lyriconDebug.song(), { id: 'p00000000000', t: 'x' }))`);
+    const big = 'tomas-pise/velka';
+    fake.addRepo(big);
+    fake.addToken(TOKEN_C, [big]);
+    for (let n = 0; n < 40; n++) {
+      const id = 'p' + String(n).padStart(11, '0');
+      const song = JSON.parse(tpl);
+      song.song.id = id;
+      song.song.t = 'Píseň ' + (n + 1);
+      fake.put(big, 'lyricon/songs/' + id + '.lyricon', JSON.stringify(song));
+    }
+    const ctxC = await ghContext();
+    const { page: c, errors: errC } = await open(ctxC, fileUrl);
+    await c.evaluate(TIMING);
+    let go = () => {};
+    blobHold = new Promise((r) => (go = r));
+    await openDialog(c);
+    await c.click('.gh-start');
+    await c.fill('#gh-repo', big);
+    await c.fill('#gh-token', TOKEN_C);
+    await c.click('.gh-submit');
+    await waitFor(c, `/Načítám písně z GitHubu… \\d+ z 40/.test(document.querySelector('.gh-busy') ? document.querySelector('.gh-busy').textContent : '')`, 10000);
+    const prog = await c.textContent('.gh-busy');
+    blobHold = null;
+    go();
+    check('průběh: „Načítám písně z GitHubu… N z 40“', /^Načítám písně z GitHubu… \d+ z 40$/.test(prog), prog);
+    await shot(c, 's12-prubeh');
+    await c.waitForSelector('.gh-done', { timeout: 30000 });
+    check('velká knihovna: Z GitHubu přidáno 40 písní', /Z GitHubu přidáno 40 písní\./.test(await c.textContent('.gh-section')));
+    check('průběh: bez chyb konzole', errorsOf(errC).length === 0, errorsOf(errC).join(' | '));
+
+    // ---------- karta s písní smazanou v jiné kartě (Odpojit a smazat) ----------
+    const { page: a2 } = await open(ctxA, fileUrl);
+    await waitFor(a2, `document.documentElement.dataset.ready === '1'`);
+    const openT = await a.evaluate('lyriconDebug.song().t');
+    const openId = await a.evaluate('lyriconDebug.song().id');
+    await openDialog(a2);
+    await a2.click('.gh-disconnect');
+    await a2.check('.gh-delete-songs');
+    await a2.click('.gh-do-disconnect');
+    await waitFor(a2, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
+    await waitFor(a, `/mezitím smazala jiná karta/.test(document.querySelector('#notice').textContent)`, 5000);
+    check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ mezitím smazala jiná karta…“, editor prázdný',
+      (await noticeText(a)).startsWith('Píseň „' + openT + '“ mezitím smazala jiná karta.') && (await a.evaluate('lyriconDebug.song().id')) !== openId, await noticeText(a));
+    await shot(a, 's13-smazano-v-jine-karte');
+    await a.click('.line .text');
+    await typeLine(a, 'nový text');
+    await a.evaluate('lyriconDebug.flush()');
+    const back = await a.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('lyricon:song:')).map((k) => k.slice(13))`);
+    check('další úprava smazanou píseň neuloží zpět (ani jako kopii), vznikne jen nová píseň', !back.includes(openId) && back.length === 1 && !/souběžná/.test(await a.evaluate('lyriconDebug.song().t')), back.join(','));
+
+    // ---------- štítek ze zálohy, Firefox a persist() ----------
+    const ctxF = await ghContext({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
+    await ctxF.addInitScript(`(() => {
+      const st = { calls: 0 };
+      window.__persist = st;
+      const sm = navigator.storage;
+      Object.defineProperty(sm, 'persisted', { value: async () => false, configurable: true });
+      Object.defineProperty(sm, 'persist', { value: async () => { st.calls++; return false; }, configurable: true });
+    })()`);
+    const { page: f, errors: errF } = await open(ctxF, `http://127.0.0.1:${port}/sub/dir/index.html`);
+    await newSong(f, 'Zimní (ze zálohy 26. 12.)', 'Sníh', true);
+    await newSong(f, 'Jarní', 'Tráva');
+    check('Firefox: psaní o trvalé úložiště nežádá', (await f.evaluate('window.__persist.calls')) === 0);
+    await openDialog(f);
+    await Promise.all([f.waitForEvent('download'), f.click('.backup-download')]);
+    await waitFor(f, 'window.__persist.calls === 1');
+    check('Firefox: stažení zálohy o trvalé úložiště požádá', true);
+    await closeDialog(f);
+    const lab = await f.evaluate(`(() => { const li = [...document.querySelectorAll('#library .song')].find((x) => x.querySelector('.song-title').textContent === 'Zimní'); return li && { title: li.querySelector('.song-title').title, tag: li.querySelector('.tag-backup') && li.querySelector('.tag-backup').textContent }; })()`);
+    check('kopie ze zálohy: v knihovně „Zimní“ se štítkem „ze zálohy 26. 12.“ pod názvem, celý název v popisku',
+      !!lab && lab.tag === 'ze zálohy 26. 12.' && lab.title === 'Zimní (ze zálohy 26. 12.)', JSON.stringify(lab));
+    await f.setViewportSize({ width: 390, height: 844 });
+    await f.click('#lib-toggle');
+    await f.waitForTimeout(400);
+    await shot(f, 's14-stitek-ze-zalohy');
+    check('Firefox/štítek: bez chyb konzole', errorsOf(errF).length === 0, errorsOf(errF).join(' | '));
+
+    check('nic nešlo ven: žádný požadavek mimo 127.0.0.1 a falešné api.github.com', outside.length === 0, outside.join(' | '));
+  } finally {
+    for (const ctx of contexts) await ctx.close().catch(() => {});
+  }
+};
