@@ -158,6 +158,8 @@
     onStatus: (s) => {
       showStatus(s);
       if (s === 'saved') noteSaved();
+      // Offline: „N změn čeká“ v patičce hned po uložení (review kroku 4).
+      if (s === 'saved' && cloud) cloud.localSaved();
       quotaNotice(s);
     },
     onConflict: (copy, from) => conflict(copy, from),
@@ -192,6 +194,12 @@
   const cloud = cloudStorage ? LC.ghui.create({
     storage: /** @type {any} */ (cloudStorage),
     protocol: location.protocol,
+    // Přihlášení přes GitHub App (v1.1 kroky 5+6): config.js, původ (callback), sessionStorage pro
+    // rozpracované přihlášení, přechod na GitHub ve stejné kartě.
+    config: LC.config,
+    origin: location.origin,
+    session: /** @type {any} */ (LC.store.browserSession()),
+    assign: (url) => location.assign(url),
     online: () => navigator.onLine !== false,
     visible: () => document.visibilityState !== 'hidden',
     getHref: () => location.href,
@@ -313,7 +321,8 @@
     el.replaceChildren(h('span', { className: 'cloud-text', text }), h('span', { className: 'cloud-icon', 'aria-hidden': 'true', text: icon }));
     // Z chyby do offline neříkat „zase ukládá“ (D7).
     if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') {
-      announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : kind === 'offline' ? 'Jsi offline, změny počkají v zařízení.' : 'GitHub zase ukládá.');
+      announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : kind === 'offline'
+        ? (st.transient ? 'GitHub teď neodpovídá, změny se odešlou samy později.' : 'Jsi offline, změny počkají v zařízení.') : 'GitHub zase ukládá.');
     }
     cloudKind = kind;
   }
@@ -434,7 +443,7 @@
     render();
     void refreshLibrary();
     if (into) {
-      notice('Píseň „' + t + '“ je stejná jako píseň v GitHubu, proto se sloučila s ní a tady se zavřela.', {
+      notice('Píseň „' + t + '“ už v knihovně je – synchronizace ji spojila s původní písní, proto se tady zavřela.', {
         kind: 'gone',
         actions: [{ label: 'Otevřít', run: () => void switchTo(into) }],
       });
@@ -3589,7 +3598,12 @@
     if (cloud) ghSlot.replaceWith(cloud.section(/** @type {HTMLDialogElement} */ (dlg), view));
     if (persist.supported) void paintPersist();
     // První fokus: hlavní tlačítko (UX v1.0 9), ve Vyměnit token pole tokenu.
-    /** @type {HTMLElement} */ (dlg.querySelector('#gh-token, .gh-start, .gh-sync, .backup-download')).focus();
+    // Návrat z GitHubu: fokus na nadpis dialogu (UX v2.0 10).
+    const h2 = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
+    if (view === 'login' && !dlg.querySelector('.gh-login, .gh-start')) {
+      h2.tabIndex = -1;
+      h2.focus();
+    } else /** @type {HTMLElement} */ (dlg.querySelector('#gh-token, .gh-login, .gh-start, .gh-sync, .gh-change, .backup-download')).focus();
   }
 
   /**
@@ -3926,6 +3940,10 @@
     showStatus(store.status);
     setLibrary(matchMedia(WIDE).matches);
 
+    // Návrat z GitHubu (#gh-code / #gh-error od /auth/github/callback) nebo ze Setup URL (?gh=installed):
+    // kód hned pryč z adresy i historie a zpět adresa písně ze začátku přihlášení.
+    const ghReturn = cloud ? cloud.takeReturn(location.href) : null;
+    if (ghReturn) globalThis.history.replaceState(null, '', ghReturn.url);
     let opened = false;
     if (location.hash.length > 1) {
       // Obnova uložené verze jen při obnovení stránky / Zpět-Vpřed (review kola 2).
@@ -3964,6 +3982,8 @@
     // GitHub: při startu stáhnout změny a odeslat, co čeká (tech 3.2, obnova po zavření karty).
     if (cloud) cloud.pull();
     paintCloud();
+    // Dokončení přihlášení přes GitHub (výměna kódu, seznam rep) až s hotovým editorem.
+    if (cloud && ghReturn) void cloud.resumeLogin(ghReturn);
     // WebMCP (tech v1.2 kap. 1.1): jen když prohlížeč nabízí navigator.modelContext; tytéž akce jako
     // most, volané napřímo v této kartě (lišty, ✦, potvrzení smazání jako u AI přes most).
     // Chyba adaptéru (nečekané API prohlížeče) nesmí zastavit start aplikace (review štítků D1).

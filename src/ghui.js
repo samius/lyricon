@@ -6,9 +6,12 @@
 // úpravě, při souvislém psaní nejpozději po 3 min, hned při odchodu z písně a ze stránky; stahování
 // při startu, návratu do karty, přechodu online a každé 2 min), stav pro ukazatel v hlavičce,
 // lišty po automatické synchronizaci, průběh velké knihovny, volitelný TXT vedle písně.
-// Přihlášení přes GitHub (GitHub App) je krok 6 – bez konfigurace se nabízí jen vlastní token.
-//  - Token zná jen auth.js a gh.js; tady je jen v poli formuláře (type=password) a v paměti, než se
-//    ověří a uloží. Nikdy do adresy, textu chyb ani konzole.
+// Kroky 5+6: přihlášení přes GitHub (GitHub App, UX v2.0 kap. 3, 5.5, 7.1, 7.2): Přihlásit přes GitHub,
+// Vytvořit repo, návrat z GitHubu (Dokončuji přihlášení…), výběr repa z instalací, žádné repo, zrušení
+// a chyby přihlášení, Změnit repo, Odhlásit z GitHubu, vypršení (Přihlásit znovu). Nabízí se jen
+// s konfigurací (config.js) na zaregistrovaném původu; jinak (file://, vlastní instalace) vlastní token.
+//  - Tokeny zná jen auth.js a gh.js; tady je vlastní token jen v poli formuláře (type=password)
+//    a v paměti, než se ověří a uloží. Nikdy do adresy, textu chyb ani konzole.
 //  - Texty a souhrny jsou čisté funkce (testy v Node), DOM jen v create().
 (function (LC) {
   'use strict';
@@ -28,7 +31,27 @@
   const SAVING_AFTER_MS = 1000;
   /** Synchronizaci drží jiná karta (Web Locks): krátký opakovaný pokus, ne až za 2 min. */
   const BUSY_RETRY_MS = 5000;
-  const TRANSIENT = ['gh-server', 'gh-rate'];
+  /** Krátkodobé chyby (prvních 10 min „jako offline“): GitHub, limit, přihlašovací služba (UX 7.2). */
+  const TRANSIENT = ['gh-server', 'gh-rate', 'gh-auth-server'];
+  /** Dokončení přihlášení trvá déle než obvykle (UX 3.2). */
+  const LOGIN_SLOW_MS = 10000;
+  /** Předvybrané repo (UX 3.3) a název repa z Vytvořit repo (UX 3.4). */
+  const NEW_REPO = 'lyricon-texty';
+  const NEW_REPO_URL = 'https://github.com/new?name=' + NEW_REPO + '&visibility=private&description=' + encodeURIComponent('Texty písní z lyricon');
+  /** Odinstalace aplikace na GitHubu (UX 7.1; adresa funguje, dokumentace uvádí cestu v nastavení). */
+  const INSTALLATIONS_URL = 'https://github.com/settings/installations';
+  /** Nad tolik repy pole Hledat repo (UX 3.3). */
+  const SEARCH_OVER = 8;
+  /** Složku lyricon hledat jen do tolika rep (tech 5.4). */
+  const DIR_PROBE_MAX = 10;
+
+  /** Texty o důvěře (UX 1.1, stejné věty všude). */
+  const T1 = 'lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.';
+  const T2 = 'Písně jdou z tohoto prohlížeče přímo do tvého repa na GitHubu. lyricon je u sebe neukládá a nevidí je.';
+  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.';
+  const T4 = 'Přihlášení se pamatuje jen v tomto prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.';
+  const SHORT_T1 = 'lyricon smí číst a zapisovat jen do repa, které vybereš.';
+  const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se nic neukládá.';
 
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
   const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
@@ -92,13 +115,31 @@
    * Hláška v provozu (UX v1.0 6.2 sloupec „V provozu“, v2.0 7.3): nadpis, věta a akce
    * ('token' = Vyměnit token, 'edit' = Upravit připojení, 'confirm' = potvrdit mazání, 'web' = Otevřít na GitHubu).
    * Offline není chyba (warn: false).
-   * @param {string} code @param {{ owner: string, repo: string, branch: string }} c
+   * U přihlášení přes GitHub App (c.via = 'app', UX v2.0 7.2, 7.3): 'login' = Přihlásit znovu,
+   * 'access' = Upravit přístup na GitHubu, 'change' = Změnit repo.
+   * @param {string} code @param {{ owner: string, repo: string, branch: string, via?: string }} c
    * @param {{ retryAt?: number, massDelete?: number }} [x]
-   * @returns {{ title: string, text: string, actions: ('token' | 'edit' | 'confirm' | 'web')[], warn: boolean }}
+   * @returns {{ title: string, text: string, actions: ('token' | 'edit' | 'confirm' | 'web' | 'login' | 'access' | 'change')[], warn: boolean }}
    */
   function runError(code, c, x = {}) {
     const name = '„' + repoName(c) + '“';
     const local = 'Písně se ukládají jen do zařízení.';
+    const app = c.via === 'app';
+    switch (code) {
+      case 'gh-login-expired': return { title: 'Přihlášení k GitHubu vypršelo.', text: local, actions: ['login'], warn: true };
+      case 'gh-auth-server': return { title: 'Přihlášení k GitHubu teď nejde obnovit.', text: 'Písně se ukládají do zařízení a odešlou se později.', actions: [], warn: true };
+      default:
+    }
+    if (app) {
+      switch (code) {
+        case 'gh-auth': return { title: 'Přihlášení k GitHubu vypršelo.', text: local, actions: ['login'], warn: true };
+        case 'gh-not-found': return { title: 'lyricon už nemá přístup k repu ' + name + '.', text: 'Mohlo být odebrané, přejmenované nebo smazané.', actions: ['access', 'change'], warn: true };
+        case 'gh-forbidden':
+        case 'gh-readonly': return { title: 'Do repa ' + name + ' nejde zapisovat.', text: 'Zkontroluj na GitHubu, jestli není archivované.', actions: ['web'], warn: true };
+        case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní lyricon zatím neumí. Zvol jiné repo.', actions: ['change'], warn: true };
+        default:
+      }
+    }
     switch (code) {
       case 'gh-auth': return { title: 'GitHub token přestal fungovat.', text: local, actions: ['token'], warn: true };
       case 'gh-forbidden': return { title: 'Token nemá právo zapisovat.', text: 'Na GitHubu u tokenu nastav Contents: Read and write, nebo vlož nový.', actions: ['token'], warn: true };
@@ -114,7 +155,7 @@
         return {
           title: 'V GitHubu chybí ' + songs(n) + ', které tu máš.',
           text: 'Aby se nic nesmazalo omylem, zůstaly v zařízení. Zkontroluj repo, větev a složku, nebo smazání potvrď.',
-          actions: ['edit', 'confirm'], warn: true,
+          actions: [app ? 'change' : 'edit', 'confirm'], warn: true,
         };
       }
       case 'quota': return { title: 'Úložiště prohlížeče je plné.', text: 'Písně z GitHubu se nepodařilo uložit do zařízení.', actions: [], warn: true };
@@ -256,10 +297,16 @@
    *   now?: () => number,
    *   setTimer?: (fn: () => void, ms: number) => any,
    *   clearTimer?: (t: any) => void,
+   *   config?: { github?: any } | null,
+   *   origin?: string,
+   *   session?: StorageLike | null,
+   *   assign?: (url: string) => void,
    * }} Deps
    *  visible = karta je vidět (stahování každé 2 min jen tehdy); openSong = [Zobrazit] v liště;
    *  openId = id otevřené písně (její kopie a smazání hlásí aplikace lištou nahoře); txt = text
-   *  čitelného TXT vedle písně (zapíná se v Pokročilých).
+   *  čitelného TXT vedle písně (zapíná se v Pokročilých). config = LC.config (přihlášení přes GitHub
+   *  App), origin = location.origin, session = sessionStorage (rozpracované přihlášení), assign =
+   *  přechod na GitHub ve stejné kartě (location.assign).
    */
 
   /** @param {Deps} deps */
@@ -277,9 +324,38 @@
     const visible = deps.visible || (() => true);
     let cfg = G.readConfig(storage);
     if (cfg && !LC.auth.has(storage)) cfg = null;
+    const origin = deps.origin || '';
+    /** Přihlášení přes GitHub App se nabízí (konfigurace + zaregistrovaný původ), jinak null. */
+    const login = LC.auth.loginConfig(deps.config, { protocol: deps.protocol, origin });
+    /** Konfigurace aplikace pro obnovu tokenu (i když se tu přihlášení zrovna nenabízí). */
+    const appConfig = login || (deps.config && deps.config.github && typeof deps.config.github.clientId === 'string'
+      ? { clientId: deps.config.github.clientId, appSlug: String(deps.config.github.appSlug || ''), origins: [] } : null);
+    const session = deps.session || null;
+    /** Přihlášení pro gh.js (u GitHub App s obnovou tokenu pod zámkem). */
+    const authFor = () => LC.auth.createAuth(storage, undefined, { fetch: deps.fetch, locks: deps.locks, now, config: appConfig, origin });
+    /**
+     * Přihlašování přes GitHub App (UX 3): fáze toku, sdílená všemi otevřeními dialogu (dokončení
+     * doběhne i se zavřeným dialogem). idle = nic neběží; notice = hláška v úvodním pohledu (zrušeno,
+     * nepodařilo se, služba nejde, offline, jiný účet).
+     * @typedef {'idle' | 'finishing' | 'listing' | 'pick' | 'norepo' | 'public' | 'checking' | 'syncing' | 'result'} FlowPhase
+     * @type {{ phase: FlowPhase,
+     *   notice: '' | 'failed' | 'server' | 'offline' | 'other', slow: boolean, user: string,
+     *   repos: { rid: number, owner: string, repo: string, private: boolean, inst: number }[], all: boolean,
+     *   choice: number, err: string, change: boolean, result: { res: SyncResult, before: Set<string> } | null }}
+     */
+    const flow = { phase: 'idle', notice: '', slow: false, user: '', repos: [], all: false, choice: 0, err: '', change: false, result: null };
+    /** Běh toku (nový pokus zneplatní starý). */
+    let flowGen = 0;
+    /** Hlavní tlačítko po kliknutí „Přesměrovávám na GitHub…“ (UX 3.1). */
+    let redirecting = false;
     /** @type {ReturnType<typeof LC.sync.createSync> | null} */
     let syncer = null;
     let syncing = false;
+    /**
+     * Průchod je vidět v UI („Synchronizuji…“, tlačítka): ruční hned, automatický až po ~1 s – opakovaný
+     * pokus, když synchronizaci drží jiná karta, tak nebliká každých 5 s (review kroku 4).
+     */
+    let syncVisible = false;
     /** Začátek běžícího průchodu (ukazatel „Ukládám… ☁“ až po ~1 s). */
     let syncingSince = 0;
     /** Průběh stahování běžícího průchodu (8 z 40). @type {{ done: number, total: number } | null} */
@@ -319,7 +395,7 @@
       const c = /** @type {GhConfig} */ (cfg);
       const g = gen;
       const gh = G.createGitHub({
-        fetch: deps.fetch, auth: LC.auth.createAuth(storage), owner: c.owner, repo: c.repo, branch: c.branch,
+        fetch: deps.fetch, auth: authFor(), owner: c.owner, repo: c.repo, branch: c.branch,
         dir: c.dir, rid: c.rid, etag: c.etag,
         // ETag patří jen tomuto připojení: po odpojení nebo jiném nastavení (i v jiné kartě, než
         // dorazí událost storage) by se zapsal do nového nastavení a jeho první výpis by dostal 304.
@@ -446,9 +522,15 @@
       syncing = true;
       syncingSince = now();
       progress = null;
-      changed();
+      // První synchronizace (v GitHubu ještě nic není) hned „Ukládám…“ (D2), jinak ruční hned, automatická až po ~1 s.
+      if (!isAuto || !(cfg && cfg.at)) {
+        syncVisible = true;
+        changed();
+      }
       const slow = setTimer(() => {
-        if (syncing) changed();
+        if (!syncing) return;
+        syncVisible = true;
+        changed();
       }, SAVING_AFTER_MS + 50);
       const before = deps.localIds();
       const p = (async () => {
@@ -459,6 +541,7 @@
             onProgress: (done, total) => {
               if (g !== gen) return;
               progress = { done, total };
+              syncVisible = true;
               changed();
             },
           });
@@ -468,6 +551,11 @@
           clearTimer(slow);
         }
       })();
+      const wasVisible = () => {
+        const v = syncVisible;
+        syncVisible = false;
+        return v;
+      };
       current = p;
       /** @type {SyncResult} */
       let res;
@@ -476,11 +564,22 @@
       } finally {
         if (current === p) current = null;
       }
+      const shown = wasVisible();
       if (g !== gen || (res.error && res.error.code === 'stopped')) {
         // Mezitím odpojeno nebo připojeno jinam (i v jiné kartě, než dorazí událost storage):
         // výsledek starého připojení nic neznamená.
         changed();
         return null;
+      }
+      if (isAuto && res.busy) {
+        // Synchronizaci drží jiná karta: nic se nezměnilo, jen nový pokus za chvíli (bez překreslení).
+        if (shown) changed();
+        schedulePull(timing.busy);
+        if (again) {
+          again = false;
+          void auto();
+        }
+        return { res, before };
       }
       // Jiná karta synchronizuje (Web Locks): stav z minula platí dál.
       if (!(isAuto && res.busy)) last = res;
@@ -510,8 +609,8 @@
         }
         if (!res.error) shownBroken = broken;
       } else if (!opts.quiet) {
-        const shown = res.busy ? runError('busy', /** @type {any} */ (cfg)) : err;
-        if (shown) toastError(shown);
+        const bad = res.busy ? runError('busy', /** @type {any} */ (cfg)) : err;
+        if (bad) toastError(bad);
         else {
           const sum = autoSummary(res, openId);
           deps.toast(summary(res, before), sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
@@ -519,8 +618,7 @@
         if (!res.error) shownBroken = res.broken.join('|');
       }
       if (!res.busy) shownErr = errKey;
-      // Jiná karta drží synchronizaci: zkusit znovu za chvíli (review kroku 4, bod 4).
-      schedulePull(res.busy && isAuto ? timing.busy : undefined);
+      schedulePull();
       if (again) {
         again = false;
         void auto();
@@ -532,7 +630,9 @@
     function toastError(err) {
       deps.toast(err.title + (err.text ? ' ' + err.text : ''), err.actions.includes('confirm')
         ? [{ label: 'Smazat i tady', run: () => void syncNow({ confirmMassDelete: true }) }]
-        : err.actions.includes('token') ? [{ label: 'Vyměnit token', run: () => deps.openDialog('token') }] : []);
+        : err.actions.includes('token') ? [{ label: 'Vyměnit token', run: () => deps.openDialog('token') }]
+          : err.actions.includes('login') && login ? [{ label: 'Přihlásit znovu', run: () => void startLogin() }]
+            : err.actions.includes('change') ? [{ label: 'Změnit repo', run: () => changeRepo() }] : []);
     }
 
     /**
@@ -554,20 +654,35 @@
       if (!was) changed();
     }
 
+    /**
+     * Píseň je uložená v prohlížeči: offline přepočítat „N změn čeká“ hned, ne až po 15 s při úpravě
+     * druhé písně (review kroku 4). Překreslí se jen při změně počtu.
+     */
+    function localSaved() {
+      if (cfg && !leaving && isOffline()) countWaiting();
+    }
+
     /** Odchod z písně (jiná píseň, odchod ze stránky): čekající úpravy odeslat hned. */
     function flushPending() {
       if (pushTimer !== null) void auto();
     }
 
-    /** Odpojit a zapomenout token (UX v1.0 6.1). @param {boolean} deleteSongs */
-    async function disconnect(deleteSongs) {
+    /**
+     * Odpojit a zapomenout token (UX v1.0 6.1), u GitHub App Odhlásit z GitHubu (UX v2.0 7.1).
+     * @param {boolean} deleteSongs @param {{ quiet?: boolean }} [opts] quiet = bez lišty (Není to tvůj účet?)
+     */
+    async function disconnect(deleteSongs, opts = {}) {
       if (leaving) return;
       leaving = true;
       const old = syncer;
+      const wasApp = LC.auth.via(storage) === 'app';
+      flowGen++;
+      resetFlow();
       try {
         // Běžící průchod od teď nic nezapíše (stop v rebuild) a token je pryč hned.
         LC.sync.forget(storage);
         LC.auth.forget(storage);
+        if (session) LC.auth.forgetLogin(session);
         cfg = null;
         last = null;
         rebuild();
@@ -581,7 +696,7 @@
         leaving = false;
       }
       changed();
-      deps.toast('GitHub odpojen, token zapomenut.');
+      if (!opts.quiet) deps.toast(wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
     }
 
     /**
@@ -653,6 +768,320 @@
       const code = last && last.error && last.error.code;
       return deps.online() && !!code && TRANSIENT.includes(code);
     }
+    // ---------- Přihlášení přes GitHub App (UX v2.0 kap. 3, tech 5.2–5.6) ----------
+
+    /** Je otevřený dialog Úložiště a záloha (v Node testech bez DOM ne)? */
+    function dialogOpen() {
+      return typeof document !== 'undefined' && !!document.querySelector('dialog.storage-dialog[open]');
+    }
+
+    function resetFlow() {
+      Object.assign(flow, { phase: 'idle', slow: false, repos: [], all: false, choice: 0, err: '', change: false, result: null });
+    }
+
+    /** @param {FlowPhase} phase */
+    function setPhase(phase) {
+      flow.phase = phase;
+      changed();
+    }
+
+    /** Přihlášení přes GitHub App rozpracované nebo hotové bez vybraného repa (výběr repa). */
+    function loggedInNoRepo() {
+      return !cfg && LC.auth.via(storage) === 'app' && !LC.auth.expired(storage);
+    }
+
+    /**
+     * Přihlásit přes GitHub (UX 3.1): rozepsaná píseň se uloží, pak ve stejné kartě na GitHub
+     * (state + PKCE v sessionStorage, tech 5.2).
+     */
+    async function startLogin() {
+      if (!login || !session || !deps.assign || redirecting) return;
+      if (!deps.online()) return;
+      redirecting = true;
+      flow.notice = '';
+      changed();
+      try {
+        await deps.flush();
+        const url = await LC.auth.begin({ session, config: login, origin, back: deps.getHref() });
+        deps.assign(url);
+      } catch {
+        redirecting = false;
+        flow.notice = 'failed';
+        changed();
+      }
+    }
+
+    /**
+     * Start aplikace: návrat z GitHubu (fragment #gh-code / #gh-error od Pages Function) nebo ze
+     * Setup URL (?gh=installed). Vrátí adresu, kterou má aplikace hned nastavit (replaceState – kód
+     * nezůstane v adrese ani historii), a podnět pro resumeLogin. Jinak null.
+     * @param {string} href @returns {{ url: string, ret: ReturnType<typeof LC.auth.parseReturn>, installed: boolean } | null}
+     */
+    function takeReturn(href) {
+      const ret = LC.auth.parseReturn(href);
+      if (ret) {
+        const url = session ? LC.auth.backUrl(session, origin) : origin + '/';
+        return { url, ret, installed: false };
+      }
+      let u;
+      try {
+        u = new URL(href);
+      } catch {
+        return null;
+      }
+      if (u.searchParams.get('gh') !== 'installed') return null;
+      // installation_id z adresy jde podvrhnout: jen podnět, pravda je z /user/installations (tech 5.4).
+      return { url: u.origin + u.pathname + u.hash, ret: null, installed: true };
+    }
+
+    /**
+     * Pokračování po startu (takeReturn): výměna kódu, nebo po instalaci znovu seznam rep (přihlášený),
+     * případně nové přihlášení (nepřihlášený, tech 5.4 Setup URL).
+     * @param {NonNullable<ReturnType<typeof takeReturn>>} t
+     */
+    async function resumeLogin(t) {
+      if (!login || !session) return;
+      if (t.installed) {
+        if (LC.auth.via(storage) === 'app' && !LC.auth.expired(storage)) {
+          deps.openDialog('login');
+          await afterToken(!!cfg);
+        } else void startLogin();
+        return;
+      }
+      const ret = /** @type {NonNullable<typeof t.ret>} */ (t.ret);
+      // Kód bez rozpracovaného přihlášení v této kartě (Zpět, cizí odkaz) se jen zahodí (tech 5.3).
+      if (!LC.auth.readLogin(session)) return;
+      const my = ++flowGen;
+      resetFlow();
+      flow.notice = '';
+      flow.phase = 'finishing';
+      deps.openDialog('login');
+      const slow = setTimer(() => {
+        if (my === flowGen && flow.phase === 'finishing') {
+          flow.slow = true;
+          changed();
+        }
+      }, LOGIN_SLOW_MS);
+      try {
+        await LC.auth.finish({ session, storage, config: login, origin, ret, fetch: deps.fetch, now });
+      } catch (e) {
+        clearTimer(slow);
+        if (my !== flowGen) return;
+        const code = e instanceof LC.sync.SyncError ? e.code : 'gh-login-failed';
+        resetFlow();
+        if (code === 'gh-login-denied') {
+          flow.notice = '';
+          changed();
+          deps.toast('Přihlášení přes GitHub zrušeno. Nic se nezměnilo.');
+          return;
+        }
+        flow.notice = code === 'gh-auth-server' ? 'server' : code === 'gh-offline' ? 'offline' : 'failed';
+        changed();
+        return;
+      }
+      clearTimer(slow);
+      if (my !== flowGen) return;
+      await afterToken(false, my);
+    }
+
+    /**
+     * Po přihlášení: kdo je přihlášený a ke kterým repům má lyricon přístup (tech 5.4). 0 instalací =
+     * jednou sám na instalaci; žádné repo = obrazovka Žádné repo; stejné repo jako dosud = jen dorovnat
+     * (Přihlásit znovu, token → přihlášení); 1 repo = vybere se samo; víc = výběr.
+     * @param {boolean} change Změnit repo (vždy výběr) @param {number} [my]
+     */
+    async function afterToken(change, my = ++flowGen) {
+      flow.change = change;
+      flow.err = '';
+      flow.slow = false;
+      setPhase('listing');
+      const acct = G.createAccount({ fetch: deps.fetch, auth: authFor(), now });
+      let insts;
+      /** @type {typeof flow.repos} */
+      let repos = [];
+      try {
+        flow.user = await acct.user();
+        LC.auth.setUser(storage, flow.user);
+        insts = await acct.installations();
+        if (my !== flowGen) return;
+        if (!insts.length && !change && session && !LC.auth.installTried(session, now())) {
+          // První přihlášení: aplikace ještě není nikde nainstalovaná → rovnou instalace (výběr repa
+          // na GitHubu), zpět přes Setup URL (?gh=installed).
+          if (deps.assign) deps.assign(LC.auth.installUrl(/** @type {any} */ (login)));
+          return;
+        }
+        for (const i of insts) repos.push(...(await acct.repos(i.id)));
+      } catch (e) {
+        if (my !== flowGen) return;
+        const code = e instanceof LC.sync.SyncError ? e.code : 'gh-server';
+        resetFlow();
+        flow.notice = code === 'gh-offline' ? 'offline' : code === 'gh-login-expired' || code === 'gh-auth' ? 'failed' : 'server';
+        changed();
+        return;
+      }
+      if (my !== flowGen) return;
+      // Stejné repo může být ve víc instalacích jen jednou.
+      const seen = new Set();
+      repos = repos.filter((r) => (seen.has(r.rid) ? false : (seen.add(r.rid), true)))
+        .sort((a, b) => (a.owner + '/' + a.repo).localeCompare(b.owner + '/' + b.repo, 'cs'));
+      flow.repos = repos;
+      flow.all = insts.some((i) => i.all);
+      if (!repos.length) {
+        setPhase('norepo');
+        return;
+      }
+      if (session) session.removeItem(LC.auth.INSTALL_KEY);
+      const same = cfg ? repos.find((r) => r.rid === /** @type {GhConfig} */ (cfg).rid) : null;
+      if (same && !change) {
+        await keepSame(same, my);
+        return;
+      }
+      if (repos.length === 1 && !change) {
+        await choose(repos[0], false, my);
+        return;
+      }
+      flow.choice = await preselect(acct, repos, my);
+      if (my !== flowGen) return;
+      setPhase('pick');
+    }
+
+    /**
+     * Předvybrané repo (UX 3.3): lyricon-texty, jinak repo se složkou lyricon (jen do 10 rep, 4 naráz),
+     * jinak první soukromé, jinak první. Vrací rid.
+     * @param {ReturnType<typeof G.createAccount>} acct @param {typeof flow.repos} repos @param {number} my
+     */
+    async function preselect(acct, repos, my) {
+      if (cfg) {
+        const cur = repos.find((r) => r.rid === /** @type {GhConfig} */ (cfg).rid);
+        if (cur) return cur.rid;
+      }
+      const named = repos.find((r) => r.repo.toLowerCase() === NEW_REPO);
+      if (named) return named.rid;
+      if (repos.length <= DIR_PROBE_MAX) {
+        const has = new Array(repos.length).fill(false);
+        let next = 0;
+        const worker = async () => {
+          while (next < repos.length && my === flowGen) {
+            const i = next++;
+            has[i] = await acct.hasDir(repos[i].owner, repos[i].repo, G.DEFAULT_DIR);
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        const withDir = repos.find((_, i) => has[i]);
+        if (withDir) return withDir.rid;
+      }
+      return (repos.find((r) => r.private) || repos[0]).rid;
+    }
+
+    /**
+     * Přihlášení ke stejnému repu jako dosud (Přihlásit znovu po vypršení, token → přihlášení, UX 7.2
+     * a 4.1): záznamy platí dál, jen se odešlou čekající změny, bez výsledku s počty.
+     * @param {typeof flow.repos[number]} r @param {number} my
+     */
+    async function keepSame(r, my) {
+      const c = /** @type {GhConfig} */ (cfg);
+      const wasPat = c.via === 'pat';
+      cfg = { ...c, via: 'app', inst: r.inst, nr: flow.repos.length };
+      try {
+        G.writeConfig(storage, cfg);
+      } catch {
+        /* plné úložiště: platí v paměti */
+      }
+      last = null;
+      rebuild();
+      resetFlow();
+      changed();
+      const open = dialogOpen();
+      const out = await syncNow({ quiet: true });
+      if (my !== flowGen) return;
+      const bad = out && out.res.error ? runError(out.res.error.code, /** @type {GhConfig} */ (cfg)) : null;
+      if (bad && bad.warn) toastError(bad);
+      else deps.toast(wasPat ? 'Přihlášeno přes GitHub. Vlastní token je zapomenutý – na GitHubu ho můžeš zrušit.' : 'Znovu přihlášeno. Změny jsou uložené v GitHubu.');
+      if (!open) changed();
+    }
+
+    /**
+     * Vybrané repo (1 repo samo, nebo Pokračovat ve výběru): ověření (veřejné = mezikrok, právo zápisu,
+     * README), uložení připojení, první synchronizace a výsledek (UX 3.5).
+     * @param {typeof flow.repos[number]} r @param {boolean} publicOk @param {number} [my]
+     */
+    async function choose(r, publicOk, my = flowGen) {
+      flow.choice = r.rid;
+      flow.err = '';
+      setPhase('checking');
+      const gh = G.createGitHub({ fetch: deps.fetch, auth: authFor(), owner: r.owner, repo: r.repo, dir: G.DEFAULT_DIR, now });
+      let info;
+      try {
+        info = await gh.inspect();
+        if (my !== flowGen) return;
+        if (!info.private && !publicOk) {
+          setPhase('public');
+          return;
+        }
+        await gh.check(info);
+      } catch (e) {
+        if (my !== flowGen) return;
+        const code = e instanceof LC.sync.SyncError ? e.code : 'gh-server';
+        const err = code === 'gh-offline' ? runError('gh-offline', { ...r, branch: '' }) : runError(code, { ...r, branch: '', via: 'app' });
+        flow.err = err.title + (err.text ? ' ' + err.text : '');
+        setPhase(flow.repos.length > 1 || flow.change ? 'pick' : 'norepo');
+        return;
+      }
+      if (my !== flowGen) return;
+      const same = !!(cfg && cfg.rid === info.rid && !cfg.branch && cfg.dir === G.DEFAULT_DIR);
+      try {
+        cfg = {
+          p: 'github', owner: r.owner, repo: r.repo, branch: '', dir: G.DEFAULT_DIR, rid: info.rid,
+          etag: same && cfg ? cfg.etag : null, at: same && cfg ? cfg.at : 0, via: 'app', txt: same && cfg && cfg.txt ? 1 : 0, inst: r.inst, nr: flow.repos.length,
+        };
+        G.writeConfig(storage, cfg);
+      } catch {
+        flow.err = 'Úložiště prohlížeče je plné, připojení se nepodařilo uložit.';
+        cfg = G.readConfig(storage);
+        setPhase('pick');
+        return;
+      }
+      last = null;
+      rebuild();
+      setPhase('syncing');
+      const out = await syncNow({ quiet: true });
+      if (my !== flowGen) return;
+      if (!cfg || !out) {
+        resetFlow();
+        changed();
+        return;
+      }
+      flow.result = out;
+      if (!dialogOpen()) {
+        // Dialog mezitím zavřený: výsledek jako lišta (UX 3.2).
+        resetFlow();
+        changed();
+        deps.toast(out.res.error ? 'Přihlášeno k GitHubu. ' + runError(out.res.error.code, cfg).title : 'Přihlášeno k GitHubu. Písně se ukládají do ' + repoName(cfg) + '.');
+        return;
+      }
+      setPhase('result');
+    }
+
+    /** Změnit repo (UX 5.5): výběr z rep, ke kterým má lyricon přístup. */
+    function changeRepo() {
+      if (!login) return;
+      deps.openDialog('login');
+      void afterToken(true);
+    }
+
+    /** Zrušit výběr repa / odhlásit rozpracované přihlášení (UX 3.3: přihlášení se zahodí). */
+    function dropLogin() {
+      flowGen++;
+      resetFlow();
+      if (cfg) {
+        changed();
+        return;
+      }
+      LC.auth.forget(storage);
+      if (session) LC.auth.forgetLogin(session);
+      changed();
+    }
+
     /** @type {Set<() => void>} */
     const watchers = new Set();
 
@@ -664,8 +1093,16 @@
       const { h } = LC.dom;
       const sec = h('section', { className: 'gh-section' });
       const title = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
+      // Přihlášený přes GitHub App bez vybraného repa (třeba po obnovení stránky): zase výběr repa.
+      if (login && flow.phase === 'idle' && loggedInNoRepo()) void afterToken(false);
       /** @type {string} */
-      let view = start === 'token' && cfg ? 'form' : cfg ? 'connected' : 'start';
+      let view = start === 'token' && cfg ? 'form' : start === 'login' || flow.phase !== 'idle' ? 'login' : cfg ? 'connected' : 'start';
+      /** Fáze toku, kterou pohled login naposledy vykreslil (výběr repa se nepřekresluje pod rukama). */
+      let paintedPhase = '';
+      /** Hledání ve výběru repa (UX 3.3, nad 8 repy). */
+      let search = '';
+      /** Pokročilé: vlastní token rozbalené (služba přihlášení nejde, UX 3.6). */
+      let patOpen = false;
       /** Rozepsaný formulář (jen v paměti, dokud je dialog otevřený). */
       const draft = { repo: '', token: '', branch: '', dir: G.DEFAULT_DIR, txt: false, classicOk: false, publicOk: false, showToken: false };
       /** Odpojit: smazat písně i z tohoto zařízení (volba přežije překreslení). */
@@ -687,13 +1124,30 @@
           return;
         }
         // Průběh první synchronizace (8 z 40) jen přepíše text.
-        if (view === 'syncing') {
+        if (view === 'syncing' || (view === 'login' && flow.phase === 'syncing' && paintedPhase === 'syncing')) {
           const busyEl = sec.querySelector('.gh-busy');
           if (busyEl) busyEl.textContent = loadingText();
           return;
         }
         // Rozepsaný formulář se nepřekresluje (fokus a kurzor by se ztratily).
         if (view === 'form' || view === 'confirm') return;
+        // Přihlašování přes GitHub App: pohled login sleduje fázi toku.
+        if (view === 'login') {
+          if (flow.phase === 'idle') {
+            view = cfg ? 'connected' : 'start';
+            paint(true);
+            return;
+          }
+          if (flow.phase === paintedPhase && flow.phase !== 'finishing') return;
+          const focus = flow.phase !== paintedPhase;
+          paint(focus);
+          return;
+        }
+        if (flow.phase !== 'idle' && (view === 'start' || view === 'connected' || view === 'create')) {
+          view = 'login';
+          paint(true);
+          return;
+        }
         // Odpojeno / připojeno (i v jiné kartě).
         if (!cfg && (view === 'connected' || view === 'disconnect' || view === 'result')) view = 'start';
         else if (cfg && view === 'start') view = 'connected';
@@ -711,7 +1165,176 @@
       }
 
       function sub() {
-        return view === 'form' || view === 'confirm' || view === 'disconnect' || view === 'result';
+        return view === 'form' || view === 'confirm' || view === 'disconnect' || view === 'result' || view === 'create' ||
+          (view === 'login' && flow.phase !== 'idle');
+      }
+
+      /** Tlačítko Přihlásit přes GitHub (UX 3.1, 10). @param {string} [cls] */
+      function loginButton(cls) {
+        const off = !deps.online();
+        return h('button', {
+          type: 'button', className: 'primary gh-login' + (cls ? ' ' + cls : ''), text: redirecting ? 'Přesměrovávám na GitHub…' : 'Přihlásit přes GitHub',
+          'aria-label': redirecting ? 'Přesměrovávám na GitHub' : 'Přihlásit přes GitHub – přejde na stránku GitHubu',
+          disabled: off || redirecting, onclick: () => void startLogin(),
+        });
+      }
+
+      /** Rozbalovací Co lyricon na GitHubu smí? (T1–T4, jak přístup zrušit; UX 2.2). */
+      function trust() {
+        return h('details', { className: 'gh-trust' }, [
+          h('summary', { text: 'Co lyricon na GitHubu smí?' }),
+          h('p', { text: T1 }), h('p', { text: T2 }), h('p', { text: T3 }), h('p', { text: T4 }),
+          h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
+        ]);
+      }
+
+      /** Odkaz Vytvořit repo ↗ (nová karta s předvyplněným repem a zároveň dvoukrokový návod, UX 3.4). */
+      function createLink() {
+        const a = ext(NEW_REPO_URL, 'Vytvořit repo', 'gh-create');
+        a.addEventListener('click', () => go('create'));
+        return a;
+      }
+
+      /** Hláška v úvodním pohledu po nepovedeném přihlášení (UX 3.3, 3.6). */
+      function loginNotice() {
+        const n = flow.notice;
+        if (!n) return null;
+        if (n === 'other') return h('p', { className: 'muted gh-notice', text: 'Odhlas se i na github.com a zkus to znovu.' });
+        const text = n === 'server' ? 'Přihlášení přes GitHub teď nefunguje. Zkus to za chvíli, nebo připoj GitHub vlastním tokenem (Pokročilé).'
+          : n === 'offline' ? 'Jsi offline. Přihlásit půjde po připojení k internetu.' : 'Přihlášení se nepodařilo dokončit. Zkus to znovu.';
+        return h('div', { className: 'gh-problem gh-notice', role: 'alert' }, [
+          h('p', { text }),
+          n === 'server' ? h('div', { className: 'gh-row' }, [h('button', { type: 'button', className: 'gh-retry', text: 'Zkusit znovu', disabled: !deps.online(), onclick: () => void startLogin() })]) : null,
+        ]);
+      }
+
+      /** Dvoukrokový Vytvořit repo (UX 3.4). */
+      function createView() {
+        return [
+          h('ol', { className: 'gh-steps' }, [
+            h('li', {}, [
+              h('h4', { text: 'Vytvoř soukromé repo na GitHubu' }),
+              h('p', { text: 'Otevře se v nové kartě s vyplněným názvem ' + NEW_REPO + ' a volbou Private. Stačí kliknout na Create repository.' }),
+              ext(NEW_REPO_URL, 'Otevřít GitHub', 'gh-open-new'),
+            ]),
+            h('li', {}, [
+              h('h4', { text: 'Vrať se sem a povol lyricon přístup k novému repu' }),
+              h('p', { text: 'Na GitHubu vyber Only select repositories → ' + NEW_REPO + '.' }),
+              loginButton(),
+            ]),
+          ]),
+          h('p', { className: 'muted' }, [document.createTextNode('Nemáš účet na GitHubu? Založ si ho zdarma na '), ext('https://github.com/signup', 'github.com/signup')]),
+        ];
+      }
+
+      /** Přihlašování (UX 3.2–3.5) podle fáze toku. */
+      function loginView() {
+        const ph = flow.phase;
+        if (ph === 'finishing' || ph === 'listing' || ph === 'checking') {
+          return [
+            h('p', { className: 'gh-busy gh-spin', role: 'status', text: 'Dokončuji přihlášení k GitHubu…' }),
+            flow.slow ? h('p', { className: 'muted' }, [document.createTextNode('Trvá to déle než obvykle… '), h('button', { type: 'button', className: 'gh-retry', text: 'Zkusit znovu', onclick: () => void startLogin() })]) : null,
+          ];
+        }
+        if (ph === 'syncing') return [h('p', { className: 'gh-busy gh-spin', role: 'status', text: loadingText() })];
+        if (ph === 'norepo') {
+          return [
+            flow.err ? h('p', { className: 'gh-error', role: 'alert', text: flow.err }) : null,
+            h('p', {}, [h('strong', { text: 'lyricon zatím nemá přístup k žádnému repu.' })]),
+            h('div', { className: 'gh-row' }, [h('button', { type: 'button', className: 'primary gh-install', text: 'Vybrat repo na GitHubu', onclick: () => {
+              if (deps.assign && login) deps.assign(LC.auth.installUrl(login));
+            } })]),
+            h('p', {}, [document.createTextNode('Nemáš repo? '), createLink()]),
+            h('p', { className: 'muted', text: 'Repo v organizaci musí povolit její správce.' }),
+            h('p', { className: 'muted' }, [h('button', { type: 'button', className: 'linklike gh-drop', text: 'Odhlásit', onclick: () => dropLogin() })]),
+          ];
+        }
+        const r = flow.repos.find((x) => x.rid === flow.choice) || flow.repos[0];
+        if (ph === 'public' && r) {
+          return [
+            h('p', {}, [h('strong', { text: 'Repo „' + r.owner + '/' + r.repo + '“ je veřejné.' })]),
+            h('p', { text: 'Tvoje písně, varianty i poznámky uvidí kdokoli na internetu. Doporučujeme repo přepnout na soukromé (na GitHubu: Settings → Danger Zone → Change visibility).' }),
+            h('div', { className: 'gh-actions' }, [
+              h('button', { type: 'button', text: 'Zpět', onclick: () => {
+                if (flow.repos.length > 1 || flow.change) setPhase('pick');
+                else dropLogin();
+              } }),
+              h('button', { type: 'button', className: 'primary gh-confirm', text: 'Přesto použít', onclick: () => void choose(r, true) }),
+            ]),
+          ];
+        }
+        if (ph === 'pick') return pickView();
+        if (ph === 'result') return loginResult();
+        return [];
+      }
+
+      /** Výběr repa (UX 3.3). */
+      function pickView() {
+        const n = flow.repos.length;
+        const access = login ? ext(LC.auth.installUrl(login), 'Upravit přístup na GitHubu', 'gh-access') : null;
+        const shown = search ? flow.repos.filter((r) => (r.owner + '/' + r.repo).toLowerCase().includes(search.toLowerCase())) : flow.repos;
+        const list = h('div', { className: 'gh-repos' }, shown.map((r) => h('label', { className: 'gh-repo-opt' }, [
+          h('input', { type: 'radio', name: 'gh-repo-pick', value: String(r.rid), checked: r.rid === flow.choice, onchange: () => (flow.choice = r.rid) }),
+          h('span', { className: 'gh-repo-name', text: ' ' + r.owner + '/' + r.repo }),
+          h('span', { className: 'gh-repo-vis muted', text: r.private ? ' soukromé' : ' veřejné' }),
+        ])));
+        return [
+          h('p', { text: (flow.user ? 'Přihlášeno jako @' + flow.user + '. ' : '') + 'lyricon má přístup ' + (n === 1 ? 'k 1 repu' : 'ke ' + count(n, ['repu', 'repům', 'repům'])) + ', písně se budou ukládat do jednoho.' }),
+          flow.all ? h('div', { className: 'gh-problem gh-all' }, [h('p', { text: 'lyricon má přístup ke všem tvým repům. Bezpečnější je povolit jen jedno.' }), access ? ext(LC.auth.installUrl(/** @type {any} */ (login)), 'Upravit přístup na GitHubu') : null]) : null,
+          flow.err ? h('p', { className: 'gh-error', role: 'alert', text: flow.err }) : null,
+          h('fieldset', { className: 'gh-choice gh-pick' }, [
+            h('legend', { className: 'sr-only', text: 'Kam ukládat písně?' }),
+            n > SEARCH_OVER ? h('div', { className: 'gh-field' }, [
+              h('label', { for: 'gh-search', text: 'Hledat repo' }),
+              h('input', { id: 'gh-search', className: 'gh-input', type: 'search', value: search, autocomplete: 'off', oninput: (/** @type {Event} */ e) => {
+                search = /** @type {HTMLInputElement} */ (e.target).value;
+                const fresh = pickView();
+                const old = sec.querySelector('.gh-repos');
+                const repl = /** @type {HTMLElement} */ (fresh[3]).querySelector('.gh-repos');
+                if (old && repl) old.replaceWith(repl);
+              } }),
+            ]) : null,
+            list,
+          ]),
+          h('p', { className: 'muted', text: 'Stačí, když lyricon povolíš jen jedno repo.' }),
+          access,
+          h('div', { className: 'gh-actions' }, [
+            h('button', { type: 'button', className: 'gh-cancel', text: 'Zrušit', onclick: () => dropLogin() }),
+            h('button', { type: 'button', className: 'primary gh-continue', text: 'Pokračovat', onclick: () => {
+              const pick = flow.repos.find((x) => x.rid === flow.choice);
+              if (pick) void choose(pick, false);
+            } }),
+          ]),
+        ];
+      }
+
+      /** Výsledek po přihlášení a první synchronizaci (UX 3.5). */
+      function loginResult() {
+        const c = /** @type {GhConfig} */ (cfg);
+        const r = flow.result;
+        const err = r && r.res.error ? runError(r.res.error.code, c, { retryAt: r.res.error.retryAt }) : null;
+        const who = flow.user || LC.auth.user(storage);
+        return [
+          h('p', { className: 'gh-ok', text: '✓ ' + (who ? 'Přihlášeno jako @' + who + '.' : 'Přihlášeno.') }),
+          h('p', { className: 'gh-line', text: 'Písně se ukládají do ' + where(c) + '.' }),
+          ...(r ? resultLines(r.res, r.before) : []).map((t) => h('p', { className: 'gh-line', text: t })),
+          err ? errorBox(err) : null,
+          h('p', { className: 'muted', text: 'lyricon smí jen do tohoto repa. ' + SHORT_T2 }),
+          h('p', { className: 'muted', text: 'Na dalším zařízení otevři lyricon a zvol ☁ Úložiště a záloha → Přihlásit přes GitHub.' }),
+          h('p', { className: 'muted' }, [document.createTextNode('Není to tvůj účet? '), h('button', { type: 'button', className: 'linklike gh-not-me', text: 'Odhlásit', onclick: () => {
+            resetFlow();
+            flow.notice = 'other';
+            void disconnect(false, { quiet: true });
+          } })]),
+          h('div', { className: 'gh-actions' }, [h('button', { type: 'button', className: 'primary gh-done', text: 'Hotovo', onclick: () => {
+            // Trvalé úložiště až z klepnutí na Hotovo (UX 9; návrat z GitHubu není akce uživatele).
+            deps.requestPersist();
+            resetFlow();
+            view = 'connected';
+            dlg.close();
+            changed();
+          } })]),
+        ];
       }
 
       /** Odkaz ven (nová karta). @param {string} href @param {string} text @param {string} [cls] */
@@ -989,10 +1612,14 @@
           edit: () => h('button', { type: 'button', text: 'Upravit připojení', onclick: () => editForm() }),
           confirm: () => h('button', { type: 'button', className: 'danger', text: 'Smazat i tady', onclick: () => void syncNow({ confirmMassDelete: true }) }),
           web: () => ext(G.webUrl(/** @type {any} */ (cfg)), 'Otevřít na GitHubu'),
+          login: () => h('button', { type: 'button', className: 'primary gh-relogin', text: 'Přihlásit znovu', disabled: !login || !deps.online(), onclick: () => void startLogin() }),
+          access: () => ext(login ? LC.auth.installUrl(login) : 'https://github.com/settings/installations', 'Upravit přístup na GitHubu'),
+          change: () => h('button', { type: 'button', className: 'gh-change', text: 'Změnit repo', disabled: !login, onclick: () => changeRepo() }),
         };
+        const actions = err.actions.filter((a) => (a !== 'login' && a !== 'change') || !!login);
         return h('div', { className: 'gh-problem' + (err.warn ? '' : ' calm'), role: err.warn ? 'alert' : 'status' }, [
           h('p', {}, [h('strong', { text: (err.warn ? '⚠ ' : '') + err.title }), document.createTextNode(err.text ? ' ' + err.text : '')]),
-          err.actions.length ? h('div', { className: 'gh-row' }, err.actions.map((a) => acts[a]())) : null,
+          actions.length ? h('div', { className: 'gh-row' }, actions.map((a) => acts[a]())) : null,
         ]);
       }
 
@@ -1010,7 +1637,7 @@
         const c = /** @type {GhConfig} */ (cfg);
         const n = deps.songCount();
         const when = c.at ? LC.text.libraryDate(c.at) : '';
-        const head = syncing ? (progress ? loadingText() : 'Synchronizuji…')
+        const head = syncVisible ? (progress ? loadingText() : 'Synchronizuji…')
           : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
             : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
         // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
@@ -1020,31 +1647,54 @@
           h('div', { className: 'gh-state' }, [
             h('p', { className: 'gh-when', text: head }),
             h('button', {
-              type: 'button', className: 'gh-sync', text: syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
-              disabled: syncing || !deps.online(), title: deps.online() ? '' : 'Jsi offline',
+              type: 'button', className: 'gh-sync', text: syncVisible ? 'Synchronizuji…' : 'Synchronizovat teď',
+              disabled: syncVisible || !deps.online(), title: deps.online() ? '' : 'Jsi offline',
               onclick: () => void syncNow(),
             }),
           ]),
           err ? errorBox(err) : null,
           broken ? errorBox({ ...brokenParts(/** @type {SyncResult} */ (last).broken), actions: ['web'], warn: true }) : null,
           h('h3', { text: 'GitHub' }),
+          ...(c.via === 'app' ? appConnected(c) : [
           h('p', { text: 'Připojeno vlastním tokenem' }),
           h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.branch ? ' · větev ' + c.branch : '') + (c.txt ? ' · i čitelný TXT' : '') }),
+          // Přihlášení přes GitHub místo tokenu (UX 4.1).
+          login ? h('p', { className: 'muted gh-pat-switch' }, [document.createTextNode('Připojeno vlastním tokenem. '), h('button', { type: 'button', className: 'linklike gh-switch', text: 'Přihlásit přes GitHub místo tokenu', disabled: !deps.online(), onclick: () => void startLogin() })]) : null,
           h('div', { className: 'gh-row' }, [
             ext(G.webUrl(c), 'Otevřít na GitHubu', 'gh-web'),
             h('button', { type: 'button', className: 'gh-token', text: 'Vyměnit token', onclick: () => go('form', 'token') }),
             // Během synchronizace se neodpojuje (UX v1.0 6.1; odpojení by jinak čekalo na průchod).
-            h('button', { type: 'button', className: 'gh-disconnect', text: 'Odpojit a zapomenout token', disabled: syncing, title: syncing ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
+            h('button', { type: 'button', className: 'gh-disconnect', text: 'Odpojit a zapomenout token', disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
+          ]),
           ]),
         ];
       }
 
+      /** Připojeno přes GitHub App (UX 5.5). @param {GhConfig} c */
+      function appConnected(c) {
+        const who = LC.auth.user(storage);
+        const many = (c.nr || 0) > 1;
+        return [
+          h('p', { className: 'gh-who', text: who ? 'Přihlášeno jako @' + who : 'Přihlášeno přes GitHub' }),
+          h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.txt ? ' · i čitelný TXT' : '') }),
+          h('div', { className: 'gh-row' }, [
+            ext(G.webUrl(c), 'Otevřít na GitHubu', 'gh-web'),
+            many && login ? h('button', { type: 'button', className: 'gh-change', text: 'Změnit repo', disabled: syncVisible || !deps.online(), onclick: () => changeRepo() })
+              : login ? ext(LC.auth.installUrl(login), 'Upravit přístup na GitHubu', 'gh-access') : null,
+            h('button', { type: 'button', className: 'gh-disconnect', text: 'Odhlásit z GitHubu', disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
+          ]),
+          trust(),
+        ];
+      }
+
       function disconnectView() {
+        const app = !!cfg && cfg.via === 'app';
+        const verb = app ? 'Odhlásit' : 'Odpojit';
         const btn = h('button', {
-          type: 'button', className: 'primary gh-do-disconnect' + (delSongs ? ' danger' : ''), text: delSongs ? 'Odpojit a smazat' : 'Odpojit',
-          disabled: syncing, title: syncing ? 'Počkej, až synchronizace doběhne' : '',
+          type: 'button', className: 'primary gh-do-disconnect' + (delSongs ? ' danger' : ''), text: delSongs ? verb + ' a smazat' : verb,
+          disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '',
           onclick: () => {
-            if (syncing) return;
+            if (syncVisible) return;
             const del = delSongs;
             go('start');
             void disconnect(del);
@@ -1053,32 +1703,55 @@
         /** @param {boolean} v */
         const pick = (v) => {
           delSongs = v;
-          btn.textContent = v ? 'Odpojit a smazat' : 'Odpojit';
+          btn.textContent = v ? verb + ' a smazat' : verb;
           btn.classList.toggle('danger', v);
         };
         return [
-          h('p', { text: 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
+          h('p', { text: app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení (cizí nebo sdílený počítač)')]),
           ]),
           pending > 0 ? h('div', { className: 'gh-problem' }, [
-            h('p', { text: count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu. Po odpojení zůstanou jen v tomto zařízení.' }),
-            h('button', { type: 'button', className: 'gh-sync-first', text: 'Nejdřív synchronizovat', disabled: syncing, onclick: async () => {
+            h('p', { text: count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu. Po ' + (app ? 'odhlášení' : 'odpojení') + ' zůstanou jen v tomto zařízení.' }),
+            h('button', { type: 'button', className: 'gh-sync-first', text: 'Nejdřív synchronizovat', disabled: syncVisible, onclick: async () => {
               await syncNow();
               await refreshPending();
             } }),
           ]) : null,
-          h('p', { className: 'muted' }, [document.createTextNode('Token platí dál, dokud ho nezrušíš na GitHubu: '), ext(TOKENS_URL, 'github.com/settings/personal-access-tokens')]),
+          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat lyricon přístup můžeš na GitHubu: Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
+            : h('p', { className: 'muted' }, [document.createTextNode('Token platí dál, dokud ho nezrušíš na GitHubu: '), ext(TOKENS_URL, 'github.com/settings/personal-access-tokens')]),
           h('div', { className: 'gh-actions' }, [h('button', { type: 'button', text: 'Zrušit', onclick: () => go('connected') }), btn]),
         ];
       }
 
       function startView() {
+        const lead = h('p', { text: 'Písně se budou ukládat do tvého soukromého repa na GitHubu. Budeš je mít na všech zařízeních i s historií změn.' });
+        if (!login) {
+          // Bez přihlášení přes GitHub (UX 3.6): file:// oficiální verze s vysvětlením, vlastní instalace bez něj.
+          const g = deps.config && deps.config.github;
+          const host = g && Array.isArray(g.origins) && g.origins[0] ? String(g.origins[0]).replace(/^https?:\/\//, '') : '';
+          return [
+            lead,
+            deps.protocol === 'file:' && host ? h('p', { className: 'muted gh-file-note', text: 'Přihlášení přes GitHub funguje jen na webu ' + host + '. Tady můžeš GitHub připojit vlastním tokenem.' }) : null,
+            h('button', { type: 'button', className: 'primary gh-start', text: 'Připojit GitHub', onclick: () => go('form', 'connect') }),
+          ];
+        }
+        const off = !deps.online();
         return [
-          h('p', { text: 'Písně se budou ukládat do tvého soukromého repa na GitHubu. Budeš je mít na všech zařízeních i s historií změn.' }),
-          h('button', { type: 'button', className: 'primary gh-start', text: 'Připojit GitHub', onclick: () => go('form', 'connect') }),
+          lead,
+          loginNotice(),
+          loginButton(),
+          off ? h('p', { className: 'muted gh-offline-note', text: 'Jsi offline. Přihlásit půjde po připojení k internetu.' }) : null,
+          h('p', { className: 'gh-create-row' }, [document.createTextNode('Nemáš repo? '), createLink()]),
+          h('p', { className: 'muted gh-trust-short' }, [document.createTextNode(SHORT_T1), h('br'), document.createTextNode(SHORT_T2)]),
+          trust(),
+          h('details', { className: 'gh-pat', open: patOpen || flow.notice === 'server', ontoggle: (/** @type {Event} */ e) => (patOpen = /** @type {HTMLDetailsElement} */ (e.target).open) }, [
+            h('summary', { text: 'Pokročilé: vlastní token' }),
+            h('p', { className: 'muted', text: 'Pro vlastní instalace, otevření ze souboru, nebo když přihlášení přes GitHub nejde. Token vytvoříš na GitHubu podle návodu.' }),
+            h('button', { type: 'button', className: 'gh-start', text: 'Připojit tokenem…', onclick: () => go('form', 'connect') }),
+          ]),
         ];
       }
 
@@ -1094,8 +1767,11 @@
       /** @param {boolean} [focus] přepnutí pohledu: fokus na první prvek a nahoru */
       function paint(focus) {
         dlg.classList.toggle('gh-sub', sub());
+        const ph = view === 'login' ? flow.phase : '';
         title.textContent = view === 'form' ? (mode === 'token' ? 'Vyměnit token' : mode === 'edit' ? 'Upravit připojení' : 'Připojit GitHub')
-          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? 'Odpojit GitHub?' : view === 'result' ? 'GitHub je připojený' : 'Úložiště a záloha';
+          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? (cfg && cfg.via === 'app' ? 'Odhlásit z GitHubu?' : 'Odpojit GitHub?')
+            : view === 'result' || ph === 'result' ? 'GitHub je připojený' : view === 'create' ? 'Vytvořit repo pro písně'
+              : ph === 'pick' ? 'Kam ukládat písně?' : ph === 'public' ? 'Přihlásit přes GitHub' : 'Úložiště a záloha';
         /** @type {(Node | null)[]} */
         let body;
         if (view === 'form') body = formView();
@@ -1103,17 +1779,30 @@
         else if (view === 'syncing') body = [h('p', { className: 'gh-busy', role: 'status', text: loadingText() })];
         else if (view === 'result') body = resultView();
         else if (view === 'disconnect') body = disconnectView();
+        else if (view === 'create') body = createView();
+        else if (view === 'login') {
+          body = loginView();
+          paintedPhase = flow.phase;
+        }
         else if (view === 'connected' && cfg) body = connectedView();
         else body = startView();
         const lead = !cfg && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
-        const back = sub() && view !== 'result' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
+        const back = sub() && view !== 'result' && view !== 'login' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
         const heading = view === 'connected' || view === 'result' || sub() ? null : h('h3', { text: 'Uložit do GitHubu' });
         sec.replaceChildren(...[back, lead, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
         if (focus) {
           dlg.scrollTop = 0;
-          const first = /** @type {HTMLElement | null} */ (sec.querySelector(
-            view === 'form' ? (mode === 'token' ? '#gh-token' : '#gh-repo') : view === 'confirm' ? '.gh-confirm' : view === 'result' ? '.gh-done' : view === 'disconnect' ? 'input[value="keep"]' : view === 'connected' ? '.gh-sync' : '.gh-start'));
+          // Přihlašování (UX 10): čekání = nadpis dialogu, výběr = první volba, výsledek = Hotovo.
+          const sel = view === 'login' ? (ph === 'pick' ? 'input[name="gh-repo-pick"]:checked, input[name="gh-repo-pick"]' : ph === 'result' ? '.gh-done'
+            : ph === 'public' ? '.gh-confirm' : ph === 'norepo' ? '.gh-install' : '')
+            : view === 'form' ? (mode === 'token' ? '#gh-token' : '#gh-repo') : view === 'confirm' ? '.gh-confirm' : view === 'result' ? '.gh-done'
+              : view === 'disconnect' ? 'input[value="keep"]' : view === 'connected' ? '.gh-sync' : view === 'create' ? '.gh-steps a' : '.gh-login, .gh-start';
+          const first = /** @type {HTMLElement | null} */ (sel ? sec.querySelector(sel) : null);
           if (first) first.focus();
+          else if (view === 'login') {
+            title.tabIndex = -1;
+            title.focus();
+          }
         }
         if (view === 'connected' || view === 'disconnect') void refreshPending();
       }
@@ -1132,7 +1821,7 @@
       disconnect,
       storageChanged,
       get syncing() {
-        return syncing;
+        return syncVisible;
       },
       /** Patička knihovny (UX 2.1, v1.0 4.2): nadpis a věta. */
       footer() {
@@ -1140,7 +1829,7 @@
         const err = currentError(true);
         return {
           title: '☁ GitHub' + (cfg.at ? ' · uloženo ' + LC.text.libraryDate(cfg.at) : ''),
-          sub: syncing ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : !isOffline() ? ''
+          sub: syncVisible ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : !isOffline() ? ''
             : transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.'
               : waitingN > 0 ? count(waitingN, ['změna čeká', 'změny čekají', 'změn čeká']) + ' na připojení' : 'Offline',
           error: !!(err && err.warn),
@@ -1151,7 +1840,8 @@
        * v zařízení a odeslání čeká na klid (15 s), saving = synchronizace běží déle než ~1 s,
        * offline, error. null = GitHub nepřipojený (ukazatel se neukazuje).
        * `label` = text pro čtečku (bez ikon; čekání a uloženo se musí lišit, D1).
-       * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string, label: string } | null}
+       * `transient` = offline jen proto, že GitHub krátce neodpovídá (5xx, limit, přihlašovací služba).
+       * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string, label: string, transient?: boolean } | null}
        */
       status() {
         if (!cfg) return null;
@@ -1159,11 +1849,13 @@
         if (err && err.warn) return { kind: 'error', text: '⚠ GitHub neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: 'GitHub neukládá' };
         if (isOffline()) {
           // GitHub neodpovídá / limit (internet je): jiný popisek než offline (D6).
-          const title = transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží do GitHubu po připojení k internetu.';
-          return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: 'Uloženo v zařízení, offline' };
+          // UX kontrola kroku 4 R2-2: GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
+          const tr = transientNow();
+          const title = tr ? 'GitHub teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží do GitHubu po připojení k internetu.';
+          return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: tr ? 'Uloženo v zařízení, GitHub teď neodpovídá' : 'Uloženo v zařízení, offline', transient: tr };
         }
         // První synchronizace (v GitHubu ještě nic není): „Ukládám…“ hned, ne ☁✓ (D2).
-        if (syncing && (!cfg.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu', label: 'Ukládám do GitHubu' };
+        if (syncVisible && (!cfg.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu', label: 'Ukládám do GitHubu' };
         const when = cfg.at ? 'Uloženo v GitHubu ' + LC.text.libraryDate(cfg.at) : 'Zatím nesynchronizováno';
         if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli. ' + when, label: 'Uloženo v zařízení, do GitHubu se odešle za chvíli' };
         return { kind: 'ok', text: 'Uloženo ☁✓', title: when, label: cfg.at ? 'Uloženo v GitHubu' : 'Uloženo v zařízení, zatím nesynchronizováno' };
@@ -1173,10 +1865,24 @@
        * z GitHubu… 3 z 40“ místo prázdného stavu (D3). null = neplatí.
        */
       loading() {
-        return cfg && !cfg.at && syncing ? loadingText() : null;
+        return cfg && !cfg.at && syncVisible ? loadingText() : null;
       },
       /** Úprava písně: odeslat po klidu (tech 3.2). */
       edited,
+      /** Píseň uložená v prohlížeči (offline přepočet čekajících změn). */
+      localSaved,
+      /** Nabízí se přihlášení přes GitHub (konfigurace + zaregistrovaný původ)? */
+      loginAvailable: () => !!login,
+      /** Přihlásit přes GitHub (i Přihlásit znovu). */
+      startLogin,
+      /** Start aplikace: návrat z GitHubu / ze Setup URL (adresa k replaceState + podnět). */
+      takeReturn,
+      /** Dokončení přihlášení po startu. */
+      resumeLogin,
+      /** Stav přihlašování (smoke). */
+      get flow() {
+        return { phase: flow.phase, notice: flow.notice, user: flow.user, repos: flow.repos.length, all: flow.all };
+      },
       /** Odchod z písně nebo ze stránky: čekající úpravy odeslat hned. */
       flushPending,
       /** Start aplikace, návrat do karty, přechod online: stáhnout změny (a odeslat čekající). */
