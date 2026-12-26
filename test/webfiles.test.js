@@ -165,6 +165,25 @@ test('SW: cache-first, stránka s fragmentem i dotazem = index.html z cache, nic
   assert.doesNotMatch(read('sw.js').replace(/\/\/.*$/gm, ''), /\.put\(|cache\.add\(|localStorage|location\.hash/);
 });
 
+test('SW: api.github.com (GET i PUT, s tokenem) neobsluhuje, nic z něj nejde do cache (tech 3.4)', async () => {
+  const sw = loadSw();
+  await sw.fire('install');
+  for (const [url, method] of [['https://api.github.com/repos/tomas-pise/lyricon-texty/contents/lyricon/songs', 'GET'], ['https://api.github.com/repos/tomas-pise/lyricon-texty/git/blobs/' + 'a'.repeat(40), 'GET'], ['https://api.github.com/repos/tomas-pise/lyricon-texty/contents/lyricon/songs/aaaaaaaaaa.lyricon', 'PUT']]) {
+    assert.equal(await sw.fire('fetch', { request: { url, mode: 'cors', method } }), undefined, url);
+  }
+  assert.deepEqual(sw.log.fetched, []);
+  assert.equal(sw.log.put, 0);
+  assert.equal(sw.store.get(sw.CACHE).size, sw.FILES.length);
+});
+
+test('CSP v repu: connect-src jen self a https://api.github.com (tech 3.4, 7)', () => {
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
+  const connect = csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('connect-src'));
+  assert.equal(connect, "connect-src 'self' https://api.github.com");
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self';/);
+});
+
 test('npm run dist: složka obsahuje přesně soubory pro web a značku, opakovaný dist do ní projde', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
   try {

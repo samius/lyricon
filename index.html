@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>lyricon</title>
 <meta name="theme-color" content="#185c53">
 <meta name="description" content="Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.">
@@ -28,6 +28,9 @@
 <script defer src="./src/dom.js"></script>
 <script defer src="./src/demo.js"></script>
 <script defer src="./src/sync.js"></script>
+<script defer src="./src/auth.js"></script>
+<script defer src="./src/gh.js"></script>
+<script defer src="./src/ghui.js"></script>
 <script defer src="./src/app.js"></script>
 <script defer src="./src/pwa.js"></script>
 </head>

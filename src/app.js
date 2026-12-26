@@ -142,6 +142,38 @@
       return baseToast.visible;
     },
   };
+  /**
+   * GitHub (v1.1 krok 3, src/ghui.js): připojení vlastním tokenem a ruční synchronizace. Bez
+   * úložiště prohlížeče není co synchronizovat (null).
+   */
+  const cloudStorage = LC.store.browserStorage();
+  const cloud = cloudStorage ? LC.ghui.create({
+    storage: /** @type {any} */ (cloudStorage),
+    protocol: location.protocol,
+    online: () => navigator.onLine !== false,
+    getHref: () => location.href,
+    locks: globalThis.navigator && /** @type {any} */ (navigator).locks,
+    flush: async () => {
+      await store.flush();
+    },
+    localIds: () => new Set(library.map((x) => x.id)),
+    songCount: () => library.length,
+    requestPersist: () => void persist.request().then(persistResult),
+    toast: (text, actions) => toast.show(text, actions || []),
+    onSynced: (res) => synced(res),
+    onChange: () => {
+      librarySig = '';
+      renderLibrary();
+      if (document.querySelector('.storage-dialog .persist-row')) void paintPersist();
+    },
+    deleteAllSongs: () => deleteAllSongs(),
+    openDialog: (view) => {
+      const open = document.querySelector('dialog.storage-dialog[open]');
+      if (open) /** @type {HTMLDialogElement} */ (open).close();
+      storageDialog(view);
+    },
+  }) : null;
+
   /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */
   const BOTTOM_BAR = 56;
 
@@ -1049,7 +1081,8 @@
     const cur = song();
     const items = library.slice();
     const listed = items.some((x) => x.id === cur.id);
-    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), items]);
+    const foot = cloud && cloud.footer();
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), items, foot, cloud && cloud.syncing]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
     $('library').replaceChildren(
@@ -1096,10 +1129,17 @@
           h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', onclick: () => void openDemo() }),
         ]),
       h('div', { className: 'lib-foot' }, [
-        h('button', { type: 'button', className: 'lib-storage', title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
-          h('span', { className: 'lib-storage-title', text: '☁ Úložiště a záloha' }),
-          h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
+        h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
+          h('span', { className: 'lib-storage-title', text: foot ? foot.title : '☁ Úložiště a záloha' }),
+          foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: foot.sub }) : null)
+            : h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
         ]),
+        // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
+        foot && cloud ? h('button', {
+          type: 'button', className: 'lib-sync', text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
+          disabled: cloud.syncing || navigator.onLine === false, title: navigator.onLine === false ? 'Jsi offline' : '',
+          onclick: () => void cloud.syncNow(),
+        }) : null,
         // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
         h('button', { type: 'button', className: 'lib-song-note', text: '💬 Vzkaz k písni', onclick: () => {
           closeLibraryIfOverlay();
@@ -1365,6 +1405,8 @@
     const entry = library.find((x) => x.id === id);
     const t = isCur ? T.songTitle(song()) : (entry && entry.t.trim()) || 'Bez názvu';
     const removed = store.remove(id);
+    // Připojený GitHub: smazat i tam při další synchronizaci (Vrátit to zruší).
+    if (cloud) cloud.markDeleted(id, t);
     library = library.filter((x) => x.id !== id);
     if (isCur) {
       const next = library[0];
@@ -1373,6 +1415,7 @@
     } else renderLibrary();
     toast.show('Píseň „' + t + '“ smazána.', [{ label: 'Vrátit', run: () => {
       store.restore(removed);
+      if (cloud) cloud.unmarkDeleted(id);
       void refreshLibrary().then(() => (isCur ? switchTo(id) : undefined));
     } }]);
   }
@@ -2592,7 +2635,8 @@
     if (row && res !== null) void paintPersist();
     if (res !== false || !persist.tipDue(ownSongs())) return;
     if (!$('notice').classList.contains('hidden')) return;
-    notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je do souboru.', {
+    if (cloud && cloud.connected()) return;
+    notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je do GitHubu nebo do souboru.', {
       kind: 'persist-tip',
       actions: [{ label: 'Úložiště a záloha', run: () => {
         persist.tipDone();
@@ -2616,13 +2660,18 @@
       on ? h('span', { className: 'ok', text: '✓ zapnuté' }) : h('span', { text: 'nepovolené.' }),
     );
     const standalone = matchMedia('(display-mode: standalone)').matches;
-    hint.textContent = on ? '' : 'Prohlížeč může písně smazat, když dojde místo. Občas si stáhni zálohu knihovny.' +
-      (installable && !standalone ? ' Tip: nainstaluj si lyricon jako aplikaci.' : '');
+    // S GitHubem nevadí; bez něj co udělat (UX v1.0 kap. 8, kontrola kroku 1 P1).
+    hint.textContent = on ? '' : cloud && cloud.connected() ? 'Nevadí – písně jsou uložené v GitHubu.'
+      : 'Prohlížeč může písně smazat, když dojde místo. ' + (cloud ? 'Připoj GitHub nebo si občas stáhni zálohu knihovny.' : 'Občas si stáhni zálohu knihovny.') +
+        (installable && !standalone ? ' Tip: nainstaluj si lyricon jako aplikaci.' : '');
     hint.classList.toggle('hidden', !!on);
   }
 
-  /** Dialog Úložiště a záloha (UX v1.1 2.2), zatím bez poskytovatelů (GitHub přijde v dalším kroku). */
-  function storageDialog() {
+  /**
+   * Dialog Úložiště a záloha (UX v1.1 2.2, v2.0 5.5): GitHub (src/ghui.js), záloha do souboru,
+   * Toto zařízení. @param {string} [view] pohled sekce GitHub (např. 'token' = Vyměnit token)
+   */
+  function storageDialog(view) {
     if (document.querySelector('dialog[open]')) return;
     closeLibraryIfOverlay();
     const err = h('div', { className: 'restore-error hidden', role: 'alert' });
@@ -2668,8 +2717,9 @@
         picker.value = '';
       },
     }));
+    const ghSlot = h('div');
     const dlg = LC.dom.dialog('Úložiště a záloha', [
-      h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
+      cloud ? ghSlot : h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
       h('section', { className: 'backup-section' }, [
         h('h3', { text: 'Záloha do souboru' }),
         h('p', { className: 'muted', text: 'Jeden soubor se všemi písněmi. Obnovení nic nesmaže, jen přidá, co v knihovně chybí.' }),
@@ -2701,8 +2751,42 @@
       const f = e.dataTransfer && e.dataTransfer.files[0];
       if (f) void restoreFile(f);
     });
+    if (cloud) ghSlot.replaceWith(cloud.section(/** @type {HTMLDialogElement} */ (dlg), view));
     if (persist.supported) void paintPersist();
-    /** @type {HTMLElement} */ (dlg.querySelector('.backup-download')).focus();
+    // První fokus: hlavní tlačítko (UX v1.0 9), ve Vyměnit token pole tokenu.
+    /** @type {HTMLElement} */ (dlg.querySelector('#gh-token, .gh-start, .gh-sync, .backup-download')).focus();
+  }
+
+  /**
+   * Po synchronizaci: knihovna znovu a otevřená píseň, kterou synchronizace změnila (krok 3; lišty
+   * kopií a „změněno na jiném zařízení“ přijdou v kroku 4). @param {Awaited<ReturnType<ReturnType<typeof LC.sync.createSync>['run']>>} res
+   */
+  async function synced(res) {
+    await refreshLibrary();
+    if (!dirty) return;
+    const id = song().id;
+    const merged = res.merged.find((m) => m.id === id);
+    if (merged) await switchTo(merged.into, { replace: true });
+    else if (res.copies.some((c) => c.from === id)) {
+      // Souběžná úprava: verze z GitHubu je pod původním id, úpravy z tohoto zařízení v kopii –
+      // editor zůstane u nich (lišta s nabídkou druhé verze přijde v kroku 4).
+      await switchTo(/** @type {{ id: string }} */ (res.copies.find((c) => c.from === id)).id, { replace: true });
+    } else if (res.deletedLocal.includes(id)) {
+      const next = library[0];
+      if (next) await switchTo(next.id, { replace: true });
+      else await newSong(undefined, { replace: true });
+    } else if (res.downloaded.includes(id) || res.restored.includes(id)) await reloadFromStorage(id);
+  }
+
+  /** Odpojit a smazat písně i z tohoto zařízení (UX v1.0 6.1): cizí nebo sdílený počítač. */
+  async function deleteAllSongs() {
+    await store.flush();
+    const lib = await store.library();
+    for (const x of lib.songs) store.remove(x.song.id);
+    for (const b of lib.broken) store.remove(b.key.slice(LC.store.SONG_PREFIX.length));
+    library = [];
+    await newSong(undefined, { replace: true });
+    await refreshLibrary();
   }
 
   /** Stáhne zálohu celé knihovny (UX v1.1 7.1) a požádá o trvalé úložiště. @param {HTMLElement} msg */
@@ -2907,6 +2991,8 @@
         dlg.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
       }
     });
+    // Synchronizovat teď je offline neaktivní (UX v1.0 4.2).
+    if (cloud) for (const ev of ['online', 'offline']) addEventListener(ev, () => cloud.refresh());
     // Prohlížeč umí aplikaci nainstalovat (Chromium); výchozí nabídku prohlížeče nerušíme.
     addEventListener('beforeinstallprompt', () => (installable = true));
     matchMedia(WIDE).addEventListener('change', (e) => setLibrary(e.matches));
