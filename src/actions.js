@@ -30,7 +30,8 @@
    *   },
    *   editor?: { songId(): string | null, current(): Song, apply(song: Song, label: string): void, ready?: () => Promise<boolean> },
    *   confirm?: (req: { type: 'delete', songs: { id: string, title: string, updated: string, lines: number }[] }) => Promise<'yes' | 'no' | 'timeout'>,
-   *   remove?: (id: string, title: string) => Promise<void> | void,
+   *   remove?: (id: string, title: string, expect: { url: string | null, song: Song }) => Promise<'stale' | void> | 'stale' | void,
+   *   signal?: AbortSignal,
    *   sync?: { markDeleted(id: string, title?: string): void },
    *   open?: (id: string) => Promise<void> | void,
    *   notify?: (event: { type: string, id: string, title: string, before?: Song, after?: Song, editor?: boolean }) => void,
@@ -60,6 +61,7 @@
     timeout: 'Uživatel smazání nepotvrdil.',
     storage_error: 'Píseň se nepodařilo uložit: úložiště prohlížeče je plné nebo nedostupné. Řekni to uživateli.',
     unsupported: 'Tohle aplikace teď neumí.',
+    cancelled: 'Volání bylo zrušeno, nic se nezměnilo.',
     bridge: 'Tento nástroj obsluhuje lyricon-mcp, ne aplikace.',
   };
 
@@ -274,6 +276,8 @@
       const cur = await read(ctx, id);
       if (baseHash !== undefined && (await hashOf(ctx, cur.song)) !== baseHash) throw new ActionError('stale', MSG.stale);
       const next = change(cur.song);
+      // Most volání zrušil (klient, timeout) během čekání na pauzu psaní nebo čtení: nic nezapsat.
+      if (ctx.signal && ctx.signal.aborted) throw new ActionError('cancelled', MSG.cancelled);
       if (cur.editor && ctx.editor) {
         // Mezi čtením a zápisem (await otisku) uživatel psal nebo přepnul píseň → znovu.
         if (ctx.editor.songId() !== id || ctx.editor.current() !== cur.song) continue;
@@ -648,7 +652,10 @@
         // Během čekání na potvrzení se píseň mohla změnit.
         const again = await read(ctx, input.id);
         if ((await hashOf(ctx, again.song)) !== input.baseHash) throw new ActionError('stale', MSG.stale);
-        if (ctx.remove) await ctx.remove(input.id, title);
+        if (ctx.remove) {
+          // CAS i v aplikaci: aplikace smaže jen záznam s URL (zavřená píseň) / stav editoru (otevřená), které tu prošly kontrolou.
+          if ((await ctx.remove(input.id, title, { url: again.url, song: again.song })) === 'stale') throw new ActionError('stale', MSG.stale);
+        }
         else if (again.editor) throw new ActionError('unsupported', MSG.unsupported);
         else {
           // CAS jako store.replace: během await otisku mohla záznam změnit jiná karta.
@@ -707,16 +714,16 @@
   /**
    * Přejmenování písně z knihovny (stejná cesta jako op setTitle od AI): otevřená píseň přes editor,
    * jiná přes store.replace s compare-and-swap. Vrací 'ok', 'gone' (píseň mezitím zmizela)
-   * nebo 'failed' (úložiště).
+   * , 'stale' (záznam opakovaně měnila jiná karta) nebo 'failed' (úložiště).
    * @param {ActionCtx} ctx @param {string} id @param {string} t
-   * @returns {Promise<'ok' | 'gone' | 'failed'>}
+   * @returns {Promise<'ok' | 'gone' | 'stale' | 'failed'>}
    */
   async function renameSong(ctx, id, t) {
     try {
       await write(ctx, id, undefined, (cur) => LC.ops.apply(cur, { type: 'setTitle', t }, { now: now(ctx) }).song);
       return 'ok';
     } catch (e) {
-      if (e instanceof ActionError) return e.code === 'not_found' ? 'gone' : 'failed';
+      if (e instanceof ActionError) return e.code === 'not_found' ? 'gone' : e.code === 'stale' ? 'stale' : 'failed';
       throw e;
     }
   }

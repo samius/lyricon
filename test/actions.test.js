@@ -511,6 +511,65 @@ test('delete_song otevřené písně: přes ctx.remove (aplikace), bez něj unsu
   assert.deepEqual(removed, [s.id + ':Noční vlak']);
 });
 
+test('delete_song přes ctx.remove: aplikace dostane očekávaný stav (URL / editor), \'stale\' z aplikace → stale, bez události', async () => {
+  const a = song('aaaaaaaaaa');
+  const b = song('bbbbbbbbbb', 'Zavřená');
+  const editor = fakeEditor(a);
+  const env = setup([a, b], { editor, confirm: async () => 'yes' });
+  const seen = [];
+  let answer = 'stale';
+  env.ctx.remove = (id, t, expect) => {
+    seen.push(expect);
+    return answer;
+  };
+  const hb = (await ok(env.call('lyricon_get_song', { id: b.id }))).hash;
+  await fails(env.call('lyricon_delete_song', { id: b.id, baseHash: hb }), 'stale');
+  assert.equal(seen[0].url, env.storage.getItem(SONG + b.id));
+  assert.equal(seen[0].song.id, b.id);
+  const ha = (await ok(env.call('lyricon_get_song', { id: a.id }))).hash;
+  await fails(env.call('lyricon_delete_song', { id: a.id, baseHash: ha }), 'stale');
+  assert.equal(seen[1].url, null, 'otevřená píseň: bez URL, kontroluje se stav editoru');
+  assert.equal(seen[1].song, editor.song);
+  assert.deepEqual(env.events, []);
+  answer = undefined;
+  await ok(env.call('lyricon_delete_song', { id: b.id, baseHash: hb }));
+  assert.equal(env.events.length, 1);
+});
+
+test('zrušení volání (signal) během čekání na pauzu psaní → cancelled, nic se nezapíše', async () => {
+  const s = song('aaaaaaaaaa');
+  const other = song('bbbbbbbbbb');
+  const editor = fakeEditor(s);
+  const ac = new AbortController();
+  editor.ready = async () => {
+    ac.abort();
+    return true;
+  };
+  const env = setup([s, other], { editor, signal: ac.signal });
+  const { hash } = await ok(env.call('lyricon_get_song', { id: s.id }));
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: hash, ops: [{ type: 'setTitle', t: 'AI' }] }), 'cancelled');
+  assert.equal(editor.song, s);
+  assert.deepEqual(editor.steps, []);
+  // Zavřená píseň: zrušené volání nic nezapíše ani přes store.replace.
+  const before = env.storage.getItem(SONG + other.id);
+  const h2 = (await ok(env.call('lyricon_get_song', { id: other.id }))).hash;
+  await fails(env.call('lyricon_edit_song', { id: other.id, baseHash: h2, ops: [{ type: 'setTitle', t: 'AI' }] }), 'cancelled');
+  assert.equal(env.storage.getItem(SONG + other.id), before);
+  assert.deepEqual(env.events, []);
+});
+
+test('renameSong: jiná karta záznam mění při každém pokusu → stale (ne „úložiště je plné“)', async () => {
+  const b = song('bbbbbbbbbb');
+  const env = setup([b]);
+  let tries = 0;
+  env.store.replace = async () => {
+    tries++;
+    return 'conflict';
+  };
+  assert.equal(await A.renameSong(env.ctx, b.id, 'Nový'), 'stale');
+  assert.equal(tries, 3);
+});
+
 // --- ostatní ------------------------------------------------------------------------------
 
 test('open_song a status', async () => {
