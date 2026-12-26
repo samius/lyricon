@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '26c62981c49d';
+const VERSION = '26faed9a3c3f';
 const FILES = [
   './',
   'app.css',
@@ -43,6 +43,7 @@ const FILES = [
   'src/text.js',
   'src/util.js',
   'src/validate.js',
+  'src/webmcp.js',
 ];
 // --- konec generované části ---
 const CACHE = 'lyricon-' + VERSION;

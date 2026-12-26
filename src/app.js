@@ -3748,6 +3748,12 @@
     if (!opened) focusLine(firstLine(), 0);
     // Obnovení stránky v připojené kartě: znovu připojit klíčem relace, bez kódu (UX MCP 3.5).
     if (aiConnector.hasSaved) void aiConnector.resumeAll();
+    // WebMCP (tech v1.2 kap. 1.1): jen když prohlížeč nabízí navigator.modelContext; tytéž akce jako
+    // most, volané napřímo v této kartě (lišty, ✦, potvrzení smazání jako u AI přes most).
+    LC.webmcp.register({
+      modelContext: /** @type {any} */ (navigator).modelContext,
+      call: (name, input) => LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => ai.confirmDelete(req) }, name, input),
+    });
     document.documentElement.dataset.ready = '1';
   }
 

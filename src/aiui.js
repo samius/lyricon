@@ -170,7 +170,8 @@
 
     /** Popisek připojených AI („Claude Code“, víc = čárkou). */
     function clientNames() {
-      return [...new Set(C.clients.map((c) => c.client))].join(', ');
+      // Bez klienta mostu (AI přes WebMCP v prohlížeči) obecné „AI“.
+      return [...new Set(C.clients.map((c) => c.client))].join(', ') || 'AI';
     }
 
     /** Řádek patičky knihovny (UX 2.1); na telefonu a dotyku skrytý v CSS. */

@@ -29,6 +29,7 @@ interface LCNamespace {
   aiconnect: typeof import('./aiconnect.js');
   ghui: typeof import('./ghui.js');
   aiui: typeof import('./aiui.js');
+  webmcp: typeof import('./webmcp.js');
 }
 
 declare var LC: LCNamespace;

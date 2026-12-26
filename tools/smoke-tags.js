@@ -3,7 +3,8 @@
 // odebrání s Vrátit a Ctrl+Z, štítky v knihovně, filtr (A zároveň, počty, čip s 0, „N z M písní“,
 // Zrušit, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), štítky nejsou v Čtení/TXT/Oblíbených,
 // upozornění v Sdílet, odkaz se smíšenými tvary (Hotovo/hotovo), lišty po změně štítků od AI (skutečný
-// most lyricon-mcp), telefon (44 px, našeptávač pod polem). Jména a texty jsou vymyšlené.
+// most lyricon-mcp), telefon (44 px, našeptávač pod polem), WebMCP s falešným navigator.modelContext.
+// Jména a texty jsou vymyšlené.
 // Jen sekce 21: SMOKE_ONLY=21.
 'use strict';
 const path = require('node:path');
@@ -362,6 +363,21 @@ module.exports = async function smokeTags(t) {
     // Neúspěšné pokusy o spojení s dalšími porty mostu loguje Chromium jako chybu (stejně jako smoke 20).
     const errA2 = errA.filter((e) => !/ERR_CONNECTION_REFUSED|WebSocket connection to 'ws:\/\/127\.0\.0\.1:4781\d\/' failed/.test(e));
     check('AI štítky: bez chyb konzole (kromě pokusů o další porty mostu)', errA2.length === 0, errA2.join(' | '));
+
+    // ---------- 21j. WebMCP s falešným navigator.modelContext (skutečný WebMCP na atlasu není) ----------
+    const ctxW = await newContext();
+    await ctxW.addInitScript(() => {
+      const tools = new Map();
+      Object.defineProperty(navigator, 'modelContext', { configurable: true, value: { registerTool: (t) => { tools.set(t.name, t); return { unregister: () => tools.delete(t.name) }; } } });
+      window.__webmcp = tools;
+    });
+    const { page: w, errors: errW } = await open(ctxW, base);
+    const names = await w.evaluate('[...window.__webmcp.keys()]');
+    check('WebMCP: s navigator.modelContext se zaregistrují akce lyriconu (bez lyricon_pair)', names.includes('lyricon_set_tags') && names.includes('lyricon_create_song') && !names.includes('lyricon_pair'), names.join(','));
+    const wr = await w.evaluate(`window.__webmcp.get('lyricon_create_song').execute({ title: 'Zimní', text: 'Sníh padá', tags: ['setlist'] })`);
+    await waitToast(w, /^AI vytvořila píseň „Zimní“\.$/);
+    check('WebMCP: execute volá akci v kartě (píseň v knihovně se štítkem, lišta jako od AI)', !wr.isError && (await libRows(w)).some((x) => /^Zimní \| .*· setlist$/.test(x)), JSON.stringify(wr).slice(0, 160));
+    check('WebMCP: bez chyb konzole', errW.length === 0, errW.join(' | '));
   } finally {
     for (const br of bridges) {
       try {
