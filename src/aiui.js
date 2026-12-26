@@ -353,7 +353,8 @@
           default:
             showError('lyricon-mcp na tomto počítači neběží.',
               'Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
-              ' Na vlastní adrese lyriconu ho spusť s --allow-origin ' + (origin || 'https://tvoje-adresa.cz') + ' (návod, bod „Vlastní instalace“).');
+              // U+2060 (word joiner): přepínač se nezalomí za spojovníkem.
+              ' Na vlastní adrese lyriconu ho spusť s -\u2060-\u2060allow-\u2060origin ' + (origin || 'https://tvoje-adresa.cz') + ' (návod, bod „Vlastní instalace“).');
             /** @type {HTMLDetailsElement} */ (install).open = true;
         }
         input.focus();
