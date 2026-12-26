@@ -814,7 +814,7 @@
     panel.replaceChildren(
       h('div', { className: 'panel-head' }, [
         h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
-        h('h2', { text: 'Řádek ' + lineNo + (part ? ' · ' + part.t : '') }),
+        h('h2', {}, [document.createTextNode('Řádek ' + lineNo), part ? h('span', { className: 'panel-sub', text: ' · ' + part.t }) : null]),
         h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeSheet(true) }),
       ]),
       h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, line.v.map((vid, k) => {

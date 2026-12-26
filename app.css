@@ -671,7 +671,7 @@ button.gh-login:disabled { opacity: 0.75; cursor: progress; }
   .storage-dialog button, .gh-row a, .gh-input { min-height: 44px; }
   .gh-actions button { flex: 1 1 100%; }
   /* Hlavní tlačítko přihlášení a kroky na telefonu přes celou šířku (UX v2.0 kap. 9). */
-  button.gh-login, button.gh-install, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
+  button.gh-login, button.gh-install, button.gh-start, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
   .gh-repos { max-height: none; }
   .gh-guide summary, .gh-adv summary, .gh-trust summary, .gh-pat summary { min-height: 44px; }
   .gh-state button { width: 100%; min-height: 44px; }
@@ -725,7 +725,9 @@ button.note:hover .note-text { text-decoration: underline; text-underline-offset
   max-width: 100%;
 }
 .part-title:hover { background: var(--hover); }
-.part-menu { margin-left: calc(-1 * var(--space-3)); color: var(--primary); }
+/* ⌄ hned za textem názvu (UX kontrola redesignu 1, D8): přesah přes pravý padding názvu, mezeru v tlačítku
+   kolem 16px ikony a mezeru řádku; zbude ~6 px. Na dotyku je tlačítko 44 px (jinak 36). */
+.part-menu { margin-left: -20px; color: var(--primary); }
 .part-menu .ico { width: 16px; height: 16px; }
 /* Název části jen tak široký jako text, ať se čipy kombinací vejdou vedle (UX 5.3). */
 @supports (field-sizing: content) {
@@ -895,6 +897,8 @@ body.marking .layout { padding-bottom: 96px; }
 /* ---------- panel řádku (inspektor / list) ---------- */
 .panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4); }
 .panel .panel-head h2 { margin: 0; flex: 1; font: var(--text-headline); color: var(--text); letter-spacing: 0; text-transform: none; }
+/* „· Sloka 1“ za číslem řádku regular a tlumeně (mockup). */
+.panel .panel-head h2 .panel-sub { font-weight: 400; color: var(--text-muted); }
 .panel h2 { margin: 0 0 var(--space-3); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
 .variants { display: grid; gap: var(--space-3); }
 /* Karta varianty: text přes celou šířku, akce ♥ 💬 ✕ v řádku pod ním (redesign kap. 5). */
@@ -987,6 +991,7 @@ body.marking .layout { padding-bottom: 96px; }
   .line .text { padding-top: var(--space-2); padding-bottom: var(--space-2); }
   .line .mark, .line .note-mark, .line .chain { min-height: 44px; }
   .line .count.check::before { width: 22px; height: 22px; }
+  .part-menu { margin-left: -24px; }
   .chip, .combo-where, .combo-close, .combo-variant { min-height: 44px; }
   .combo-card .heart, .combo-menu { min-width: 44px; min-height: 44px; }
   .mark-more, .combo-open { min-height: 44px; }
@@ -1009,9 +1014,14 @@ body.marking .layout { padding-bottom: 96px; }
   body.sheet-open .markbar { display: none; }
   .select-part, .markbar kbd, .desk-only { display: none; }
   .part-head, .add-part { margin-left: 0; }
+  /* Oddělení ⛓N od vyhrazeného ⋯ dělá gap řádku, padding by na 320/360 px zúžil text (D4). */
+  .line .chain { padding-right: 0; }
   .part-title { margin-left: 0; }
-  /* Čipy v jednom vodorovně posuvném řádku pod názvem části (UX kontrola kroku 3). */
-  .chips { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
+}
+/* Čipy v jednom vodorovně posuvném řádku pod názvem části (UX kontrola kroku 3), i na iPadu s dotykem
+   pod 1100 px (UX kontrola redesignu 1, D3); „Vybrat část“ zůstane v řádku s názvem. */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (max-width: 1099px) {
+  .chips { order: 1; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
 }
 
