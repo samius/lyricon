@@ -14,7 +14,7 @@
 //
 // Odpověď 200: jen {access_token, expires_in, refresh_token, refresh_token_expires_in}. Chyba:
 // {error: "bad_code" | "bad_refresh" | "config" | "github" | "rate" | "bad_request" | "origin"}.
-// Kontroly: Origin = původ služby (nebo ALLOWED_ORIGINS), JSON do 4 kB, formáty, client_id podle
+// Kontroly: Origin = původ služby (nebo ALLOWED_ORIGINS), JSON do 4 096 bajtů, formáty, client_id podle
 // GITHUB_CLIENT_ID (je-li nastavené), redirect_uri = <původ>/auth/github/callback (přesně ten, který
 // aplikace poslala GitHubu), timeout 10 s, volitelný Rate Limiting binding AUTH_RATE_LIMIT.
 // Proměnné prostředí: GITHUB_CLIENT_SECRET (Pages secret, povinné), GITHUB_CLIENT_ID (volitelné –
@@ -74,21 +74,22 @@ function callback(url) {
   return back(url, { 'gh-code': code, 'gh-state': state });
 }
 
-/** Tělo POST: JSON objekt do 4 kB, jinak null. @param {Request} request */
+/** Tělo POST: JSON objekt do 4 096 bajtů, jinak null. @param {Request} request */
 async function readBody(request) {
   const type = (request.headers.get('Content-Type') || '').toLowerCase();
   if (!type.startsWith('application/json')) return null;
   const len = Number(request.headers.get('Content-Length') || '0');
   if (len > MAX_BODY) return null;
-  let text;
+  // Limit v bajtech (Content-Length může chybět nebo lhát, znak UTF-8 má až 4 bajty).
+  let bytes;
   try {
-    text = await request.text();
+    bytes = new Uint8Array(await request.arrayBuffer());
   } catch {
     return null;
   }
-  if (text.length > MAX_BODY) return null;
+  if (bytes.byteLength > MAX_BODY) return null;
   try {
-    const o = JSON.parse(text);
+    const o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
   } catch {
     return null;
@@ -112,6 +113,8 @@ async function exchange(params, fetchImpl, badKind) {
   } catch {
     return fail('github', 502);
   }
+  // Limit GitHubu (429) často s tělem v HTML / prázdným: rozhodnout podle stavu ještě před čtením JSON.
+  if (res.status === 429) return fail('rate', 429);
   /** @type {any} */
   let j = null;
   try {
@@ -119,7 +122,7 @@ async function exchange(params, fetchImpl, badKind) {
   } catch {
     return fail('github', 502);
   }
-  if (!res.ok && !(j && j.error)) return fail(res.status === 429 ? 'rate' : 'github', res.status === 429 ? 429 : 502);
+  if (!res.ok && !(j && j.error)) return fail('github', 502);
   if (j && typeof j.error === 'string') {
     if (j.error === 'bad_verification_code' || j.error === 'bad_refresh_token') return fail(badKind, 401);
     if (j.error === 'incorrect_client_credentials' || j.error === 'redirect_uri_mismatch' || j.error === 'unsupported_grant_type') return fail('config', 502);

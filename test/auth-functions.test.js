@@ -230,6 +230,41 @@ test('rate limit: binding AUTH_RATE_LIMIT po IP a cestě → 429; výpadek bindi
   assert.equal((await handle(req(), { ...ENV, AUTH_RATE_LIMIT: broken }, fake.oauthFetch)).status, 200);
 });
 
+test('GitHub vrátí 429 s tělem, které není JSON (HTML, prázdné) → rate/429, ne github/502', async () => {
+  const { handle } = await load();
+  for (const body of ['<html>Too many requests</html>', '']) {
+    const gh = async () => new Response(body, { status: 429, headers: { 'Content-Type': 'text/html' } });
+    const r = await read(await handle(post('/auth/github/token', { client_id: CLIENT_ID, code: 'abc', code_verifier: VERIFIER }), ENV, gh));
+    assert.deepEqual([r.status, r.json], [429, { error: 'rate' }], JSON.stringify(body));
+  }
+  const gh5 = async () => new Response('<html>chyba</html>', { status: 503 });
+  const r = await read(await handle(post('/auth/github/token', { client_id: CLIENT_ID, code: 'abc', code_verifier: VERIFIER }), ENV, gh5));
+  assert.deepEqual([r.status, r.json], [502, { error: 'github' }]);
+});
+
+test('tělo POST: limit 4 096 bajtů (ne znaků) i bez Content-Length; neplatné UTF-8 = bad_request', async () => {
+  const { handle } = await load();
+  const fake = setup();
+  const base = JSON.stringify({ client_id: CLIENT_ID, code: code(fake), code_verifier: VERIFIER, x: '' });
+  // 2 500 znaků „ř“ = 5 000 bajtů: pod 4 096 znaky, ale nad 4 096 bajty.
+  const big = base.replace('"x":""', '"x":"' + 'ř'.repeat(2500) + '"');
+  assert.ok(big.length < 4096 && Buffer.byteLength(big) > 4096);
+  const stream = (text) => new Request(ORIGIN + '/auth/github/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: new ReadableStream({ start(c) {
+      c.enqueue(typeof text === 'string' ? new TextEncoder().encode(text) : text);
+      c.close();
+    } }), duplex: 'half',
+  });
+  let r = await read(await handle(stream(big), ENV, fake.oauthFetch));
+  assert.deepEqual([r.status, r.json], [400, { error: 'bad_request' }], 'bez Content-Length, přes bajty');
+  r = await read(await handle(stream(new Uint8Array([0x7b, 0xff, 0x7d])), ENV, fake.oauthFetch));
+  assert.deepEqual([r.status, r.json], [400, { error: 'bad_request' }], 'neplatné UTF-8');
+  const small = base.replace('"x":""', '"x":"' + 'ř'.repeat(100) + '"');
+  r = await read(await handle(stream(small), ENV, fake.oauthFetch));
+  assert.equal(r.status, 200, 'pod limitem projde');
+});
+
 test('přihlašovací služba nic neloguje a nic neukládá (žádné console, KV, cache, cookies)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server', 'github-auth.mjs'), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(!/console\s*\./.test(src));
