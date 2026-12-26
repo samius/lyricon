@@ -22,6 +22,9 @@ Firefox), kód od AI, ukazatel *✦ AI* v hlavičce, lišta po každé změně o
 řádků, přehled změn, potvrzení smazání v aplikaci, zápis do otevřené písně až v pauze psaní; přejmenování
 a smazání v knihovně jdou přes stejné akce. **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
 otevře rymovac.cz s posledním slovem řádku nebo výběrem.
+**Štítky v UI:** řádek štítků nad textem písně v Psaní (*+ Štítek* s našeptávačem), štítky u písní v knihovně
+a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. **WebMCP:** když prohlížeč nabízí
+`navigator.modelContext`, aplikace mu sama zaregistruje tytéž nástroje `lyricon_*` (bez mostu a párování).
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
@@ -201,6 +204,18 @@ nebo Vložit jako jeden řádek. Totéž v knihovně přes **+ Nová píseň →
 podle poslední úpravy; přehled vzniká dekódováním odkazů v localStorage. Menu `⋯`: Přejmenovat,
 Duplikovat, Smazat (s Vrátit). Nová píseň se do knihovny zapíše až po prvním napsaném znaku.
 
+**Štítky** (kapela, stav, setlist…) jsou volný text u písně, nejvýš 10 štítků po 30 znacích.
+- **+ Štítek** nad první částí v Psaní otevře pole s našeptávačem: bez psaní nabídne nejpoužívanější štítky
+  z knihovny, při psaní hledá kdekoli ve štítku bez ohledu na velikost písmen a diakritiku. Enter nebo čárka
+  štítek přidá (zvýrazněný návrh, jinak napsaný text), ↑ ↓ vybírá, Tab převezme návrh do pole, Esc pole zavře.
+  Napsaný tvar se sjednotí na ten, který už v knihovně je (*hotovo* → *Hotovo*); velikost písmen se
+  nerozlišuje, diakritika ano. `×` u čipu štítek odebere (lišta s Vrátit, i Ctrl+Z).
+- V **knihovně** jsou štítky šedě za datem. **Filtr podle štítků** (pod tlačítky, jen když nějaká píseň
+  štítek má): víc vybraných štítků = písně, které mají všechny; číslo u čipu = kolik písní by zůstalo;
+  „3 z 14 písní [Zrušit]“. Otevřená píseň zůstává v seznamu i mimo filtr. Filtr se po obnovení stránky
+  nepamatuje.
+- Štítky jsou v odkazu, souboru `.lyricon`, na GitHubu a v nástrojích AI; v Čtení, TXT ani Oblíbených nejsou.
+
 **Čtení** ukáže jen výsledný text; **TXT** stáhne `<název-písně>.txt` (název, `[Část]`, verše, UTF-8, `\n`).
 
 Dlouhý řádek se v editoru i v kartě varianty zalamuje, nikdy se neusekne.
@@ -298,6 +313,11 @@ npm run e2e     # opravdový Claude Code (claude -p, model claude-haiku-5-5, ~0,
                 # v headless Chromiu; potřebuje přihlášený `claude`, není součástí npm test
 ```
 
+**Jak číst `npm run e2e`:** model (haiku) občas úkol nedotáhne, proto při selhání proběhne jeden opakovaný
+pokus v čisté kartě (`E2E_ATTEMPTS=1` ho vypne). Poslední řádek *e2e: vše prošlo* = prošel první pokus;
+*e2e: prošlo na 2. pokus* = aplikace i most fungují, model poprvé neuspěl (výpis prvního pokusu je výš);
+*e2e: selhalo i na 2. pokus* nebo selhané spárování či chyba stránky (ty se neopakují) = zkoumat.
+
 Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-headless-shell`, pokud ještě není).
 
 ### Scénáře ze zadání → kontroly
@@ -326,6 +346,8 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | v1.2 krok 2: most lyricon-mcp – MCP přes stdio, Origin/Host, párování kódem (vypršení, 5 pokusů), resume, jedna karta, zavřená aplikace, timeouty, omezení, porty, konec stdin | unit `mcp/test/bridge.test.js` (most v procesu + falešná aplikace), `mcp/test/mcp.test.js` (skutečný proces `mcp/index.js` se stdio klientem), `test/mcp-package` (aplikace bez závislostí); aplikace se zatím nepřipojuje, smoke beze změny |
 | v1.2 krok 3: připojení AI – patička, dialog (T-AI1–4, návod s Node.js 22), most neběží, chybný kód, připojení, ukazatel, nová píseň, úprava otevřené písně (pauza psaní, ✦, jeden krok Zpět, kurzor), stale, úprava jiné písně (Otevřít, Vrátit přes CAS), píseň v jiné kartě, potvrzení smazání (Nechat, Esc, zrušení klientem, Smazat + Vrátit), obnovení stránky, jednorázový kód, jiná karta (replaced), Odpojit AI, zavřená karta, konec klienta, telefon, `file://`, Safari | smoke 20 (`tools/smoke-ai.js`: skutečný most `mcp/index.js` jako podproces se stdio klientem, stránka z 127.0.0.1; `SMOKE_ONLY=20`); unit `aiconnect` (falešný WebSocket a mosty: víc mostů, výpadek, replaced, zrušení), `actions` (pauza psaní, události, souběh `store.replace`), `mcp/test` (cancel, id objekt, Origin v logu, timeouty); `npm run e2e` (opravdový Claude Code, mimo `npm test`) |
 | Rýmy: odkaz v panelu Řádek, výběr slova, Alt+R, prázdný řádek, telefon, výjimka v nápovědě | smoke 20; unit `text` (`rhymeWord`, `rhymeUrl`) |
+| Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
+| WebMCP (`navigator.modelContext`) | unit `webmcp` (falešný modelContext, oba tvary API); smoke 21 (falešný `navigator.modelContext` v prohlížeči). Skutečný WebMCP ověřený není (headless Chromium ho nemá) |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
@@ -391,6 +413,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `sw.js` | service worker: cache-first statických souborů, verze z obsahu, stará cache se smaže |
 | `src/util.js` | konstanty, limity, chyby |
 | `src/tags.js` | štítky písně: pravidla, porovnání, zobrazovaný tvar, filtr |
+| `src/tagui.js` | štítky v UI bez DOM: našeptávač, sjednocení tvaru, filtr knihovny s počty, texty lišt od AI |
 | `src/model.js` | vytvoření písně, ID, odvozené pohledy (použité kombinace, pořadí řádků kombinace, čip v části, Oblíbené) |
 | `src/ops.js` | operace `apply(song, op)` (neměnné), `affectedCombos` |
 | `src/history.js` | Zpět/Znovu |
@@ -407,6 +430,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/auth.js` | token GitHubu v `lyricon:gh-auth` (jediné místo, kde se token čte a zapisuje) |
 | `src/gh.js` | poskytovatel GitHub (Contents API, ETag, chyby `gh-*`), nastavení `lyricon:sync` (jediné místo s `fetch`) |
 | `src/actions.js` | akce knihovny pro AI (nástroje `lyricon_*`: schéma, kontrola vstupu, `baseHash`, potvrzení smazání) |
+| `src/webmcp.js` | WebMCP adaptér: tytéž akce přes `navigator.modelContext`, jen když ho prohlížeč nabízí |
 | `src/aiconnect.js` | spojení s mostem lyricon-mcp (porty, hello, párování, resume, volání akcí, zrušení; jediné místo s `WebSocket`) |
 | `src/aiui.js` | připojení AI v rozhraní: patička, dialog s kódem a návodem, ukazatel ✦ AI, lišty a přehled změn, potvrzení smazání |
 | `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička |
@@ -414,7 +438,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-ai.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
+| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
 | `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
 | `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |
