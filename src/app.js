@@ -1379,12 +1379,10 @@
     const src = song().id === id ? song() : url ? (await LC.codec.decode(url)).song : null;
     if (!src) return;
     const taken = new Set(library.map((x) => x.id));
-    let nid;
-    do nid = U.randomSongId(); while (taken.has(nid));
+    // Kopie má nové id a v `o` id písně, ze které vznikla (pravidlo ID písně, docs/url-format.md).
     /** @type {Song} */
-    const copy = { ...src, id: nid, t: U.cutChars(T.songTitle(src) + ' (kopie)', U.LIMITS.title), u: Date.now() };
+    const copy = { ...src, id: U.newSongId((x) => taken.has(x)), o: src.id, t: U.cutChars(T.songTitle(src) + ' (kopie)', U.LIMITS.title), u: Date.now() };
     delete copy.f;
-    delete copy.o;
     delete copy.ui;
     const ok = await store.put(copy);
     await refreshLibrary();

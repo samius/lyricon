@@ -325,6 +325,11 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
   poskytovatele, `txt/<id>.txt` (mimo `songs/`, takže výpis písní zůstane jen `.lyricon`), přepis bez
   kontroly verze (odvozený soubor, poslední vyhrává). Poskytovatel bez těch metod TXT neumí. Zatím je
   nikdo nevolá (krok 4).
+- **ID písně (pravidlo i pro v1.2 MCP)**: nová píseň = UUID v4 jako 32 hex znaků bez pomlček, vzniká jen
+  v `U.randomSongId` / `U.newSongId` (`src/util.js`); stará 10znaková ID platí dál a nepřečíslovávají se;
+  ID se nemění při přejmenování ani úpravách; každá kopie má nové ID a v `o` původní. Písně se párují
+  **jen přes `id` / `o`, nikdy přes název** (název je nejvýš doplňkový znak shody obsahu) – nástroje MCP
+  berou ID písně. Podrobně [docs/url-format.md](docs/url-format.md), kap. 2.
 - Ikony: zdroje `icons/icon.svg` a `icons/maskable.svg`, PNG vyrobí `npm run icons` (headless Chromium)
   a commitnou se.
 - `npm run dist` → `dist/` (jen soubory pro web, viz [DEPLOY.md](DEPLOY.md)); `dist/` do gitu nepatří.

@@ -360,9 +360,7 @@
 
     /** Volné id pro kopii (ani v úložišti, ani v záznamech). */
     function freeId() {
-      let id;
-      do id = U.randomSongId(env.rng); while (storage.getItem(SONG + id) !== null || storage.getItem(REC_PREFIX + id) !== null);
-      return id;
+      return U.newSongId((x) => storage.getItem(SONG + x) !== null || storage.getItem(REC_PREFIX + x) !== null, env.rng);
     }
 
     /**

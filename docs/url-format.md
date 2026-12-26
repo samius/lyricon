@@ -37,19 +37,34 @@ z odkazu v čistém prohlížeči, bez serveru a bez localStorage.
 
 | Klíč | Typ | Význam |
 |---|---|---|
-| `id` | `[0-9a-z]{6,32}` | identita písně v knihovně (nová píseň: 10 náhodných znaků) |
+| `id` | `[0-9a-z]{6,32}` | identita písně (nová píseň: UUID v4 jako 32 hex znaků, viz níže; starší písně 10 znaků base36) |
 | `t` | text ≤ 300 | název písně |
 | `n` | text ≤ 10 000, volitelné | vzkaz k písni (víceřádkový) |
 | `nb` | iniciály, volitelné | kdo vzkaz naposledy změnil (viz níže) |
 | `u` | číslo (ms) | čas poslední změny |
 | `nx` | celé číslo 1 … 36^8 | čítač ID; nové ID = `nx` v base36, čítač jen roste, ID se nikdy znovu nepoužije; `nx` > 36^8 je neplatné (ID by měla víc než 8 znaků), při `nx` = 36^8 nové ID nevznikne (limit) |
 | `f` | `1`, volitelné | píseň otevřená z odkazu (štítek *z odkazu*) |
-| `o` | id, volitelné | id písně, ze které vznikla kopie (*Otevřít moji verzi*) |
+| `o` | id, volitelné | id písně, ze které vznikla kopie (*Otevřít moji verzi*; každá kopie, viz níže) |
 | `p` | pole částí | **pořadí částí**; část `{i, t, r}`: `r` = pořadí ID řádků |
 | `r` | mapa řádků | řádek `{m, v}`: `m` = ID hlavní (používané) varianty, `v` = pořadí variant |
 | `a` | mapa variant | varianta `{x, h?, n?, nb?}`: `x` text (jeden řádek), `h: 1` = srdíčko, `n` = poznámka, `nb` = iniciály autora poznámky |
 | `c` | pole kombinací, volitelné | kombinace `{i, t, h?, n?, nb?, m}`: `m` = mapa řádek → varianta (≥ 2 položky), `n`/`nb` jako u varianty |
 | `ui` | volitelné | `w` pohled (`e` psaní – výchozí, `f` oblíbené, `r` čtení), `s` vybraný řádek, `d` označené řádky rozpracované kombinace |
+
+**ID písně a párování** (od v1.1, bez změny verze – nové ID se vejde do `[0-9a-z]{6,32}`):
+
+- Nová píseň dostane **UUID verze 4** (`crypto.randomUUID`, záloha `crypto.getRandomValues` s nastavenými
+  bity verze a varianty) zapsané jako **32 malých hex znaků bez pomlček**, např.
+  `3f2b8c1e9a4d4e7fb0c5d6a7e8f90123` (13. znak `4` = verze, 17. znak `8`–`b` = varianta). Vzniká jen
+  v `LC.util.randomSongId` / `newSongId`.
+- Stará 10znaková ID dál platí a **nepřečíslovávají se**; píseň se otevře i uloží beze změny ID.
+- ID se **nemění** při přejmenování ani úpravách.
+- **Každá kopie** (souběh karet, souběžná úprava při synchronizaci, kopie z odkazu nebo souboru – ta, kterou
+  pak otevře *Otevřít moji verzi*, kopie ze zálohy, Duplikovat) dostane **nové ID** a v `o` ID písně, ze
+  které vznikla.
+- **Párování písní jen přes `id` / `o`, nikdy přes název**: odkaz a soubor (kap. 5), záloha, synchronizace
+  (soubor `<id>.lyricon` v úložišti), budoucí společné repo kapely i nástroje MCP (berou ID písně). Název
+  smí být jen doplňkový znak shody obsahu (kap. 5 bod 1), nikdy klíč.
 
 **Iniciály `nb`** (od kroku 5, bez změny verze – volitelné pole, starší odkazy ho nemají a otevřou se beze
 změny): 1–3 písmena jakékoli abecedy včetně kombinujících diakritických znamének, velkými

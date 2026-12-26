@@ -122,8 +122,7 @@
 
     /** Kopie písně při souběhu dvou karet (nové id, které v úložišti není). @param {Song} song */
     function conflictCopy(song) {
-      let id;
-      do id = U.randomSongId(); while (storage && storage.getItem(SONG_PREFIX + id) !== null);
+      const id = U.newSongId((x) => !!storage && storage.getItem(SONG_PREFIX + x) !== null);
       /** @type {Song} */
       const copy = { ...song, id, o: song.id, t: conflictTitle(song.t, now()) };
       delete copy.f;

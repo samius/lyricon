@@ -143,8 +143,7 @@
       let song;
       if (!taken.has(inc.id)) song = { ...inc };
       else {
-        let id;
-        do id = U.randomSongId(opts.rng); while (taken.has(id));
+        const id = U.newSongId((x) => taken.has(x), opts.rng);
         song = { ...inc, id, o: inc.id, t: copyTitle(inc.t, now) };
         copies++;
         copyIds.push(id);
@@ -188,7 +187,8 @@
       }
       // Obsazené id: kopie s novým id (náhodné id se může taky trefit do obsazeného, zkusit znovu).
       for (let tries = 0; res.result === 'taken' && tries < 20; tries++) {
-        song = copy ? { ...song, id: U.randomSongId(io.rng) } : { ...song, id: U.randomSongId(io.rng), o: song.id, t: copyTitle(song.t, now) };
+        const id = U.newSongId(undefined, io.rng);
+        song = copy ? { ...song, id } : { ...song, id, o: song.id, t: copyTitle(song.t, now) };
         copy = true;
         res = await io.putNew(song);
       }

@@ -11,7 +11,7 @@
    * @returns {Song}
    */
   function createSong(opts = {}) {
-    const id = opts.id || U.randomSongId(opts.rng);
+    const id = opts.id || U.newSongId(undefined, opts.rng);
     // ID entit: 1 = část, 2 = řádek, 3 = varianta.
     return {
       id,

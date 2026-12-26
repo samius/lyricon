@@ -54,7 +54,6 @@
   const SONG_ID_RE = /^[0-9a-z]{6,32}$/;
   /** Horní mez čítače ID: všechna ID mají nejvýš 8 znaků base36 (nx = 36^8 = čítač vyčerpán). */
   const MAX_NX = 36 ** 8;
-  const ID_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
 
   /** @param {number} n */
   function idFromNumber(n) {
@@ -67,22 +66,33 @@
   }
 
   /**
-   * Náhodné ID písně (10 znaků base36).
-   * @param {() => number} [rng] vrací číslo z [0, 1)
+   * Nové ID písně: UUID verze 4 zapsané jako 32 malých hex znaků bez pomlček (vejde se do SONG_ID_RE,
+   * verze formátu se nemění). Stará 10znaková ID dál platí. Jediné místo, kde ID písně vzniká
+   * (nová píseň i každá kopie – kopie nese v `o` původní ID).
+   * @param {() => number} [rng] vrací číslo z [0, 1) (jen pro testy: deterministická ID)
+   * @param {{ randomUUID?: () => string, getRandomValues?: (b: Uint8Array) => Uint8Array }} [cr]
+   *   zdroj náhody (výchozí globalThis.crypto; pro testy záložní cesty)
    */
-  function randomSongId(rng) {
+  function randomSongId(rng, cr = globalThis.crypto) {
+    if (!rng && cr && typeof cr.randomUUID === 'function') return cr.randomUUID().replace(/-/g, '');
+    const b = new Uint8Array(16);
+    if (!rng && cr && typeof cr.getRandomValues === 'function') cr.getRandomValues(b);
+    else for (let i = 0; i < 16; i++) b[i] = Math.floor((rng || Math.random)() * 256);
+    b[6] = (b[6] & 0x0f) | 0x40; // verze 4
+    b[8] = (b[8] & 0x3f) | 0x80; // varianta RFC 4122 (10xx)
     let s = '';
-    for (let i = 0; i < 10; i++) {
-      let r;
-      if (rng) r = Math.floor(rng() * 36);
-      else if (globalThis.crypto && globalThis.crypto.getRandomValues) {
-        const b = new Uint8Array(1);
-        do globalThis.crypto.getRandomValues(b); while (b[0] >= 252);
-        r = b[0] % 36;
-      } else r = Math.floor(Math.random() * 36);
-      s += ID_CHARS[r];
-    }
+    for (const x of b) s += x.toString(16).padStart(2, '0');
     return s;
+  }
+
+  /**
+   * Nové ID písně, které ještě není obsazené.
+   * @param {(id: string) => boolean} [taken] @param {() => number} [rng]
+   */
+  function newSongId(taken, rng) {
+    let id;
+    do id = randomSongId(rng); while (taken && taken(id));
+    return id;
   }
 
   // Konce řádků včetně U+2028/U+2029 (zapsané přes kód, ať zdroják zůstane čistý ASCII v regexech).
@@ -144,7 +154,7 @@
 
   const api = {
     FORMAT_VERSION, LONG_URL, LIMITS, LcError, has, isObj,
-    ID_RE, SONG_ID_RE, MAX_NX, CTRL_LINE, CTRL_NOTE,
+    ID_RE, SONG_ID_RE, newSongId, MAX_NX, CTRL_LINE, CTRL_NOTE,
     idFromNumber, idToNumber, randomSongId, cleanLine, cleanNote, cleanSign, isSign, cutChars, shortDate,
   };
   LC.util = api;
