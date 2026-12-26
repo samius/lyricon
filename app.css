@@ -267,7 +267,10 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 /* ☁ Úložiště a záloha je v patičce vždy (UX v1.1 2.1). Klávesové zkratky jsou v knihovně jen na
    telefonu (na počítači je ? v hlavičce), vzkaz k písni jen pod 360 px (jinak je 💬 v hlavičce). */
 .lib-help, .lib-song-note { display: none; }
-.lib-foot button.lib-storage { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; }
+.lib-foot button.lib-storage { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 36px; }
+/* Synchronizovat teď hned pod řádkem GitHubu, s rámečkem jako tlačítko (UX kontrola kroku 3, drobnost 4). */
+.lib-foot button.lib-sync { margin: 0 0 4px 4px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.lib-foot button.lib-sync:hover { text-decoration: none; border-color: var(--main); }
 .lib-storage-sub { color: var(--muted); font-size: 13px; }
 .lib-foot button.lib-storage:hover .lib-storage-sub { text-decoration: none; }
 .help-dialog table.shortcuts { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 15px; }
@@ -336,8 +339,46 @@ button.linklike { border: 0; background: transparent; padding: 0 2px; min-height
 .restore-error { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--err-bg); }
 .persist-row .ok { color: var(--main); font-weight: 600; }
 .restore-dialog p { margin: 0 0 8px; }
+/* GitHub v dialogu (v1.1 krok 3, UX v1.0 3–6, v2.0 4–7): formulář vlastního tokenu, stav, hlášky. */
+.storage-dialog.gh-sub .backup-section, .storage-dialog.gh-sub .device-section, .storage-dialog.gh-sub .dialog-buttons { display: none; }
+.gh-section a { color: var(--main); }
+.gh-back { display: block; margin: 0 0 8px; }
+.gh-field { margin: 12px 0; }
+.gh-field label { display: block; margin-bottom: 4px; font-weight: 600; }
+.gh-input-row { display: flex; gap: 8px; align-items: center; }
+.gh-input { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ink); background: #fff; }
+.gh-field.bad .gh-input { border-color: var(--err); }
+.storage-dialog .gh-hint { margin: 4px 0 0; font-size: 13px; }
+.storage-dialog .gh-error { margin: 4px 0 0; color: var(--err); font-size: 14px; }
+.token-warn { margin: 12px 0; padding: 8px 12px; border: 2px solid var(--heart); border-radius: 8px; background: var(--warn-bg); }
+.token-warn p { margin: 0 0 4px; }
+.token-warn ul { margin: 0; padding-left: 20px; font-size: 14px; }
+.gh-guide, .gh-adv { margin: 8px 0; }
+.gh-guide summary, .gh-adv summary { padding: 4px 0; color: var(--main); cursor: pointer; }
+.gh-guide ol { margin: 6px 0; padding-left: 22px; font-size: 14px; }
+.gh-guide li { margin: 6px 0; }
+.gh-guide ul { margin: 4px 0; padding-left: 18px; }
+.gh-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.gh-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.gh-row a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-decoration: none; }
+.gh-state { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: var(--mint); }
+.storage-dialog .gh-state p { margin: 0; }
+.gh-problem { margin: 10px 0; padding: 8px 10px; border: 2px solid var(--heart); border-radius: 8px; background: var(--warn-bg); }
+.gh-problem.calm { border-color: var(--line); background: #fff; }
+.gh-ok { font-weight: 600; }
+.gh-busy { color: var(--muted); }
+.gh-choice { margin: 8px 0; padding: 0; border: 0; }
+.gh-choice label { display: flex; gap: 6px; align-items: flex-start; min-height: 32px; padding: 6px 0; }
+button.danger { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
+.lib-foot button.lib-storage.error .lib-storage-sub { color: var(--heart); font-weight: 600; }
 @media (max-width: 759px) {
   /* Telefon: dialog na celou obrazovku, tlačítka dole přes celou šířku (UX 9). */
+  .storage-dialog button, .gh-row a, .gh-input { min-height: 44px; }
+  .gh-actions button { flex: 1 1 100%; }
+  .gh-guide summary, .gh-adv summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+  /* display:flex schová značku <details>: šipka ▸/▾ sem (UX kontrola kroku 3, drobnost 1). */
+  .gh-guide summary::before, .gh-adv summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
+  .gh-guide[open] > summary::before, .gh-adv[open] > summary::before { content: '▾'; content: '▾' / ''; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; flex-direction: column; }
   .storage-dialog[open] { display: flex; }
   .storage-dialog .dialog-buttons { margin-top: auto; padding-top: 16px; }
@@ -714,4 +755,120 @@ body.marking .layout { padding-bottom: 96px; }
 @media (max-width: 359px) {
   #song-note { display: none; }
   .lib-song-note { display: block; }
+}
+
+/* ---------- AI (v1.2 krok 3, UX MCP) ---------- */
+.ai-ind { border: 0; background: transparent; color: var(--muted); font-size: 12px; min-height: 24px; padding: 2px 4px; white-space: nowrap; }
+.ai-ind::first-letter { color: var(--main); }
+.ai-ind:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lib-foot button.lib-ai { color: var(--muted); font-size: 14px; }
+.lib-foot button.lib-ai.on { color: var(--main); }
+/* Telefon, úzké okno a dotyk bez myši: AI se tu nepřipojuje (UX MCP 2.1, 8). */
+@media (max-width: 759px), (hover: none) and (pointer: coarse) {
+  .lib-foot button.lib-ai { display: none; }
+}
+/* ✦ v levém okraji řádku změněného AI, mátové pozadí vybledne za 3 s (UX MCP 4.1). */
+.line .ai-mark { position: absolute; left: 3px; top: 5px; color: var(--main); font-size: 13px; line-height: 1; pointer-events: none; }
+.line .ai-mark:empty { display: none; }
+.line.ai { transition: background-color 1s ease-out; }
+.line.ai.ai-fresh { background: var(--mint); }
+@media (prefers-reduced-motion: reduce) {
+  .line.ai { transition: none; }
+  .line.ai.ai-fresh:not(.selected):not(.marked) { background: transparent; }
+}
+.ai-dialog { max-width: 560px; }
+.ai-dialog details { margin: 8px 0; }
+.ai-dialog summary { cursor: pointer; color: var(--main); }
+.ai-dialog h3 { font-size: 14px; margin: 12px 0 4px; }
+.ai-label { display: block; font-weight: 600; margin: 8px 0 4px; }
+.ai-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ai-code-input { width: 11ch; font: 600 22px/1.2 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.ai-code-input.bad { border-color: var(--err); }
+.ai-status { min-height: 1.5em; margin: 4px 0; color: var(--muted); font-size: 14px; }
+.ai-error { background: var(--err-bg); border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px; font-size: 14px; }
+.ai-error code.nowrap { white-space: nowrap; font: 13px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, 0.05); padding: 0 3px; border-radius: 4px; }
+.ai-error code.origin { white-space: normal; overflow-wrap: anywhere; }
+.ai-error button { margin-left: 8px; }
+.ai-ok { font-weight: 600; color: var(--main); font-size: 17px; }
+.ai-warn { background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.ai-who { white-space: pre-line; color: var(--main); font-weight: 600; }
+.ai-changes-head { font-size: 13px !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ai-changes { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.ai-change { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ai-when { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.ai-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ai-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.ai-dialog.ai-on .dialog-buttons { display: none; }
+.ai-code { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; }
+.ai-code pre { flex: 1 1 auto; min-width: 0; margin: 0; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-confirm { max-width: 480px; }
+/* Rýmy v panelu Řádek (UX Rýmy kap. 1, 8). */
+.rhyme { margin-top: 12px; }
+.rhyme-link { color: var(--main); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; display: inline-block; min-height: 32px; line-height: 32px; }
+.rhyme-why, .rhyme-none { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.rhyme .hint { margin-top: 2px; }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .rhyme-link { display: block; min-height: 44px; line-height: 44px; }
+  .ai-dialog { max-width: none; }
+}
+
+/* ---------- štítky písně (UX štítků kap. 2–4, 7) ---------- */
+.tags-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; padding-left: 4px; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tag-list:empty { display: none; }
+.tag-chip { display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 0 0 10px; border-radius: 12px; background: var(--mint); color: var(--main); font-size: 13px; line-height: 1; }
+.tag-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-ai { margin-right: 4px; font-size: 12px; }
+.tag-x { position: relative; min-height: 24px; min-width: 26px; padding: 0 6px; border: 0; border-radius: 12px; background: transparent; color: var(--main); font-size: 16px; line-height: 1; }
+.tag-x:hover { background: rgba(24, 92, 83, 0.12); }
+.tag-chip.flash { animation: tag-flash 1s ease-out; }
+@keyframes tag-flash { 0%, 40% { background: var(--focus); color: #fff; } 100% { background: var(--mint); color: var(--main); } }
+@media (prefers-reduced-motion: reduce) { .tag-chip.flash { animation: none; } }
+.tag-add { min-height: 24px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+.tag-add:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tag-max { color: var(--muted); font-size: 12px; }
+.tag-combo { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.tag-input { width: 16em; max-width: 100%; height: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 14px; }
+.tag-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag-options { position: absolute; left: 0; top: calc(100% + 4px); z-index: 12; min-width: 16em; max-height: 268px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
+.tag-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
+.tag-option[aria-selected="true"], .tag-option:hover { background: var(--mint); }
+.tag-option + .tag-option.create { border-top: 1px solid var(--line); }
+.tag-option.create { color: var(--main); }
+.tag-option-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-option-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* knihovna: štítky šedě za datem, filtr pod tlačítky */
+.song-meta { max-width: 100%; min-width: 0; }
+.song-meta > * { flex: none; white-space: nowrap; }
+.song-meta > .song-tags { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 19px; }
+.song-outside { font-size: 12px; font-style: italic; line-height: 19px; }
+.tag-filter { margin: 0 0 8px; }
+.filter-toggle { display: flex; width: 100%; padding: 4px 8px; border: 0; background: transparent; color: var(--main); text-align: left; font-size: 14px; }
+.filter-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-arrow { flex: none; white-space: pre; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 204px; overflow-y: auto; padding: 4px 4px; }
+.filter-chip { min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font-size: 13px; white-space: nowrap; }
+.filter-chip.on { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+.filter-chip[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.filter-chip[aria-disabled="true"]:hover { border-color: var(--line); }
+.filter-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.filter-chip.on .filter-n { color: #fff; }
+.filter-count { display: flex; align-items: center; gap: 8px; margin: 4px 8px; color: var(--muted); font-size: 13px; }
+.filter-empty { margin: 4px 8px 8px; }
+.filter-empty p { margin: 0 0 6px; }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .tags-row { gap: 8px; padding-left: 0; }
+  .tag-list { gap: 8px; }
+  .tag-chip { height: 32px; padding-left: 12px; border-radius: 16px; font-size: 14px; }
+  .tag-x { min-height: 32px; min-width: 32px; border-radius: 16px; }
+  /* dotyková plocha × 44×44 px přesahuje čip (UX štítků 2.2) */
+  .tag-x::before { content: ""; position: absolute; inset: -6px; }
+  .tag-add, .tag-max { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; }
+  .tag-combo { display: flex; flex-wrap: wrap; flex-basis: 100%; }
+  .tag-input { flex: 1; width: auto; height: 44px; font-size: 16px; }
+  .tag-options { position: static; flex-basis: 100%; min-width: 0; max-height: 228px; box-shadow: none; }
+  .tag-option { min-height: 44px; font-size: 16px; }
+  .filter-toggle, .filter-cancel, .filter-clear { min-height: 44px; }
+  .filter-chip { min-height: 44px; padding: 2px 14px; border-radius: 22px; font-size: 14px; }
+  .filter-chips { max-height: 300px; gap: 8px; }
 }

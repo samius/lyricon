@@ -37,19 +37,47 @@ z odkazu v čistém prohlížeči, bez serveru a bez localStorage.
 
 | Klíč | Typ | Význam |
 |---|---|---|
-| `id` | `[0-9a-z]{6,32}` | identita písně v knihovně (nová píseň: 10 náhodných znaků) |
+| `id` | `[0-9a-z]{6,32}` | identita písně (nová píseň: UUID v4 jako 32 hex znaků, viz níže; starší písně 10 znaků base36) |
 | `t` | text ≤ 300 | název písně |
 | `n` | text ≤ 10 000, volitelné | vzkaz k písni (víceřádkový) |
 | `nb` | iniciály, volitelné | kdo vzkaz naposledy změnil (viz níže) |
 | `u` | číslo (ms) | čas poslední změny |
 | `nx` | celé číslo 1 … 36^8 | čítač ID; nové ID = `nx` v base36, čítač jen roste, ID se nikdy znovu nepoužije; `nx` > 36^8 je neplatné (ID by měla víc než 8 znaků), při `nx` = 36^8 nové ID nevznikne (limit) |
 | `f` | `1`, volitelné | píseň otevřená z odkazu (štítek *z odkazu*) |
-| `o` | id, volitelné | id písně, ze které vznikla kopie (*Otevřít moji verzi*) |
+| `o` | id, volitelné | id písně, ze které vznikla kopie (*Otevřít moji verzi*; každá kopie, viz níže) |
 | `p` | pole částí | **pořadí částí**; část `{i, t, r}`: `r` = pořadí ID řádků |
-| `r` | mapa řádků | řádek `{m, v}`: `m` = ID hlavní (používané) varianty, `v` = pořadí variant |
-| `a` | mapa variant | varianta `{x, h?, n?, nb?}`: `x` text (jeden řádek), `h: 1` = srdíčko, `n` = poznámka, `nb` = iniciály autora poznámky |
-| `c` | pole kombinací, volitelné | kombinace `{i, t, h?, n?, nb?, m}`: `m` = mapa řádek → varianta (≥ 2 položky), `n`/`nb` jako u varianty |
+| `r` | mapa řádků | řádek `{m, v, d?, k?}`: `m` = ID hlavní (používané) varianty, `v` = pořadí variant, `d`/`k` viz kap. 2a |
+| `a` | mapa variant | varianta `{x, h?, n?, nb?, hb?, k?}`: `x` text (jeden řádek), `h: 1` = srdíčko, `n` = poznámka, `nb` = iniciály autora poznámky, `hb`/`k` viz kap. 2a |
+| `c` | pole kombinací, volitelné | kombinace `{i, t, h?, n?, nb?, m, hb?}`: `m` = mapa řádek → varianta (≥ 2 položky), `n`/`nb`/`hb` jako u varianty |
 | `ui` | volitelné | `w` pohled (`e` psaní – výchozí, `f` oblíbené, `r` čtení), `s` vybraný řádek, `d` označené řádky rozpracované kombinace |
+| `g` | pole textů, volitelné | **štítky** písně v pořadí přidání (od v1.2, viz níže) |
+
+**ID písně a párování** (od v1.1, bez změny verze – nové ID se vejde do `[0-9a-z]{6,32}`):
+
+- Nová píseň dostane **UUID verze 4** (`crypto.randomUUID`, záloha `crypto.getRandomValues` s nastavenými
+  bity verze a varianty) zapsané jako **32 malých hex znaků bez pomlček**, např.
+  `3f2b8c1e9a4d4e7fb0c5d6a7e8f90123` (13. znak `4` = verze, 17. znak `8`–`b` = varianta). Vzniká jen
+  v `LC.util.randomSongId` / `newSongId`.
+- Stará 10znaková ID dál platí a **nepřečíslovávají se**; píseň se otevře i uloží beze změny ID.
+- ID se **nemění** při přejmenování ani úpravách.
+- **Každá kopie** (souběh karet, souběžná úprava při synchronizaci, kopie z odkazu nebo souboru – ta, kterou
+  pak otevře *Otevřít moji verzi*, kopie ze zálohy, Duplikovat) dostane **nové ID** a v `o` ID písně, ze
+  které vznikla.
+- **Párování písní jen přes `id` / `o`, nikdy přes název**: odkaz a soubor (kap. 5), záloha, synchronizace
+  (soubor `<id>.lyricon` v úložišti), budoucí společné repo kapely i nástroje MCP (`src/actions.js`, berou
+  ID písně, název nikdy). Název smí být jen doplňkový znak shody obsahu (kap. 5 bod 1), nikdy klíč.
+- Synchronizace slučuje s originálem (místo odeslání duplikátu) **jen kopie s příznakem `f`** – vzniklé
+  z odkazu nebo souboru. Duplikát (*Duplikovat*) ani kopie ze souběhu `f` nemají, takže nesplynou nikdy,
+  ani když mají stejný název i obsah jako originál (oprava R1 ve v1.2).
+
+**Štítky `g`** (od v1.2, bez změny verze – volitelné pole, starší odkazy ho nemají a otevřou se beze změny;
+starší aplikace ho podle kap. 4 přenese): pole 1–10 textů. Pravidla (`src/tags.js`, UX štítků kap. 1):
+mezery na krajích pryč, víc mezer uvnitř = jedna, úvodní `#` pryč, čárka, konce řádků a řídicí znaky se
+nevloží, NFC, nejvýš 30 znaků (kódových bodů, emoji = 1). Velikost písmen se nerozlišuje (`Hotovo` =
+`hotovo`, ve štítcích jedné písně jen jednou), diakritika ano. Při otevření projdou štítky stejnými pravidly:
+delší se zkrátí, prázdné a duplicitní vypadnou, 11. a další se vynechají, ne-pole se vynechá – bez varování.
+Štítky jsou obsah písně: počítají se do otisku synchronizace i do `hash` nástrojů MCP. V kanonickém JSON je
+`g` poslední klíč písně (za `ui`).
 
 **Iniciály `nb`** (od kroku 5, bez změny verze – volitelné pole, starší odkazy ho nemají a otevřou se beze
 změny): 1–3 písmena jakékoli abecedy včetně kombinujících diakritických znamének, velkými
@@ -68,6 +96,35 @@ Významy:
 - Varianty jsou v jedné mapě `a`, aby kombinace odkazovaly jedním ID a oprava textu byla na jednom místě.
 
 Do odkazu nepatří: historie Zpět, scroll, otevřené panely, kurzor, dialogy, jiné písně knihovny.
+
+## 2a. Formát pro kapelu (od v1.2, zatím bez UI)
+
+Volitelná pole pro hlasování kapely a akordy, navržená tak, aby se kvůli nim **neměnila verze `lc1`**
+(kap. 4 bod 6): starší aplikace je přenese jako neznámá pole, nic v nich neodkazuje na entity, které by
+starší verze mohla smazat bez úklidu (všechna visí na své variantě / řádku / kombinaci a zmizí s ní).
+
+| Pole | Kde | Tvar | Význam |
+|---|---|---|---|
+| `hb` | varianta, kombinace | pole 1–20 různých iniciál (pravidla jako `nb`) | **hlasy u srdíčka**: kdo dal srdíčko. Platí jen spolu s `h: 1`. Prosté `h: 1` bez `hb` = srdíčko bez jmen (staré odkazy, jeden anonymní hlas). Počet hlasů pro řazení Oblíbených = `hb.length`, nebo 1 u prostého srdíčka |
+| `d` | řádek | `1` | **Rozhodnuto**: znění řádku je vybrané (používaná varianta `m`) |
+| `k` | varianta, řádek | pole 1–200 dvojic `[pozice, akord]` | **akordy nad textem**. `pozice` = celé číslo 0–2000, index znaku (kódového bodu) v textu varianty, před kterým akord začíná, ostře rostoucí; `akord` = 1–16 znaků bez mezer a řídicích znaků (`Am`, `G/H`, `F#m7`, `N.C.`). `k` u varianty patří k jejímu textu; `k` u řádku platí pro varianty řádku bez vlastního `k`. Pozice za koncem textu se při zobrazení přichytí na konec |
+
+- Transpozice je jen zobrazení (akordy se při ní nepřepisují).
+- **Starší aplikace:** srdíčko odebrané starší verzí nechá `hb` jako neznámé pole; nová aplikace `hb` bez
+  `h` při otevření tiše vynechá (jako `nb` bez `n`) a do kanonického JSON ho nezapíše. Text změněný starší
+  verzí nechá pozice akordů beze změny (akordy se mohou posunout vůči slovům, nic se neztratí).
+- **Validace při otevření:** neplatné `hb`, `d` nebo `k` (typ, prázdné pole, duplicitní nebo malé iniciály,
+  pozice mimo rozsah / neseřazené, akord s mezerou nebo delší než 16) se zahodí s varováním `band-dropped`,
+  píseň se otevře; srdíčko `h` zůstane.
+- **Kanonický JSON:** nová pole jsou na konci objektu v abecedním pořadí (řádek `m, v, d, k`; varianta
+  `x, h, n, nb, hb, k`; kombinace `i, t, h, n, nb, m, hb`), takže starší aplikace, která je řadí jako neznámá
+  pole (kap. 4 bod 3), zapíše stejný JSON a stejná píseň má na obou verzích stejný otisk.
+- Úpravy (op) pro tato pole zatím nejsou; existující op je zachovávají (duplikát části je zkopíruje,
+  smazání řádku/varianty/kombinace je smaže, `setHeart` / `setComboHeart` s `h: false` je vyřadí z
+  kanonického JSON).
+
+Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]]}}`,
+`"r":{"3":{"m":"5","v":["5","6"],"d":1}}`.
 
 ## 3. Kontroly při otevření (nedůvěryhodný vstup)
 
@@ -88,6 +145,8 @@ V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže
 | 11 | píseň bez částí (`p` prázdné) | doplní se prázdná „Sloka 1“ s jedním prázdným řádkem (nová ID z `nx`), varování `empty-filled` |
 | 12 | `ui` | neplatná část se zahodí, varování `ui-dropped` |
 | 13 | iniciály `nb` | neplatné se zahodí, varování `sign-dropped` |
+| 14 | štítky `g` | vyčistí se a zkrátí podle pravidel (kap. 2), bez varování |
+| 15 | pole pro kapelu `hb`, `d`, `k` (kap. 2a) | neplatné se zahodí, varování `band-dropped` |
 
 Limity: části ≤ 500, řádky ≤ 5 000, varianty ≤ 20 000, kombinace ≤ 2 000, řádků v kombinaci ≤ 500,
 verš ≤ 2 000 znaků, poznámka ≤ 10 000, název ≤ 300, ID `^[0-9a-z]{1,8}$`. Texty bez řídicích znaků
@@ -114,8 +173,8 @@ Pravidla:
    úklidu (např. nové vazby na varianty), nebo je povinné, vyžaduje novou verzi `lcN+1` s migrací
    v `src/migrate.js` a testem se starým odkazem.
 
-Příklad takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2). Autor u varianty (`b`) se
-podle rozhodnutí zadání nedělá.
+Příklady takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2), štítky `g` (v1.2, kap. 2)
+a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podle rozhodnutí zadání nedělá.
 
 ## 5. Otevření odkazu v knihovně
 

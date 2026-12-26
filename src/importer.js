@@ -67,8 +67,7 @@
       return { kind: 'new', song: { ...incoming, f: 1 } };
     }
     const taken = new Set(library.map((s) => s.id));
-    let id;
-    do id = U.randomSongId(opts.rng); while (taken.has(id));
+    const id = U.newSongId((x) => taken.has(x), opts.rng);
     return {
       kind: 'copy',
       song: { ...incoming, id, o: incoming.id, f: 1, t: copyTitle(incoming.t, now) },

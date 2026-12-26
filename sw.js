@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '24a581a3c7d9';
+const VERSION = '44318c2af2e5';
 const FILES = [
   './',
   'app.css',
@@ -16,12 +16,18 @@ const FILES = [
   'icons/maskable-512.png',
   'index.html',
   'manifest.webmanifest',
+  'src/actions.js',
+  'src/aiconnect.js',
+  'src/aiui.js',
   'src/app.js',
+  'src/auth.js',
   'src/backup.js',
   'src/canon.js',
   'src/codec.js',
   'src/demo.js',
   'src/dom.js',
+  'src/gh.js',
+  'src/ghui.js',
   'src/history.js',
   'src/importer.js',
   'src/migrate.js',
@@ -31,9 +37,13 @@ const FILES = [
   'src/persist.js',
   'src/pwa.js',
   'src/store.js',
+  'src/sync.js',
+  'src/tags.js',
+  'src/tagui.js',
   'src/text.js',
   'src/util.js',
   'src/validate.js',
+  'src/webmcp.js',
 ];
 // --- konec generované části ---
 const CACHE = 'lyricon-' + VERSION;

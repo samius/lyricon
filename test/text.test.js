@@ -71,3 +71,35 @@ test('název kombinace: prázdný nebo jen mezery = „Bez názvu“', () => {
   assert.equal(T.comboName({ t: '' }), 'Bez názvu');
   assert.equal(T.comboName({ t: '   ' }), 'Bez názvu');
 });
+
+test('Rýmy: slovo z řádku a z výběru, URL na rymovac.cz (UX Rýmy kap. 2)', () => {
+  const T = LC.text;
+  const cases = [
+    ['a já jdu pryč.', 'pryč'],
+    ['kam dál?!“', 'dál'],
+    ['(domů)', 'domů'],
+    ["nemoh'", 'nemoh'],
+    ['černo-bílý', 'bílý'],
+    ['Lásko', 'lásko'],
+    ['ŽLUŤOUČKÝ kůň 123', 'kůň'],
+    ['tma 🌙', 'tma'],
+    ['', null],
+    ['…', null],
+    ['123', null],
+    ['🌙 ✦', null],
+  ];
+  for (const [x, w] of cases) assert.equal(T.rhymeWord(x), w, x);
+  // Výběr uvnitř řádku: poslední slovo výběru.
+  const line = 'vlak dávno odjel domů';
+  assert.equal(T.rhymeWord(line, 5, 16), 'odjel');
+  assert.equal(T.rhymeWord(line, 5, 8), 'dáv', 'výběr kousku slova = ten kousek');
+  assert.equal(T.rhymeWord(line, 4, 5), 'domů', 'výběr bez slova → poslední slovo řádku');
+  assert.equal(T.rhymeUrl('pryč'), 'https://rymovac.cz/rymy/pry%C4%8D');
+  assert.equal(T.rhymeUrl('láska'), 'https://rymovac.cz/rymy/l%C3%A1ska');
+  // Rozložená diakritika (NFD, např. text z macOS) → stejné slovo i adresa jako psané (NFC).
+  const nfd = 'Moje Láska'.normalize('NFD');
+  assert.notEqual(nfd, 'Moje Láska');
+  assert.equal(T.rhymeWord(nfd), 'láska');
+  assert.equal(T.rhymeUrl(T.rhymeWord(nfd) || ''), 'https://rymovac.cz/rymy/l%C3%A1ska');
+  assert.equal(T.rhymeWord(nfd, 5, nfd.length), 'láska');
+});

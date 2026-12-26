@@ -8,11 +8,15 @@
   },
   "scripts": {
     "lint": "tsc -p jsconfig.json && node tools/lint.js",
-    "test": "node --test --test-reporter=spec \"test/*.test.js\"",
+    "test": "node --test --test-reporter=spec \"test/*.test.js\" \"mcp/test/*.test.js\"",
     "smoke": "node tools/smoke.js",
     "sw": "node tools/webfiles.js --sw",
     "dist": "node tools/dist.js",
-    "icons": "node tools/icons.js"
+    "dist:cloudflare": "node tools/dist.js --cloudflare",
+    "icons": "node tools/icons.js",
+    "mcp:tools": "node tools/mcp-tools.js",
+    "mcp:install": "npm ci --prefix mcp",
+    "e2e": "node tools/e2e-claude.js"
   },
   "devDependencies": {
     "playwright-core": "1.65.1",

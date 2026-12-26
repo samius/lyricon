@@ -4,6 +4,9 @@ const LC = require('./load.js');
 
 const NOW = 1766750000000;
 
+/** Nové ID písně: UUID v4 jako 32 hex znaků bez pomlček (13. znak = verze 4, 17. = varianta 10xx). */
+const UUID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+
 /** Provede operaci s pevným časem. */
 function run(song, op) {
   return LC.ops.apply(song, op, { now: NOW });
@@ -37,4 +40,4 @@ function fromText(text, t = 'Zkouška') {
   return { song, lines: LC.model.lineOrder(song) };
 }
 
-module.exports = { LC, NOW, run, chain, empty, fromText };
+module.exports = { LC, NOW, UUID_RE, run, chain, empty, fromText };

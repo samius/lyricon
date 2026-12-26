@@ -8,8 +8,9 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
-const { dist, MARK } = require('../tools/dist.js');
-const { ORDER } = require('./load.js');
+const { dist, MARK, CF_HEADERS } = require('../tools/dist.js');
+const LC = require('./load.js');
+const { ORDER } = LC;
 
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const html = read('index.html');
@@ -165,6 +166,28 @@ test('SW: cache-first, stránka s fragmentem i dotazem = index.html z cache, nic
   assert.doesNotMatch(read('sw.js').replace(/\/\/.*$/gm, ''), /\.put\(|cache\.add\(|localStorage|location\.hash/);
 });
 
+test('SW: api.github.com (GET i PUT, s tokenem) neobsluhuje, nic z něj nejde do cache (tech 3.4)', async () => {
+  const sw = loadSw();
+  await sw.fire('install');
+  for (const [url, method] of [['https://api.github.com/repos/tomas-pise/lyricon-texty/contents/lyricon/songs', 'GET'], ['https://api.github.com/repos/tomas-pise/lyricon-texty/git/blobs/' + 'a'.repeat(40), 'GET'], ['https://api.github.com/repos/tomas-pise/lyricon-texty/contents/lyricon/songs/aaaaaaaaaa.lyricon', 'PUT']]) {
+    assert.equal(await sw.fire('fetch', { request: { url, mode: 'cors', method } }), undefined, url);
+  }
+  assert.deepEqual(sw.log.fetched, []);
+  assert.equal(sw.log.put, 0);
+  assert.equal(sw.store.get(sw.CACHE).size, sw.FILES.length);
+});
+
+test('CSP v repu: connect-src jen self, https://api.github.com a most lyricon-mcp na 127.0.0.1:47815–47819 (tech 3.4, 7; v1.2 3.2)', () => {
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
+  const connect = csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('connect-src'));
+  const ports = LC.aiconnect.PORTS.map((p) => 'ws://127.0.0.1:' + p);
+  assert.equal(connect, "connect-src 'self' https://api.github.com " + ports.join(' '));
+  assert.deepEqual(LC.aiconnect.PORTS, [47815, 47816, 47817, 47818, 47819]);
+  assert.doesNotMatch(csp, /localhost/, 'jen IP, localhost může překládat jinam');
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self';/);
+});
+
 test('npm run dist: složka obsahuje přesně soubory pro web a značku, opakovaný dist do ní projde', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
   try {
@@ -210,6 +233,48 @@ test('npm run dist odmítne kořen disku, repo a nad ním i cizí neprázdnou sl
     // soubor místo složky
     fs.writeFileSync(path.join(out, 'soubor'), 'x');
     assert.throws(() => dist(path.join(out, 'soubor')), /není složka/);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('npm run dist:cloudflare: výstup = soubory pro web + _headers (bez značky), hlavičky = CSP z index.html + nginx', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
+  try {
+    const walk = (/** @type {string} */ dir, d = dir) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir, path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join('/')]));
+    const { dir, files } = dist(path.join(out, 'cf'), { cloudflare: true });
+    assert.deepEqual(walk(dir).sort(), [...webFiles(), CF_HEADERS].sort());
+    assert.deepEqual(files.sort(), [...webFiles(), CF_HEADERS].sort());
+    dist(dir, { cloudflare: true }); // opakovaně do stejné složky (bez značky, jen soubory pro web + _headers)
+    dist(dir); // a zpět na běžný dist
+    assert.ok(fs.existsSync(path.join(dir, MARK)));
+
+    // Formát Cloudflare Pages: řádek s cestou, pod ním odsazené „Jméno: hodnota“, # komentář.
+    /** @type {Record<string, Record<string, string>>} */
+    const rules = {};
+    let cur = '';
+    for (const line of read('cloudflare/_headers').split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      if (!/^\s/.test(line)) {
+        cur = line.trim();
+        rules[cur] = {};
+        continue;
+      }
+      const m = /^\s+([A-Za-z-]+): (.+)$/.exec(line);
+      assert.ok(m && cur, line);
+      rules[cur][m[1].toLowerCase()] = m[2];
+    }
+    const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
+    const all = rules['/*'];
+    assert.equal(all['content-security-policy'], csp + "; frame-ancestors 'none'");
+    // Stejné hodnoty jako nginx v DEPLOY.md kap. 3.
+    const nginx = Object.fromEntries([...read('DEPLOY.md').matchAll(/add_header ([A-Za-z-]+) "([^"]+)" always;/g)].map((m) => [m[1].toLowerCase(), m[2]]));
+    assert.deepEqual(Object.keys(nginx).sort(), ['cache-control', 'content-security-policy', 'referrer-policy', 'strict-transport-security', 'x-content-type-options']);
+    for (const [k, v] of Object.entries(nginx)) {
+      if (k === 'content-security-policy') assert.ok(all[k].endsWith(v), 'frame-ancestors jako nginx');
+      else assert.equal(all[k], v, k);
+    }
+    assert.equal(rules['/manifest.webmanifest']['content-type'], 'application/manifest+json');
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }

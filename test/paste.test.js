@@ -99,3 +99,12 @@ test('migrace: řetěz kroků převede starší odkaz na aktuální verzi (simul
   await assert.rejects(LC.codec.decode(fragOf(v1, 'z', 4), { steps, current: 3 }), { code: 'newer-version' });
   assert.throws(() => LC.migrate.migrate(v1, 1, { steps: {}, current: 2 }), { code: 'invalid' });
 });
+
+test('vložení obrovského textu: limit velikosti (LcError), ne přetečení zásobníku', () => {
+  const lines = Array.from({ length: 100000 }, () => 'a');
+  assert.throws(() => run(empty(), { type: 'insertParts', index: 0, parts: [{ t: 'Sloka 1', lines }] }), (e) => e instanceof LC.util.LcError && e.code === 'limit');
+  // Na hraně limitu projde a vrátí všechna nová ID (část + řádek a varianta na každý řádek).
+  const max = LC.util.LIMITS.lines - 1;
+  const res = run(empty(), { type: 'insertParts', index: 0, parts: [{ t: 'Sloka 1', lines: lines.slice(0, max) }] });
+  assert.equal(res.created.length, 1 + 2 * max);
+});

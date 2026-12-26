@@ -187,6 +187,12 @@
     // --- píseň ---
     setTitle: (s, op) => ({ song: { ...s, t: title(op.t) } }),
     setSongNote: (s, op) => ({ song: withNote(s, op) }),
+    /** { tags: string[] } – štítky písně podle pravidel LC.tags (sjednocení s knihovnou dělá volající) */
+    setTags: (s, op) => {
+      if (!Array.isArray(op.tags)) throw fail('setTags bez tags');
+      const g = LC.tags.normalizeList(op.tags);
+      return { song: withOptional(s, 'g', g.length ? g : 0) };
+    },
 
     // --- části ---
     /** { index?, t?, lines?: string[] } – bez lines (nebo s prázdným) vznikne část s jedním prázdným řádkem */
@@ -210,7 +216,8 @@
       for (const part of op.parts) {
         const res = OPS.addPart(song, { index: index++, t: part.t, lines: part.lines });
         song = res.song;
-        created.push(...(res.created || []));
+        // Smyčka místo push(...spread): spread s desítkami tisíc ID přeteče zásobník (review v1.2).
+        for (const id of res.created || []) created.push(id);
       }
       return { song, created };
     },

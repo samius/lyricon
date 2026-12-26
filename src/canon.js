@@ -2,16 +2,20 @@
 // Kanonický JSON (plán kap. 3.1): pevné pořadí klíčů, vynechané prázdné a výchozí hodnoty,
 // mapy v pořadí písně. Stejný stav = stejný JSON = stejný odkaz.
 // Neznámá pole (z novější verze aplikace) se zachovají: za známými klíči, abecedně.
-// `nb` (iniciály autora poznámky, UX 8.1) se zapíše jen spolu s poznámkou `n`.
+// `nb` (iniciály autora poznámky, UX 8.1) se zapíše jen spolu s poznámkou `n`, `hb` (hlasy) jen se
+// srdíčkem `h`.
 (function (LC) {
   'use strict';
   const U = LC.util;
 
-  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui'];
+  // Pole přidaná po kroku 6 (štítky `g`, hlasy `hb`, Rozhodnuto `d`, akordy `k`) jsou na konci
+  // v abecedním pořadí: kanonický JSON je tak stejný jako u starší aplikace, která je přenáší jako
+  // neznámá pole (docs/url-format.md kap. 4) – stejná píseň = stejný otisk na všech verzích.
+  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui', 'g'];
   const PART_KEYS = ['i', 't', 'r'];
-  const LINE_KEYS = ['m', 'v'];
-  const VARIANT_KEYS = ['x', 'h', 'n', 'nb'];
-  const COMBO_KEYS = ['i', 't', 'h', 'n', 'nb', 'm'];
+  const LINE_KEYS = ['m', 'v', 'd', 'k'];
+  const VARIANT_KEYS = ['x', 'h', 'n', 'nb', 'hb', 'k'];
+  const COMBO_KEYS = ['i', 't', 'h', 'n', 'nb', 'm', 'hb'];
   const UI_KEYS = ['w', 's', 'd'];
 
   /** Libovolná JSON hodnota s abecedně seřazenými klíči objektů. @param {unknown} v @returns {unknown} */
@@ -74,7 +78,11 @@
       for (const lid of part.r) {
         order.push(lid);
         const line = song.r[lid];
-        r[lid] = extras(line, LINE_KEYS, { m: line.m, v: line.v.slice() });
+        /** @type {Record<string, any>} */
+        const lo = { m: line.m, v: line.v.slice() };
+        if (line.d) lo.d = 1;
+        if (line.k && line.k.length) lo.k = chords(line.k);
+        r[lid] = extras(line, LINE_KEYS, lo);
         for (const vid of line.v) a[vid] = variant(song.a[vid]);
       }
     }
@@ -93,6 +101,7 @@
         const m = {};
         for (const lid of order) if (U.has(c.m, lid)) m[lid] = c.m[lid];
         o.m = m;
+        if (c.h && c.hb && c.hb.length) o.hb = c.hb.slice();
         return extras(c, COMBO_KEYS, o);
       }));
     }
@@ -105,6 +114,7 @@
       if (song.ui.d && song.ui.d.length) ui.d = song.ui.d.slice();
       if (Object.keys(ui).length) put('ui', ui);
     }
+    if (song.g && song.g.length) put('g', song.g.slice());
     return extras(song, SONG_KEYS.concat(omit), out);
   }
 
@@ -115,7 +125,14 @@
     if (v.h) o.h = 1;
     if (v.n) o.n = v.n;
     if (v.n && v.nb) o.nb = v.nb;
+    if (v.h && v.hb && v.hb.length) o.hb = v.hb.slice();
+    if (v.k && v.k.length) o.k = chords(v.k);
     return extras(v, VARIANT_KEYS, o);
+  }
+
+  /** Akordy `[[pozice, akord], …]` (nová pole). @param {[number, string][]} k */
+  function chords(k) {
+    return k.map((x) => [x[0], x[1]]);
   }
 
   /** Kanonický JSON text. @param {Song} song */
