@@ -1317,7 +1317,7 @@ body.marking .layout { padding-bottom: 96px; }
 @media (prefers-color-scheme: dark) {
   /* shadow-1 je v tmavém none: vybraný segment odliší 1px --separator uvnitř */
   .views button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
-  /* skupiny v dialogu na --surface-raised: světlejší plocha místo tmavší --surface-2 */
+  /* dialog je na --surface-raised, skupiny v něm na --surface: světlejší plocha místo tmavší --surface-2 */
   .gh-state, .gh-problem.calm, .ai-code pre { background: var(--surface); }
   .gh-state button { background: var(--fill); }
   .gh-state button:hover { background: var(--fill-hover); }
