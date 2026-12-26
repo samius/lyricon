@@ -25,6 +25,8 @@ otevře rymovac.cz s posledním slovem řádku nebo výběrem.
 **Štítky v UI:** řádek štítků nad textem písně v Psaní (*+ Štítek* s našeptávačem), štítky u písní v knihovně
 a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. **WebMCP:** když prohlížeč nabízí
 `navigator.modelContext`, aplikace mu sama zaregistruje tytéž nástroje `lyricon_*` (bez mostu a párování).
+**v1.1 kroky 5–6:** na https://app.lyricon.cz **Přihlásit přes GitHub** (GitHub App, výběr repa, obnova
+tokenu, Přihlásit znovu po vypršení, odhlášení); vlastní token zůstává pod *Pokročilé*.
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
@@ -106,11 +108,22 @@ Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (pa
   jsou aspoň 3 vlastní písně, ukáže se jednou lišta s odkazem na zálohu; po zavření už nikdy
   (`lyricon:persist-tip` v `localStorage`).
 
-### Ukládání do GitHubu (vlastní token)
+### Ukládání do GitHubu
 
-Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server lyriconu nic
-neukládá: prohlížeč volá přímo `api.github.com` (Contents API) tokenem, který si vytvoříš sám.
-Přihlášení přes GitHub (GitHub App) přijde později na https://app.lyricon.cz (plán v [DEPLOY.md](DEPLOY.md) kap. 6); zatím je jen token.
+Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server lyriconu písně
+neukládá: prohlížeč volá přímo `api.github.com` (Contents API).
+
+**Přihlásit přes GitHub** (jen na https://app.lyricon.cz, nebo ve vlastní instalaci s přihlášením,
+[DEPLOY.md](DEPLOY.md) kap. 6): ☁ Úložiště a záloha → *Přihlásit přes GitHub* → GitHub se zeptá na
+souhlas a při první návštěvě na výběr repa (*Only select repositories* → jedno soukromé repo; *Vytvořit repo ↗*
+ho předvyplní). Zpátky v aplikaci vybereš repo (když jich lyricon vidí víc; veřejné nejdřív varuje) a hned
+proběhne první synchronizace. lyricon smí jen *Contents* vybraných rep. Přihlášení platí 8 h a samo se
+obnovuje (až 6 měsíců bez použití); když GitHub obnovu odmítne (přístup zrušený na GitHubu), aplikace
+ukáže „Přihlášení k GitHubu vypršelo.“ a *Přihlásit znovu* naváže na stejné repo. Výměnu kódu za token
+dělá malá služba na stejné adrese (`/auth/github/*`, Pages Function); tokeny jsou jen v `localStorage`
+`lyricon:gh-auth`. Na `file://` a na `lyricon.samius.cz` se přihlášení nenabízí – tam funguje vlastní token.
+
+**Vlastní token** (*Pokročilé: vlastní token* → *Připojit tokenem…*, na `file://` rovnou *Připojit GitHub*):
 
 1. Na GitHubu založ **soukromé** repo (třeba `lyricon-texty`) a vytvoř **fine-grained token**
    (Settings → Developer settings → Fine-grained tokens): *Only select repositories* → to jedno repo,
@@ -368,7 +381,8 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
 | WebMCP (`navigator.modelContext`) | unit `webmcp` (falešný modelContext, oba tvary API); smoke 21 (falešný `navigator.modelContext` v prohlížeči). Skutečný WebMCP ověřený není (headless Chromium ho nemá) |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
-| v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
+| v1.1 kroky 5–6: přihlášení přes GitHub App – úvod, zrušení, 0 instalací (sám na instalaci), žádné repo, výběr repa, veřejné repo, první synchronizace, kód ani token v adrese/historii/Referer, chyba služby (telefon), obnova tokenu, vypršení a Přihlásit znovu, odhlášení, `file://` jen vlastní token, Origin | smoke 23 (`tools/smoke-login.js`: vlastní http server s aplikací, falešným `config.js` a skutečnou `server/github-auth.mjs`, falešný GitHub přes `context.route`; `SMOKE_ONLY=23`); unit `auth-functions` (služba: Origin, PKCE, chyby, hlavičky), `auth` (PKCE, state, obnova pod zámkem, vypršení), `login-ui` (fáze toku, Setup URL, přechod z vlastního tokenu) |
+| v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, otevřená píseň sloučená / smazaná synchronizací jiné karty (správná příčina v liště), Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
 a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
@@ -436,6 +450,9 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `index.html`, `app.css` | stránka (CSP v `<meta>`, klasické skripty v pevném pořadí), vzhled |
 | `manifest.webmanifest`, `icons/` | PWA: název, barvy, ikony (SVG, PNG 192/512, maskovatelná 512, apple-touch-icon) |
 | `sw.js` | service worker: cache-first statických souborů, verze z obsahu, stará cache se smaže |
+| `config.js` | Client ID a slug GitHub App a adresy, kde se nabízí přihlášení (jediné místo; vlastní instalace ho přepíše, DEPLOY.md kap. 6.4) |
+| `functions/`, `server/` | přihlašovací služba pro Cloudflare Pages Functions (`/auth/github/*`): `server/github-auth.mjs` = logika (callback, výměna a obnova tokenu), `functions/auth/github/[[path]].js` = vstup Pages |
+| `cloudflare/` | `_headers` a `_routes.json` pro Cloudflare Pages (do výstupu je dá `npm run dist:cloudflare`) |
 | `src/util.js` | konstanty, limity, chyby |
 | `src/tags.js` | štítky písně: pravidla, porovnání, zobrazovaný tvar, filtr |
 | `src/tagui.js` | štítky v UI bez DOM: našeptávač, sjednocení tvaru, filtr knihovny s počty, texty lišt od AI |
@@ -452,8 +469,8 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/backup.js` | záloha knihovny `.lyricon-knihovna`, rozlišení souborů podle `format`, sloučení bez přepsání |
 | `src/persist.js` | `navigator.storage.persist()`: kdy žádat, jednorázová lišta |
 | `src/sync.js` | synchronizace knihovny s úložištěm (rozhraní poskytovatele, záznamy `lyricon:sync:<id>`, souběh = kopie, sloučení, poškozené soubory `lyricon:sync-broken`) |
-| `src/auth.js` | token GitHubu v `lyricon:gh-auth` (jediné místo, kde se token čte a zapisuje) |
-| `src/gh.js` | poskytovatel GitHub (Contents API, ETag, chyby `gh-*`), nastavení `lyricon:sync` (jediné místo s `fetch`) |
+| `src/auth.js` | token GitHubu v `lyricon:gh-auth` (jediné místo, kde se token čte a zapisuje), přihlášení přes GitHub App (PKCE, state, výměna a obnova tokenu přes `/auth/github/*`) |
+| `src/gh.js` | poskytovatel GitHub (Contents API, ETag, chyby `gh-*`), účet přihlášení (instalace a repa), nastavení `lyricon:sync` (`fetch` jen tady a v `auth.js`) |
 | `src/actions.js` | akce knihovny pro AI (nástroje `lyricon_*`: schéma, kontrola vstupu, `baseHash`, potvrzení smazání) |
 | `src/webmcp.js` | WebMCP adaptér: tytéž akce přes `navigator.modelContext`, jen když ho prohlížeč nabízí |
 | `src/aiconnect.js` | spojení s mostem lyricon-mcp (porty, hello, párování, resume, volání akcí, zrušení; jediné místo s `WebSocket`) |
@@ -463,7 +480,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
+| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
 | `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
 | `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |

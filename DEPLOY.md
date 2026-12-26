@@ -11,6 +11,7 @@ databázi ani sestavení: na web se jen zkopírují soubory. HTTPS je nutné pro
 Přesně tyhle soubory (seznam dává `node tools/webfiles.js`, stejný seznam má `sw.js` v cache):
 
 - `app.css`
+- `config.js`
 - `icons/apple-touch-icon.png`
 - `icons/icon-192.png`
 - `icons/icon-512.png`
@@ -52,8 +53,10 @@ z kořene domény i z podadresáře.
 **Na web nepatří:** `test/`, `tools/`, `docs/`, `node_modules/`, `smoke-out/`, `dist/` (sama
 o sobě), `package.json`, `package-lock.json`, `jsconfig.json`, `mcp/` (most lyricon-mcp se instaluje u uživatele,
 viz [mcp/README.md](mcp/README.md)), `src/global.d.ts` (jen typy pro
-kontrolu), `icons/maskable.svg` (jen zdroj PNG), `README.md`, `DEPLOY.md`, `.git*`, `.lyricon-dist` (značka dist). Nic z toho
-aplikace nenačítá.
+kontrolu), `icons/maskable.svg` (jen zdroj PNG), `README.md`, `DEPLOY.md`, `.git*`, `.lyricon-dist` (značka dist),
+`functions/` a `server/` (přihlašovací služba – Pages Functions, kap. 6; nasazují se jako kód, ne jako
+soubory webu), `cloudflare/` (šablony `_headers` a `_routes.json`, do výstupu je dá jen `dist:cloudflare`).
+Nic z toho aplikace nenačítá.
 
 ## 2. Výroba složky pro web
 
@@ -152,7 +155,10 @@ Poznámky:
   `http://127.0.0.1/sub/dir/` (podadresář) se service workerem: cache = přesně soubory, **offline**
   (prohlížeč offline a server vypnutý) reload, úpravy, varianta, nový odkaz, nová karta; data písní nikdy v cache;
   Chromium přes CDP hlásí manifest bez chyb a aplikaci jako instalovatelnou (`Page.getInstallabilityErrors`);
-- celý smoke ze zadání (mapování scénářů v README, kap. Testy).
+- celý smoke ze zadání (mapování scénářů v README, kap. Testy);
+- přihlášení přes GitHub App (kap. 6): služba `server/github-auth.mjs` v unit testech (Origin, PKCE,
+  chyby GitHubu, nic z tajemství v odpovědi) a celý tok ve smoke 23 proti falešnému GitHubu a skutečné
+  Function na vlastním http serveru. Skutečný GitHub a `wrangler pages deploy` ověřené nejsou (kap. 6.5).
 - nginx 1.28 s konfigurací výše byl na atlasu jednorázově vyzkoušený bez TLS (stejný `server` blok
   na `127.0.0.1`, obsah z `npm run dist`): `nginx -t` v pořádku, `manifest.webmanifest` jako
   `application/manifest+json`, JS a CSS s `charset=utf-8`, `Cache-Control: no-cache` u všeho, gzip,
@@ -221,14 +227,17 @@ pouští i `npm run mcp:install`.
 Ruční nasazení (náhradní cesta, např. když Actions nejdou):
 
 ```sh
-npm run dist:cloudflare    # = node tools/dist.js --cloudflare → dist/: soubory z kap. 1 + _headers
-npx wrangler@4 login       # jednou (wrangler není v package.json, jen přes npx)
-npx wrangler@4 pages deploy dist --project-name lyricon-app --branch main
+npm run dist:cloudflare    # = node tools/dist.js --cloudflare → dist/: soubory z kap. 1 + _headers + _routes.json
+npx wrangler@4.177.0 login # jednou (wrangler není v package.json, jen přes npx v pevné verzi jako workflow)
+npx wrangler@4.177.0 pages deploy dist --project-name lyricon-app --branch main   # z kořene repa!
 ```
 
 - `dist:cloudflare` nedává do výstupu značku `.lyricon-dist` (Pages nahrává i tečkové soubory) a přidá
-  `_headers` z `cloudflare/_headers` (jediný zdroj pravdy, ruční i automatické nasazení berou ten).
+  `_headers` a `_routes.json` z `cloudflare/` (jediný zdroj pravdy, ruční i automatické nasazení berou ten).
   Běžné `npm run dist` (nginx) se nemění.
+- **Pouštět z kořene repa:** `wrangler pages deploy` sestaví Pages Functions (přihlášení, kap. 6) ze
+  složky `functions/` v aktuální složce, ne z `dist/`. Spuštěný jinde nasadí aplikaci bez `/auth/*`.
+  Úvodní stránku workflow proto nasazuje *ze složky* `landing/`, aby k ní Functions nepřibalil.
 - Vlastní doména: Pages projekt → Custom domains → `app.lyricon.cz` (Cloudflare přidá CNAME do zóny).
 - Návrat ke starší verzi: Pages → Deployments → *Rollback*, nebo nasadit její `dist/` znovu.
 
@@ -271,35 +280,118 @@ nejsou potřeba. SSL/TLS režim *Full (strict)*, *Always Use HTTPS* zapnuto.
 - Most lyricon-mcp pouští bez voleb `https://app.lyricon.cz` a `https://lyricon.samius.cz`
   (`mcp/bridge.js` `DEFAULT_ORIGINS`); `https://lyricon.cz` (úvodní stránka) ne.
 
-## 6. Přihlášení přes GitHub App – plán pro kroky 5–7 (rozhodnutí PM, vratné)
+## 6. Přihlášení přes GitHub App (app.lyricon.cz)
 
-Výměnu kódu za token (Worker z plánu v1.1, kap. 2 a 8) obsluhuje **stejný původ jako aplikace**:
-`https://app.lyricon.cz/auth/*`, ne `auth.lyricon.cz`.
+Na `https://app.lyricon.cz` se GitHub připojuje tlačítkem **Přihlásit přes GitHub** (GitHub App,
+uživatelské tokeny s vypršením). Vlastní token zůstává jako záloha pod *Pokročilé: vlastní token* a je
+jediná možnost na `file://`, `lyricon.samius.cz` a ve vlastních instalacích bez přihlašovací služby.
 
-- **CSP se nemění:** `connect-src 'self' https://api.github.com` (+ `ws://127.0.0.1:47815–47819` pro AI).
-  Žádný CORS (stejný původ). Worker přesto kontroluje hlavičku `Origin` = `https://app.lyricon.cz`
-  (obrana proti CSRF), na `GET` a jiné metody než `POST` odpovídá 405.
-- **Jak:** doporučeno **Pages Functions** ve stejném projektu (`functions/auth/[[path]].js`, nahraje
-  je `wrangler pages deploy` ze složky `functions/` v kořeni repa; `_routes.json` s `"include": ["/auth/*"]`,
-  aby se statika obsluhovala bez Functions). Tajemství: `npx wrangler@4 pages secret put GITHUB_CLIENT_SECRET
-  --project-name lyricon-app`. Varianta: samostatný Worker s *route* `app.lyricon.cz/auth/*` v zóně
-  (Custom Domain Workeru na hostname Pages nejde, route ano) – ověřit při kroku 5, že má route přednost
-  před Pages.
-- Odpovědi `/auth/*` si hlavičky nastavují samy (`_headers` na ně neplatí): `Cache-Control: no-store`,
-  `Content-Type: application/json`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-  Logy vypnuté (u Workeru `[observability] enabled = false`; u Pages Functions nic neukládat do logu).
-  Omezení počtu požadavků podle plánu v1.1 (Rate Limiting binding – ověřit dostupnost v Pages Functions,
-  jinak Worker s route).
-- **Registrace GitHub App** (plán v1.1 kap. 14 s novými adresami):
+### 6.1 Jak to funguje
 
-  | Pole | Hodnota |
-  |---|---|
-  | Homepage URL | `https://lyricon.cz` (úvodní stránka) |
-  | Callback URL | `https://app.lyricon.cz/` (jediná, wildcard matching vypnuté) |
-  | Setup URL | `https://app.lyricon.cz/?gh=installed` |
+Výměnu kódu za token obsluhuje **Pages Function na stejném původu** (`/auth/github/*`, soubor
+`functions/auth/github/[[path]].js`, logika v `server/github-auth.mjs`). Client secret zná jen ona.
+`_routes.json` posílá do Functions jen `/auth/*`, statika jde mimo ně. CSP se nemění (`connect-src 'self'`
+pokrývá `/auth/*`, žádný CORS).
 
-  Ostatní pole beze změny. Konfigurace pro `dist` (veřejné hodnoty) bude `deploy/app.lyricon.cz.json`
-  s adresou výměny tokenu `/auth/` (relativně, stejný původ).
-- `redirect_uri` = `location.origin + location.pathname` kořene aplikace = `https://app.lyricon.cz/`.
-- Self-hosting: stejně – Functions nebo Worker na vlastní doméně pod `/auth/*`; aplikace na nginx bez
-  přihlášení (jen vlastní token) funguje dál beze změny.
+1. Aplikace vytvoří `state` a PKCE `code_verifier` (32 náhodných bajtů), uloží je do sessionStorage
+   (`lyricon:gh-login`, s adresou otevřené písně) a přejde na
+   `github.com/login/oauth/authorize?client_id&redirect_uri=<původ>/auth/github/callback&state&code_challenge&code_challenge_method=S256`.
+2. GitHub se vrátí na **callback (GET, Function)**. Ta kód **nemění** (verifier má jen prohlížeč), jen
+   odpoví `303` na `<původ>/#gh-code=…&gh-state=…` (zrušení `#gh-error=denied`, jiná chyba
+   `#gh-error=failed`). Fragment se neposílá na server ani v `Referer`.
+3. Aplikace hned při startu `history.replaceState` vrátí adresu písně (kód zmizí z adresy i historie),
+   ověří `state` (přesná shoda, nejvýš 10 min, jen karta, která přihlášení začala) a pošle
+   `POST /auth/github/token {client_id, code, code_verifier}`. Function přidá secret a `redirect_uri`
+   a zavolá `github.com/login/oauth/access_token`. Token jde jen v těle odpovědi, nikdy v URL.
+4. Tokeny jsou jen v localStorage `lyricon:gh-auth` (čte ho jen `src/auth.js`). 5 minut před vypršením
+   (a po 401) aplikace token obnoví přes `POST /auth/github/refresh {client_id, refresh_token}` pod zámkem
+   `navigator.locks` (refresh token je jednorázový, karty se nesmí předbíhat). Odmítnutá obnova =
+   „Přihlášení k GitHubu vypršelo.“ s *Přihlásit znovu* (písně se dál ukládají v zařízení).
+5. Bez instalace aplikace jde aplikace jednou sama na `github.com/apps/<slug>/installations/new`; GitHub se
+   vrátí přes Setup URL `?gh=installed` a aplikace načte repa (výběr, když jich je víc).
+
+Function kontroluje `Origin` (jen vlastní původ, případně `ALLOWED_ORIGINS`), přijímá jen `POST` JSON do
+4 kB, nic neloguje, žádné cookies; odpovědi mají `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` (`_headers` na Functions neplatí). Volitelně omezí počet požadavků přes
+Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je na Cloudflare, ne v repu).
+
+### 6.2 Registrace GitHub App (hotovo, skutečné hodnoty)
+
+| Pole | Hodnota |
+|---|---|
+| Slug | **`lyriconcz`** (`github.com/apps/lyriconcz`) |
+| Client ID | **`Iv23lidGZ0biYMlJsvVW`** (veřejné; jediné místo v kódu je `config.js`) |
+| Homepage URL | `https://lyricon.cz` |
+| Callback URL | **`https://app.lyricon.cz/auth/github/callback`** (jediná, wildcard matching vypnuté) |
+| Expire user authorization tokens | ✔ zapnuto |
+| Request user authorization (OAuth) during installation | ✘ vypnuto |
+| Enable Device Flow | ✘ vypnuto |
+| Setup URL | **`https://app.lyricon.cz/?gh=installed`** |
+| Redirect on update | ✔ zapnuto |
+| Webhook → Active | ✘ vypnuto (žádná URL ani secret) |
+| Repository permissions | **Contents: Read and write**, **Metadata: Read-only**; vše ostatní *No access* |
+| Organization / Account permissions | vše *No access* |
+| Subscribe to events | nic |
+| Where can this GitHub App be installed? | **Any account** |
+
+App ID ani private key nepotřebujeme (private key negenerovat).
+
+### 6.3 Cloudflare: secret a nasazení
+
+- **Client secret** (*Generate a new client secret* v nastavení aplikace) patří **jen** do Pages secret
+  projektu `lyricon-app`, prostředí *Production*, nikdy do repa, chatu ani logu:
+
+  ```sh
+  npx wrangler@4.177.0 pages secret put GITHUB_CLIENT_SECRET --project-name lyricon-app
+  ```
+
+  (nebo Pages → lyricon-app → Settings → Variables and Secrets → *Encrypt*). Bez secretu služba odpovídá
+  `500 {"error":"config"}` a aplikace ukáže „Přihlášení přes GitHub teď nefunguje…“ s odkazem na vlastní token.
+- Volitelné proměnné: `GITHUB_CLIENT_ID` (Function pak odmítne jiné Client ID než to z `config.js`),
+  `ALLOWED_ORIGINS` (další původy oddělené čárkou, jinak jen vlastní).
+- Nasazení: jako kap. 5 (workflow po merge do `main`, nebo ručně z kořene repa). Function nemá závislosti,
+  wrangler ji sestaví sám.
+- Kontrola po nasazení:
+  `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.lyricon.cz/auth/github/token` → `403` (bez Origin);
+  `curl -sI https://app.lyricon.cz/auth/github/nic` → `404` s `cache-control: no-store`;
+  `curl -sI 'https://app.lyricon.cz/auth/github/callback?error=access_denied'` → `303`, `location: https://app.lyricon.cz/#gh-error=denied`;
+  `curl -sI https://app.lyricon.cz/` → statika bez Functions (hlavičky z `_headers`, kap. 5.3).
+
+### 6.4 Vlastní instalace (self-hosting)
+
+- **Jen vlastní token (nejjednodušší):** v `config.js` nastav `github: null` (nebo nech `origins` bez své
+  adresy), `npm run sw`, pak nginx podle kap. 3. Přihlášení se nenabízí, vlastní token funguje.
+- **S vlastním přihlášením:** zaregistruj vlastní GitHub App podle tabulky 6.2 s vlastní doménou
+  (`https://<tvoje-doména>/auth/github/callback`, Setup URL `https://<tvoje-doména>/?gh=installed`). Do
+  `config.js` dej svoje `clientId`, `appSlug` a `origins: ['https://<tvoje-doména>']`, spusť `npm run sw`
+  a commitni. Nasaď na Cloudflare Pages podle kap. 5 (z kořene repa, s `functions/`) a nastav vlastní
+  secret `GITHUB_CLIENT_SECRET`. Na jiném hostingu stačí obsloužit `/auth/github/*` funkcí
+  `handle(request, env)` z `server/github-auth.mjs` (standardní `Request`/`Response`, `fetch`).
+
+### 6.5 Ruční kontrola B – skutečný GitHub (po nasazení)
+
+Automatické testy běží proti falešnému GitHubu (`test/auth*.test.js`, `test/login-ui.test.js`, smoke 23).
+Proti skutečnému GitHubu na `https://app.lyricon.cz` (Chrome, pak telefon):
+
+- **B1** Prázdný prohlížeč, účet bez instalace: *Přihlásit přes GitHub* → GitHub (autorizace) → aplikace
+  sama přejde na instalaci → *Only select repositories* → jedno soukromé repo → zpět v aplikaci „Kam
+  ukládat písně?“ nebo rovnou synchronizace → „✓ Přihlášeno jako @…“, v repu `lyricon/README.md` a písně.
+- **B2** Adresa po návratu je adresa písně (žádné `code`, `gh-code`), *Zpět* v prohlížeči nevede na
+  stránku s kódem; v DevTools → Application → Local Storage je token jen v `lyricon:gh-auth`.
+- **B3** Zrušení: *Přihlásit přes GitHub* → na GitHubu *Cancel* → „Přihlášení přes GitHub zrušeno. Nic se
+  nezměnilo.“
+- **B4** Druhé zařízení (telefon): přihlášení → stejné repo → písně z počítače; úprava se objeví na počítači.
+- **B5** Instalace na všechna repa: výběr ukáže varování „lyricon má přístup ke všem tvým repům…“;
+  *Upravit přístup na GitHubu* → omezit na jedno → zpět (Redirect on update) → jedno repo.
+- **B6** Obnova: v DevTools v `lyricon:gh-auth` přepsat `ae` na čas za 1 minutu → *Synchronizovat teď* →
+  projde a `at`/`rt` se změní (v Network jen `POST /auth/github/refresh`, odpověď bez cache).
+- **B7** Vypršení: na GitHubu Settings → Applications → *Authorized GitHub Apps* → lyricon → *Revoke* →
+  *Synchronizovat teď* → „Přihlášení k GitHubu vypršelo.“ → *Přihlásit znovu* → „Znovu přihlášeno. Změny
+  jsou uložené v GitHubu.“ (bez výběru repa).
+- **B8** Odhlášení → „Odhlášeno z GitHubu.“, `lyricon:gh-auth` zmizel, písně zůstaly.
+- **B9** Přechod z vlastního tokenu: připojený vlastním tokenem → *Přihlásit přes GitHub* ke stejnému repu
+  → „Přihlášeno přes GitHub. Vlastní token je zapomenutý – na GitHubu ho můžeš zrušit.“
+- **B10** Bez secretu (jen když se dá vyzkoušet na náhledovém nasazení): „Přihlášení přes GitHub teď
+  nefunguje…“, *Pokročilé* otevřené.
+- **B11** iPhone: Safari i nainstalovaná PWA (návrat z GitHubu v PWA může skončit v Safari – zapsat, jak se
+  chová).

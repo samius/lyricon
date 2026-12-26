@@ -10,7 +10,7 @@
 //    že klíč a předpony tokenů jsou jen tady).
 //  - Rozpracované přihlášení (state, code_verifier, kam se vrátit) je v sessionStorage `lyricon:gh-login`:
 //    přežije přesměrování na GitHub ve stejné kartě, jiná karta ho nevidí, platí 10 min.
-//  - Tok (DEPLOY.md kap. 6.2): aplikace → github.com/login/oauth/authorize (state + code_challenge S256)
+//  - Tok (DEPLOY.md kap. 6.1): aplikace → github.com/login/oauth/authorize (state + code_challenge S256)
 //    → GitHub → <origin>/auth/github/callback (Pages Function kód jen předá) → <origin>/#gh-code=…&gh-state=…
 //    → aplikace hned smaže fragment, ověří state a pošle POST /auth/github/token {code, code_verifier}.
 //    Token tak nikdy nejde v URL a kód bez verifieru (je jen v této kartě) nikdo nevymění.
