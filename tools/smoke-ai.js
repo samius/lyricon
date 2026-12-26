@@ -76,8 +76,8 @@ module.exports = async function smokeAi(t) {
     // ---------- 20a. patička, dialog, chybný kód, připojení ----------
     const ctx = await newContext();
     const { page, errors } = await open(ctx, base);
-    const link = await page.evaluate(`(() => { const b = document.querySelector('.lib-foot .lib-ai'); return b ? { text: b.textContent, visible: b.offsetParent !== null } : null; })()`);
-    check('AI: v patičce knihovny tichý odkaz ✦ Připojit AI (počítač)', !!link && link.visible && link.text === '✦ Připojit AI', JSON.stringify(link));
+    const link = await page.evaluate(`(() => { const b = document.querySelector('.lib-foot .lib-ai'); return b ? { text: b.textContent, icon: !!b.querySelector('svg.ico-spark'), visible: b.offsetParent !== null } : null; })()`);
+    check('AI: v patičce knihovny tichý odkaz ✦ Připojit AI (počítač, ✦ jako ikona)', !!link && link.visible && link.icon && link.text === 'Připojit AI', JSON.stringify(link));
     check('AI: bez připojení v hlavičce nic', await page.evaluate(`document.getElementById('ai-ind').classList.contains('hidden')`));
 
     // Most neběží: chyba „neběží“ a rozbalený návod.
@@ -137,7 +137,7 @@ module.exports = async function smokeAi(t) {
     check('AI: dialog se po 2 s zavře sám, lišta „AI připojena.“', /^AI připojena\.$/.test(await toastText(page)));
     const ind = await page.evaluate(`(() => { const b = document.getElementById('ai-ind'); return { text: b.textContent, hidden: b.classList.contains('hidden'), label: b.getAttribute('aria-label') }; })()`);
     check('AI: ukazatel v hlavičce ✦ AI s popiskem', !ind.hidden && ind.text === '✦ AI' && ind.label === 'AI připojena – Claude Code. Zobrazit změny od AI.', JSON.stringify(ind));
-    check('AI: patička „✦ AI připojena · Claude Code“', (await page.textContent('.lib-foot .lib-ai')) === '✦ AI připojena · Claude Code');
+    check('AI: patička „✦ AI připojena · Claude Code“ (✦ jako ikona)', (await page.textContent('.lib-foot .lib-ai')) === 'AI připojena · Claude Code' && !!(await page.$('.lib-foot .lib-ai.on svg.ico-spark')));
     const status = await tool(b1, 'lyricon_status');
     check('AI: lyricon_status přes skutečnou aplikaci (paired, storage browser, verze nástrojů sedí)',
       !status.isError && status.data.paired === true && status.data.storage === 'browser' && status.data.app.version === '1.2' && !status.data.warning && status.data.bridge.client === 'Claude Code', status.text.slice(0, 200));

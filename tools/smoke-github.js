@@ -232,10 +232,11 @@ module.exports = async function smokeGithub(t) {
     check('localStorage: jen písně, lyricon:last, lyricon:gh-auth a lyricon:sync*',
       leak.all.every((k) => k === 'lyricon:last' || k === 'lyricon:gh-auth' || k === 'lyricon:sync' || k.startsWith('lyricon:sync:') || k.startsWith('lyricon:sync-')), leak.all.join(', '));
     await closeDialog(a);
-    const footA = await a.evaluate(`(() => { const f = document.querySelector('#library .lib-foot'); return { title: f.querySelector('.lib-storage-title').textContent, sync: f.querySelector('.lib-sync') && f.querySelector('.lib-sync').textContent }; })()`);
-    check('patička knihovny: „☁ GitHub · uloženo dnes …“ + Synchronizovat teď', /^☁ GitHub · uloženo dnes \d+:\d\d$/.test(footA.title) && footA.sync === 'Synchronizovat teď', JSON.stringify(footA));
-    const footBox = await a.evaluate(`(() => { const t = document.querySelector('#library .lib-storage-title').getBoundingClientRect(); const b = document.querySelector('#library .lib-sync'); const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { gap: Math.round(r.top - t.bottom), border: cs.borderTopWidth + ' ' + cs.borderTopStyle }; })()`);
-    check('patička: Synchronizovat teď hned pod řádkem GitHubu (mezera ≤ 16 px) a s rámečkem jako tlačítko', footBox.gap <= 16 && footBox.border === '1px solid', JSON.stringify(footBox));
+    const footA = await a.evaluate(`(() => { const f = document.querySelector('#library .lib-foot'); return { title: f.querySelector('.lib-storage-title').textContent, icon: !!f.querySelector('.lib-storage svg.ico-cloud, .lib-storage svg.ico-cloudok'), sync: f.querySelector('.lib-sync') && f.querySelector('.lib-sync').textContent }; })()`);
+    check('patička knihovny: „☁ GitHub · uloženo dnes …“ + Synchronizovat teď', /^GitHub · uloženo dnes \d+:\d\d$/.test(footA.title) && footA.icon && footA.sync === 'Synchronizovat teď', JSON.stringify(footA));
+    const footBox = await a.evaluate(`(() => { const t = document.querySelector('#library .lib-storage-title').getBoundingClientRect(); const b = document.querySelector('#library .lib-sync'); const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { gap: Math.round(r.top - t.bottom), bg: cs.backgroundColor, h: Math.round(r.height) }; })()`);
+    // Redesign: malé šedé tlačítko (--fill) místo rámečku.
+    check('patička: Synchronizovat teď hned pod řádkem GitHubu (mezera ≤ 16 px) jako malé šedé tlačítko', footBox.gap <= 16 && footBox.bg === 'rgba(20, 27, 61, 0.07)' && footBox.h >= 28, JSON.stringify(footBox));
     await shot(a, 'g07-paticka');
 
     // ---------- B: druhé zařízení – sloučení, úpravy, souběh, smazání ----------
@@ -308,7 +309,7 @@ module.exports = async function smokeGithub(t) {
     fake.tokens.delete(TOKEN);
     await a.click('#library .lib-sync');
     await waitFor(a, `/GitHub token přestal fungovat/.test(document.querySelector('#toast').textContent)`);
-    const footErr = await a.evaluate(`document.querySelector('#library .lib-storage').textContent`);
+    const footErr = await a.evaluate(`(() => { const e = document.querySelector('#library .lib-storage'); return (e.querySelector('svg.ico-warn') ? '⚠ ' : '') + e.querySelector('.lib-storage-sub').textContent; })()`);
     check('token přestal fungovat: lišta s Vyměnit token, patička „⚠ GitHub neukládá“',
       (await a.isVisible('#toast button:has-text("Vyměnit token")')) && /⚠ GitHub neukládá/.test(footErr), footErr);
     await openDialog(a);
@@ -365,7 +366,7 @@ module.exports = async function smokeGithub(t) {
     await waitFor(a, `/GitHub odpojen, token zapomenut\\./.test(document.querySelector('#toast').textContent)`);
     const afterA = await a.evaluate(`({ keys: Object.keys(localStorage).filter((k) => !k.startsWith('lyricon:song:') && k !== 'lyricon:last'), songs: Object.keys(localStorage).filter((k) => k.startsWith('lyricon:song:')).length, foot: document.querySelector('#library .lib-storage').textContent, start: !!document.querySelector('.gh-start') })`);
     check('odpojeno: token ani lyricon:sync* v úložišti nejsou, písně zůstaly, patička zase „Písně jsou jen v tomto prohlížeči.“',
-      afterA.keys.length === 0 && afterA.songs === 3 && afterA.foot === '☁ Úložiště a záloha' + 'Písně jsou jen v tomto prohlížeči.' && afterA.start, JSON.stringify(afterA));
+      afterA.keys.length === 0 && afterA.songs === 3 && afterA.foot === 'Úložiště a záloha' + 'Písně jsou jen v tomto prohlížeči.' && afterA.start, JSON.stringify(afterA));
     await closeDialog(a);
     // Odpojení během synchronizace (review B1, D1): B synchronizuje a čtení blobu nové písně čeká;
     // druhá karta téhož prohlížeče mezitím odpojí a smaže písně.
@@ -442,12 +443,13 @@ module.exports = async function smokeGithub(t) {
     const phone = await ph.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog').getBoundingClientRect(); const els = [...document.querySelectorAll('.storage-dialog button, .storage-dialog .gh-input, .storage-dialog summary')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)); return { w: Math.round(d.width), vw: innerWidth, minH: Math.min(...els), sw: document.querySelector('dialog.storage-dialog').scrollWidth <= innerWidth }; })()`);
     check('telefon: formulář na celou šířku, tlačítka, pole i rozbalovací ≥ 44 px, nic nepřetéká do šířky', phone.w === phone.vw && phone.minH >= 44 && phone.sw, JSON.stringify(phone));
     await shot(ph, 'g13-telefon-formular');
-    const arrow = async () => ph.evaluate(`[...document.querySelectorAll('.gh-guide summary, .gh-adv summary')].map((e) => getComputedStyle(e, '::before').content).join('|')`);
+    // Redesign: vlastní chevron (::before s rámečkem, otočený) na všech šířkách – zavřený ›, otevřený ⌄.
+    const arrow = async () => ph.evaluate(`[...document.querySelectorAll('.gh-guide summary, .gh-adv summary')].map((e) => { const cs = getComputedStyle(e, '::before'); const m = new DOMMatrix(cs.transform); const deg = Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); return cs.content === '""' && cs.borderRightWidth !== '0px' && cs.display !== 'none' ? (deg === -45 ? '▸' : deg === 45 ? '▾' : String(deg)) : 'x'; }).join('|')`);
     const closedArrows = await arrow();
     await ph.tap('.gh-adv summary');
     const openArrows = await arrow();
     await ph.tap('.gh-adv summary');
-    check('telefon: Návod a Pokročilé mají šipku ▸, rozbalené ▾', /^"▸"( \/ "")?\|"▸"( \/ "")?$/.test(closedArrows) && /\|"▾"/.test(openArrows), closedArrows + ' → ' + openArrows);
+    check('telefon: Návod a Pokročilé mají šipku ▸, rozbalené ▾', closedArrows === '▸|▸' && openArrows === '▸|▾', closedArrows + ' → ' + openArrows);
     check('telefon: bez chyb konzole', errorsOf(errP).length === 0, errorsOf(errP).join(' | '));
 
     check('nic nešlo ven: žádný požadavek mimo 127.0.0.1 a falešné api.github.com', outside.length === 0, outside.join(' | '));

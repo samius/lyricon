@@ -3,8 +3,8 @@
 // automatiky je zkrácené přes lyriconDebug.syncTiming (klid 1,5 s, nejpozději 5 s, stahování po 2,5 s).
 // Tokeny, účty a repa jsou vymyšlené (Tomáš TK).
 //  - TXT vedle písně v Pokročilých (výchozí vypnutý), automatické odeslání po klidu bez klikání, TXT v repu;
-//  - ukazatel v hlavičce: Uloženo ☁✓ / Uloženo ☁ (čeká) / offline / ⚠ GitHub neukládá (lišta jednou),
-//    klik = dialog; telefon jen ☁⨯ a ⚠ (44×44);
+//  - ukazatel v hlavičce: Uloženo + ikona mraku s fajfkou / Uloženo + mrak (čeká) / offline / GitHub neukládá + varování (lišta jednou),
+//    klik = dialog; telefon jen ikona (mrak s křížkem, varování) (44×44);
 //  - druhé zařízení: otevřená píseň se sama přenačte (lišta „aktualizována z jiného zařízení“), souběh
 //    u otevřené písně = kopie + lišta [Otevřít verzi z jiného zařízení], u neotevřené lišta [Zobrazit],
 //    smazání jinde u otevřené písně (lišta), „smazána i z GitHubu“ [Vrátit];
@@ -60,7 +60,7 @@ module.exports = async function smokeSync(t) {
   const errorsOf = (errs) => errs.filter((e) => !NET_NOISE.test(e));
   const files = (pre = 'lyricon/songs/') => [...(fake.files(FULL) || new Map()).keys()].filter((p) => p.startsWith(pre)).sort();
   const songWrites = () => fake.commits.filter((c) => c.op === 'write' && c.path.startsWith('lyricon/songs/')).length;
-  const ind = (pg) => pg.evaluate(`(() => { const e = document.querySelector('#cloud'); const r = e.getBoundingClientRect(); return { hidden: e.classList.contains('hidden') || !e.offsetParent, kind: e.dataset.kind, text: e.querySelector('.cloud-text') ? e.querySelector('.cloud-text').textContent : '', icon: e.querySelector('.cloud-icon') ? e.querySelector('.cloud-icon').textContent : '', title: e.title, w: Math.round(r.width), h: Math.round(r.height), color: getComputedStyle(e).color, status: document.querySelector('#status').textContent }; })()`);
+  const ind = (pg) => pg.evaluate(`(() => { const e = document.querySelector('#cloud'); const r = e.getBoundingClientRect(); return { hidden: e.classList.contains('hidden') || !e.offsetParent, kind: e.dataset.kind, text: e.querySelector('.cloud-text') ? e.querySelector('.cloud-text').textContent : '', icon: e.dataset.ico || '', svg: (e.querySelector('.cloud-icon svg') || { getAttribute: () => '' }).getAttribute('class'), title: e.title, w: Math.round(r.width), h: Math.round(r.height), color: getComputedStyle(e).color, status: document.querySelector('#status').textContent }; })()`);
   const noticeText = (pg) => pg.evaluate(`document.querySelector('#notice').classList.contains('hidden') ? '' : document.querySelector('#notice .notice-text').textContent`);
   const toastText = (pg) => pg.evaluate(`document.querySelector('#toast').classList.contains('hidden') ? '' : document.querySelector('#toast .toast-text').textContent`);
 
@@ -122,17 +122,17 @@ module.exports = async function smokeSync(t) {
     check('první synchronizace s TXT: v repu txt/<id>.txt pro obě písně', files('lyricon/txt/').length === 2 && /^Zimní\n\n\[Sloka 1\]\nSníh padá potichu\n$/.test(fake.text(FULL, files('lyricon/txt/').find((p) => fake.text(FULL, p).startsWith('Zimní')) || '') || ''), files('lyricon/txt/').join(', '));
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`);
     let i = await ind(a);
-    check('ukazatel u názvu: „Uloženo ☁✓“, popisek „Uloženo v GitHubu dnes …“, místní „Uloženo“ se neopakuje', !i.hidden && i.text === 'Uloženo ☁✓' && /^Uloženo v GitHubu dnes \d+:\d\d$/.test(i.title) && i.status === '', JSON.stringify(i));
+    check('ukazatel u názvu: „Uloženo“ s ikonou mraku s fajfkou, popisek „Uloženo v GitHubu dnes …“, místní „Uloženo“ se neopakuje', !i.hidden && i.text === 'Uloženo' && i.icon === 'cloudok' && /ico-cloudok/.test(i.svg) && /^Uloženo v GitHubu dnes \d+:\d\d$/.test(i.title) && i.status === '', JSON.stringify(i));
     await shot(a, 's02-ukazatel-ulozeno');
     const writes0 = songWrites();
     await edit(a, ' a dál');
     i = await ind(a);
-    check('po úpravě: „Uloženo ☁“ (v zařízení, do GitHubu po klidu), zatím žádný commit', i.kind === 'waiting' && i.text === 'Uloženo ☁' && songWrites() === writes0, JSON.stringify(i));
+    check('po úpravě: „Uloženo“ s ikonou mraku (v zařízení, do GitHubu po klidu), zatím žádný commit', i.kind === 'waiting' && i.text === 'Uloženo' && i.icon === 'cloud' && songWrites() === writes0, JSON.stringify(i));
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
     const zimniId = await a.evaluate('lyriconDebug.song().id');
     check('automatické odeslání po klidu bez klikání: commit písně i TXT',
       songWrites() === writes0 + 1 && /a dál/.test(fake.text(FULL, 'lyricon/txt/' + zimniId + '.txt') || ''), String(songWrites() - writes0));
-    // Ukládám… ☁ při pomalé synchronizaci (> 1 s).
+    // Ukládám… s ikonou mraku při pomalé synchronizaci (> 1 s).
     let release = () => {};
     const slow = new Promise((r) => (release = r));
     await ctxA.route('https://api.github.com/**', async (route) => {
@@ -142,7 +142,7 @@ module.exports = async function smokeSync(t) {
     await a.click('#library .lib-sync');
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'saving'`, 4000);
     i = await ind(a);
-    check('pomalá synchronizace: „Ukládám… ☁“ (až po ~1 s)', i.text === 'Ukládám… ☁', JSON.stringify(i));
+    check('pomalá synchronizace: „Ukládám…“ s ikonou mraku (až po ~1 s)', i.text === 'Ukládám…' && i.icon === 'cloud', JSON.stringify(i));
     release();
     await ctxA.unroute('https://api.github.com/**');
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`);
@@ -190,7 +190,7 @@ module.exports = async function smokeSync(t) {
     await ctxB.setOffline(true);
     await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'offline'`);
     i = await ind(b);
-    check('offline: „Uloženo v zařízení · offline“ (šedě, ne chyba)', i.text === 'Uloženo v zařízení · offline' && !/172, 72, 28|ac481c/.test(i.color), JSON.stringify(i));
+    check('offline: „Uloženo v zařízení · offline“ (šedě, ne chyba)', i.text === 'Uloženo v zařízení · offline' && !/179, 38, 30|172, 72, 28/.test(i.color), JSON.stringify(i));
     await shot(b, 's04-ukazatel-offline');
     await edit(b, ' z telefonu');
     const footSub = (pg) => pg.evaluate(`(document.querySelector('#library .lib-storage-sub') || { textContent: '' }).textContent`);
@@ -248,12 +248,12 @@ module.exports = async function smokeSync(t) {
       /^Píseň „Zimní“ byla smazána na jiném zařízení\./.test(await noticeText(b)) && (await b.evaluate('lyriconDebug.song().t')) !== 'Zimní', await noticeText(b));
     await shot(b, 's08-smazano-jinde');
 
-    // Chyba: token přestal fungovat → ⚠ GitHub neukládá (oranžově), lišta jednou.
+    // Chyba: token přestal fungovat → GitHub neukládá (červeně, varovná ikona), lišta jednou.
     await b.evaluate(`(() => { window.__tokenToasts = 0; const el = document.querySelector('#toast'); new MutationObserver(() => { if (!el.classList.contains('hidden') && /token přestal fungovat/.test(el.textContent)) window.__tokenToasts++; }).observe(el, { childList: true, subtree: true }); })()`);
     fake.tokens.delete(TOKEN_B);
     await waitFor(b, `document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
     i = await ind(b);
-    check('chyba: „⚠ GitHub neukládá“ oranžově (#ac481c), popisek s hláškou', i.text === '⚠ GitHub neukládá' && i.color === 'rgb(172, 72, 28)' && /GitHub token přestal fungovat/.test(i.title), JSON.stringify(i));
+    check('chyba: „GitHub neukládá“ s varovnou ikonou červeně (--danger #b3261e), popisek s hláškou', i.text === 'GitHub neukládá' && i.icon === 'warn' && i.color === 'rgb(179, 38, 30)' && /GitHub token přestal fungovat/.test(i.title), JSON.stringify(i));
     check('chyba: lišta jednou s Vyměnit token', /GitHub token přestal fungovat/.test(await toastText(b)) && (await b.isVisible('#toast button:has-text("Vyměnit token")')));
     check('čtečka: přechod do chyby oznámen (aria-live)', /GitHub neukládá/.test(await b.textContent('#cloud-live')));
     await shot(b, 's09-ukazatel-chyba');
@@ -284,17 +284,17 @@ module.exports = async function smokeSync(t) {
     await ctxP.setOffline(true);
     await waitFor(ph, `document.querySelector('#cloud').dataset.kind === 'offline'`);
     i = await ind(ph);
-    check('telefon offline: jen ☁⨯ (44×44)', !i.hidden && i.icon === '☁⨯' && i.w >= 44 && i.h >= 44, JSON.stringify(i));
+    check('telefon offline: jen ikona mraku s křížkem (44×44)', !i.hidden && i.icon === 'cloudoff' && /ico-cloudoff/.test(i.svg) && i.w >= 44 && i.h >= 44, JSON.stringify(i));
     await shot(ph, 's10-telefon-offline');
     await ctxP.setOffline(false);
     fake.tokens.delete(TOKEN_C);
     await waitFor(ph, `document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
     i = await ind(ph);
-    check('telefon chyba: jen ⚠ (44×44, klikací)', !i.hidden && i.icon === '⚠' && i.w >= 44 && i.h >= 44, JSON.stringify(i));
+    check('telefon chyba: jen varovná ikona (44×44, klikací)', !i.hidden && i.icon === 'warn' && /ico-warn/.test(i.svg) && i.w >= 44 && i.h >= 44, JSON.stringify(i));
     await shot(ph, 's11-telefon-chyba');
     await ph.tap('#cloud');
     await ph.waitForSelector('dialog.storage-dialog[open]');
-    check('telefon: klepnutí na ⚠ otevře dialog s oranžovým rámečkem', /GitHub token přestal fungovat/.test(await ph.textContent('.gh-problem')));
+    check('telefon: klepnutí na varovnou ikonu otevře dialog s oranžovým rámečkem', /GitHub token přestal fungovat/.test(await ph.textContent('.gh-problem')));
     check('telefon: bez chyb konzole', errorsOf(errP).length === 0, errorsOf(errP).join(' | '));
 
     // ---------- průběh velké knihovny (40 písní) ----------
@@ -327,8 +327,8 @@ module.exports = async function smokeSync(t) {
     await c.evaluate(`document.querySelector('dialog.storage-dialog[open]').close()`);
     await waitFor(c, `!!document.querySelector('#library .lib-loading')`, 5000);
     const libLoad = await c.evaluate(`(() => { const e = document.querySelector('#library .lib-loading'); return { text: e ? e.textContent : '', demo: !!document.querySelector('#library .demo-song'), ind: document.querySelector('#cloud').querySelector('.cloud-text').textContent }; })()`);
-    check('první synchronizace: knihovna „Načítám písně z GitHubu… N z 40“, bez Otevřít ukázkovou píseň, ukazatel „Ukládám… ☁“ (D3, D2)',
-      /^Načítám písně z GitHubu… \d+ z 40$/.test(libLoad.text) && !libLoad.demo && libLoad.ind === 'Ukládám… ☁', JSON.stringify(libLoad));
+    check('první synchronizace: knihovna „Načítám písně z GitHubu… N z 40“, bez Otevřít ukázkovou píseň, ukazatel „Ukládám…“ (D3, D2)',
+      /^Načítám písně z GitHubu… \d+ z 40$/.test(libLoad.text) && !libLoad.demo && libLoad.ind === 'Ukládám…', JSON.stringify(libLoad));
     await shot(c, 'r2-d3-knihovna-nacitam');
     blobHold = null;
     go();
