@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com ws://127.0.0.1:47815 ws://127.0.0.1:47816 ws://127.0.0.1:47817 ws://127.0.0.1:47818 ws://127.0.0.1:47819; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>lyricon</title>
 <meta name="theme-color" content="#185c53">
 <meta name="description" content="Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.">
@@ -32,7 +32,9 @@
 <script defer src="./src/auth.js"></script>
 <script defer src="./src/gh.js"></script>
 <script defer src="./src/actions.js"></script>
+<script defer src="./src/aiconnect.js"></script>
 <script defer src="./src/ghui.js"></script>
+<script defer src="./src/aiui.js"></script>
 <script defer src="./src/app.js"></script>
 <script defer src="./src/pwa.js"></script>
 </head>
@@ -42,6 +44,7 @@
   <span class="brand">lyricon</span>
   <label class="title-wrap"><input id="title" class="title" type="text" placeholder="Bez názvu" aria-label="Název písně" autocomplete="off" spellcheck="false"><span class="pen" aria-hidden="true">✎</span></label>
   <span id="status" class="status" aria-live="polite"></span>
+  <button id="ai-ind" class="ai-ind hidden" type="button"></button>
   <nav class="views" aria-label="Pohled">
     <button type="button" data-view="e" title="Psaní (Alt+1)">Psaní</button><button type="button" data-view="f" title="Oblíbené (Alt+2)">Oblíbené</button><button type="button" data-view="r" title="Čtení (Alt+3)">Čtení</button>
   </nav>

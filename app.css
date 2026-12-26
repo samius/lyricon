@@ -756,3 +756,55 @@ body.marking .layout { padding-bottom: 96px; }
   #song-note { display: none; }
   .lib-song-note { display: block; }
 }
+
+/* ---------- AI (v1.2 krok 3, UX MCP) ---------- */
+.ai-ind { border: 0; background: transparent; color: var(--muted); font-size: 12px; min-height: 24px; padding: 2px 4px; white-space: nowrap; }
+.ai-ind::first-letter { color: var(--main); }
+.ai-ind:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lib-foot button.lib-ai { color: var(--muted); font-size: 14px; }
+.lib-foot button.lib-ai.on { color: var(--main); }
+/* Telefon, úzké okno a dotyk bez myši: AI se tu nepřipojuje (UX MCP 2.1, 8). */
+@media (max-width: 759px), (hover: none) and (pointer: coarse) {
+  .lib-foot button.lib-ai { display: none; }
+}
+/* ✦ v levém okraji řádku změněného AI, mátové pozadí vybledne za 3 s (UX MCP 4.1). */
+.line .ai-mark { position: absolute; left: 3px; top: 5px; color: var(--main); font-size: 13px; line-height: 1; pointer-events: none; }
+.line .ai-mark:empty { display: none; }
+.line.ai { transition: background-color 1s ease-out; }
+.line.ai.ai-fresh { background: var(--mint); }
+@media (prefers-reduced-motion: reduce) {
+  .line.ai { transition: none; }
+  .line.ai.ai-fresh:not(.selected):not(.marked) { background: transparent; }
+}
+.ai-dialog { max-width: 560px; }
+.ai-dialog details { margin: 8px 0; }
+.ai-dialog summary { cursor: pointer; color: var(--main); }
+.ai-dialog h3 { font-size: 14px; margin: 12px 0 4px; }
+.ai-label { display: block; font-weight: 600; margin: 8px 0 4px; }
+.ai-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ai-code-input { width: 9ch; font: 600 22px/1.2 ui-monospace, monospace; letter-spacing: 0.08em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.ai-code-input.bad { border-color: var(--err); }
+.ai-status { min-height: 1.5em; margin: 4px 0; color: var(--muted); font-size: 14px; }
+.ai-error { background: var(--err-bg); border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px; font-size: 14px; }
+.ai-error button { margin-left: 8px; }
+.ai-ok { font-weight: 600; color: var(--main); font-size: 17px; }
+.ai-warn { background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.ai-who { white-space: pre-line; color: var(--main); font-weight: 600; }
+.ai-changes-head { font-size: 13px !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ai-changes { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.ai-change { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ai-when { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.ai-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ai-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+.ai-code { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; }
+.ai-code pre { flex: 1 1 auto; min-width: 0; margin: 0; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-confirm { max-width: 480px; }
+/* Rýmy v panelu Řádek (UX Rýmy kap. 1, 8). */
+.rhyme { margin-top: 12px; }
+.rhyme-link { color: var(--main); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; display: inline-block; min-height: 32px; line-height: 32px; }
+.rhyme-why, .rhyme-none { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.rhyme .hint { margin-top: 2px; }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .rhyme-link { display: block; min-height: 44px; line-height: 44px; }
+  .ai-dialog { max-width: none; }
+}

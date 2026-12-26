@@ -477,3 +477,12 @@ test('timeout smazání je pod 60 s (výchozí limit klientů MCP) a delší ne�
 test('log: Origin bez řídicích znaků', () => {
   assert.equal(printable('https://a\r\nfalešný řádek\u0007\u2028'), 'https://a??falešný řádek??');
 });
+
+test('aplikace a most se shodnou: porty, verze protokolu, dialog smazání kratší než timeout mostu', async () => {
+  const req = createRequire(import.meta.url);
+  const LCapp = req('../../test/load.js');
+  const { PORTS } = await import('../bridge.js');
+  assert.deepEqual(LCapp.aiconnect.PORTS, PORTS);
+  assert.equal(LCapp.aiconnect.PROTOCOL, PROTOCOL);
+  assert.ok(LCapp.aiconnect.CONFIRM_MS + 5_000 <= LIMITS.confirmTimeoutMs, 'aplikace odpoví timeoutem dřív, než most');
+});

@@ -2,6 +2,7 @@
 // Projde src/*.js a index.html; při nálezu skončí s chybou.
 // v1.1 (tech v2.0 kap. 5.9, 10.1): token GitHubu (klíč lyricon:gh-auth, předpony tokenů) jen
 // v auth.js, síť (fetch) jen v gh.js, žádné console.* v src/.
+// v1.2 krok 3: WebSocket (spojení s mostem lyricon-mcp) jen v aiconnect.js.
 // v1.2 (tech v1.2 kap. 2.1): v mostu mcp/*.js patří stdout jen MCP – žádné console.* ani
 // process.stdout.write (logy přes process.stderr, odpovědi jen serveStdio v mcp.js).
 'use strict';
@@ -28,6 +29,8 @@ const JS_RULES = [
 const ONLY_IN = [
   [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
   [/\bfetch\s*\(/, 'fetch mimo gh.js', ['gh.js']],
+  // v1.2 krok 3: spojení s lyricon-mcp jen v aiconnect.js (a jen na 127.0.0.1).
+  [/\bWebSocket\b/, 'WebSocket mimo aiconnect.js', ['aiconnect.js']],
 ];
 
 const MCP_RULES = [

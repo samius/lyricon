@@ -25,7 +25,9 @@ interface LCNamespace {
   auth: typeof import('./auth.js');
   gh: typeof import('./gh.js');
   actions: typeof import('./actions.js');
+  aiconnect: typeof import('./aiconnect.js');
   ghui: typeof import('./ghui.js');
+  aiui: typeof import('./aiui.js');
 }
 
 declare var LC: LCNamespace;

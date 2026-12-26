@@ -9,7 +9,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
 const { dist, MARK } = require('../tools/dist.js');
-const { ORDER } = require('./load.js');
+const LC = require('./load.js');
+const { ORDER } = LC;
 
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const html = read('index.html');
@@ -176,10 +177,13 @@ test('SW: api.github.com (GET i PUT, s tokenem) neobsluhuje, nic z něj nejde do
   assert.equal(sw.store.get(sw.CACHE).size, sw.FILES.length);
 });
 
-test('CSP v repu: connect-src jen self a https://api.github.com (tech 3.4, 7)', () => {
+test('CSP v repu: connect-src jen self, https://api.github.com a most lyricon-mcp na 127.0.0.1:47815–47819 (tech 3.4, 7; v1.2 3.2)', () => {
   const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
   const connect = csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('connect-src'));
-  assert.equal(connect, "connect-src 'self' https://api.github.com");
+  const ports = LC.aiconnect.PORTS.map((p) => 'ws://127.0.0.1:' + p);
+  assert.equal(connect, "connect-src 'self' https://api.github.com " + ports.join(' '));
+  assert.deepEqual(LC.aiconnect.PORTS, [47815, 47816, 47817, 47818, 47819]);
+  assert.doesNotMatch(csp, /localhost/, 'jen IP, localhost může překládat jinam');
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /script-src 'self';/);
 });

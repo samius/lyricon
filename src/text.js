@@ -162,7 +162,33 @@
     return (base || 'bez-názvu') + ext;
   }
 
-  const api = { vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName };
+  /** Adresa rýmů na rymovac.cz (UX Rýmy kap. 2). */
+  const RHYME_BASE = 'https://rymovac.cz/rymy/';
+
+  /**
+   * Slovo pro rýmy (UX Rýmy kap. 2): poslední souvislá řada písmen (\p{L}\p{M}) v textu, nebo ve výběru
+   * [start, end) uvnitř řádku (výběr bez slova = celý řádek); malými písmeny, diakritika zůstává. Spojovník, apostrof, interpunkce,
+   * čísla a emoji slovo ukončí („černo-bílý“ → „bílý“, „nemoh'“ → „nemoh“). Bez slova null.
+   * @param {string} text @param {number} [start] @param {number} [end]
+   */
+  function rhymeWord(text, start, end) {
+    const last = (/** @type {string} */ x) => {
+      // Samotné kombinující znaky (bez písmena) slovo nejsou.
+      const words = (x.match(/[\p{L}\p{M}]+/gu) || []).filter((w) => /\p{L}/u.test(w));
+      return words.length ? words[words.length - 1].toLocaleLowerCase('cs') : null;
+    };
+    const x = String(text);
+    // Výběr bez slova (mezera, interpunkce) se nebere: platí poslední slovo řádku.
+    if (typeof start === 'number' && typeof end === 'number' && end > start) return last(x.slice(start, end)) || last(x);
+    return last(x);
+  }
+
+  /** @param {string} word */
+  function rhymeUrl(word) {
+    return RHYME_BASE + encodeURIComponent(word);
+  }
+
+  const api = { rhymeWord, rhymeUrl, RHYME_BASE, vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName };
   LC.text = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
