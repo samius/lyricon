@@ -2430,7 +2430,8 @@ async function main() {
     {
       const os = require('node:os');
       const tmpB = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-zaloha-'));
-      const libTitles = (pg) => pg.evaluate(`[...document.querySelectorAll('#library .song-title')].map((e) => e.textContent).sort()`);
+      // Celý název (kopie ze zálohy má štítek pod názvem a celý název v popisku).
+      const libTitles = (pg) => pg.evaluate(`[...document.querySelectorAll('#library .song-title')].map((e) => e.title || e.textContent).sort()`);
       const libContent = (pg) => pg.evaluate(`(async () => { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('lyricon:song:')) continue; const s = (await LC.codec.decode(localStorage.getItem(k))).song; out.push(LC.canon.contentKey(s) + '|' + s.t); } return out.sort(); })()`);
       const noticeText = (pg) => pg.evaluate(`document.querySelector('#notice').classList.contains('hidden') ? '' : document.querySelector('#notice .notice-text').textContent`);
       const today = new Date();

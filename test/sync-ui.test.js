@@ -62,8 +62,15 @@ function clock() {
 }
 
 /** Nech doběhnout sliby (falešný fetch je asynchronní, ale bez skutečného čekání). */
+/** @type {{ syncing: boolean } | null} Právě testovaná instance (settle počká, až průchod doběhne). */
+let active = null;
+
 async function settle() {
   for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
+  // SHA-1 (crypto.subtle) běží mimo hlavní vlákno: pod zátěží může průchod trvat déle než 200 kol.
+  const until = Date.now() + 5000;
+  while (active && active.syncing && Date.now() < until) await new Promise((r) => setTimeout(r, 1));
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
 }
 
 function song(id, t, text = 'první řádek') {
@@ -95,6 +102,7 @@ async function setup(opts = {}) {
     openSong: () => {}, openId: () => state.open, txt: (s) => LC.text.toTxt(s),
     now: c.now, setTimer: c.setTimer, clearTimer: c.clearTimer,
   });
+  active = cloud;
   return { fake, storage, cloud, clock: c, toasts, state };
 }
 

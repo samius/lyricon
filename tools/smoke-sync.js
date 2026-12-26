@@ -156,6 +156,29 @@ module.exports = async function smokeSync(t) {
     await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('z počítače')`, 15000);
     check('B: otevřená píseň se sama přenačetla (bez klikání), lišta „Píseň byla aktualizována z jiného zařízení.“', (await noticeText(b)) === 'Píseň byla aktualizována z jiného zařízení.', await noticeText(b));
     await shot(b, 's03-aktualizovano-z-jineho-zarizeni');
+    // Změna z jiného zařízení přijde, když v otevřené písni zrovna píšu (obsah beze změny): nic se
+    // nepřepíše pod rukama, lišta nabídne Načíst změny.
+    await b.evaluate(`lyriconDebug.syncTiming({ pull: 600000 })`);
+    const w0 = songWrites();
+    await edit(a, ' ještě jednou');
+    await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    check('A: další úprava odeslaná', songWrites() === w0 + 1);
+    await b.click('.line .text');
+    await b.keyboard.press('End');
+    await b.keyboard.type('x');
+    await b.keyboard.press('Backspace');
+    await b.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
+    await waitFor(b, `/mezitím změnila/.test(document.querySelector('#notice').textContent)`, 8000);
+    check('B během psaní: lišta „Píseň se mezitím změnila na jiném zařízení.“ s Načíst změny, editor beze změny',
+      (await noticeText(b)) === 'Píseň se mezitím změnila na jiném zařízení.' && (await b.isVisible('#notice button:has-text("Načíst změny")')) &&
+      !(await b.evaluate(`JSON.stringify(lyriconDebug.song())`)).includes('ještě jednou'), await noticeText(b));
+    await b.click('#notice button:has-text("Načíst změny")');
+    await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('ještě jednou')`);
+    await b.waitForTimeout(2000);
+    const titlesNow = await b.evaluate(`[...document.querySelectorAll('#library .song-title')].map((e) => e.textContent).join('|')`);
+    check('Načíst změny: píseň s úpravou z jiného zařízení, lišta „aktualizována“, žádná kopie',
+      (await noticeText(b)) === 'Píseň byla aktualizována z jiného zařízení.' && !/souběžná/.test(titlesNow), (await noticeText(b)) + ' | ' + titlesNow);
+    await b.evaluate(TIMING);
 
     // Offline: ukazatel, změny čekají, po online se odešlou samy; souběh u otevřené písně = kopie.
     await ctxB.setOffline(true);

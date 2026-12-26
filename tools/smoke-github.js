@@ -260,10 +260,14 @@ module.exports = async function smokeGithub(t) {
     await b.click('#library .lib-sync');
     await waitFor(b, `/^Synchronizováno\\./.test(document.querySelector('#toast').textContent)`);
     check('Synchronizovat teď (patička): lišta „Synchronizováno.“', true);
+    // A psala naposledy před pár sekundami: kdyby psala ještě teď (< 3 s), otevřená píseň se nepřenačte,
+    // jen lišta nabídne Načíst změny (smoke 22). Tady se testuje přenačtení.
+    await a.waitForTimeout(3100);
     await a.click('#library .lib-sync');
     await waitFor(a, `/Aktualizován/.test(document.querySelector('#toast').textContent)`);
     check('první zařízení: „Aktualizována 1 píseň.“ (+ „Z GitHubu přidána 1 píseň.“) a otevřená píseň se přenačetla',
-      /Z GitHubu přidána 1 píseň\. Aktualizována 1 píseň\./.test(await toastText(a)) && (await songJson(a)).includes('z telefonu'), await toastText(a));
+      /Z GitHubu přidána 1 píseň\. Aktualizována 1 píseň\./.test(await toastText(a)) && (await songJson(a)).includes('z telefonu'),
+      await toastText(a) + ' | ' + (await a.evaluate(`JSON.stringify({ t: lyriconDebug.song().t, notice: document.querySelector('#notice').textContent, last: lyriconDebug.cloud().last })`)));
     check('první zařízení: Jarní z druhého zařízení v knihovně', (await libTitles(a)).includes('Jarní'));
     // Souběžná úprava stejné písně na obou zařízeních.
     await a.click('.line .text');
