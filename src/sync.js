@@ -72,7 +72,8 @@
    * `writeDerived(path, text, message)` (přepíše bez kontroly verze, soubor se nikdy nečte) a
    * `removeDerived(path, message)`; `path` je relativní ke kořeni složky poskytovatele (`txt/<id>.txt`),
    * ne ke složce písní. Volá je synchronizace (háček nezávislý na poskytovateli) po odeslání / smazání
-   * písně; poskytovatel bez nich TXT neumí. Zatím je nikdo nevolá (krok 4).
+   * písně; poskytovatel bez nich TXT neumí. Chyba odvozeného souboru průchod nezastaví (TXT je jen
+   * pro čtení na GitHubu, aplikace ho nikdy nečte).
    * @typedef {{
    *   kind: string,
    *   id(): string,
@@ -244,7 +245,10 @@
    *   locks?: { request(name: string, opts: { ifAvailable: boolean }, cb: (lock: unknown) => Promise<any>): Promise<any> } | null,
    *   online?: () => boolean,
    *   connected?: () => boolean,
-   * }} env connected = je připojení pořád uložené (u GitHubu token); čte se synchronně před
+   *   txt?: (song: Song | null) => string | null,
+   * }} env txt = text odvozeného čitelného TXT vedle písně, null = vypnuto (tech kap. 2; při
+   *   smazání se volá s null a stačí nenull);
+   *   connected = je připojení pořád uložené (u GitHubu token); čte se synchronně před
    *   každým zápisem, protože odpojení v jiné kartě ohlásí událost storage až později
    */
   function createSync(env) {
@@ -374,7 +378,10 @@
     }
 
     /**
-     * Jeden průchod. @param {{ confirmMassDelete?: boolean }} opts @returns {Promise<SyncResult>}
+     * Jeden průchod. onProgress(hotovo, celkem) = průběh stahování (soubory, které se u poskytovatele
+     * liší od záznamu: „Načítám písně z GitHubu… 8 z 40“, UX 3.5).
+     * @param {{ confirmMassDelete?: boolean, onProgress?: (done: number, total: number) => void }} opts
+     * @returns {Promise<SyncResult>}
      */
     async function pass(opts) {
       const res = emptyResult();
@@ -436,7 +443,10 @@
           const cur = readRecord(id);
           if (storage.getItem(SONG + id) === null || (cur && cur.d)) {
             record(id, { r: rev, h, d: 1, t: (cur && cur.t) || U.cutChars(song.t, 80) });
-          } else record(id, { r: rev, h });
+          } else {
+            record(id, { r: rev, h });
+            await derived(id, song);
+          }
           res.uploaded.push(id);
         } catch (e) {
           if (!(e instanceof SyncError) || e.code !== 'conflict') throw e;
@@ -445,6 +455,25 @@
           const rev = await currentRev(id);
           if (rev === null) return upload(id, song, h, null, url, depth + 1);
           return resolve(id, song, h, url, rev, depth + 1);
+        }
+      }
+
+      /**
+       * Odvozený čitelný TXT vedle písně (tech kap. 2, výchozí vypnuto): po odeslání se přepíše,
+       * po smazání (song null) smaže. Chyba se jen spolkne – TXT se dorovná příští úpravou písně.
+       * @param {string} id @param {Song | null} song
+       */
+      async function derived(id, song) {
+        const text = env.txt ? env.txt(song) : null;
+        if (text === null) return;
+        const p = 'txt/' + id + '.txt';
+        try {
+          if (song) {
+            if (provider.writeDerived) await provider.writeDerived(p, text, message(song));
+          } else if (provider.removeDerived) await provider.removeDerived(p, 'lyricon: smazáno – ' + id);
+        } catch (e) {
+          if (e instanceof SyncError && e.code === 'stopped') throw e;
+          // Odvozený soubor nesmí zastavit synchronizaci písní.
         }
       }
 
@@ -643,6 +672,7 @@
             // Záznam pryč i po Vrátit během mazání: píseň se pak odešle jako nová, nesmaže se.
             record(id, null);
             res.deletedRemote.push(id);
+            await derived(id, null);
             return;
           }
           await download(id, rem, null, null); // smazaná tady, upravená jinde → vyhrává úprava
@@ -740,9 +770,22 @@
             else throw e;
           }
         };
+        // Průběh: soubory, které se u poskytovatele liší od záznamu (stáhnou se nebo porovnají).
+        /** @type {Set<string>} */
+        const todo = new Set();
+        if (remote) {
+          for (const [id, rev] of remote) {
+            const rec = parseRecord(seen.get(id) ?? null);
+            if (U.SONG_ID_RE.test(id) && (!rec || rec.r !== rev)) todo.add(id);
+          }
+        }
+        let done = 0;
+        const progress = opts.onProgress;
+        if (progress && todo.size) progress(0, todo.size);
         for (const id of [...ids].sort()) {
           if (!U.SONG_ID_RE.test(id)) continue;
           await guarded(id, () => handle(id, remote, held));
+          if (progress && todo.has(id)) progress(++done, todo.size);
         }
         for (const c of later) await guarded(c.id, () => settleCopy(c));
         if (remote) {
@@ -770,8 +813,9 @@
        * Jeden průchod synchronizace. Běží-li v této instanci, vrátí běžící; běží-li v jiné kartě
        * (Web Locks), vrátí výsledek s `busy`. Chyby poskytovatele jsou v `error` (průchod skončí,
        * co se stihlo, zůstane zapsané).
-       * @param {{ confirmMassDelete?: boolean }} [opts] confirmMassDelete = uživatel potvrdil
-       *   smazání přes pojistku hromadného mazání
+       * @param {{ confirmMassDelete?: boolean, onProgress?: (done: number, total: number) => void }} [opts]
+       *   confirmMassDelete = uživatel potvrdil smazání přes pojistku hromadného mazání; onProgress =
+       *   průběh stahování
        * @returns {Promise<SyncResult>}
        */
       run(opts = {}) {

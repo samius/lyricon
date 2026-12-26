@@ -96,7 +96,8 @@
   /**
    * Nastavení připojení v localStorage `lyricon:sync` (tech 1.2). Token v něm není (auth.js).
    * @typedef {{ p: 'github', owner: string, repo: string, branch: string, dir: string, rid: number,
-   *   etag: string | null, at: number, via: 'pat' }} GhConfig
+   *   etag: string | null, at: number, via: 'pat', txt?: 0 | 1 }} GhConfig
+   *   txt = 1: vedle každé písně i čitelný `txt/<id>.txt` (tech kap. 2, výchozí vypnuto)
    * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} StorageLike
    */
 
@@ -116,6 +117,7 @@
     return {
       p: 'github', owner: repo.owner, repo: repo.repo, branch, dir, rid: o.rid,
       etag: typeof o.etag === 'string' ? o.etag : null, at: typeof o.at === 'number' ? o.at : 0, via: 'pat',
+      txt: o.txt === 1 ? 1 : 0,
     };
   }
 
@@ -303,6 +305,22 @@
       throw await failure(put);
     }
 
+    /** Cesta odvozeného souboru (relativně ke složce, např. txt/<id>.txt). @param {string} p */
+    function derivedPath(p) {
+      const parts = p.split('/');
+      if (!parts.length || parts.length > 2 || !parts.every((x) => SEGMENT_RE.test(x) && x !== '.' && x !== '..') || !FILE_RE.test(parts[parts.length - 1])) throw new SyncError('gh-server');
+      return repoPath + '/contents/' + enc(dir ? dir + '/' + p : p);
+    }
+
+    /** sha souboru, nebo null, když chybí. @param {string} path */
+    async function shaOf(path) {
+      const res = await call('GET', path + refQuery);
+      if (res.status === 404) return null;
+      if (!res.ok) throw await failure(res);
+      const j = await json(res);
+      return j && typeof j.sha === 'string' ? j.sha : null;
+    }
+
     return {
       kind: 'github',
       id: () => (rid === null ? owner + '/' + repo : String(rid)) + ':' + branch + ':' + dir,
@@ -366,11 +384,68 @@
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (!res.ok) throw await failure(res);
       },
+      /**
+       * Odvozený soubor (čitelný TXT vedle písně): přepíše bez kontroly verze, commit jen když se
+       * obsah opravdu změnil (sha blobu jako Git). Aplikace ho nikdy nečte.
+       * @param {string} p cesta relativně ke složce @param {string} text @param {string} msg
+       */
+      async writeDerived(p, text, msg) {
+        const path = derivedPath(p);
+        const want = await blobSha(text);
+        for (let attempt = 0; ; attempt++) {
+          const sha = await shaOf(path);
+          if (sha && sha === want) return;
+          /** @type {Record<string, string>} */
+          const body = { message: msg, content: base64(text) };
+          if (sha) body.sha = sha;
+          if (branch) body.branch = branch;
+          const res = await call('PUT', path, { body });
+          if (res.ok) return;
+          // Mezitím ho zapsalo jiné zařízení: jednou znovu s novým sha.
+          if ((res.status === 409 || res.status === 422) && attempt === 0) continue;
+          throw await failure(res);
+        }
+      },
+      /** Smaže odvozený soubor (chybí = v pořádku). @param {string} p @param {string} msg */
+      async removeDerived(p, msg) {
+        const path = derivedPath(p);
+        for (let attempt = 0; ; attempt++) {
+          const sha = await shaOf(path);
+          if (!sha) return;
+          /** @type {Record<string, string>} */
+          const body = { message: msg, sha };
+          if (branch) body.branch = branch;
+          const res = await call('DELETE', path, { body });
+          if (res.ok || res.status === 404) return;
+          if ((res.status === 409 || res.status === 422) && attempt === 0) continue;
+          throw await failure(res);
+        }
+      },
     };
   }
 
+  /**
+   * sha blobu jako Git (SHA-1 z „blob <bajty>\0“ + obsah v UTF-8); bez crypto.subtle null.
+   * @param {string} text @returns {Promise<string | null>}
+   */
+  async function blobSha(text) {
+    const subtle = globalThis.crypto && globalThis.crypto.subtle;
+    if (!subtle) return null;
+    const body = new TextEncoder().encode(text);
+    const head = new TextEncoder().encode('blob ' + body.length + '\0');
+    const all = new Uint8Array(head.length + body.length);
+    all.set(head);
+    all.set(body, head.length);
+    try {
+      const buf = await subtle.digest('SHA-1', all);
+      return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return null;
+    }
+  }
+
   const api = {
-    createGitHub, parseRepo, normDir, normBranch, base64, readConfig, writeConfig, patchConfig, webUrl,
+    createGitHub, parseRepo, normDir, normBranch, base64, readConfig, writeConfig, patchConfig, webUrl, blobSha,
     API, DEFAULT_DIR, MAX_FILES, README_TEXT,
   };
   LC.gh = api;
