@@ -367,7 +367,10 @@
             showError('lyricon-mcp na tomto počítači neběží.', [
               document.createTextNode('Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
                 ' Na vlastní adrese lyriconu ho spusť s '),
-              h('code', { className: 'nowrap', text: '--allow-origin ' + (origin || 'https://tvoje-adresa.cz') }),
+              // Přepínač a adresa ve dvou <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
+              h('code', { className: 'nowrap', text: '--allow-origin' }),
+              document.createTextNode(' '),
+              h('code', { className: 'nowrap origin', text: origin || 'https://tvoje-adresa.cz' }),
               document.createTextNode(' (návod, bod „Vlastní instalace“).'),
             ]);
             /** @type {HTMLDetailsElement} */ (install).open = true;

@@ -83,16 +83,30 @@ module.exports = async function smokeAi(t) {
     // Most neběží: chyba „neběží“ a rozbalený návod.
     await pairViaDialog(page, CODE);
     await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
-    const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, code: (() => { const c = document.querySelector('dialog.ai-dialog .ai-error code'); return c ? [c.textContent, getComputedStyle(c).whiteSpace] : null; })(), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
+    const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, code: [...document.querySelectorAll('dialog.ai-dialog .ai-error code')].map((c) => [c.textContent, getComputedStyle(c).whiteSpace]), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
     check('AI: most neběží → „lyricon-mcp na tomto počítači neběží“, návod rozbalený, role=alert, fokus v poli',
       /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k lyriconu“/.test(notRunning.err) &&
-      /Na vlastní adrese lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && notRunning.code && notRunning.code[0] === '--allow-origin https://tvoje-adresa.cz' && notRunning.code[1] === 'nowrap' && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
+      /Na vlastní adrese lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && JSON.stringify(notRunning.code) === JSON.stringify([['--allow-origin', 'nowrap'], ['https://tvoje-adresa.cz', 'normal']]) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
     const guide = await page.evaluate(`document.querySelector('dialog.ai-dialog details.ai-install').textContent`);
     check('AI: návod k instalaci – Node.js 22, Claude Code i Desktop, příkazy ke kopírování', /Node\.js 22/.test(guide) && /claude mcp add --scope user lyricon -- node \/cesta\/k\/lyricon\/mcp\/index\.js/.test(guide) && /claude_desktop_config\.json/.test(guide) && !/Node\.js 20/.test(guide), guide.slice(0, 200));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
     check('AI: dialog obsahuje T-AI1–T-AI4 (T-AI3 i ve viditelném textu)', /Co AI z písní přečte, je součástí tvé konverzace s Claude/.test(await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-body > p')].map((p) => p.textContent).join(' ')`)) &&
       /Přihlášení ke GitHubu AI nedostane/.test(trust) && /127\.0\.0\.1/.test(trust) && /Příště je potřeba nový kód/.test(trust));
     await shot(page, 'ai01-neběží');
+    // Dlouhá vlastní adresa na 320 px: --allow-origin a adresa se zalomí, dialog nepřeteče (UX kontrola štítků 4).
+    await page.setViewportSize({ width: 320, height: 700 });
+    const narrow = await page.evaluate(`(() => {
+      const codes = document.querySelectorAll('dialog.ai-dialog .ai-error code');
+      codes[1].textContent = 'https://zpevnik.nase-kapela-na-vylete.cz';
+      const d = document.querySelector('dialog.ai-dialog');
+      const err = d.querySelector('.ai-error');
+      const r = err.getBoundingClientRect();
+      const right = Math.max(...[...codes].map((c) => Math.max(...[...c.getClientRects()].map((x) => x.right))));
+      return { len: codes[1].textContent.length, dialog: [d.scrollWidth, d.clientWidth], err: [err.scrollWidth, err.clientWidth], right, errRight: r.right, vw: innerWidth };
+    })()`);
+    check('AI: chyba s 40znakovou adresou na 320 px nepřeteče dialog ani okno', narrow.len >= 40 && narrow.dialog[0] <= narrow.dialog[1] && narrow.err[0] <= narrow.err[1] && narrow.right <= narrow.errRight + 0.5 && narrow.right <= narrow.vw, JSON.stringify(narrow));
+    await shot(page, 'ai01b-dlouha-adresa-320');
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.keyboard.press('Escape');
     await waitFor(page, `!document.querySelector('dialog.ai-dialog')`);
 
