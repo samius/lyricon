@@ -18,12 +18,12 @@ test('pravidla lintu opravdu chytají zakázaná API', () => {
   }
 });
 
-test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v gh.js, žádné console.* (tech 5.9)', () => {
+test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v gh.js a auth.js, žádné console.* (tech 5.9, 10.1)', () => {
   const [token, net] = ONLY_IN;
   for (const code of ["getItem('lyricon:gh-auth')", 'x.startsWith("github_pat_")', "'ghp_abc'", 'gho_x', 'ghu_x', 'ghr_x']) assert.ok(token[0].test(code), code);
   assert.deepEqual(token[2], ['auth.js']);
   assert.ok(!token[0].test("case 'gh-auth':"), 'kód chyby gh-auth není token');
   assert.ok(net[0].test('await fetch(url)') && !net[0].test('// TypeError z fetch'));
-  assert.deepEqual(net[2], ['gh.js']);
+  assert.deepEqual(net[2], ['gh.js', 'auth.js']);
   assert.ok(JS_RULES.some(([re]) => re.test('console.log(x)')));
 });

@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 
 /** Soubory aplikace pro web (relativní cesty s „/“), seřazené. */
 function webFiles() {
-  const out = ['index.html', 'app.css', 'manifest.webmanifest', 'sw.js'];
+  const out = ['index.html', 'app.css', 'config.js', 'manifest.webmanifest', 'sw.js'];
   for (const f of fs.readdirSync(path.join(root, 'src'))) if (f.endsWith('.js')) out.push('src/' + f);
   // icons/maskable.svg je jen zdroj pro PNG (tools/icons.js), na web nepatří.
   for (const f of fs.readdirSync(path.join(root, 'icons'))) if (f.endsWith('.png') || f === 'icon.svg') out.push('icons/' + f);

@@ -22,10 +22,11 @@ test('všechny soubory pro web existují a jsou to soubory', () => {
   for (const f of webFiles()) assert.ok(fs.statSync(path.join(root, f)).isFile(), f);
 });
 
-test('index.html odkazuje jen na soubory pro web a načítá každý skript ze src/', () => {
+test('index.html odkazuje jen na soubory pro web a načítá každý skript ze src/ a config.js (jako první)', () => {
   const files = new Set(webFiles());
   for (const r of htmlRefs) assert.ok(files.has(r), 'index.html odkazuje na ' + r + ', který není v seznamu pro web');
-  const srcJs = webFiles().filter((f) => f.startsWith('src/'));
+  assert.equal(scripts[0], 'config.js', 'config.js se načítá před ostatními skripty (tech 7)');
+  const srcJs = webFiles().filter((f) => f.startsWith('src/') || f === 'config.js');
   assert.deepEqual([...srcJs].sort(), [...scripts].sort(), 'každý src/*.js má být v index.html (a nic navíc)');
 });
 

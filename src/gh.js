@@ -96,8 +96,10 @@
   /**
    * Nastavení připojení v localStorage `lyricon:sync` (tech 1.2). Token v něm není (auth.js).
    * @typedef {{ p: 'github', owner: string, repo: string, branch: string, dir: string, rid: number,
-   *   etag: string | null, at: number, via: 'pat', txt?: 0 | 1 }} GhConfig
-   *   txt = 1: vedle každé písně i čitelný `txt/<id>.txt` (tech kap. 2, výchozí vypnuto)
+   *   etag: string | null, at: number, via: 'pat' | 'app', txt?: 0 | 1, inst?: number, nr?: number }} GhConfig
+   *   txt = 1: vedle každé písně i čitelný `txt/<id>.txt` (tech kap. 2, výchozí vypnuto); via = jak je
+   *   uživatel přihlášený (app = GitHub App, pat = vlastní token); inst = id instalace GitHub App
+   *   (tech 5.4), nr = k kolika repům má aplikace přístup (Změnit repo jen při víc než jednom, UX 5.5)
    * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} StorageLike
    */
 
@@ -116,8 +118,10 @@
     if (!repo || dir === null || branch === null) return null;
     return {
       p: 'github', owner: repo.owner, repo: repo.repo, branch, dir, rid: o.rid,
-      etag: typeof o.etag === 'string' ? o.etag : null, at: typeof o.at === 'number' ? o.at : 0, via: 'pat',
+      etag: typeof o.etag === 'string' ? o.etag : null, at: typeof o.at === 'number' ? o.at : 0, via: o.via === 'app' ? 'app' : 'pat',
       txt: o.txt === 1 ? 1 : 0,
+      ...(typeof o.inst === 'number' ? { inst: o.inst } : {}),
+      ...(typeof o.nr === 'number' ? { nr: o.nr } : {}),
     };
   }
 
@@ -152,33 +156,24 @@
    *   etag?: string | null, onEtag?: (etag: string | null) => void, now?: () => number,
    * }} env
    */
-  function createGitHub(env) {
+  /**
+   * Volání API sdílené repem i účtem: hlavičky, no-store, po 401 jednou obnova přihlášení (tech 5.5)
+   * a opakování, převod chyb na SyncError.
+   * @param {{ fetch?: (url: string, init: RequestInit) => Promise<Response>, auth: { token(): Promise<string>, refresh(failed?: string): Promise<boolean> }, now?: () => number }} env
+   */
+  function makeApi(env) {
     const SyncError = LC.sync.SyncError;
     const doFetch = env.fetch || ((url, init) => globalThis.fetch(url, init));
     const now = env.now || (() => Date.now());
-    const owner = env.owner;
-    const repo = env.repo;
-    const branch = env.branch || '';
-    const dir = env.dir === undefined ? DEFAULT_DIR : env.dir;
-    let rid = env.rid ?? null;
-    let etag = env.etag ?? null;
-    const repoPath = '/repos/' + enc(owner) + '/' + enc(repo);
-    const songsDir = dir ? dir + '/' + SONGS : SONGS;
-    const refQuery = branch ? '?ref=' + encodeURIComponent(branch) : '';
-
-    /** @param {string | null} v */
-    function setEtag(v) {
-      if (v === etag) return;
-      etag = v;
-      if (env.onEtag) env.onEtag(v);
-    }
 
     /**
-     * Jeden request na API. Síťová chyba (TypeError z fetch, přerušení) = gh-offline.
+     * Jeden request na API. Síťová chyba (TypeError z fetch, přerušení) = gh-offline. 401 = jednou
+     * obnovit přihlášení (jen GitHub App) a zopakovat.
      * @param {string} method @param {string} path
-     * @param {{ body?: object, accept?: string, ifNoneMatch?: string | null }} [opts]
+     * @param {{ body?: object, accept?: string, ifNoneMatch?: string | null }} [opts] @param {boolean} [retried]
+     * @returns {Promise<Response>}
      */
-    async function call(method, path, opts = {}) {
+    async function call(method, path, opts = {}, retried = false) {
       const token = await env.auth.token();
       /** @type {Record<string, string>} */
       const headers = {
@@ -188,14 +183,17 @@
       };
       if (opts.ifNoneMatch) headers['If-None-Match'] = opts.ifNoneMatch;
       if (opts.body) headers['Content-Type'] = 'application/json';
+      let res;
       try {
-        return await doFetch(API + path, {
+        res = await doFetch(API + path, {
           method, headers, body: opts.body ? JSON.stringify(opts.body) : undefined,
           cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
         });
       } catch {
         throw new SyncError('gh-offline');
       }
+      if (res.status === 401 && !retried && (await env.auth.refresh(token))) return call(method, path, opts, true);
+      return res;
     }
 
     /** Tělo odpovědi jako JSON; nečitelné = gh-server. @param {Response} res */
@@ -237,6 +235,37 @@
         return new SyncError('gh-forbidden', { status: st });
       }
       return new SyncError('gh-server', { status: st });
+    }
+
+    return { call, json, failure };
+  }
+
+  /**
+   * @param {{
+   *   fetch?: (url: string, init: RequestInit) => Promise<Response>,
+   *   auth: { token(): Promise<string>, refresh(failed?: string): Promise<boolean> },
+   *   owner: string, repo: string, branch?: string, dir?: string, rid?: number | null,
+   *   etag?: string | null, onEtag?: (etag: string | null) => void, now?: () => number,
+   * }} env
+   */
+  function createGitHub(env) {
+    const SyncError = LC.sync.SyncError;
+    const { call, json, failure } = makeApi(env);
+    const owner = env.owner;
+    const repo = env.repo;
+    const branch = env.branch || '';
+    const dir = env.dir === undefined ? DEFAULT_DIR : env.dir;
+    let rid = env.rid ?? null;
+    let etag = env.etag ?? null;
+    const repoPath = '/repos/' + enc(owner) + '/' + enc(repo);
+    const songsDir = dir ? dir + '/' + SONGS : SONGS;
+    const refQuery = branch ? '?ref=' + encodeURIComponent(branch) : '';
+
+    /** @param {string | null} v */
+    function setEtag(v) {
+      if (v === etag) return;
+      etag = v;
+      if (env.onEtag) env.onEtag(v);
     }
 
     /** Proč složka chybí: repo nebo větev neexistuje (jinak prostě prázdná knihovna). */
@@ -425,6 +454,83 @@
   }
 
   /**
+   * Účet přihlášený přes GitHub App (tech 5.4): kdo je přihlášený a ke kterým repům má aplikace
+   * i uživatel přístup (instalace a jejich repa). Repo se pak připojí přes createGitHub jako dřív.
+   * @param {{ fetch?: (url: string, init: RequestInit) => Promise<Response>, auth: { token(): Promise<string>, refresh(failed?: string): Promise<boolean> }, now?: () => number }} env
+   */
+  function createAccount(env) {
+    const SyncError = LC.sync.SyncError;
+    const { call, json, failure } = makeApi(env);
+    /** Kolik stránek po 100 nejvýš (víc rep v jedné instalaci lyricon nepotřebuje). */
+    const MAX_PAGES = 10;
+
+    /** @param {string} path */
+    async function get(path) {
+      const res = await call('GET', path);
+      if (!res.ok) throw await failure(res);
+      return json(res);
+    }
+
+    return {
+      /** Přihlášený účet (login). @returns {Promise<string>} */
+      async user() {
+        const j = await get('/user');
+        if (!j || typeof j.login !== 'string' || !OWNER_RE.test(j.login)) throw new SyncError('gh-server');
+        return j.login;
+      },
+      /**
+       * Instalace aplikace, ke kterým má uživatel přístup. all = „All repositories“ (varování UX 3.3).
+       * @returns {Promise<{ id: number, all: boolean, account: string }[]>}
+       */
+      async installations() {
+        /** @type {{ id: number, all: boolean, account: string }[]} */
+        const out = [];
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const j = await get('/user/installations?per_page=100&page=' + page);
+          const list = j && Array.isArray(j.installations) ? j.installations : null;
+          if (!list) throw new SyncError('gh-server');
+          for (const i of list) {
+            if (!i || typeof i.id !== 'number') continue;
+            out.push({ id: i.id, all: i.repository_selection === 'all', account: i.account && typeof i.account.login === 'string' ? i.account.login : '' });
+          }
+          if (list.length < 100) break;
+        }
+        return out;
+      },
+      /**
+       * Repa jedné instalace (stránkování po 100).
+       * @param {number} inst
+       * @returns {Promise<{ rid: number, owner: string, repo: string, private: boolean, inst: number }[]>}
+       */
+      async repos(inst) {
+        /** @type {{ rid: number, owner: string, repo: string, private: boolean, inst: number }[]} */
+        const out = [];
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const j = await get('/user/installations/' + encodeURIComponent(String(inst)) + '/repositories?per_page=100&page=' + page);
+          const list = j && Array.isArray(j.repositories) ? j.repositories : null;
+          if (!list) throw new SyncError('gh-server');
+          for (const r of list) {
+            const full = r && typeof r.full_name === 'string' ? parseRepo(r.full_name) : null;
+            if (!full || typeof r.id !== 'number') continue;
+            out.push({ rid: r.id, owner: full.owner, repo: full.repo, private: r.private === true, inst });
+          }
+          if (list.length < 100) break;
+        }
+        return out;
+      },
+      /** Je v repu složka (předvýběr repa se složkou lyricon, UX 3.3)? Chyba = ne. @param {string} owner @param {string} repo @param {string} dir */
+      async hasDir(owner, repo, dir) {
+        try {
+          const res = await call('GET', '/repos/' + enc(owner) + '/' + enc(repo) + '/contents/' + enc(dir));
+          return res.ok;
+        } catch {
+          return false;
+        }
+      },
+    };
+  }
+
+  /**
    * sha blobu jako Git (SHA-1 z „blob <bajty>\0“ + obsah v UTF-8); bez crypto.subtle null.
    * @param {string} text @returns {Promise<string | null>}
    */
@@ -445,7 +551,7 @@
   }
 
   const api = {
-    createGitHub, parseRepo, normDir, normBranch, base64, readConfig, writeConfig, patchConfig, webUrl, blobSha,
+    createGitHub, createAccount, parseRepo, normDir, normBranch, base64, readConfig, writeConfig, patchConfig, webUrl, blobSha,
     API, DEFAULT_DIR, MAX_FILES, README_TEXT,
   };
   LC.gh = api;
