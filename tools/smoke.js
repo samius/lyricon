@@ -38,6 +38,9 @@
 //     (.lyricon-knihovna) → obnovení v prázdném profilu (potvrzení, Zrušit, podruhé nic nového), soubor s písní
 //     a cizí soubor v Obnovit ze zálohy, záloha přetažená na stránku do plné knihovny (kopie, poškozená píseň),
 //     persist() přes http s podvrženým StorageManager (kdy se žádá, řádek Toto zařízení, jednorázová lišta).
+// 19. v1.1 krok 3: GitHub vlastním tokenem proti falešnému GitHubu (tools/smoke-github.js): formulář, chyby,
+//     připojení, dvě zařízení, souběh, smazání, chyby v provozu, odpojení, persist(), telefon, nic nejde ven.
+//     Jen sekce 19: SMOKE_ONLY=19.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -272,6 +275,10 @@ async function main() {
   const server = await serve();
   const port = server.address().port;
   try {
+    if (process.env.SMOKE_ONLY === '19') {
+      await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+      return;
+    }
     // ---------- 0. statický server nic mimo repo neobslouží ----------
     {
       const os = require('node:os');
@@ -2416,9 +2423,9 @@ async function main() {
         await b.keyboard.press('Alt+u');
         await b.waitForSelector('dialog.storage-dialog[open]');
         const dlgB = await b.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { h2: d.querySelector('h2').textContent, lead: d.querySelector('.storage-lead').textContent, h3: [...d.querySelectorAll('h3')].filter((x) => x.offsetParent).map((x) => x.textContent), text: d.textContent, focus: document.activeElement.className }; })()`);
-        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Záloha do souboru, fokus na Stáhnout zálohu',
-          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Záloha do souboru' && dlgB.focus === 'backup-download', JSON.stringify(dlgB));
-        check('dialog: žádný GitHub ani Google Drive (ani šedě)', !/GitHub|Google|Drive/i.test(dlgB.text));
+        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Uložit do GitHubu a Záloha do souboru, fokus na Připojit GitHub (krok 3)',
+          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Uložit do GitHubu|Záloha do souboru' && dlgB.focus === 'primary gh-start', JSON.stringify(dlgB));
+        check('dialog: žádný Google Drive (ani šedě) a bez konfigurace žádné Přihlásit přes GitHub', !/Google|Drive|Přihlásit přes GitHub/i.test(dlgB.text));
         check('file://: řádek Trvalé úložiště prohlížeče se nezobrazuje', !dlgB.h3.includes('Toto zařízení') && !/Trvalé úložiště/.test(dlgB.text));
         await b.click('.backup-download');
         await waitFor(b, `document.querySelector('.backup-msg').textContent !== ''`);
@@ -2611,7 +2618,7 @@ async function main() {
         await waitFor(d, `/Trvalé/.test(document.querySelector('.storage-dialog .persist-row').textContent)`);
         const devD = await d.evaluate(`({ row: document.querySelector('.persist-row').textContent, hint: document.querySelector('.persist-hint').textContent, vis: !!document.querySelector('.device-section').offsetParent })`);
         check('Toto zařízení (nepovolené): „Trvalé úložiště prohlížeče: nepovolené.“ + šedé vysvětlení bez GitHubu',
-          devD.vis && devD.row === 'Trvalé úložiště prohlížeče: nepovolené.' && /^Prohlížeč může písně smazat, když dojde místo\. Občas si stáhni zálohu knihovny\./.test(devD.hint), JSON.stringify(devD));
+          devD.vis && devD.row === 'Trvalé úložiště prohlížeče: nepovolené.' && /^Prohlížeč může písně smazat, když dojde místo\. Připoj GitHub nebo si občas stáhni zálohu knihovny\./.test(devD.hint), JSON.stringify(devD));
         await shot(d, 'z08-toto-zarizeni-nepovolene');
         await d.keyboard.press('Escape');
         await d.click('.line .text');
@@ -2636,7 +2643,7 @@ async function main() {
         await typeLine(d, '!');
         await waitFor(d, `document.querySelector('#notice').dataset.kind === 'persist-tip'`);
         check('jednorázová lišta po zamítnutí (3 vlastní písně): text a [Úložiště a záloha]',
-          (await noticeText(d)) === 'Prohlížeč může písně při nedostatku místa smazat. Ulož si je do souboru.' && (await d.isVisible('#notice button:has-text("Úložiště a záloha")')), await noticeText(d));
+          (await noticeText(d)) === 'Prohlížeč může písně při nedostatku místa smazat. Ulož si je do GitHubu nebo do souboru.' && (await d.isVisible('#notice button:has-text("Úložiště a záloha")')), await noticeText(d));
         await shot(d, 'z09-lista-persist');
         await d.click('#notice > .close');
         check('lišta zavřená: pamatuje si to lyricon:persist-tip', (await d.evaluate(`localStorage.getItem('lyricon:persist-tip')`)) === '1');
@@ -2692,6 +2699,8 @@ async function main() {
         fs.rmSync(tmpB, { recursive: true, force: true });
       }
     }
+    // ---------- 19. v1.1 krok 3: GitHub vlastním tokenem (falešný GitHub) ----------
+    await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
   } catch (e) {
     await dumpFailure(e);
     failures++;
