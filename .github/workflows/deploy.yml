@@ -1,13 +1,16 @@
 name: deploy
 
 # Po merge do main: testy, pak nasazení na Cloudflare Pages.
-#   app.lyricon.cz  ← projekt lyricon-app      (výstup `npm run dist:cloudflare` = soubory aplikace + cloudflare/_headers)
+#   app.lyricon.cz  ← projekt lyricon-app      (výstup `npm run dist:cloudflare` = soubory aplikace + cloudflare/_headers
+#                                                a _routes.json; Pages Functions /auth/* z functions/ v kořeni repa)
 #   lyricon.cz      ← projekt lyricon-landing  (složka landing/)
 # Pull requesty jen testují, nic nenasazují.
 #
 # Potřebné secrets v repu (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   token s právem „Account → Cloudflare Pages → Edit“
 #   CLOUDFLARE_ACCOUNT_ID  ID účtu z Cloudflare dashboardu
+# Client secret GitHub App sem NEpatří: je jen v Cloudflare jako Pages secret GITHUB_CLIENT_SECRET
+# projektu lyricon-app (DEPLOY.md kap. 6). Wrangler se instaluje jen tady, v pevné verzi (není v package.json).
 
 on:
   push:
@@ -38,6 +41,7 @@ jobs:
       # Testy mostu lyricon-mcp (mcp/test/) potřebují jeho závislosti (samostatný balíček v mcp/).
       - run: npm run mcp:install
       - run: npm run lint
+      # npm test zahrnuje i testy Pages Functions přihlášení (test/auth-functions.test.js).
       - run: npm test
       - name: Ověřit, že sw.js odpovídá souborům aplikace
         run: |
@@ -63,10 +67,13 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.177.0'
+          # Z kořene repa: wrangler sestaví functions/ (přihlášení /auth/*) a nahraje statiku z dist.
           command: pages deploy dist --project-name=lyricon-app --branch=main --commit-hash=${{ github.sha }}
       - name: Nasadit lyricon.cz (landing)
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.177.0'
           command: pages deploy landing --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}
