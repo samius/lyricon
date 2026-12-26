@@ -2,7 +2,9 @@
 // nabídky (normál, hover, fokus) a potvrzovacího tlačítka, rámeček fokusu (barva, šířka, odsazení, kontrast
 // vůči ploše), nic nepřetéká na 320/360/390 px s dlouhým názvem písně (Psaní, Oblíbené, Čtení, knihovna,
 // panel), ovládání jen SVG ikonami (žádné emoji), iPad 760–1099 px: TXT a Klávesové zkratky v ⋯ Další akce,
-// viewport-fit=cover. Jména a texty jsou vymyšlené.
+// viewport-fit=cover; kolo 2: názvy kombinací v kartě varianty se zalamují (nic se neořízne), čipy na iPadu
+// s dotykem v jednom řádku, ⌄ hned za názvem části, nadpis panelu, Lyricon, Připojit GitHub na telefonu,
+// ⛓ bez paddingu na telefonu, aria-label Sdílet při ukládání. Jména a texty jsou vymyšlené.
 // Jen sekce 24: SMOKE_ONLY=24.
 'use strict';
 
@@ -63,6 +65,27 @@ module.exports = async function smokeDesign(t) {
     await r.page.evaluate(`lyriconDebug.act({ type: 'setTags', tags: ['akustika', 'hotové'] })`);
     return r;
   }
+  const COMBO_A = 'Rým sklo – utlumená verze pro druhou sloku';
+  const COMBO_B = 'Rým kruh – varianta s delším koncem';
+  /** Obě kombinace ukázkové písně dostanou dlouhý název a jedna varianta bude v obou. */
+  async function longCombos(p) {
+    return p.evaluate(`(() => {
+      const s = lyriconDebug.song();
+      const cs = LC.model.combos(s);
+      lyriconDebug.act({ type: 'renameCombo', combo: cs[0].i, t: ${JSON.stringify(COMBO_A)} });
+      lyriconDebug.act({ type: 'renameCombo', combo: cs[1].i, t: ${JSON.stringify(COMBO_B)} });
+      // Jedna varianta v obou kombinacích: společný řádek dostane v B variantu z A (setComboVariant).
+      const lid = Object.keys(cs[0].m).find((l) => l in cs[1].m);
+      if (!lid) return { both: null };
+      lyriconDebug.act({ type: 'setComboVariant', combo: cs[1].i, line: lid, variant: cs[0].m[lid] });
+      return { both: lid };
+    })()`);
+  }
+  /** Stav textu názvů kombinací v kartách variant panelu: nic se neořízne, celý text je vidět. */
+  const vtagsState = (p) => p.evaluate(`[...document.querySelectorAll('#panel .vtags')].filter((e) => e.textContent.trim()).map((e) => {
+    const t = e.querySelector('.vtags-text'); const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const foot = e.parentElement.getBoundingClientRect();
+    return { text: e.textContent.trim(), clip: !t || t.scrollWidth > t.clientWidth + 1 || e.scrollWidth > e.clientWidth + 1, nowrap: cs.whiteSpace === 'nowrap' || getComputedStyle(t || e).whiteSpace === 'nowrap', inFoot: r.right <= foot.right + 0.5, h: Math.round(r.height) };
+  })`);
   try {
     // ---------- 24a. počítač 1440: nabídka ⋯, nebezpečná položka, potvrzovací dialog, fokus ----------
     {
@@ -130,6 +153,41 @@ module.exports = async function smokeDesign(t) {
       // Lepící hlavička fokus nezakryje (scroll-padding-top ≥ výška hlavičky).
       const pad = await p.evaluate(`[parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), document.querySelector('.top').getBoundingClientRect().height]`);
       check('scroll-padding-top ≥ výška hlavičky + 8', pad[0] >= pad[1] + 8 - 1, JSON.stringify(pad));
+      // Kolo 2: Lyricon velkým L (D5), ⌄ hned za názvem části (D8), nadpis panelu „· Sloka 1“ regular tlumeně (D6).
+      check('štítek značky „Lyricon“ s velkým L', (await p.textContent('.brand')) === 'Lyricon', await p.textContent('.brand'));
+      const caretGap = () => p.evaluate(`(() => {
+        const inp = document.querySelector('#editor .part-title'); const cs = getComputedStyle(inp);
+        const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; c.letterSpacing = cs.letterSpacing;
+        const end = inp.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + c.measureText(cs.textTransform === 'uppercase' ? inp.value.toUpperCase() : inp.value).width;
+        return Math.round(document.querySelector('#editor .part-menu svg').getBoundingClientRect().left - end);
+      })()`);
+      const g1440 = await caretGap();
+      check('1440: ⌄ hned za názvem části (mezera 2–10 px)', g1440 >= 2 && g1440 <= 10, String(g1440));
+      await p.evaluate(`document.querySelectorAll('#editor .line .count')[1].click()`);
+      await waitFor(p, `!!document.querySelector('#panel .panel-sub')`);
+      const ph = await p.evaluate(`(() => { const h = document.querySelector('#panel .panel-head h2'); const sub = h.querySelector('.panel-sub'); return { text: h.textContent, w: getComputedStyle(h).fontWeight, subW: getComputedStyle(sub).fontWeight, subC: getComputedStyle(sub).color, muted: getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() }; })()`);
+      check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka 1“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka 1' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
+      // Názvy kombinací v kartě varianty: dvě dlouhé kombinace u jedné varianty se zalomí, nic se neořízne (B1).
+      const lc = await longCombos(p);
+      if (lc.both) {
+        await p.evaluate(`(() => { const s = lyriconDebug.song(); const lid = ${JSON.stringify(lc.both)}; const all = [...document.querySelectorAll('#editor .line')]; const el = all.find((l) => l.dataset.line === lid); el.querySelector('.count').click(); })()`);
+        await p.waitForTimeout(200);
+      }
+      const vt1440 = await vtagsState(p);
+      check('1440: názvy kombinací v kartě varianty celé (zalomené, bez ořezu), ' + (lc.both ? 'varianta ve dvou kombinacích' : 'každá kombinace zvlášť'),
+        vt1440.length > 0 && vt1440.every((v) => !v.clip && !v.nowrap && v.inFoot) && vt1440.some((v) => v.text.includes(COMBO_A)) && (!lc.both || vt1440.some((v) => v.text.includes(COMBO_A) && v.text.includes(COMBO_B))), JSON.stringify({ vt1440, lc }));
+      await shot(p, 'r2-1440-panel-kombinace');
+      check('1440: tokeny kola 2 (--border #7d84a1, --primary-tint-hover #dce0f4)', await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--border').trim() === '#7d84a1' && s.getPropertyValue('--primary-tint-hover').trim() === '#dce0f4'; })()`));
+      // Sdílet během ukládání: přístupný název = viditelný popisek „Ukládám…“, pak zpět „Sdílet“ (review kroku 1).
+      await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Ranní tramvaj!' }); })()`);
+      await p.click('#share');
+      await waitFor(p, `document.querySelector('#share .lbl').textContent === 'Ukládám…'`);
+      const busy = await p.evaluate(`({ lbl: document.querySelector('#share .lbl').textContent, aria: document.getElementById('share').getAttribute('aria-label') })`);
+      await p.evaluate('window.__go()');
+      await p.waitForSelector('dialog.share-dialog[open]');
+      const idle = await p.evaluate(`document.getElementById('share').getAttribute('aria-label')`);
+      check('Sdílet při ukládání: aria-label „Ukládám…“ jako popisek, potom zase „Sdílet“', busy.lbl === 'Ukládám…' && busy.aria === 'Ukládám…' && idle === 'Sdílet', JSON.stringify({ busy, idle }));
+      await p.keyboard.press('Escape');
       check('1440: bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
 
@@ -211,7 +269,50 @@ module.exports = async function smokeDesign(t) {
         head.title >= 100 && head.share <= head.vw && head.h === 56, JSON.stringify(head));
       const tab = await p.evaluate(`[...document.querySelectorAll('.bottom-bar button')].map((b) => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), svg: !!b.querySelector('svg.ico'), t: b.textContent }; })`);
       check(width + ' px: tab bar = ikona + popisek, výška 52', tab.length === 3 && tab.every((b) => b.svg && b.h >= 52) && tab.map((b) => b.t).join() === 'Psaní,Oblíbené,Čtení', JSON.stringify(tab));
+      const chainPad = await p.evaluate(`[...document.querySelectorAll('#editor .line .chain')].filter((e) => e.textContent.trim()).map((e) => getComputedStyle(e).paddingRight)`);
+      check(width + ' px: ⛓N bez paddingu vpravo (oddělení od ⋯ dělá mezera řádku)', chainPad.length > 0 && chainPad.every((x) => x === '0px'), JSON.stringify(chainPad));
+      if (width === 390) {
+        // Úložiště na telefonu: Připojit GitHub přes celou šířku jako ostatní tlačítka (D7).
+        await p.click('#lib-toggle');
+        await waitFor(p, `document.body.classList.contains('lib-open')`);
+        await p.waitForTimeout(300);
+        await p.click('#library .lib-storage');
+        await p.waitForSelector('dialog.storage-dialog[open]');
+        const gh = await p.evaluate(`(() => { const b = document.querySelector('dialog.storage-dialog .gh-start'); const ref = document.querySelector('dialog.storage-dialog .dialog-buttons button'); const r = b.getBoundingClientRect(), q = ref.getBoundingClientRect(); return { w: Math.round(r.width), ref: Math.round(q.width), h: Math.round(r.height) }; })()`);
+        check('390 px Úložiště: Připojit GitHub přes celou šířku (jako Hotovo), 44 px', Math.abs(gh.w - gh.ref) <= 1 && gh.h >= 44, JSON.stringify(gh));
+        await shot(p, 'r2-390-uloziste');
+        await p.keyboard.press('Escape');
+      }
       check(width + ' px: bez chyb konzole', errors.length === 0, errors.join(' | '));
+    }
+
+    // ---------- 24d. iPad s dotykem 768 a 1024: názvy kombinací v kartě varianty, čipy v jednom řádku ----------
+    for (const vp of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
+      const { page: p, errors } = await page({ viewport: vp, isMobile: true, hasTouch: true });
+      const lc = await longCombos(p);
+      const lid = lc.both || (await p.evaluate(`[...document.querySelectorAll('#editor .line')].find((l) => (l.querySelector('.chain') || { textContent: '' }).textContent.trim()).dataset.line`));
+      await p.evaluate(`[...document.querySelectorAll('#editor .line')].find((l) => l.dataset.line === ${JSON.stringify(lid)}).querySelector('.count').click()`);
+      await waitFor(p, `!!document.querySelector('#panel .vtags-text')`);
+      await p.waitForTimeout(200);
+      const vt = await vtagsState(p);
+      check(vp.width + ' s dotykem: názvy kombinací v kartě varianty celé (zalomené, bez ořezu uprostřed slova)' + (lc.both ? ', obě kombinace jedné varianty' : ''),
+        vt.length > 0 && vt.every((v) => !v.clip && !v.nowrap && v.inFoot) && vt.some((v) => v.text.includes(COMBO_A) || v.text.includes(COMBO_B)) && (!lc.both || vt.some((v) => v.text.includes(COMBO_A) && v.text.includes(COMBO_B))), JSON.stringify({ vt, lc }));
+      const head = await p.evaluate(`(() => {
+        const hd = document.querySelector('#editor .part-head'); const t = hd.querySelector('.part-title').getBoundingClientRect(); const chips = [...hd.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect());
+        const sel = hd.querySelector('.select-part'); const sr = sel && sel.offsetParent ? sel.getBoundingClientRect() : null;
+        return { chips: chips.length, oneRow: chips.every((c) => Math.abs(c.top - chips[0].top) < 1), below: chips.every((c) => c.top >= t.bottom - 1), sel: sr ? Math.abs((sr.top + sr.bottom) / 2 - (t.top + t.bottom) / 2) < 4 : true, scroll: getComputedStyle(hd.querySelector('.chips')).overflowX };
+      })()`);
+      check(vp.width + ' s dotykem: čipy kombinací v jednom posuvném řádku pod názvem části, Vybrat část v řádku s názvem (2 řádky)',
+        head.chips >= 2 && head.oneRow && head.below && head.sel && head.scroll === 'auto', JSON.stringify(head));
+      const gap = await p.evaluate(`(() => {
+        const inp = document.querySelector('#editor .part-title'); const cs = getComputedStyle(inp);
+        const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; c.letterSpacing = cs.letterSpacing;
+        const end = inp.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + c.measureText(inp.value.toUpperCase()).width;
+        return Math.round(document.querySelector('#editor .part-menu svg').getBoundingClientRect().left - end);
+      })()`);
+      check(vp.width + ' s dotykem: ⌄ hned za názvem části (mezera 2–10 px)', gap >= 2 && gap <= 10, String(gap));
+      await shot(p, 'r2-ipad-dotyk-' + vp.width);
+      check(vp.width + ' s dotykem: bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
   } finally {
     for (const c of contexts) await c.close().catch(() => {});
