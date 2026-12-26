@@ -213,7 +213,7 @@
                     },
                     "lines": {
                       "type": "array",
-                      "maxItems": 500,
+                      "maxItems": 5000,
                       "items": {
                         "type": "string",
                         "maxLength": 2000

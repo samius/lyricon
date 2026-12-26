@@ -215,6 +215,14 @@ test('hash se nemění přepnutím pohledu (ui), id ani časem; mění se obsahe
   assert.notEqual(await LC.sync.contentHash(run(s, { type: 'setText', variant: s.r[s.p[0].r[0]].m, x: 'x' }).song), h);
 });
 
+test('schéma addPart: lines nejvýš L.lines řádků', () => {
+  const variants = A.get('lyricon_edit_song').inputSchema.properties.ops.items.oneOf;
+  const add = variants.find((v) => JSON.stringify(v.properties.type).includes('"addPart"'));
+  assert.equal(add.properties.lines.maxItems, LC.util.LIMITS.lines);
+});
+
+// --- vytvoření ----------------------------------------------------------------------------
+
 test('create_song: stejný výsledek jako vložení textu v UI, nové UUID, štítky sjednocené s knihovnou', async () => {
   const other = { ...song('aaaaaaaaaa'), g: ['Hotovo'] };
   const env = setup([other]);

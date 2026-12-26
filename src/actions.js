@@ -91,7 +91,7 @@
   const OPS = {
     setTitle: { d: 'Rename the song.', p: { t: str(L.title) }, r: ['t'] },
     setSongNote: { d: 'Set the song note (empty = remove).', p: { n: str(L.note), b: INITIALS }, r: ['n'] },
-    addPart: { d: 'Add a part (verse, chorus…). Without lines it gets one empty line.', p: { index: INDEX, t: str(L.title), lines: { type: 'array', maxItems: L.parts, items: str(L.lineText) } }, r: [] },
+    addPart: { d: 'Add a part (verse, chorus…). Without lines it gets one empty line.', p: { index: INDEX, t: str(L.title), lines: { type: 'array', maxItems: L.lines, items: str(L.lineText) } }, r: [] },
     renamePart: { d: 'Rename a part.', p: { part: ID, t: str(L.title) }, r: ['part', 't'] },
     movePart: { d: 'Move a part to a new position.', p: { part: ID, index: INDEX }, r: ['part', 'index'] },
     deletePart: { d: 'Delete a part with its lines.', p: { part: ID }, r: ['part'] },
