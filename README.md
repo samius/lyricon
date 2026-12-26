@@ -343,6 +343,10 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
   synchronizace), každý zápis chce `baseHash`; otevřená píseň se mění přes `ctx.editor.apply` (jeden krok
   Zpět „Úprava od AI“), jiná přes `store.replace` (compare-and-swap). Po změně akcí `npm run mcp:tools`
   přegeneruje `mcp/tools.json` (statická kopie pro most; `npm test` hlídá shodu).
+- **TODO krok 3 (napojení skutečného editoru, review v1.2 kroku 1)**: `store.replace` po zápisu volá
+  `known.set(id, url)`. Když uživatel tutéž píseň otevře v editoru během `await` kódování v `replace`,
+  přepíše se tím `known` otevřené písně (CAS editoru) adresou zápisu akce. Při napojení akcí na editor
+  ošetřit (např. `known` měnit jen pro neotevřenou píseň, nebo po zápisu otevřenou píseň načíst znovu).
 - **Štítky (`src/tags.js`)**: všechna pravidla na jednom místě – čištění (mezery, úvodní `#`, čárka),
   30 znaků / 10 na píseň, porovnání bez velikosti písmen (diakritika se rozlišuje), hledání bez diakritiky,
   zobrazovaný tvar v knihovně (nejčastější), filtr A zároveň. Ukládá je op `setTags`.
