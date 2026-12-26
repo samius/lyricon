@@ -477,6 +477,27 @@ test('delete_song: bez potvrzovacího háčku nikdy nesmaže; změna během potv
   assert.equal(asked, 1, 'se starým hashem se uživatele vůbec neptá');
 });
 
+test('delete_song: záznam změněný jinou kartou během druhé kontroly otisku → stale, nesmaže', async () => {
+  const s = song('aaaaaaaaaa');
+  const deleted = [];
+  const env = setup([s], { confirm: async () => 'yes', sync: { markDeleted: (id) => deleted.push(id) } });
+  const { hash } = await ok(env.call('lyricon_get_song', { id: s.id }));
+  // Stejný obsah, jiná URL (jiná karta uložila píseň znovu s jiným u) – otisk se nezmění.
+  const other = LC.codec.withFragment(HREF, LC.codec.encodeSync({ ...s, u: s.u + 5 }));
+  assert.notEqual(other, env.storage.getItem(SONG + s.id));
+  let calls = 0;
+  env.ctx.hash = async (x) => {
+    const h = await LC.sync.contentHash(x);
+    // 1. volání = první kontrola, 2. = po potvrzení; během něj zapíše jiná karta.
+    if (++calls === 2) env.storage.setItem(SONG + s.id, other);
+    return h;
+  };
+  await fails(env.call('lyricon_delete_song', { id: s.id, baseHash: hash }), 'stale');
+  assert.equal(env.storage.getItem(SONG + s.id), other);
+  assert.deepEqual(deleted, []);
+  assert.deepEqual(env.events, []);
+});
+
 test('delete_song otevřené písně: přes ctx.remove (aplikace), bez něj unsupported', async () => {
   const s = song('aaaaaaaaaa');
   const env = setup([s], { editor: fakeEditor(s), confirm: async () => 'yes' });

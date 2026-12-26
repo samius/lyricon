@@ -634,6 +634,8 @@
         if (ctx.remove) await ctx.remove(input.id, title);
         else if (again.editor) throw new ActionError('unsupported', MSG.unsupported);
         else {
+          // CAS jako store.replace: během await otisku mohla záznam změnit jiná karta.
+          if (ctx.store.urlOf(input.id) !== again.url) throw new ActionError('stale', MSG.stale);
           ctx.store.remove(input.id);
           if (ctx.sync) ctx.sync.markDeleted(input.id, title);
         }
