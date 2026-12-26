@@ -311,7 +311,7 @@ pokrývá `/auth/*`, žádný CORS).
    vrátí přes Setup URL `?gh=installed` a aplikace načte repa (výběr, když jich je víc).
 
 Function kontroluje `Origin` (jen vlastní původ, případně `ALLOWED_ORIGINS`), přijímá jen `POST` JSON do
-4 kB, nic neloguje, žádné cookies; odpovědi mají `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+4 096 bajtů, nic neloguje, žádné cookies; odpovědi mají `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` (`_headers` na Functions neplatí). Volitelně omezí počet požadavků přes
 Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je na Cloudflare, ne v repu).
 
@@ -347,8 +347,15 @@ App ID ani private key nepotřebujeme (private key negenerovat).
 
   (nebo Pages → lyricon-app → Settings → Variables and Secrets → *Encrypt*). Bez secretu služba odpovídá
   `500 {"error":"config"}` a aplikace ukáže „Přihlášení přes GitHub teď nefunguje…“ s odkazem na vlastní token.
-- Volitelné proměnné: `GITHUB_CLIENT_ID` (Function pak odmítne jiné Client ID než to z `config.js`),
-  `ALLOWED_ORIGINS` (další původy oddělené čárkou, jinak jen vlastní).
+- **Client ID (povinné):** proměnná `GITHUB_CLIENT_ID` = `Iv23lidGZ0biYMlJsvVW` (stejné jako v `config.js`,
+  není tajné, stačí obyčejná proměnná, ne secret). Function pak odmítne požadavek s jiným Client ID (`400 {"error":"config"}`),
+  takže secret aplikace nejde použít pro cizí Client ID. Bez ní by služba přijala jakékoli Client ID.
+  Nastavení: Pages → lyricon-app → Settings → Variables and Secrets → *Add* → typ *Text*, prostředí
+  *Production*, název `GITHUB_CLIENT_ID`. Po změně proměnných nasadit znovu (platí až pro nové nasazení).
+- Volitelná proměnná: `ALLOWED_ORIGINS` (další původy oddělené čárkou, jinak jen vlastní).
+- **Logy:** pro projekt `lyricon-app` **nezapínat Logpush ani Workers Logs** (ani *Real-time logs* na
+  delší dobu). Callback `/auth/github/callback?code=…&state=…` nese v URL jednorázový kód z GitHubu
+  a log požadavků by ho uložil. Služba sama nic neloguje (žádné `console.*`).
 - Nasazení: jako kap. 5 (workflow po merge do `main`, nebo ručně z kořene repa). Function nemá závislosti,
   wrangler ji sestaví sám.
 - Kontrola po nasazení:
@@ -366,7 +373,8 @@ App ID ani private key nepotřebujeme (private key negenerovat).
   `config.js` dej svoje `clientId`, `appSlug` a `origins: ['https://<tvoje-doména>']`, spusť `npm run sw`
   a commitni. Nasaď na Cloudflare Pages podle kap. 5 (z kořene repa, s `functions/`) a nastav vlastní
   secret `GITHUB_CLIENT_SECRET`. Na jiném hostingu stačí obsloužit `/auth/github/*` funkcí
-  `handle(request, env)` z `server/github-auth.mjs` (standardní `Request`/`Response`, `fetch`).
+  `handle(request, env)` z `server/github-auth.mjs` (standardní `Request`/`Response`, `fetch`). I tam nastav
+  `GITHUB_CLIENT_ID` (kap. 6.3) a nelogovat adresy `/auth/github/callback`.
 
 ### 6.5 Ruční kontrola B – skutečný GitHub (po nasazení)
 

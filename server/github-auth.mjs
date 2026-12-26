@@ -17,8 +17,8 @@
 // Kontroly: Origin = původ služby (nebo ALLOWED_ORIGINS), JSON do 4 096 bajtů, formáty, client_id podle
 // GITHUB_CLIENT_ID (je-li nastavené), redirect_uri = <původ>/auth/github/callback (přesně ten, který
 // aplikace poslala GitHubu), timeout 10 s, volitelný Rate Limiting binding AUTH_RATE_LIMIT.
-// Proměnné prostředí: GITHUB_CLIENT_SECRET (Pages secret, povinné), GITHUB_CLIENT_ID (volitelné –
-// zdrojem Client ID je config.js aplikace, která ho posílá), ALLOWED_ORIGINS (volitelné, čárkami).
+// Proměnné prostředí: GITHUB_CLIENT_SECRET (Pages secret, povinné), GITHUB_CLIENT_ID (nastavit vždy,
+// DEPLOY.md 6.3 – bez ní služba přijme jakékoli Client ID z config.js aplikace), ALLOWED_ORIGINS (volitelné, čárkami).
 
 export const CALLBACK_PATH = '/auth/github/callback';
 const TOKEN_URL = 'https://github.com/login/oauth/access_token';
