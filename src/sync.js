@@ -23,6 +23,8 @@
 //  - Dva průchody naráz: v jedné instanci se sdílí běžící průchod; mezi kartami zámek Web Locks
 //    (`env.locks` = navigator.locks), druhá karta dostane `busy`. Bez Web Locks se nic neztratí:
 //    zápis k poskytovateli hlídá rev a stejný obsah není konflikt.
+//  - stop() (odpojení): běžící průchod od té chvíle nic nezapíše do localStorage (každý zápis vyhodí
+//    SyncError('stopped')) a skončí; idle() počká, až doběhne.
 // Čistá logika bez DOM a bez sítě, testuje se v Node s falešným poskytovatelem (test/fake-provider.js).
 (function (LC) {
   'use strict';
@@ -244,7 +246,27 @@
    * }} env
    */
   function createSync(env) {
-    const storage = env.storage;
+    /** Zastavený průchod (odpojení, jiné nastavení v jiné kartě) už nic nezapíše. */
+    let stopped = false;
+    const alive = () => {
+      if (stopped) throw new SyncError('stopped');
+    };
+    /** Úložiště, do kterého po stop() nejde zapisovat (zápis vyhodí SyncError('stopped')). @type {StorageLike} */
+    const storage = {
+      getItem: (k) => env.storage.getItem(k),
+      key: (i) => env.storage.key(i),
+      get length() {
+        return env.storage.length;
+      },
+      setItem: (k, v) => {
+        alive();
+        env.storage.setItem(k, v);
+      },
+      removeItem: (k) => {
+        alive();
+        env.storage.removeItem(k);
+      },
+    };
     const provider = env.provider;
     const now = env.now || (() => Date.now());
     const digest = env.digest || defaultDigest();
@@ -278,6 +300,7 @@
 
     /** setItem; plné úložiště ukončí průchod. @param {string} k @param {string} v */
     function setItem(k, v) {
+      alive();
       try {
         storage.setItem(k, v);
       } catch {
@@ -687,6 +710,7 @@
 
         /** @param {string} id @param {() => Promise<void>} fn */
         const guarded = async (id, fn) => {
+          alive();
           try {
             await fn();
           } catch (e) {
@@ -733,6 +757,11 @@
        * @returns {Promise<SyncResult>}
        */
       run(opts = {}) {
+        if (stopped) {
+          const r = emptyResult();
+          r.error = new SyncError('stopped');
+          return Promise.resolve(r);
+        }
         // Potvrzené mazání přes pojistku se nesmí zahodit: počká na běžící průchod a spustí nový.
         if (running) return opts.confirmMassDelete ? running.then(() => self.run(opts)) : running;
         const go = () => pass(opts);
@@ -783,6 +812,7 @@
        * @param {string} id @param {string} [title] název pro zprávu commitu
        */
       markDeleted(id, title) {
+        if (stopped) return;
         const rec = readRecord(id);
         if (!rec) return;
         /** @type {SyncRecord} */
@@ -793,12 +823,24 @@
       },
       /** Vrátit po smazání (před synchronizací). @param {string} id */
       unmarkDeleted(id) {
+        if (stopped) return;
         const rec = readRecord(id);
         if (!rec || !rec.d) return;
         /** @type {SyncRecord} */
         const next = { r: rec.r };
         if (rec.h) next.h = rec.h;
         writeRecord(id, next);
+      },
+      /**
+       * Zastavit (odpojení): běžící průchod od teď nic nezapíše do úložiště ani nepošle dál
+       * (skončí s chybou 'stopped'), další run() nic nedělá. Na doběhnutí počká idle().
+       */
+      stop() {
+        stopped = true;
+      },
+      /** Doběhl průchod této instance? (Promise se splní, až žádný neběží.) */
+      idle() {
+        return running ? running.then(() => {}, () => {}) : Promise.resolve();
       },
       /** Otisk písně (pro testy a UI). @param {Song} song */
       fingerprint,
