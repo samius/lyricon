@@ -464,10 +464,11 @@
        * @param {string} id @param {Song | null} song
        */
       async function derived(id, song) {
-        const text = env.txt ? env.txt(song) : null;
-        if (text === null) return;
         const p = 'txt/' + id + '.txt';
         try {
+          // I chyba převodu na text (env.txt) jen spolkne – píseň už je odeslaná.
+          const text = env.txt ? env.txt(song) : null;
+          if (text === null) return;
           if (song) {
             if (provider.writeDerived) await provider.writeDerived(p, text, message(song));
           } else if (provider.removeDerived) await provider.removeDerived(p, 'lyricon: smazáno – ' + id);
