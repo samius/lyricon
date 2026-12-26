@@ -786,6 +786,7 @@ body.marking .layout { padding-bottom: 96px; }
 .ai-code-input.bad { border-color: var(--err); }
 .ai-status { min-height: 1.5em; margin: 4px 0; color: var(--muted); font-size: 14px; }
 .ai-error { background: var(--err-bg); border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px; font-size: 14px; }
+.ai-error code.nowrap { white-space: nowrap; font: 13px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, 0.05); padding: 0 3px; border-radius: 4px; }
 .ai-error button { margin-left: 8px; }
 .ai-ok { font-weight: 600; color: var(--main); font-size: 17px; }
 .ai-warn { background: var(--warn-bg); border-radius: 8px; padding: 8px 10px; font-size: 14px; }

@@ -296,9 +296,10 @@
         }
       });
       btn.addEventListener('click', () => void submit());
-      /** @param {string} title @param {string} text @param {{ label: string, run: () => void }[]} [actions] */
+      /** @param {string} title @param {string | Node[]} text @param {{ label: string, run: () => void }[]} [actions] */
       const showError = (title, text, actions = []) => {
-        err.replaceChildren(h('strong', { text: title }), document.createTextNode(' ' + text), ...actions.map((a) => h('button', { type: 'button', text: a.label, onclick: a.run })));
+        const body = typeof text === 'string' ? [document.createTextNode(' ' + text)] : [document.createTextNode(' '), ...text];
+        err.replaceChildren(h('strong', { text: title }), ...body, ...actions.map((a) => h('button', { type: 'button', text: a.label, onclick: a.run })));
         err.classList.remove('hidden');
       };
       async function submit() {
@@ -351,10 +352,14 @@
             showError('lyricon-mcp neodpovídá.', 'Restartuj Claude (nebo konverzaci v Claude Code) a zkus to znovu.', [retry]);
             break;
           default:
-            showError('lyricon-mcp na tomto počítači neběží.',
-              'Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
-              // U+2060 (word joiner): přepínač se nezalomí za spojovníkem.
-              ' Na vlastní adrese lyriconu ho spusť s -\u2060-\u2060allow-\u2060origin ' + (origin || 'https://tvoje-adresa.cz') + ' (návod, bod „Vlastní instalace“).');
+            // Přepínač v <code> s white-space: nowrap (nezalomí se za spojovníkem) a bez neviditelných
+            // znaků, aby šel zkopírovat a vložit do příkazu (review v1.2).
+            showError('lyricon-mcp na tomto počítači neběží.', [
+              document.createTextNode('Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
+                ' Na vlastní adrese lyriconu ho spusť s '),
+              h('code', { className: 'nowrap', text: '--allow-origin ' + (origin || 'https://tvoje-adresa.cz') }),
+              document.createTextNode(' (návod, bod „Vlastní instalace“).'),
+            ]);
             /** @type {HTMLDetailsElement} */ (install).open = true;
         }
         input.focus();

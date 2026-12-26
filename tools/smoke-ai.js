@@ -83,10 +83,10 @@ module.exports = async function smokeAi(t) {
     // Most neběží: chyba „neběží“ a rozbalený návod.
     await pairViaDialog(page, CODE);
     await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
-    const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent.replace(/\\u2060/g, ''), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
+    const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, code: (() => { const c = document.querySelector('dialog.ai-dialog .ai-error code'); return c ? [c.textContent, getComputedStyle(c).whiteSpace] : null; })(), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
     check('AI: most neběží → „lyricon-mcp na tomto počítači neběží“, návod rozbalený, role=alert, fokus v poli',
       /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k lyriconu“/.test(notRunning.err) &&
-      /Na vlastní adrese lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
+      /Na vlastní adrese lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && notRunning.code && notRunning.code[0] === '--allow-origin https://tvoje-adresa.cz' && notRunning.code[1] === 'nowrap' && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
     const guide = await page.evaluate(`document.querySelector('dialog.ai-dialog details.ai-install').textContent`);
     check('AI: návod k instalaci – Node.js 22, Claude Code i Desktop, příkazy ke kopírování', /Node\.js 22/.test(guide) && /claude mcp add --scope user lyricon -- node \/cesta\/k\/lyricon\/mcp\/index\.js/.test(guide) && /claude_desktop_config\.json/.test(guide) && !/Node\.js 20/.test(guide), guide.slice(0, 200));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
