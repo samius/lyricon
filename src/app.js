@@ -3195,6 +3195,8 @@
     // Jen popisek vedle ikony (na iPadu a telefonu je vidět jen ikona, stav nese aria-busy).
     const lbl = $('share').querySelector('.lbl');
     if (lbl) lbl.textContent = text || 'Sdílet';
+    // Přístupný název odpovídá viditelnému popisku („Ukládám…“), jinak by ho aria-label přebil.
+    $('share').setAttribute('aria-label', text || 'Sdílet');
   }
 
   /** „3 200“ – tisíce oddělené pevnou mezerou. @param {number} n */
