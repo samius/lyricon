@@ -106,7 +106,7 @@
    *  (stáhly se zpět); broken = jména souborů, které neprošly validací; skipped = id přeskočená kvůli
    *  souběžné změně; held = id zadržená pojistkou; massDelete = kolik dorovnaných písní
    *  u poskytovatele chybí, když zasáhla pojistka (jinak 0); demo = neodeslané nedotčené ukázkové
-   *  písně; merged = místní kopie „(z odkazu)“ bez záznamu, které jsou stejné jako píseň
+   *  písně; merged = místní kopie „(z odkazu)“ (s příznakem f) bez záznamu, které jsou stejné jako píseň
    *  u poskytovatele (importer.sameSong), takže se neodeslaly a z knihovny zmizely – píseň v ní
    *  zůstává pod původním id (into); badLocal = poškozené místní záznamy (nikdy se neodešlou ani
    *  nepřepíšou, průchod kvůli nim nezůstane nedokončený).
@@ -585,8 +585,10 @@
                 return;
               }
               // Kopie „(z odkazu)“ písně, která u poskytovatele je: o ní se rozhodne až po
-              // dorovnání originálu (stejná = žádný duplikát v úložišti, tech 4.4).
-              if (song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
+              // dorovnání originálu (stejná = žádný duplikát v úložišti, tech 4.4). Jen kopie
+              // s příznakem f (vznikla z odkazu nebo souboru); duplikát ani kopie ze souběhu ho
+              // nemají, takže nikdy nesplynou, ani když mají stejný název a obsah (R1 v1.2).
+              if (song.f && song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
                 later.push({ id, url, song, h });
                 return;
               }

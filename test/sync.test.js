@@ -527,6 +527,24 @@ test('kopie „(z odkazu)“ stejná jako píseň v repu, originál místně jin
   ok(res, { copies: [orig.id], uploaded: [res.copies[0] && res.copies[0].id], merged: ['bbbbbbbbbb>aaaaaaaaaa'] });
 });
 
+test('Duplikát synchronizované písně přejmenovaný zpět na stejný název nesplyne s originálem a odešle se (R1 v1.2)', async () => {
+  const repo = new FakeRepo();
+  const orig = song('aaaaaaaaaa', 'Noční vlak');
+  const d = await synced(repo, orig);
+  // Duplikovat (app.js duplicateSong): nové id, o = původní, bez f; uživatel vrátí název.
+  const dup = { ...orig, id: 'bbbbbbbbbb', o: orig.id, u: orig.u + 5000 };
+  d.put(dup);
+  const res = await d.sync.run();
+  ok(res, { uploaded: [dup.id] });
+  assert.ok(await d.get(dup.id), 'duplikát zůstal v knihovně');
+  assert.ok(repo.text('bbbbbbbbbb.lyricon'), 'duplikát je v repu');
+  // Kopie ze souběhu karet (taky bez f) se stejným názvem a obsahem: totéž.
+  const conc = { ...orig, id: 'cccccccccc', o: orig.id, u: orig.u + 6000 };
+  d.put(conc);
+  ok(await d.sync.run(), { uploaded: [conc.id] });
+  assert.ok(await d.get(conc.id));
+});
+
 // --- smazání a pojistka -----------------------------------------------------------------
 
 test('pojistka hromadného mazání: zmizí víc než polovina (a víc než 3) → místně nic nemazat; po potvrzení smazat', async () => {
