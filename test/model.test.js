@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LC, run, chain, empty, fromText } = require('./helpers.js');
+const { LC, UUID_RE, run, chain, empty, fromText } = require('./helpers.js');
 const { example1, example2 } = require('./examples.js');
 
 const M = LC.model;
@@ -207,6 +207,6 @@ test('createSong: jedna část Sloka 1 s prázdným řádkem', () => {
   assert.equal(s.p.length, 1);
   assert.equal(s.p[0].t, 'Sloka 1');
   assert.equal(LC.model.mainText(s, s.p[0].r[0]), '');
-  assert.match(LC.model.createSong().id, /^[0-9a-z]{10}$/);
+  assert.match(LC.model.createSong().id, UUID_RE);
 });
 

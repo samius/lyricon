@@ -2,7 +2,7 @@
 // Záloha knihovny (tech v1.1 kap. 6, UX 7): formát souboru, rozlišení podle `format`, sloučení bez přepsání.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LC, NOW, run, fromText } = require('./helpers.js');
+const { LC, NOW, UUID_RE, run, fromText } = require('./helpers.js');
 
 const B = LC.backup;
 
@@ -123,6 +123,7 @@ test('sloučení do plné knihovny: stejné přeskočit, nové přidat, jiný ob
   const copy = res.add.find((s) => s.o === 'bbbbbbbbbb');
   assert.ok(copy);
   assert.notEqual(copy.id, 'bbbbbbbbbb');
+  assert.match(copy.id, UUID_RE);
   assert.ok(!library.some((s) => s.id === copy.id));
   assert.equal(copy.t, 'Noční vlak (ze zálohy 26. 12.)');
   assert.deepEqual(res.copyIds, [copy.id]);
@@ -280,6 +281,8 @@ test('obnovení: píseň, kterou jiná karta uložila mezi sloučením a zápise
   const all = await stored(storage);
   const copy = Object.values(all).find((s) => s.o === 'zzzzzzzzzz');
   assert.ok(copy, 'verze ze zálohy je jako kopie');
+  assert.match(Object.keys(all).find((id) => all[id] === copy), UUID_RE, 'kopie při zápisu má nové UUID');
+  assert.match(copy.id, UUID_RE);
   assert.equal(copy.t, 'Zimní (ze zálohy 26. 12.)');
   assert.equal(LC.canon.contentKey(copy), LC.canon.contentKey(fromBackup));
   assert.ok(all.xxxxxxxxxx);

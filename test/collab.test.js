@@ -3,7 +3,7 @@
 // souběh dvou karet – compare-and-swap (plán 4.3), podpis v úložišti jen jako URL.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LC, NOW, run, fromText } = require('./helpers.js');
+const { LC, NOW, UUID_RE, run, fromText } = require('./helpers.js');
 
 const U = LC.util;
 const HREF = 'file:///home/x/lyricon/index.html';
@@ -189,6 +189,7 @@ test('openDecoded: soubor otevře stejnou logikou jako odkaz (nová / stejná / 
   const theirs = run(song, { type: 'setVariantNote', variant: song.r[lines[0]].m, n: 'od spoluautora', b: 'JN' }).song;
   const copy = await store.openDecoded(LC.codec.decodeFile(LC.codec.encodeFile(theirs)));
   assert.equal(copy.kind, 'copy');
+  assert.match(copy.song.id, UUID_RE);
   assert.equal(copy.song.o, song.id);
   assert.equal(copy.song.a[copy.song.r[lines[0]].m].nb, 'JN');
 });
@@ -219,6 +220,7 @@ test('dvě karty (CAS): novější verzi z jiné karty nepřepíše, uloží kop
   const copy = B.conflicts[0].copy;
   assert.equal(B.conflicts[0].from, song.id);
   assert.notEqual(copy.id, song.id);
+  assert.match(copy.id, UUID_RE);
   assert.equal(copy.o, song.id);
   assert.match(copy.t, /^Zkouška \(souběžná úprava \d+\. \d+\.\)$/);
   const savedCopy = (await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song;

@@ -71,6 +71,9 @@ function callerLine() {
   const own = lines.filter((l) => l.includes(__filename));
   return (own[2] || own[own.length - 1] || '').trim().replace(/^at\s+/, '');
 }
+/** Nové ID písně: UUID v4 jako 32 hex znaků (docs/url-format.md kap. 2). */
+const UUID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+
 /** @param {string} name @param {boolean} ok @param {string} [detail] */
 function check(name, ok, detail = '') {
   if (ok) passed++;
@@ -330,6 +333,7 @@ async function main() {
     const sq = await a.evaluate(`getComputedStyle(document.querySelector('.line:not(.multi) .count'), '::before').content`);
     check('řádek s jednou variantou: v okraji žádný čtvereček', sq === 'none' || sq === 'normal', sq);
     const s1 = await a.evaluate('lyriconDebug.song()');
+    check('nová píseň: id je UUID v4 (32 hex znaků)', UUID_RE.test(s1.id), s1.id);
     const l2 = s1.p[0].r[1];
     if (process.env.SMOKE_DEBUG) console.log(JSON.stringify(s1));
     check('dva řádky, druhý se 2 variantami, hlavní beze změny, srdíčko u první',
@@ -402,6 +406,7 @@ async function main() {
     const s3 = await a3.evaluate('lyriconDebug.song()');
     check('vrácený odkaz: nová kopie (nové id, o = původní, název s příponou)',
       s3.id !== s1.id && s3.o === s1.id && s3.f === 1 && /^Noční vlak \(z odkazu \d+\. \d+\.\)$/.test(s3.t), `${s3.id} ${s3.o} ${s3.t}`);
+    check('vrácený odkaz: kopie má nové UUID', UUID_RE.test(s3.id), s3.id);
     check('vrácený odkaz: hláška o kopii', /nová kopie/.test(await a3.textContent('#notice')));
     check('vrácený odkaz: původní píseň v úložišti beze změny',
       (await a3.evaluate(`localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})`)) === origStored);
@@ -774,6 +779,8 @@ async function main() {
       await waitFor(rp, 'lyriconDebug.library().length === 3');
       check('duplikát: lišta „Vytvořena kopie „… (kopie)“.“, kopie se neotevře',
         /Vytvořena kopie „.+ \(kopie\)“\./.test(await rp.textContent('#toast')) && (await rp.evaluate('lyriconDebug.song().id')) === idB, await rp.textContent('#toast'));
+      const dup = await rp.evaluate(`(async () => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('lyricon:song:')) continue; const s = (await LC.codec.decode(localStorage.getItem(k))).song; if (/ \\(kopie\\)$/.test(s.t)) return { id: s.id, o: s.o || null }; } return null; })()`);
+      check('duplikát: nové UUID a v o id původní písně', !!dup && UUID_RE.test(dup.id) && dup.o === idA, JSON.stringify(dup));
       // Smazaná otevřená píseň se přes Zpět v prohlížeči nevrátí jako „z odkazu“.
       await rp.click(`[data-song="${idB}"] .song-menu`);
       await rp.click('.menu button:has-text("Smazat")');
@@ -2022,6 +2029,7 @@ async function main() {
         st2.id !== tId && st2.o === tId && /\(souběžná úprava \d+\. \d+\.\)$/.test(st2.t) && LC_text(st2) === 'společný řádek z karty 2' &&
         /Píseň mezitím změnila jiná karta\. Aby se nic nepřepsalo, změny z této karty jsou uložené jako kopie/.test(await t2.textContent('#notice')) &&
         (await t2.evaluate(`localStorage.getItem('lyricon:song:${st2.id}')`)) !== null, `${st2.id} ${st2.t}`);
+      check('dvě karty: kopie má nové UUID', UUID_RE.test(st2.id), st2.id);
       await shot(t2, 'd29-dve-karty-kopie');
       await typeLine(t2, '!');
       await flushedUrl(t2);
@@ -2597,6 +2605,7 @@ async function main() {
           afterMerge.length === 3 && afterMerge.find((x) => x.id === zimniId).key === zimniBefore && !!copyZ && copyZ.t === `Zimní (ze zálohy ${dm})` &&
           (await content(b)) === zimniBefore && (await b.inputValue('#title')) === 'Zimní', JSON.stringify(afterMerge.map((x) => x.t)));
         check('sloučení: kopie je v knihovně', (await libTitles(b)).includes(`Zimní (ze zálohy ${dm})`));
+        check('sloučení: kopie ze zálohy má nové UUID', !!copyZ && UUID_RE.test(copyZ.id), copyZ && copyZ.id);
         await shot(b, 'z07-slouceno');
         check('file:// záloha: bez chyb konzole', errB.length === 0, errB.join(' | '));
         await ctxB.close();

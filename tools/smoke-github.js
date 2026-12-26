@@ -15,6 +15,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { FakeGitHub } = require('../test/fake-github.js');
 
+/** Nové ID písně: UUID v4 jako 32 hex znaků (docs/url-format.md kap. 2). */
+const UUID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+
 const FULL = 'tomas-pise/lyricon-texty';
 const TOKEN = 'github_pat_11TOMASSMOKE000000000000000000000';
 const TOKEN2 = 'github_pat_11TOMASSMOKENOVY0000000000000000';
@@ -248,6 +251,8 @@ module.exports = async function smokeGithub(t) {
     await waitFor(b, "!document.querySelector('dialog[open]')", 3000);
     check('druhé zařízení: v knihovně všechny 3 písně', (await libTitles(b)).join('|') === 'Jarní|Noční vlak|Zimní', (await libTitles(b)).join('|'));
     await b.click('#library .song-open:has-text("Zimní")');
+    await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
+    const zimniId = await b.evaluate('lyriconDebug.song().id');
     await b.click('.line .text');
     await b.keyboard.press('End');
     await typeLine(b, ' z telefonu');
@@ -276,6 +281,8 @@ module.exports = async function smokeGithub(t) {
     const titlesB = await libTitles(b);
     check('souběh: „1 píseň se změnila na dvou zařízeních – máš obě verze.“, kopie „Zimní (souběžná úprava …)“, editor zůstal u úprav z tohoto zařízení',
       titlesB.length === 4 && titlesB.some((x) => /^Zimní \(souběžná úprava \d+\. \d+\.\)$/.test(x)) && (await songJson(b)).includes('z telefonu B') && /souběžná úprava/.test(await b.inputValue('#title')), titlesB.join('|'));
+    const copyB = await b.evaluate('lyriconDebug.song()');
+    check('souběh: kopie má nové UUID a v o id původní písně', UUID_RE.test(copyB.id) && copyB.o === zimniId && copyB.id !== zimniId, `${copyB.id} o=${copyB.o} ${zimniId}`);
     await shot(b, 'g08-soubeh-kopie');
     await b.click('.line .text');
     await typeLine(b, '!');

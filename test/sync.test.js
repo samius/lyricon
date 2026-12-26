@@ -4,7 +4,7 @@
 // mazání, slučování, obnova do prázdného prohlížeče, dvě zařízení, offline, souběh karet.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LC, NOW, run, fromText } = require('./helpers.js');
+const { LC, NOW, UUID_RE, run, fromText } = require('./helpers.js');
 const { FakeRepo } = require('./fake-provider.js');
 
 const S = LC.sync;
@@ -211,6 +211,7 @@ test('4.1 upravená na obou stranách → konflikt: verze z repa pod původním 
   assert.equal(d.rec(s.id).r, rev);
   const copy = await d.get(copyId);
   assert.equal(copy.n, 'tady');
+  assert.match(copyId, UUID_RE);
   assert.equal(copy.o, s.id);
   assert.equal(copy.t, 'Noční vlak' + COPY_SUFFIX);
   assert.equal(copy.f, undefined);

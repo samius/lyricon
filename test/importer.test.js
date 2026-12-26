@@ -2,7 +2,7 @@
 // Otevření odkazu bez tichého přepsání (plán 4.3, rozhodnutí PM 2) a úložiště jen s URL (plán 4.1, 4.2).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LC, NOW, run, fromText } = require('./helpers.js');
+const { LC, NOW, UUID_RE, run, fromText } = require('./helpers.js');
 
 const I = LC.importer;
 
@@ -37,7 +37,7 @@ test('jiná verze stejné písně → vždy nová kopie, původní beze změny',
   const res = I.resolve([mine], theirs, { now: new Date(2026, 11, 26, 12).getTime(), rng: seq() });
   assert.equal(res.kind, 'copy');
   assert.notEqual(res.song.id, mine.id);
-  assert.match(res.song.id, /^[0-9a-z]{10}$/);
+  assert.match(res.song.id, UUID_RE);
   assert.equal(res.song.o, mine.id);
   assert.equal(res.song.f, 1);
   assert.equal(res.song.t, 'Zkouška (z odkazu 26. 12.)');
