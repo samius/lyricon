@@ -2,10 +2,10 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com ws://127.0.0.1:47815 ws://127.0.0.1:47816 ws://127.0.0.1:47817 ws://127.0.0.1:47818 ws://127.0.0.1:47819; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>lyricon</title>
-<meta name="theme-color" content="#185c53">
+<meta name="theme-color" content="#ffffff">
 <meta name="description" content="Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="./icons/icon-192.png" type="image/png" sizes="192x192">
@@ -43,7 +43,7 @@
 </head>
 <body>
 <header class="top">
-  <button id="lib-toggle" class="icon" type="button" aria-label="Knihovna" title="Knihovna (Ctrl+\)" aria-controls="library" aria-expanded="false">☰</button>
+  <button id="lib-toggle" class="icon" type="button" aria-label="Knihovna" title="Knihovna (Ctrl+\)" aria-controls="library" aria-expanded="false" data-icon="sidebar"></button>
   <span class="brand">lyricon</span>
   <label class="title-wrap"><input id="title" class="title" type="text" placeholder="Bez názvu" aria-label="Název písně" autocomplete="off" spellcheck="false"><span class="pen" aria-hidden="true">✎</span></label>
   <span id="status" class="status" aria-live="polite"></span>
@@ -53,14 +53,16 @@
   <nav class="views" aria-label="Pohled">
     <button type="button" data-view="e" title="Psaní (Alt+1)">Psaní</button><button type="button" data-view="f" title="Oblíbené (Alt+2)">Oblíbené</button><button type="button" data-view="r" title="Čtení (Alt+3)">Čtení</button>
   </nav>
+  <span class="vsep" aria-hidden="true"></span>
   <span class="tools">
-    <button id="undo" class="icon" type="button" title="Zpět (Ctrl+Z)" aria-label="Zpět">↶</button>
-    <button id="redo" class="icon" type="button" title="Znovu (Ctrl+Shift+Z)" aria-label="Znovu">↷</button>
-    <button id="song-note" class="icon" type="button" title="Vzkaz k písni a přehled písně" aria-label="Vzkaz k písni">💬</button>
-    <button id="txt" type="button" title="Stáhnout výsledný text jako TXT">TXT</button>
-    <button id="help" class="icon" type="button" title="Klávesové zkratky (?)" aria-label="Klávesové zkratky">?</button>
+    <button id="undo" class="icon" type="button" title="Zpět (Ctrl+Z)" aria-label="Zpět" data-icon="undo"></button>
+    <button id="redo" class="icon" type="button" title="Znovu (Ctrl+Shift+Z)" aria-label="Znovu" data-icon="redo"></button>
+    <button id="song-note" class="icon" type="button" title="Vzkaz k písni a přehled písně" aria-label="Vzkaz k písni" data-icon="note"></button>
+    <button id="txt" class="icon" type="button" title="Stáhnout výsledný text jako TXT" aria-label="Stáhnout TXT" data-icon="file"></button>
+    <button id="help" class="icon" type="button" title="Klávesové zkratky (?)" aria-label="Klávesové zkratky" data-icon="help"></button>
+    <button id="more-tools" class="icon" type="button" title="Stáhnout TXT, Klávesové zkratky" aria-label="Další akce" aria-haspopup="menu" aria-expanded="false" data-icon="more"></button>
   </span>
-  <button id="share" class="primary" type="button" title="Sdílet píseň odkazem nebo souborem (Ctrl+Shift+S)">Sdílet</button>
+  <button id="share" class="primary" type="button" title="Sdílet píseň odkazem nebo souborem (Ctrl+Shift+S)" aria-label="Sdílet" data-icon="share"><span class="lbl">Sdílet</span></button>
 </header>
 <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
 <div class="layout">
@@ -72,7 +74,7 @@
   <aside id="panel" class="panel" aria-label="Řádek"></aside>
 </div>
 <nav class="bottom-bar" aria-label="Pohled">
-  <button type="button" data-view="e">Psaní</button><button type="button" data-view="f">Oblíbené</button><button type="button" data-view="r">Čtení</button>
+  <button type="button" data-view="e" data-icon="pen"><span class="lbl">Psaní</span></button><button type="button" data-view="f" data-icon="heart"><span class="lbl">Oblíbené</span></button><button type="button" data-view="r" data-icon="book"><span class="lbl">Čtení</span></button>
 </nav>
 <div id="markbar" class="markbar hidden" role="region" aria-label="Označené řádky"></div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

@@ -316,8 +316,11 @@
     // Čtečka: vlastní text stavu (čekání ≠ uloženo v GitHubu, D1), jen místní ukládání podle textu.
     const label = kind === st.kind ? st.label : text.replace(/[☁✓⚠]/g, '').trim();
     el.setAttribute('aria-label', label + (kind === 'error' ? ' – ' + st.title : '') + '. Úložiště a záloha');
-    const icon = kind === 'error' ? '⚠' : kind === 'offline' ? '☁⨯' : '';
-    el.replaceChildren(h('span', { className: 'cloud-text', text }), h('span', { className: 'cloud-icon', 'aria-hidden': 'true', text: icon }));
+    // Ikona místo znaků ☁ ✓ ⚠ (redesign kap. 2): na počítači ikona + text, na iPadu jen ikona,
+    // na telefonu jen offline / chyba (CSS).
+    const icon = kind === 'error' ? 'warn' : kind === 'offline' ? 'cloudoff' : kind === 'ok' ? 'cloudok' : 'cloud';
+    el.dataset.ico = icon;
+    el.replaceChildren(h('span', { className: 'cloud-icon', 'aria-hidden': 'true' }, [LC.dom.icon(icon)]), h('span', { className: 'cloud-text', text: iconless(text) }));
     // Z chyby do offline neříkat „zase ukládá“ (D7).
     if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') {
       announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : kind === 'offline'
@@ -325,6 +328,15 @@
     }
     cloudKind = kind;
   }
+  /**
+   * Text stavu bez znaků ☁ ✓ ⚠ ⨯ – ty teď kreslí ikona vedle (redesign kap. 8). Texty stavů
+   * v ghui.js zůstávají beze změny (popisky, testy logiky).
+   * @param {string} text
+   */
+  function iconless(text) {
+    return text.replace(/[☁✓⚠⨯]/g, '').replace(/\s{2,}/g, ' ').trim();
+  }
+
   /** Oznámení čtečce (aria-live jen při přechodu do chyby a z ní). @param {string} text */
   function announceCloud(text) {
     const live = document.getElementById('cloud-live');
@@ -350,12 +362,13 @@
     }
     const btn = (/** @type {NoticeAction} */ a) => h('button', { type: 'button', className: a.primary ? 'primary' : '', text: a.label, onclick: () => a.run() });
     el.replaceChildren(
+      ...(opts.error ? [LC.dom.icon('warn', 'notice-icon')] : []),
       h('span', { className: 'notice-text', text }),
       ...(opts.actions || []).map(btn),
-      ...(opts.persistent ? [] : [h('button', { type: 'button', className: 'close icon', text: '×', 'aria-label': 'Zavřít lištu', title: 'Zavřít', onclick: () => {
+      ...(opts.persistent ? [] : [h('button', { type: 'button', className: 'close icon', 'aria-label': 'Zavřít lištu', title: 'Zavřít', onclick: () => {
         notice('');
         if (opts.onDismiss) opts.onDismiss();
-      } })]),
+      } }, [LC.dom.icon('x')])]),
       ...(opts.sub || []).map((x) => h('div', { className: 'notice-sub ' + (x.className || '') }, [h('span', { className: 'notice-text', text: x.text }), ...(x.actions || []).map(btn)])),
     );
   }
@@ -642,7 +655,7 @@
         $('editor').replaceChildren(
           renderTags(s),
           ...s.p.map((part, pi) => renderPart(s, part, pi)),
-          h('button', { type: 'button', className: 'add-part', text: '+ Přidat část', onclick: () => addPart() }),
+          h('button', { type: 'button', className: 'add-part', onclick: () => addPart() }, [LC.dom.icon('plus'), h('span', { text: 'Přidat část' })]),
         );
       } else if (w === 'f') renderFavs(s);
       else renderReader(s);
@@ -661,10 +674,10 @@
   /** @param {Song} s @param {Part} part @param {number} pi */
   function renderPart(s, part, pi) {
     const menuBtn = h('button', {
-      type: 'button', className: 'part-menu icon', text: '▾', 'aria-label': 'Možnosti části ' + part.t,
+      type: 'button', className: 'part-menu icon', 'aria-label': 'Možnosti části ' + part.t,
       'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Název, přesun, duplikát, smazání',
       onclick: (/** @type {Event} */ e) => partMenu(/** @type {HTMLElement} */ (e.currentTarget), part.i),
-    });
+    }, [LC.dom.icon('down')]);
     const d = marks(s);
     const allMarked = part.r.every((l) => d.includes(l));
     const chips = M.combos(s).filter((c) => M.comboHome(s, c) === part.i);
@@ -749,15 +762,15 @@
         onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
         onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
       }),
-      h('span', { className: 'mark', text: main.h ? '♥' : '', title: main.h ? 'Používaná varianta se ti líbí' : '', 'aria-hidden': 'true' }),
+      h('span', { className: 'mark', title: main.h ? 'Používaná varianta se ti líbí' : '', 'aria-hidden': 'true' }, main.h ? [LC.dom.icon('heartf')] : []),
       // 💬 = některá varianta řádku má poznámku (UX 3.4); iniciály jen tam, kde je vidět text.
-      h('span', { className: 'note-mark', text: hasNote ? '💬' : '', title: hasNote ? 'Řádek má poznámku' : '', 'aria-hidden': 'true' }),
+      h('span', { className: 'note-mark', title: hasNote ? 'Řádek má poznámku' : '', 'aria-hidden': 'true' }, hasNote ? [LC.dom.icon('note')] : []),
       // ⛓N = řádek je v N kombinacích, zelené, když je některá z nich použitá (UX 3.4).
       h('span', {
         className: 'chain' + (used ? ' on' : ''), 'aria-hidden': 'true',
         title: inCombos.length ? 'Řádek je ' + T.inCombos(inCombos.length) + (used ? ', některá je použitá' : '') : '',
       }, inCombos.length ? [LC.dom.chainIcon(), document.createTextNode(String(inCombos.length))] : []),
-      h('button', { type: 'button', className: 'more icon', text: '⋯', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', onclick: () => openLinePanel(lid) }),
+      h('button', { type: 'button', className: 'more icon', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', onclick: () => openLinePanel(lid) }, [LC.dom.icon('more')]),
     ]);
   }
 
@@ -852,25 +865,28 @@
                 if (!rendering) setTimeout(() => dropFresh(vid), 0);
               },
             }),
-            tags.length ? h('span', { className: 'vtags', title: 'Kombinace s touto variantou' }, [LC.dom.chainIcon(), document.createTextNode(' ' + tags.join(', '))]) : null,
           ]),
-          h('button', {
-            type: 'button', className: 'heart' + (v.h ? ' on' : ''), text: v.h ? '♥' : '♡', 'aria-pressed': v.h ? 'true' : 'false',
-            'aria-label': 'Líbí se mi', title: 'Líbí se mi',
-            onclick: () => act({ type: 'setHeart', variant: vid, h: !v.h }),
-          }),
-          h('button', {
-            type: 'button', className: 'note-btn' + (v.n ? ' on' : ''), text: '💬', 'aria-label': (v.n ? 'Upravit poznámku k variantě ' : 'Poznámka k variantě ') + (k + 1),
-            title: v.n ? 'Upravit poznámku' : 'Přidat poznámku', dataset: { focus: 'note-add:v:' + vid }, 'aria-expanded': String(noteEdit === 'v:' + vid),
-            onclick: () => openNote('v:' + vid),
-          }),
-          n > 1 && h('button', { type: 'button', className: 'del', text: '✕', 'aria-label': 'Smazat variantu ' + (k + 1), title: 'Smazat variantu', onclick: () => deleteVariant(vid) }),
+          // Text varianty přes celou šířku karty, akce v řádku pod ním (redesign kap. 5).
+          h('div', { className: 'vfoot' }, [
+            h('span', { className: 'vtags', title: tags.length ? 'Kombinace s touto variantou' : false }, tags.length ? [LC.dom.chainIcon(), document.createTextNode(' ' + tags.join(', '))] : []),
+            h('button', {
+              type: 'button', className: 'heart' + (v.h ? ' on' : ''), 'aria-pressed': v.h ? 'true' : 'false',
+              'aria-label': 'Líbí se mi', title: 'Líbí se mi',
+              onclick: () => act({ type: 'setHeart', variant: vid, h: !v.h }),
+            }, [LC.dom.icon(v.h ? 'heartf' : 'heart')]),
+            h('button', {
+              type: 'button', className: 'note-btn' + (v.n ? ' on' : ''), 'aria-label': (v.n ? 'Upravit poznámku k variantě ' : 'Poznámka k variantě ') + (k + 1),
+              title: v.n ? 'Upravit poznámku' : 'Přidat poznámku', dataset: { focus: 'note-add:v:' + vid }, 'aria-expanded': String(noteEdit === 'v:' + vid),
+              onclick: () => openNote('v:' + vid),
+            }, [LC.dom.icon('note')]),
+            n > 1 && h('button', { type: 'button', className: 'del', 'aria-label': 'Smazat variantu ' + (k + 1), title: 'Smazat variantu', onclick: () => deleteVariant(vid) }, [LC.dom.icon('x')]),
+          ]),
           // Poznámka přes celou šířku karty (pod textem a tlačítky), ať se editor nemačká.
           noteEdit === 'v:' + vid || v.n ? h('div', { className: 'variant-note' }, [noteBlock(s, 'v:' + vid, v, 'Poznámka k variantě ' + (k + 1))]) : null,
         ]);
       })),
       h('p', { className: 'muted' + (n === 1 ? '' : ' hidden'), text: 'Přidej další znění tohoto řádku a porovnej je.' }),
-      h('button', { type: 'button', className: 'add-variant', text: '+ Přidat variantu', onclick: () => addVariant(lid) }),
+      h('button', { type: 'button', className: 'add-variant', onclick: () => addVariant(lid) }, [LC.dom.icon('plus'), h('span', { text: 'Přidat variantu' })]),
       h('p', { className: 'hint', text: 'Ctrl+Enter přidá variantu, Alt+↑/↓ přepne používanou.' }),
       rhymeBlock(),
       ...comboList(s, M.combosWithLine(s, lid), 'V kombinacích'),
@@ -949,8 +965,8 @@
     const parts = T.assembled(s);
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
-        h('button', { type: 'button', text: 'Kopírovat text', onclick: () => void copyText() }),
-        h('button', { type: 'button', text: 'Stáhnout TXT', onclick: () => downloadTxt() }),
+        h('button', { type: 'button', onclick: () => void copyText() }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
+        h('button', { type: 'button', onclick: () => downloadTxt() }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
       ]),
       h('h1', { className: 'reader-title', text: T.songTitle(s) }),
       ...(parts.length
@@ -991,7 +1007,7 @@
     const n = o.n || '';
     const who = o.nb ? 'Poznámka od ' + o.nb : 'Poznámka';
     const kids = [
-      h('span', { className: 'note-icon', text: '💬', 'aria-hidden': 'true' }),
+      h('span', { className: 'note-icon', 'aria-hidden': 'true' }, [LC.dom.icon('note')]),
       o.nb ? h('span', { className: 'sign-tag', text: o.nb, 'aria-hidden': 'true' }) : null,
       h('span', { className: 'note-text', text: n }),
       h('span', { className: 'sr-only', text: open ? ' – upravit' : '' }),
@@ -1190,7 +1206,7 @@
       h('h1', { className: 'favs-title' }, [h('span', { className: 'favs-label', text: 'Oblíbené' }), document.createTextNode(' · ' + T.songTitle(s))]),
       fav.empty ? null : h('label', { className: 'fav-only' }, [
         h('input', {
-          type: 'checkbox', checked: favOnly, dataset: { focus: 'fav-only' },
+          type: 'checkbox', role: 'switch', checked: favOnly, dataset: { focus: 'fav-only' },
           onchange: (/** @type {Event} */ e) => {
             favOnly = /** @type {HTMLInputElement} */ (e.target).checked;
             try {
@@ -1293,7 +1309,7 @@
   function favHeart(s, vid, lid, what) {
     const on = !!s.a[vid].h;
     return h('button', {
-      type: 'button', className: 'heart' + (on ? ' on' : ''), text: on ? '♥' : '♡', 'aria-pressed': String(on),
+      type: 'button', className: 'heart' + (on ? ' on' : ''), 'aria-pressed': String(on),
       'aria-label': 'Líbí se mi, ' + what, title: on ? 'Odebrat srdíčko' : 'Líbí se mi',
       dataset: { focus: 'fav-heart:' + vid },
       onclick: () => {
@@ -1301,7 +1317,7 @@
         undoToast('Srdíčko odebráno.');
         focusFavFrom(lid);
       },
-    });
+    }, [LC.dom.icon(on ? 'heartf' : 'heart')]);
   }
 
   /**
@@ -1315,7 +1331,7 @@
       h('div', { className: 'combo-head' }, [
         h('span', { className: 'fav-combo-name', text: name }),
         h('button', {
-          type: 'button', className: 'heart on', text: '♥', 'aria-pressed': 'true', dataset: { focus: 'fav-combo-heart:' + c.i },
+          type: 'button', className: 'heart on', 'aria-pressed': 'true', dataset: { focus: 'fav-combo-heart:' + c.i },
           'aria-label': 'Líbí se mi (kombinace ' + name + ')', title: 'Odebrat srdíčko kombinace – nezávislé na srdíčkách řádků',
           onclick: () => {
             if (!act({ type: 'setComboHeart', combo: c.i, h: false })) return;
@@ -1323,7 +1339,7 @@
             // Karta stála v místě prvního řádku kombinace; řádky písně pokračují od něj.
             focusFavFrom(M.comboLines(song(), c)[0] || '');
           },
-        }),
+        }, [LC.dom.icon('heartf')]),
         active
           ? h('span', { className: 'used', text: '✓ Použito' })
           : h('button', {
@@ -1390,9 +1406,9 @@
         // ✦ čtečka nepřečte (aria-label na span ignoruje): skrytý text (UX kontrola štítků 3).
         aiTags.has(k) ? h('span', { className: 'sr-only', text: ', přidala AI' }) : null,
         h('button', {
-          type: 'button', className: 'tag-x', text: '×', 'aria-label': 'Odebrat štítek ' + shownTag, title: 'Odebrat štítek',
+          type: 'button', className: 'tag-x', 'aria-label': 'Odebrat štítek ' + shownTag, title: 'Odebrat štítek',
           dataset: { focus: 'tagx:' + k }, onclick: () => removeTag(i),
-        }),
+        }, [LC.dom.icon('x')]),
       ]);
     }));
     /** @type {HTMLElement | null} */
@@ -1401,13 +1417,13 @@
     else if (tagField) tail = tagCombo(s, lib);
     else {
       tail = h('button', {
-        type: 'button', className: 'tag-add', text: '+ Štítek', dataset: { focus: 'tags:add' },
+        type: 'button', className: 'tag-add', dataset: { focus: 'tags:add' },
         onclick: () => {
           tagField = { text: '', active: -1 };
           render();
           focusKey('tags:input');
         },
-      });
+      }, [LC.dom.icon('plus'), h('span', { text: 'Štítek' })]);
     }
     return h('div', {
       className: 'tags-row',
@@ -1603,17 +1619,17 @@
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
-        h('button', { type: 'button', className: 'icon lib-close', text: '×', 'aria-label': 'Zavřít knihovnu', onclick: () => setLibrary(false) }),
+        h('button', { type: 'button', className: 'icon lib-close', 'aria-label': 'Zavřít knihovnu', onclick: () => setLibrary(false) }, [LC.dom.icon('x')]),
       ]),
       h('button', {
-        type: 'button', className: 'new-song', text: '+ Nová píseň', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        type: 'button', className: 'new-song', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
         onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
           { label: 'Prázdná', run: () => void newSong() },
           { label: 'Vložit text…', run: () => pasteDialog() },
           { label: 'Ukázková píseň', run: () => void openDemo() },
         ], 'Nová píseň'),
-      }),
-      h('button', { type: 'button', className: 'import-song', text: 'Vložit odkaz nebo soubor', onclick: () => importDialog() }),
+      }, [LC.dom.icon('plus'), h('span', { text: 'Nová píseň' }), LC.dom.icon('down', 'chev')]),
+      h('button', { type: 'button', className: 'import-song', onclick: () => importDialog() }, [LC.dom.icon('download'), h('span', { text: 'Vložit odkaz nebo soubor' })]),
       ...(lib.size ? [renderTagFilter(filt)] : []),
       ...(filt.active && !filt.hits.size ? [h('div', { className: 'filter-empty' }, [
         h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
@@ -1646,13 +1662,14 @@
               ]),
             ]),
             h('button', {
-              type: 'button', className: 'song-menu icon', text: '⋯', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+              type: 'button', className: 'song-menu icon', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
               onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
-                { label: 'Přejmenovat', run: () => startRename(x.id) },
-                { label: 'Duplikovat', run: () => void duplicateSong(x.id) },
+                { label: 'Přejmenovat', icon: 'rename', run: () => startRename(x.id) },
+                { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
+                null,
                 { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) },
               ], 'Píseň'),
-            }),
+            }, [LC.dom.icon('more')]),
           ]);
         }))]
         // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru (UX kontrola štítků 1).
@@ -1665,8 +1682,9 @@
         ])]),
       h('div', { className: 'lib-foot' }, [
         h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
-          h('span', { className: 'lib-storage-title', text: foot ? foot.title : '☁ Úložiště a záloha' }),
-          foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: foot.sub }) : null)
+          LC.dom.icon(foot && foot.error ? 'warn' : foot && /✓/.test(foot.title + (foot.sub || '')) ? 'cloudok' : 'cloud', 'lib-storage-icon'),
+          h('span', { className: 'lib-storage-title', text: iconless(foot ? foot.title : '☁ Úložiště a záloha') }),
+          foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: iconless(foot.sub) }) : null)
             : h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
         ]),
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
@@ -1677,13 +1695,13 @@
           onclick: () => void cloud.syncNow(),
         }) : null,
         // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
-        h('button', { type: 'button', className: 'lib-song-note', text: '💬 Vzkaz k písni', onclick: () => {
+        h('button', { type: 'button', className: 'lib-song-note', onclick: () => {
           closeLibraryIfOverlay();
           openSongPanel();
-        } }),
+        } }, [LC.dom.icon('note'), h('span', { text: 'Vzkaz k písni' })]),
         // ✦ Připojit AI (UX MCP 2.1): jen počítač, na telefonu a dotyku skryté v CSS.
         ai.footer(),
-        h('button', { type: 'button', className: 'lib-help', text: 'Klávesové zkratky', onclick: () => helpDialog() }),
+        h('button', { type: 'button', className: 'lib-help', onclick: () => helpDialog() }, [LC.dom.icon('help'), h('span', { text: 'Klávesové zkratky' })]),
       ]),
     );
     if (keep) {
@@ -1706,13 +1724,13 @@
     const label = filt.active ? 'Filtr: ' + names.join(', ') : 'Filtr podle štítků';
     return h('div', { className: 'tag-filter' + (tagFilter.open ? ' open' : '') }, [
       h('button', {
-        type: 'button', className: 'filter-toggle', 'aria-expanded': String(tagFilter.open), 'aria-controls': 'filter-chips',
+        type: 'button', className: 'filter-toggle' + (filt.active ? ' active' : ''), 'aria-expanded': String(tagFilter.open), 'aria-controls': 'filter-chips',
         dataset: { lfocus: 'filter-toggle' }, title: filt.active ? label : '',
         onclick: () => {
           tagFilter.open = !tagFilter.open;
           renderLibrary();
         },
-      }, [h('span', { className: 'filter-label', text: label }), h('span', { className: 'filter-arrow', text: tagFilter.open ? ' ▴' : ' ▾', 'aria-hidden': 'true' })]),
+      }, [filt.active ? null : LC.dom.icon('tag', 'filter-icon'), h('span', { className: 'filter-label', text: label }), h('span', { className: 'filter-arrow', 'aria-hidden': 'true' }, [LC.dom.icon(tagFilter.open ? 'up' : 'down')])]),
       tagFilter.open ? h('div', { className: 'filter-chips', id: 'filter-chips', role: 'group', 'aria-label': 'Štítky ve filtru' }, filt.chips.map((c) => {
         const off = !c.on && c.n === 0;
         return h('button', {
@@ -1724,7 +1742,7 @@
             setFilter(() => tagFilter.toggle(filt, c.key));
           },
         }, [
-          c.on ? h('span', { className: 'filter-check', text: '✓ ', 'aria-hidden': 'true' }) : null,
+          c.on ? h('span', { className: 'filter-check', 'aria-hidden': 'true' }, [LC.dom.icon('check')]) : null,
           h('span', { className: 'filter-name', text: LC.tagui.short(c.tag) }),
           h('span', { className: 'filter-n', text: ' ' + c.n, 'aria-hidden': 'true' }),
         ]);
@@ -2484,7 +2502,7 @@
       ]))),
     ], [
       { label: 'Zrušit' },
-      { label: text.button, primary: true, run: (close) => {
+      { label: text.button, primary: true, danger: true, run: (close) => {
         close();
         if (song() === s) run(aff);
       } },
@@ -2524,7 +2542,7 @@
     const pi = s.p.findIndex((p) => p.i === partId);
     const part = s.p[pi];
     const base = part.t.replace(/\s+\d+$/, '');
-    /** @type {({ label: string, run: () => void, danger?: boolean, current?: boolean } | null)[]} */
+    /** @type {({ label: string, run: () => void, danger?: boolean, current?: boolean, icon?: string } | null)[]} */
     const items = PART_NAMES.map((name) => ({
       label: name, current: base === name,
       run: () => {
@@ -2532,15 +2550,15 @@
       },
     }));
     items.push(
-      { label: 'Vlastní název…', run: () => focusKey('part:' + partId) },
+      { label: 'Vlastní název…', icon: 'rename', run: () => focusKey('part:' + partId) },
       null,
       { label: 'Vybrat část', run: () => markPart(partId) },
-      { label: 'Přidat řádek', run: () => addLine(partId, part.r.length) },
+      { label: 'Přidat řádek', icon: 'plus', run: () => addLine(partId, part.r.length) },
     );
     if (pi > 0) items.push({ label: 'Posunout nahoru', run: () => act({ type: 'movePart', part: partId, index: pi - 1 }) });
     if (pi < s.p.length - 1) items.push({ label: 'Posunout dolů', run: () => act({ type: 'movePart', part: partId, index: pi + 1 }) });
     items.push(
-      { label: 'Duplikovat', run: () => {
+      { label: 'Duplikovat', icon: 'copy', run: () => {
         if (act({ type: 'duplicatePart', part: partId })) toast.show('Část zduplikována.');
       } },
       null,
@@ -2771,7 +2789,7 @@
       onclick: () => (active ? openComboCard(c.i) : applyCombo(c.i)),
       onmouseenter: () => preview(true), onmouseleave: () => preview(false),
       onfocus: () => preview(true), onblur: () => preview(false),
-    }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', text: '♥', 'aria-hidden': 'true' }) : null]);
+    }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', 'aria-hidden': 'true' }, [LC.dom.icon('heartf')]) : null]);
     chipName(el, s, c);
     return el;
   }
@@ -2801,9 +2819,9 @@
         type: 'button', className: 'combo-open', dataset: { combo: c.i }, onclick: () => openComboCard(c.i),
       }, [
         h('span', { className: 'combo-name', text: T.comboName(c) }),
-        c.h ? h('span', { className: 'heart-mark', text: '♥', 'aria-label': 'líbí se mi' }) : null,
+        c.h ? h('span', { className: 'heart-mark', role: 'img', 'aria-label': 'líbí se mi' }, [LC.dom.icon('heartf')]) : null,
         M.isComboActive(s, c) ? h('span', { className: 'used', text: '✓ Použito' }) : null,
-        h('span', { className: 'chev', text: '›', 'aria-hidden': 'true' }),
+        h('span', { className: 'chev', 'aria-hidden': 'true' }, [LC.dom.icon('right')]),
       ])]))),
     ];
   }
@@ -2817,9 +2835,9 @@
     const active = M.isComboActive(s, c);
     const parts = M.partOfLine(s);
     const menuBtn = h('button', {
-      type: 'button', className: 'icon combo-menu', text: '⋯', 'aria-label': 'Možnosti kombinace', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+      type: 'button', className: 'icon combo-menu', 'aria-label': 'Možnosti kombinace', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
       onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
-        { label: 'Přejmenovat', run: () => {
+        { label: 'Přejmenovat', icon: 'rename', run: () => {
           const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="combo-title:' + c.i + '"]'));
           if (el) {
             el.focus();
@@ -2830,7 +2848,7 @@
         null,
         { label: 'Smazat kombinaci', danger: true, run: () => deleteCombo(c.i) },
       ], 'Kombinace ' + T.comboName(c)),
-    });
+    }, [LC.dom.icon('more')]);
     $('panel').replaceChildren(
       h('div', { className: 'panel-head' }, [
         h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
@@ -2861,10 +2879,10 @@
             },
           }),
           h('button', {
-            type: 'button', className: 'heart' + (c.h ? ' on' : ''), text: c.h ? '♥' : '♡', 'aria-pressed': c.h ? 'true' : 'false',
+            type: 'button', className: 'heart' + (c.h ? ' on' : ''), 'aria-pressed': c.h ? 'true' : 'false',
             'aria-label': 'Líbí se mi (kombinace)', title: 'Líbí se mi – nezávislé na srdíčkách řádků',
             onclick: () => act({ type: 'setComboHeart', combo: c.i, h: !c.h }),
-          }),
+          }, [LC.dom.icon(c.h ? 'heartf' : 'heart')]),
           menuBtn,
         ]),
         h('ul', { className: 'combo-rows' }, M.comboLines(s, c).map((lid) => {
@@ -3174,7 +3192,9 @@
 
   /** Popisek tlačítka Sdílet (na chvíli „Ukládám…“). @param {string} [text] */
   function shareLabel(text) {
-    $('share').textContent = text || 'Sdílet';
+    // Jen popisek vedle ikony (na iPadu a telefonu je vidět jen ikona, stav nese aria-busy).
+    const lbl = $('share').querySelector('.lbl');
+    if (lbl) lbl.textContent = text || 'Sdílet';
   }
 
   /** „3 200“ – tisíce oddělené pevnou mezerou. @param {number} n */
@@ -3229,7 +3249,7 @@
       title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor', onclick: () => downloadFile(),
     });
     LC.dom.dialog('Sdílet „' + T.songTitle(s) + '“', [
-      h('p', { className: 'share-warn' }, [h('span', { className: 'warn-icon', text: '⚠', 'aria-hidden': 'true' }), document.createTextNode(' ' + SHARE_WARN)]),
+      h('p', { className: 'share-warn' }, [h('span', { className: 'warn-icon', 'aria-hidden': 'true' }, [LC.dom.icon('warn')]), h('span', { text: SHARE_WARN })]),
       h('div', { className: 'share-row' }, [field, copyBtn]),
       msg,
       h('p', { className: 'muted share-len', text: 'Odkaz má ' + fmtNumber(url.length) + ' ' + (url.length === 1 ? 'znak' : url.length <= 4 ? 'znaky' : 'znaků') + '.' }),
@@ -3831,6 +3851,12 @@
     $('song-note').addEventListener('click', () => openSongPanel());
     $('txt').addEventListener('click', downloadTxt);
     $('help').addEventListener('click', () => helpDialog());
+    // iPad 760–1099 px: TXT a Klávesové zkratky v nabídce ⋯ Další akce (redesign kap. 2).
+    $('more-tools').addEventListener('click', (e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
+      { label: 'Stáhnout TXT', icon: 'file', run: () => downloadTxt() },
+      { label: 'Klávesové zkratky', icon: 'help', run: () => helpDialog() },
+    ], 'Další akce'));
+    LC.dom.hydrateIcons(document);
     $('lib-toggle').addEventListener('click', () => setLibrary(!libraryOpen()));
     $('ai-ind').addEventListener('click', () => ai.openDialog());
     // Pauza psaní pro zápis AI (UX MCP 4.5) a výběr pro Rýmy.

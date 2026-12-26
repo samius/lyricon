@@ -32,7 +32,7 @@
     return el;
   }
 
-  /** @typedef {{ label: string, run: () => void, danger?: boolean, current?: boolean } | null} MenuItem null = oddělovač */
+  /** @typedef {{ label: string, run: () => void, danger?: boolean, current?: boolean, icon?: string } | null} MenuItem null = oddělovač */
 
   /** @type {{ el: HTMLElement, anchor: HTMLElement } | null} */
   let openMenuState = null;
@@ -69,13 +69,12 @@
       if (!it) return h('div', { className: 'menu-sep', role: 'separator' });
       const b = /** @type {HTMLButtonElement} */ (h('button', {
         type: 'button', role: 'menuitem', className: (it.danger ? 'danger' : '') + (it.current ? ' current' : ''),
-        text: it.label,
         onclick: () => {
           closeMenu();
           anchor.focus();
           it.run();
         },
-      }));
+      }, [it.icon || it.danger ? icon(it.icon || 'trash') : null, h('span', { className: 'menu-label', text: it.label })]));
       buttons.push(b);
       return b;
     }));
@@ -109,7 +108,7 @@
   /**
    * Modální dialog (<dialog>): drží fokus, Esc zavře. Vrací prvek dialogu.
    * @param {string} title @param {(Node | null | false)[]} body
-   * @param {{ label: string, run?: (close: () => void) => void, primary?: boolean }[]} buttons
+   * @param {{ label: string, run?: (close: () => void) => void, primary?: boolean, danger?: boolean }[]} buttons
    * @param {{ className?: string, onClose?: () => void }} [opts]
    */
   function dialog(title, body, buttons, opts = {}) {
@@ -120,7 +119,7 @@
       h('h2', { id: titleId, text: title }),
       ...body.filter(/** @returns {b is Node} */ (b) => !!b),
       h('div', { className: 'dialog-buttons' }, buttons.map((b) => h('button', {
-        type: 'button', className: b.primary ? 'primary' : '', text: b.label,
+        type: 'button', className: (b.primary ? 'primary' : '') + (b.danger ? ' danger' : ''), text: b.label,
         onclick: () => (b.run ? b.run(close) : close()),
       }))),
     );
@@ -283,22 +282,87 @@
   const SVG = 'http://www.w3.org/2000/svg';
 
   /**
-   * Ikona článků řetězu (⛓) jako inline SVG v barvě textu: emoji font ji kreslí jako šedé „88“
-   * a „⛓2“ se pak čte jako „882“ (UX kontrola kroku 3). Pro čtečky je skrytá.
+   * Jednotná sada čárových ikon 24×24 (redesign kap. 8, DESIGN.md Ikony): inline SVG v barvě textu,
+   * pro čtečky skryté (popisek nese tlačítko). Tvary jsou konstanty, žádný text od uživatele.
+   * @type {Record<string, string>}
+   */
+  const ICONS = {
+    sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    note: '<path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.3-4A8 8 0 1 1 20 11.5z"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.5"/><path d="M12 17h.01"/>',
+    more: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+    heartf: '<path fill="currentColor" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L11.8 5.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    cloud: '<path d="M17.5 19H8a6 6 0 1 1 5.7-7.9h.3a4.4 4.4 0 0 1 3.5 7.9z"/>',
+    cloudok: '<path d="M17.5 19H8a6 6 0 1 1 5.7-7.9h.3a4.4 4.4 0 0 1 3.5 7.9z"/><path d="m9 14 2 2 3.5-3.5"/>',
+    cloudoff: '<path d="M17.5 19H8a6 6 0 1 1 5.7-7.9h.3a4.4 4.4 0 0 1 3.5 7.9z"/><path d="m10 12 4 4M14 12l-4 4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    up: '<path d="m6 15 6-6 6 6"/>',
+    right: '<path d="m9 6 6 6-6 6"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+    share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><path d="M7 7h.01"/>',
+    file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>',
+    rename: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    ext: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+  };
+
+  /**
+   * Ikona ze sady jako SVG prvek (třída ico + volitelné další). Tvary se skládají přes
+   * createElementNS z konstant výše, ne přes HTML.
+   * @param {string} name @param {string} [cls]
+   * @returns {SVGSVGElement}
+   */
+  function icon(name, cls) {
+    const svg = /** @type {SVGSVGElement} */ (document.createElementNS(SVG, 'svg'));
+    svg.setAttribute('class', 'ico' + (cls ? ' ' + cls : '') + ' ico-' + name);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const re = /<(\w+)\s([^>]*?)\/>/g;
+    let m;
+    while ((m = re.exec(ICONS[name] || ''))) {
+      const el = document.createElementNS(SVG, m[1]);
+      const attr = /([\w-]+)="([^"]*)"/g;
+      let a;
+      while ((a = attr.exec(m[2]))) el.setAttribute(a[1], a[2]);
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+
+  /**
+   * Prvky s data-icon v hlavičce a spodní liště (index.html) dostanou ikonu na začátek.
+   * @param {ParentNode} root
+   */
+  function hydrateIcons(root) {
+    for (const el of root.querySelectorAll('[data-icon]')) {
+      const name = /** @type {HTMLElement} */ (el).dataset.icon || '';
+      if (!el.querySelector('svg.ico')) el.prepend(icon(name));
+    }
+  }
+
+  /**
+   * Ikona článků řetězu (⛓): emoji font ji kreslí jako šedé „88“ a „⛓2“ se pak čte jako „882“
+   * (UX kontrola kroku 3). Teď ikona link ze sady, pro čtečky skrytá.
    * @returns {SVGSVGElement}
    */
   function chainIcon() {
-    const svg = /** @type {SVGSVGElement} */ (document.createElementNS(SVG, 'svg'));
-    svg.setAttribute('class', 'chain-icon');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    for (const d of ['M6.6 9.4l2.8-2.8', 'M7.3 4.7l1.4-1.4a2.6 2.6 0 0 1 3.7 3.7L11 8.4', 'M8.7 11.3l-1.4 1.4a2.6 2.6 0 0 1-3.7-3.7L5 7.6']) {
-      const p = document.createElementNS(SVG, 'path');
-      p.setAttribute('d', d);
-      svg.appendChild(p);
-    }
-    return svg;
+    return icon('link', 'chain-icon');
   }
 
   /** Šířka pole jen podle textu (náhrada CSS field-sizing: content ve Firefoxu a starším Safari). */
@@ -335,7 +399,7 @@
     widthMirror.textContent = '';
   }
 
-  const api = { $, h, openMenu, closeMenu, dialog, createToast, autosize, singleLine, caretEdges, chainIcon, fitWidth };
+  const api = { $, h, openMenu, closeMenu, dialog, createToast, autosize, singleLine, caretEdges, chainIcon, icon, hydrateIcons, fitWidth };
   LC.dom = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
