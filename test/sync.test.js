@@ -86,10 +86,11 @@ async function remoteSong(repo, id) {
 /** Bez chyby a beze změn kromě vyjmenovaných polí. */
 function ok(res, expect = {}) {
   assert.equal(res.error, null, res.error && (res.error.code + ' ' + (res.error.cause && res.error.cause.stack)));
-  const lists = ['downloaded', 'uploaded', 'adopted', 'copies', 'deletedLocal', 'deletedRemote', 'kept', 'restored', 'broken', 'skipped', 'held'];
+  const lists = ['downloaded', 'uploaded', 'adopted', 'copies', 'deletedLocal', 'deletedRemote', 'kept', 'restored', 'broken', 'skipped', 'held', 'merged', 'badLocal'];
   for (const k of lists) {
     if (k in expect) {
       if (k === 'copies') assert.deepEqual(res.copies.map((c) => c.from), expect.copies, k);
+      else if (k === 'merged') assert.deepEqual(res.merged.map((c) => c.id + '>' + c.into), expect.merged, k);
       else assert.deepEqual([...res[k]].sort(), [...expect[k]].sort(), k);
     } else assert.deepEqual(res[k], [], k);
   }
@@ -423,15 +424,106 @@ test('poškozený soubor v repu (nebo s cizím id) → přeskočit a ohlásit, n
   assert.equal(await d.get('cccccccccc'), null);
 });
 
-test('poškozený místní záznam se neodešle ani nepřepíše', async () => {
+test('poškozený místní záznam se neodešle ani nepřepíše; průchod kvůli němu nezůstane nedokončený (review 7)', async () => {
   const repo = new FakeRepo();
   const s = song('aaaaaaaaaa');
   remotePut(repo, s);
   const d = device(repo);
   d.storage.setItem(SONG + s.id, HREF + '#lc1.zpokazene');
   const res = await d.sync.run();
-  ok(res, { skipped: [s.id] });
+  ok(res, { badLocal: [s.id] });
   assert.equal(d.storage.getItem(SONG + s.id), HREF + '#lc1.zpokazene');
+  assert.equal(d.storage.getItem(S.DIRTY_KEY), null);
+  const res2 = await d.sync.run();
+  assert.equal(res2.unchanged, true, 'příště stačí výpis „beze změny“');
+  ok(res2, { badLocal: [s.id] });
+});
+
+test('poškozený soubor se hlásí i při výpisu beze změny a stejná verze se znovu nečte; opravený zmizí (review 3)', async () => {
+  const repo = new FakeRepo();
+  const d = device(repo);
+  repo.put('aaaaaaaaaa.lyricon', 'není json');
+  ok(await d.sync.run(), { broken: ['aaaaaaaaaa.lyricon'] });
+  assert.equal(d.storage.getItem(S.DIRTY_KEY), null, 'poškozený soubor průchod nezablokuje');
+  const reads = d.provider.calls.read;
+  const res2 = await d.sync.run();
+  assert.equal(res2.unchanged, true);
+  ok(res2, { broken: ['aaaaaaaaaa.lyricon'] });
+  // Jiný soubor se změnil → úplný výpis; poškozený ve stejné verzi se nečte znovu.
+  remotePut(repo, song('bbbbbbbbbb'));
+  ok(await d.sync.run(), { broken: ['aaaaaaaaaa.lyricon'], downloaded: ['bbbbbbbbbb'] });
+  assert.equal(d.provider.calls.read, reads + 1, 'čte se jen nová píseň');
+  // Opravený soubor: stáhne se a ze seznamu poškozených zmizí.
+  remotePut(repo, song('aaaaaaaaaa'));
+  ok(await d.sync.run(), { downloaded: ['aaaaaaaaaa'] });
+  assert.equal(d.storage.getItem(S.BROKEN_KEY), null);
+  ok(await d.sync.run());
+});
+
+test('soubor větší než limit se nečte, hlásí se jako poškozený (review 5)', async () => {
+  const repo = new FakeRepo();
+  const d = device(repo);
+  remotePut(repo, song('aaaaaaaaaa'));
+  const provider = { ...d.provider, async list(o) {
+    const l = await d.provider.list(o);
+    if (l.files) l.files = l.files.map((f) => ({ ...f, size: LC.util.LIMITS.fileBytes + 1 }));
+    return l;
+  } };
+  const big = device(repo, { storage: d.storage, provider });
+  ok(await big.sync.run(), { broken: ['aaaaaaaaaa.lyricon'] });
+  assert.equal(d.provider.calls.read, 0);
+});
+
+test('opakovaný souběh při zápisu (409 pořád dokola) → píseň přeskočit, žádná chyba s interním kódem (review 6)', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const d = await synced(repo, s);
+  d.put(edit(s, 'tady'));
+  // Poskytovatel každý zápis odmítne jako souběh (někdo zapisuje pořád dokola).
+  const provider = { ...d.provider, async write() {
+    throw new S.SyncError('conflict', { status: 409 });
+  } };
+  const busy = device(repo, { storage: d.storage, provider });
+  const res = await busy.sync.run();
+  assert.equal(res.error, null);
+  assert.ok(res.skipped.length >= 1, JSON.stringify(res.skipped));
+  assert.notEqual(d.storage.getItem(S.DIRTY_KEY), null, 'příště úplný výpis');
+});
+
+test('slučování: kopie „(z odkazu)“ stejná jako píseň v repu se neodešle jako duplikát a splyne s ní; jiná kopie se odešle (review 4)', async () => {
+  const repo = new FakeRepo();
+  const orig = song('aaaaaaaaaa', 'Noční vlak');
+  const v2 = edit(orig, 'v2');
+  remotePut(repo, v2);
+  const d = device(repo);
+  d.put(orig); // stará verze pod původním id
+  const same = { ...v2, id: 'bbbbbbbbbb', o: orig.id, f: 1, t: LC.importer.copyTitle(v2.t, NOW) };
+  const other = { ...edit(orig, 'jiná'), id: 'cccccccccc', o: orig.id, f: 1, t: LC.importer.copyTitle(v2.t, NOW) };
+  d.put(same);
+  d.put(other);
+  d.storage.setItem(LC.store.LAST_KEY, d.storage.getItem(SONG + same.id));
+  const res = await d.sync.run();
+  ok(res, { copies: [orig.id], uploaded: [res.copies[0] && res.copies[0].id, other.id], merged: ['bbbbbbbbbb>aaaaaaaaaa'] });
+  const local = await d.songs();
+  assert.equal(local.bbbbbbbbbb, undefined, 'stejná kopie zmizela');
+  assert.equal(LC.canon.contentKey(local.aaaaaaaaaa), LC.canon.contentKey(v2), 'obsah je v knihovně pod původním id');
+  assert.ok(local.cccccccccc, 'jiná kopie zůstala');
+  assert.equal(repo.text('bbbbbbbbbb.lyricon'), undefined, 'žádný duplikát v repu');
+  assert.equal(d.storage.getItem(LC.store.LAST_KEY), d.storage.getItem(SONG + orig.id), 'lyricon:last ukazuje na originál');
+  ok(await d.sync.run());
+  assert.equal(await d.sync.pending(), 0);
+});
+
+test('kopie „(z odkazu)“ stejná jako píseň v repu, originál místně jiný → konflikt, kopie i tak splyne s verzí z repa', async () => {
+  const repo = new FakeRepo();
+  const orig = song('aaaaaaaaaa', 'Noční vlak');
+  const v2 = edit(orig, 'v2');
+  remotePut(repo, v2);
+  const d = device(repo);
+  d.put(edit(orig, 'tady'));
+  d.put({ ...v2, id: 'bbbbbbbbbb', o: orig.id, f: 1, t: LC.importer.copyTitle(v2.t, NOW) });
+  const res = await d.sync.run();
+  ok(res, { copies: [orig.id], uploaded: [res.copies[0] && res.copies[0].id], merged: ['bbbbbbbbbb>aaaaaaaaaa'] });
 });
 
 // --- smazání a pojistka -----------------------------------------------------------------
@@ -723,6 +815,20 @@ test('Web Locks: druhá karta během průchodu dostane busy; v jedné kartě se 
   assert.equal(await p1b, r1);
   ok(r1, { uploaded: ['aaaaaaaaaa'] });
   assert.equal((await t2.sync.run()).busy, false);
+});
+
+test('potvrzení hromadného mazání během běžícího průchodu se nezahodí: po něm proběhne nový (review 1)', async () => {
+  const repo = new FakeRepo();
+  const ids = ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc', 'dddddddddd', 'eeeeeeeeee'];
+  const d = await synced(repo, ...ids.map((id) => song(id)));
+  for (const id of ids.slice(0, 4)) repo.del(S.fileName(id));
+  const p1 = d.sync.run();
+  const p2 = d.sync.run({ confirmMassDelete: true });
+  const r1 = await p1;
+  assert.equal(r1.massDelete, 4);
+  const r2 = await p2;
+  assert.notEqual(r2, r1);
+  ok(r2, { deletedLocal: ids.slice(0, 4) });
 });
 
 test('bez Web Locks: dva průchody ve dvou kartách naráz nic neztratí, nezdvojí ani dočasně nesmažou (různá prokládání)', async () => {

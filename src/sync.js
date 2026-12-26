@@ -13,6 +13,8 @@
 //    (repo, větev, složka) je zahodí a začíná se slučováním: nikdy „co tam chybí, smaž“.
 //  - `lyricon:sync-dirty` je nastavený od začátku průchodu do jeho čistého konce. Nedokončený průchod
 //    (výpadek, zavřená karta, přeskočená píseň) tak příště vynutí úplný výpis místo „beze změny“.
+//  - `lyricon:sync-broken` = {jméno souboru: rev} poškozených souborů z posledního úplného výpisu:
+//    při „beze změny“ se hlásí dál (UI je ukazuje trvale) a stejná verze se znovu nečte.
 //  - Rozhodnutí po písních podle tabulky 4.1; konflikt = kopie „… (souběžná úprava 26. 12.)“, verze
 //    poskytovatele zůstává pod původním id (4.2); úprava vyhrává nad smazáním; pojistka hromadného
 //    mazání (4.3); slučování bez záznamů nic nemaže (4.4).
@@ -31,6 +33,7 @@
   const REC_PREFIX = 'lyricon:sync:';
   const OF_KEY = 'lyricon:sync-of';
   const DIRTY_KEY = 'lyricon:sync-dirty';
+  const BROKEN_KEY = 'lyricon:sync-broken';
   const LOCK_NAME = 'lyricon-sync';
   const EXT = '.lyricon';
   const NAME_RE = /^([0-9a-z]{6,32})\.lyricon$/;
@@ -59,15 +62,25 @@
    * `id()` se musí změnit, kdykoli se změní, které soubory úložiště znamená (repo, větev, složka).
    * `list({ fresh: true })` nesmí odpovědět „beze změny“. `write` s `baseRev`, který neplatí (null =
    * soubor nesmí existovat), a `remove` se starým rev vyhodí SyncError('conflict'); `remove`
-   * neexistujícího souboru je v pořádku.
+   * neexistujícího souboru je v pořádku. `size` = velikost souboru v bajtech (větší než
+   * LIMITS.fileBytes se nečte, hlásí se jako poškozený).
+   * **Poskytovatel vyhazuje jen SyncError** (síťová chyba, TypeError z fetch = `gh-offline`). Jiná
+   * výjimka je chyba programu a průchod ji ohlásí jako `gh-server`.
+   * Odvozené soubory (volitelný čitelný TXT vedle písně, tech kap. 2) = nepovinné metody
+   * `writeDerived(path, text, message)` (přepíše bez kontroly verze, soubor se nikdy nečte) a
+   * `removeDerived(path, message)`; `path` je relativní ke kořeni složky poskytovatele (`txt/<id>.txt`),
+   * ne ke složce písní. Volá je synchronizace (háček nezávislý na poskytovateli) po odeslání / smazání
+   * písně; poskytovatel bez nich TXT neumí. Zatím je nikdo nevolá (krok 4).
    * @typedef {{
    *   kind: string,
    *   id(): string,
-   *   check(): Promise<void>,
+   *   check(): Promise<unknown>,
    *   list(opts?: { fresh?: boolean }): Promise<{ changed: boolean, files?: { name: string, rev: string, size?: number }[] }>,
    *   read(name: string, rev: string): Promise<string>,
    *   write(name: string, text: string, baseRev: string | null, message: string): Promise<{ rev: string }>,
    *   remove(name: string, baseRev: string, message: string): Promise<void>,
+   *   writeDerived?(path: string, text: string, message: string): Promise<void>,
+   *   removeDerived?(path: string, message: string): Promise<void>,
    * }} Provider
    *
    * @typedef {{ r: string, h?: string, d?: 1, t?: string }} SyncRecord
@@ -81,6 +94,7 @@
    *   copies: { id: string, from: string }[],
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
+   *   merged: { id: string, into: string }[], badLocal: string[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -88,9 +102,12 @@
    *  smazané jinde, tady bez změn; deletedRemote = čekající smazání provedené u poskytovatele; kept =
    *  smazané jinde, ale tady upravené (vrátily se); restored = smazané tady, ale jinde upravené
    *  (stáhly se zpět); broken = jména souborů, které neprošly validací; skipped = id přeskočená kvůli
-   *  souběžné změně nebo poškozenému místnímu záznamu; held = id zadržená pojistkou; massDelete =
-   *  kolik dorovnaných písní u poskytovatele chybí, když zasáhla pojistka (jinak 0); demo = neodeslané
-   *  nedotčené ukázkové písně.
+   *  souběžné změně; held = id zadržená pojistkou; massDelete = kolik dorovnaných písní
+   *  u poskytovatele chybí, když zasáhla pojistka (jinak 0); demo = neodeslané nedotčené ukázkové
+   *  písně; merged = místní kopie „(z odkazu)“ bez záznamu, které jsou stejné jako píseň
+   *  u poskytovatele (importer.sameSong), takže se neodeslaly a z knihovny zmizely – píseň v ní
+   *  zůstává pod původním id (into); badLocal = poškozené místní záznamy (nikdy se neodešlou ani
+   *  nepřepíšou, průchod kvůli nim nezůstane nedokončený).
    */
 
   /** @param {string} id */
@@ -189,14 +206,30 @@
       busy: false, unchanged: false, error: null,
       downloaded: [], uploaded: [], adopted: [], copies: [],
       deletedLocal: [], deletedRemote: [], kept: [], restored: [],
-      broken: [], skipped: [], held: [], massDelete: 0, demo: 0,
+      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [],
     };
   }
 
   /** Signál „píseň přeskočit, dorovná ji další průchod“ (souběžná změna v úložišti). */
   class Skip extends Error {}
-  /** Soubor u poskytovatele neprošel validací. */
+  /** Soubor u poskytovatele neprošel validací (nebo je příliš velký). */
   class Broken extends Error {}
+  /** Poškozený místní záznam. */
+  class BadLocal extends Error {}
+
+  /** @param {unknown} v @returns {Record<string, string>} */
+  function parseBroken(v) {
+    try {
+      const o = typeof v === 'string' ? JSON.parse(v) : null;
+      if (!U.isObj(o)) return {};
+      /** @type {Record<string, string>} */
+      const out = {};
+      for (const [k, r] of Object.entries(o)) if (typeof r === 'string' && idOf(k)) out[k] = r;
+      return out;
+    } catch {
+      return {};
+    }
+  }
 
   /**
    * @param {{
@@ -326,6 +359,14 @@
        * @type {Map<string, string | null>}
        */
       const seen = new Map();
+      /** Velikosti souborů z výpisu (id → bajty). @type {Map<string, number>} */
+      const sizes = new Map();
+      /** Poškozené soubory z minulého úplného výpisu a z tohoto průchodu (jméno → rev). */
+      const prevBroken = parseBroken(storage.getItem(BROKEN_KEY));
+      /** @type {Record<string, string>} */
+      const brokenNow = {};
+      /** Odložené kopie „(z odkazu)“ (settleCopy). @type {{ id: string, url: string, song: Song, h: string }[]} */
+      const later = [];
 
       /**
        * Pokračuje, jen když je v úložišti pořád URL, ze které průchod vyšel, a záznam z doby výpisu.
@@ -366,10 +407,31 @@
           } else record(id, { r: rev, h });
           res.uploaded.push(id);
         } catch (e) {
-          if (!(e instanceof SyncError) || e.code !== 'conflict' || depth > 1) throw e;
+          if (!(e instanceof SyncError) || e.code !== 'conflict') throw e;
+          // Opakovaný souběh (někdo zapisuje pořád dokola): píseň přeskočit, dorovná ji další průchod.
+          if (depth > 1) throw new Skip();
           const rev = await currentRev(id);
           if (rev === null) return upload(id, song, h, null, url, depth + 1);
           return resolve(id, song, h, url, rev, depth + 1);
+        }
+      }
+
+      /**
+       * Text souboru v dané verzi a validovaná píseň. Příliš velký soubor ani verze, která byla
+       * poškozená už minule, se nečtou (Broken). @param {string} id @param {string} rev
+       */
+      async function fetchRemote(id, rev) {
+        const name = fileName(id);
+        const size = sizes.get(id);
+        if ((size !== undefined && size > U.LIMITS.fileBytes) || prevBroken[name] === rev) {
+          brokenNow[name] = rev;
+          throw new Broken();
+        }
+        try {
+          return decodeRemote(id, await provider.read(name, rev));
+        } catch (e) {
+          if (e instanceof Broken) brokenNow[name] = rev;
+          throw e;
         }
       }
 
@@ -378,7 +440,7 @@
        * @param {string} id @param {string} rev @param {string | null} url @param {Song | null} local
        */
       async function download(id, rev, url, local) {
-        const remote = decodeRemote(id, await provider.read(fileName(id), rev));
+        const remote = await fetchRemote(id, rev);
         const h = await fingerprint(remote);
         const next = await urlFor(withLocalState(remote, local));
         expect(id, url);
@@ -395,7 +457,7 @@
        * @param {number} [depth]
        */
       async function resolve(id, song, h, url, rev, depth = 0) {
-        const remote = decodeRemote(id, await provider.read(fileName(id), rev));
+        const remote = await fetchRemote(id, rev);
         const hr = await fingerprint(remote);
         if (hr === h) {
           expect(id, url);
@@ -423,6 +485,34 @@
         record(id, { r: rev, h: hr });
         res.copies.push({ id: copyId, from: id });
         await upload(copyId, copy, hc, null, copyUrl, depth);
+      }
+
+      /**
+       * Odložená kopie (handle): je-li stejná jako dorovnaný originál v knihovně (importer.sameSong),
+       * jen zmizí – obsah je v knihovně pod původním id a v úložišti. Jinak se odešle jako nová.
+       * @param {{ id: string, url: string, song: Song, h: string }} c
+       */
+      async function settleCopy(c) {
+        const o = /** @type {string} */ (c.song.o);
+        const ourl = storage.getItem(SONG + o);
+        const orec = readRecord(o);
+        let orig = null;
+        if (ourl !== null && orec && !orec.d) {
+          try {
+            orig = (await LC.codec.decode(ourl)).song;
+          } catch {
+            orig = null;
+          }
+        }
+        if (orig && orec && orec.h === (await fingerprint(orig)) && LC.importer.sameSong(c.song, orig, C.contentKey(orig))) {
+          expect(c.id, c.url);
+          if (storage.getItem(SONG + o) !== ourl) throw new Skip();
+          if (lastIs(c.url)) setItem(LAST, /** @type {string} */ (ourl));
+          storage.removeItem(SONG + c.id);
+          res.merged.push({ id: c.id, into: o });
+          return;
+        }
+        await upload(c.id, c.song, c.h, null, c.url);
       }
 
       /** Smazání místní písně, kterou smazalo jiné zařízení. @param {string} id @param {string} url */
@@ -453,13 +543,19 @@
             song = (await LC.codec.decode(url)).song;
           } catch {
             // Poškozený místní záznam se nikdy nepřepíše ani neodešle.
-            throw new Skip();
+            throw new BadLocal();
           }
           const h = await fingerprint(song);
           if (!rec) {
             if (rem === null) {
               if (isUntouchedDemo(song)) {
                 res.demo++;
+                return;
+              }
+              // Kopie „(z odkazu)“ písně, která u poskytovatele je: o ní se rozhodne až po
+              // dorovnání originálu (stejná = žádný duplikát v úložišti, tech 4.4).
+              if (song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
+                later.push({ id, url, song, h });
                 return;
               }
               return upload(id, song, h, null, url);
@@ -535,6 +631,8 @@
         if (storage.getItem(OF_KEY) !== of) {
           for (const k of syncKeys(storage)) if (k.startsWith(REC_PREFIX)) storage.removeItem(k);
           storage.removeItem(DIRTY_KEY);
+          storage.removeItem(BROKEN_KEY);
+          for (const k of Object.keys(prevBroken)) delete prevBroken[k];
           setItem(OF_KEY, of);
         }
         const fresh = storage.getItem(DIRTY_KEY) !== null;
@@ -553,7 +651,9 @@
           remote = new Map();
           for (const f of listing.files || []) {
             const id = idOf(f.name);
-            if (id) remote.set(id, f.rev);
+            if (!id) continue;
+            remote.set(id, f.rev);
+            if (typeof f.size === 'number') sizes.set(id, f.size);
           }
         }
 
@@ -585,17 +685,31 @@
           }
         }
 
-        for (const id of [...ids].sort()) {
-          if (!U.SONG_ID_RE.test(id)) continue;
+        /** @param {string} id @param {() => Promise<void>} fn */
+        const guarded = async (id, fn) => {
           try {
-            await handle(id, remote, held);
+            await fn();
           } catch (e) {
             if (e instanceof Skip) {
               res.skipped.push(id);
               clean = false;
             } else if (e instanceof Broken) res.broken.push(fileName(id));
+            else if (e instanceof BadLocal) res.badLocal.push(id);
             else throw e;
           }
+        };
+        for (const id of [...ids].sort()) {
+          if (!U.SONG_ID_RE.test(id)) continue;
+          await guarded(id, () => handle(id, remote, held));
+        }
+        for (const c of later) await guarded(c.id, () => settleCopy(c));
+        if (remote) {
+          // Úplný výpis: seznam poškozených = co je poškozené teď (opravený soubor z něj zmizí).
+          if (Object.keys(brokenNow).length) setItem(BROKEN_KEY, JSON.stringify(brokenNow));
+          else storage.removeItem(BROKEN_KEY);
+        } else {
+          // Beze změny: poškozené soubory jsou pořád tam (UI je ukazuje trvale).
+          for (const name of Object.keys(prevBroken)) if (!res.broken.includes(name)) res.broken.push(name);
         }
         if (clean) storage.removeItem(DIRTY_KEY);
       } catch (e) {
@@ -609,7 +723,7 @@
       return res;
     }
 
-    return {
+    const self = {
       /**
        * Jeden průchod synchronizace. Běží-li v této instanci, vrátí běžící; běží-li v jiné kartě
        * (Web Locks), vrátí výsledek s `busy`. Chyby poskytovatele jsou v `error` (průchod skončí,
@@ -619,7 +733,8 @@
        * @returns {Promise<SyncResult>}
        */
       run(opts = {}) {
-        if (running) return running;
+        // Potvrzené mazání přes pojistku se nesmí zahodit: počká na běžící průchod a spustí nový.
+        if (running) return opts.confirmMassDelete ? running.then(() => self.run(opts)) : running;
         const go = () => pass(opts);
         const p = env.locks
           ? env.locks.request(LOCK_NAME, { ifAvailable: true }, async (lock) => {
@@ -688,11 +803,12 @@
       /** Otisk písně (pro testy a UI). @param {Song} song */
       fingerprint,
     };
+    return self;
   }
 
   const api = {
     createSync, forget, fileName, idOf, fileText, fingerprintInput, parseRecord, fnv, SyncError,
-    CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, LOCK_NAME, MASS_MIN,
+    CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
   };
   LC.sync = api;
   if (typeof module === 'object' && module) module.exports = api;
