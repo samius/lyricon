@@ -11,6 +11,10 @@ odkazem a souborem, rozložení pro telefon, instalace a offline, ukázková pí
 (GitHub jako úložiště přijde v dalších krocích).
 **v1.1 krok 2:** logika synchronizace knihovny s úložištěm (`src/sync.js`, rozhraní poskytovatele,
 testy nad falešným poskytovatelem `test/fake-provider.js`); aplikace ji zatím nevolá.
+**v1.2 krok 1:** akce knihovny pro AI (`src/actions.js`, nástroje `lyricon_*` pro budoucí most
+`lyricon-mcp` a WebMCP; aplikace je zatím nevystavuje), štítky písně jako data (pole `g`, filtr v nástrojích,
+UI přijde později) a formát pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – jen schéma, viz
+[docs/url-format.md](docs/url-format.md) kap. 2a).
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
@@ -153,6 +157,8 @@ Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečněj�
   a od v1.1 příznak `lyricon:persist-tip` (lišta o trvalém úložišti už byla).
   Když je úložiště plné, píseň zůstane v adrese a aplikace nabídne stažení souboru.
 - Žádné slučování: dvě verze písně jsou dvě samostatné kopie.
+- Odkaz nese i **štítky** písně a pole pro kapelu (hlasy u srdíček, Rozhodnuto, akordy); starší odkazy bez
+  nich se otevřou beze změny, verze zůstává `lc1`.
 
 ## Ovládání
 
@@ -269,7 +275,8 @@ a `playwright-core` (smoke test).
 npm install
 npm run lint    # tsc --checkJs nad src/ + kontrola zakázaných API (innerHTML, eval…)
 npm test        # unit testy (node:test), bez prohlížeče: model, kodek, validace, úložiště, ukázka,
-                # seznam souborů pro web, manifest a ikony, service worker (instalace, aktivace, fetch), dist
+                # seznam souborů pro web, manifest a ikony, service worker (instalace, aktivace, fetch), dist,
+                # akce pro AI, štítky, formát pro kapelu
 npm run smoke   # headless Chromium, ~1–1,5 min (na atlasu: nice -n 19 npm run smoke);
                 # SMOKE_SHOTS=<složka> uloží screenshoty, při výjimce diagnostika do smoke-out/fail-<čas>/
 ```
@@ -298,6 +305,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | Telefon | smoke 11–18 (spodní panely, 44 px, 320/360/390 px) |
 | v1.1: záloha knihovny → smazaná data → obnovení, nic nechybí; obnovení do plné knihovny nic nepřepíše | smoke 18 (záloha → nový profil → obnovení, stejný obsah; podruhé nic nového; změněná píseň + záloha → kopie; soubor s písní a cizí soubor v obou vstupech); unit `backup` |
 | v1.1: trvalé úložiště | smoke 18 (http s podvrženým `navigator.storage`: nežádá se při spuštění, žádost při první úpravě a stažení zálohy, řádek Toto zařízení, jednorázová lišta, `file://` bez řádku); unit `persist` |
+| v1.2 krok 1: akce pro AI (čtení, vytvoření, úpravy s `baseHash`, štítky, smazání s potvrzením), štítky v odkazu / souboru / synchronizaci, formát pro kapelu, duplikát se při synchronizaci neslučuje | unit `actions`, `tags`, `band-format`, `sync` (R1); aplikace akce zatím nevystavuje, smoke beze změny |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
@@ -325,6 +333,19 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
   poskytovatele, `txt/<id>.txt` (mimo `songs/`, takže výpis písní zůstane jen `.lyricon`), přepis bez
   kontroly verze (odvozený soubor, poslední vyhrává). Poskytovatel bez těch metod TXT neumí. Zatím je
   nikdo nevolá (krok 4).
+- **Akce pro AI (v1.2, `src/actions.js`)**: jedna definice nástroje = `name`, `description`, `inputSchema`
+  (podmnožina JSON Schema, kterou umí vlastní kontrola `LC.actions.validate`; test hlídá klíčová slova),
+  `readOnly` / `destructive` a `run(ctx, input)`. `LC.actions.call(ctx, name, input)` vrací
+  `{ ok, data }` nebo `{ ok: false, error: { code, message } }` (kódy `invalid`, `not_found`, `stale`,
+  `declined`, `timeout`, `storage_error`, `unsupported`; texty česky pro AI). `ctx` je rozhraní bez DOM
+  (`store`, volitelně `editor`, `confirm`, `remove`, `sync`, `open`, `notify`, `status`), testy nad paměťovým
+  úložištěm v `test/actions.test.js`. Každé čtení vrací `hash` = `LC.sync.contentHash` (stejný otisk jako
+  synchronizace), každý zápis chce `baseHash`; otevřená píseň se mění přes `ctx.editor.apply` (jeden krok
+  Zpět „Úprava od AI“), jiná přes `store.replace` (compare-and-swap). Po změně akcí `npm run mcp:tools`
+  přegeneruje `mcp/tools.json` (statická kopie pro most; `npm test` hlídá shodu).
+- **Štítky (`src/tags.js`)**: všechna pravidla na jednom místě – čištění (mezery, úvodní `#`, čárka),
+  30 znaků / 10 na píseň, porovnání bez velikosti písmen (diakritika se rozlišuje), hledání bez diakritiky,
+  zobrazovaný tvar v knihovně (nejčastější), filtr A zároveň. Ukládá je op `setTags`.
 - **ID písně (pravidlo i pro v1.2 MCP)**: nová píseň = UUID v4 jako 32 hex znaků bez pomlček, vzniká jen
   v `U.randomSongId` / `U.newSongId` (`src/util.js`); stará 10znaková ID platí dál a nepřečíslovávají se;
   ID se nemění při přejmenování ani úpravách; každá kopie má nové ID a v `o` původní. Písně se párují
@@ -343,6 +364,7 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
 | `manifest.webmanifest`, `icons/` | PWA: název, barvy, ikony (SVG, PNG 192/512, maskovatelná 512, apple-touch-icon) |
 | `sw.js` | service worker: cache-first statických souborů, verze z obsahu, stará cache se smaže |
 | `src/util.js` | konstanty, limity, chyby |
+| `src/tags.js` | štítky písně: pravidla, porovnání, zobrazovaný tvar, filtr |
 | `src/model.js` | vytvoření písně, ID, odvozené pohledy (použité kombinace, pořadí řádků kombinace, čip v části, Oblíbené) |
 | `src/ops.js` | operace `apply(song, op)` (neměnné), `affectedCombos` |
 | `src/history.js` | Zpět/Znovu |
@@ -358,12 +380,14 @@ a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné r
 | `src/sync.js` | synchronizace knihovny s úložištěm (rozhraní poskytovatele, záznamy `lyricon:sync:<id>`, souběh = kopie, sloučení, poškozené soubory `lyricon:sync-broken`) |
 | `src/auth.js` | token GitHubu v `lyricon:gh-auth` (jediné místo, kde se token čte a zapisuje) |
 | `src/gh.js` | poskytovatel GitHub (Contents API, ETag, chyby `gh-*`), nastavení `lyricon:sync` (jediné místo s `fetch`) |
+| `src/actions.js` | akce knihovny pro AI (nástroje `lyricon_*`: schéma, kontrola vstupu, `baseHash`, potvrzení smazání) |
 | `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička |
 | `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js` |
+| `tools/` | `smoke.js` (+ `smoke-github.js`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
+| `mcp/tools.json` | definice nástrojů pro most `lyricon-mcp` (generované z `src/actions.js`) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |
 | `docs/url-format.md` | formát odkazu |
 
