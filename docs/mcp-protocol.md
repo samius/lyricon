@@ -13,7 +13,7 @@ Kdo napíše druhou stranu, drží se tohoto dokumentu; testy mostu jsou v `mcp/
   chybu spojení, důvod nepozná):
   - `Host` = přesně `127.0.0.1:<port>` (proti DNS rebindingu; `localhost` neprojde),
   - cesta `/`,
-  - `Origin` = `https://lyricon.cz`, `https://lyricon.samius.cz`, `http://localhost[:port]`,
+  - `Origin` = `https://app.lyricon.cz`, `https://lyricon.samius.cz`, `http://localhost[:port]`,
     `http://127.0.0.1[:port]`, nebo adresa z `--allow-origin`; `null` (`file://`) jen s `--allow-origin null`.
 - Jiný HTTP požadavek na port → 404 bez těla.
 - Nejvýš 8 nespárovaných spojení naráz (další se zavře kódem 1013); nespárované spojení se zavře po

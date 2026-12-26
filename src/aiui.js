@@ -16,7 +16,7 @@
     t4: 'Připojení platí jen pro tuto kartu: končí tlačítkem Odpojit AI, zavřením karty nebo ukončením Claude. Příště je potřeba nový kód.',
   };
   /** Adresy, ze kterých se most připojí bez voleb (mcp/bridge.js DEFAULT_ORIGINS). */
-  const DEFAULT_ORIGINS = ['https://lyricon.cz', 'https://lyricon.samius.cz'];
+  const DEFAULT_ORIGINS = ['https://app.lyricon.cz', 'https://lyricon.samius.cz'];
   const MAX_CHANGES = 50;
   /** Lišty od AI během 5 s se slučují do jedné (UX 4.1). */
   const BURST_MS = 5000;
@@ -41,14 +41,14 @@
   /** Kde AI připojit nejde (UX 3.6): text místo pole kódu, nebo null. @param {Env} env */
   function unsupported(env) {
     const ua = env.userAgent;
-    if (env.location.protocol === 'file:') return 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na lyricon.cz.';
+    if (env.location.protocol === 'file:') return 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na app.lyricon.cz.';
     const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && env.maxTouchPoints > 1);
     if (ipad || /Android|CrOS|iPhone/.test(ua)) return 'AI se připojuje přes program na počítači (Windows, Mac, Linux). Otevři lyricon tam.';
     if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|CriOS|FxiOS|Edg\/|Firefox\//.test(ua)) return 'V Safari zatím AI připojit nejde. Otevři lyricon v Chromu, Edge nebo Firefoxu na tomto počítači.';
     return null;
   }
 
-  /** Vlastní instalace (jiná adresa než lyricon.cz / localhost): most ji musí povolit. @param {Env} env */
+  /** Vlastní instalace (jiná adresa než app.lyricon.cz / lyricon.samius.cz / localhost): most ji musí povolit. @param {Env} env */
   function customOrigin(env) {
     const o = env.location.origin;
     if (env.location.protocol === 'file:' || DEFAULT_ORIGINS.includes(o)) return null;
@@ -223,7 +223,7 @@
         h('p', { text: '1. Nastavení → Developer → Edit Config. 2. Do souboru claude_desktop_config.json přidej (když v něm už něco je, přidej jen část "lyricon" do existujícího "mcpServers"):' }),
         codeBlock('Konfigurace pro Claude Desktop', desktop),
         h('p', { text: '3. Claude Desktop úplně ukonči a spusť znovu. 4. Napiš „Připoj se k lyriconu“. Na Macu dej do "command" plnou cestu k node (příkaz which node).' }),
-        h('h3', { text: 'Vlastní instalace lyriconu (jiná adresa než lyricon.cz)' }),
+        h('h3', { text: 'Vlastní instalace lyriconu (jiná adresa než app.lyricon.cz)' }),
         h('p', { text: origin ? 'Tahle stránka má adresu ' + origin + ': příkazy výše už obsahují --allow-origin ' + origin + '.' : 'Přidej k příkazu --allow-origin https://tvoje-adresa.cz' }),
         h('p', { className: 'hint', text: 'Aktualizace: git pull v repu a znovu npm ci --omit=dev ve složce mcp/, pak restart Claude. Podrobně v mcp/README.md v repu lyricon.' }),
       ]);

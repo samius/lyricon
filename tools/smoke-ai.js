@@ -350,7 +350,7 @@ module.exports = async function smokeAi(t) {
     const { page: fp } = await open(fctx, t.fileUrl);
     await fp.click('.lib-foot .lib-ai');
     await fp.waitForSelector('dialog.ai-dialog[open]');
-    check('AI: file:// → „Z otevřeného souboru AI připojit nejde.“ bez pole kódu', (await fp.textContent('dialog.ai-dialog .ai-unsupported')) === 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na lyricon.cz.' && !(await fp.$('dialog.ai-dialog input')));
+    check('AI: file:// → „Z otevřeného souboru AI připojit nejde.“ bez pole kódu', (await fp.textContent('dialog.ai-dialog .ai-unsupported')) === 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na app.lyricon.cz.' && !(await fp.$('dialog.ai-dialog input')));
   } finally {
     for (const b of bridges) {
       try {

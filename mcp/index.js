@@ -20,7 +20,7 @@ Použití: lyricon-mcp [volby]
   --port <číslo>          jen tento port (výchozí první volný z ${PORTS.join(', ')})
   --help, --version
 
-Bez voleb se smí připojit https://lyricon.cz, https://lyricon.samius.cz, http://localhost:* a http://127.0.0.1:*.
+Bez voleb se smí připojit https://app.lyricon.cz, https://lyricon.samius.cz, http://localhost:* a http://127.0.0.1:*.
 Spouští ho AI klient (Claude Code, Claude Desktop), ne uživatel. Návod: mcp/README.md.
 `;
 

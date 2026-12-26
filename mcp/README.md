@@ -7,7 +7,7 @@ psát nové a upravovat je. Smazání písně vždy potvrzuješ ty v aplikaci.
 - Spouští ho AI klient sám (přes stdio), ty ho jen jednou nainstaluješ.
 - Spojení vede jen přes **tento počítač** (WebSocket na `127.0.0.1`, porty 47815–47819). lyricon-mcp
   nic neposílá do internetu, nic neukládá na disk a obsah písní nezapisuje ani do logu.
-- Připojit se smí jen stránka lyriconu (`https://lyricon.cz`, `https://lyricon.samius.cz`,
+- Připojit se smí jen stránka lyriconu (`https://app.lyricon.cz`, `https://lyricon.samius.cz`,
   `http://localhost:*`, `http://127.0.0.1:*`) a jen po zadání jednorázového kódu, který řekne AI.
 - Co AI z písní přečte, je součástí tvé konverzace s Claude a platí pro to stejná pravidla jako pro cokoli
   jiného, co do Claude napíšeš.
@@ -87,7 +87,7 @@ platit – AI pak dá nový.
 |---|---|
 | `--allow-origin https://moje.domena.cz` | povolí další adresu, na které máš vlastní instalaci lyriconu (opakovatelné) |
 | `--allow-origin null` | povolí lyricon otevřený ze souboru (`file://…/index.html`); výchozí vypnuto, protože adresu `null` mají i jiné soubory a sandboxované stránky |
-| `--port 47816` | jen tento port (výchozí první volný z 47815–47819). Aplikace z lyricon.cz zkouší jen 47815–47819, jiný port má smysl jen pro vlastní build |
+| `--port 47816` | jen tento port (výchozí první volný z 47815–47819). Aplikace z app.lyricon.cz zkouší jen 47815–47819, jiný port má smysl jen pro vlastní build |
 
 Příklad pro Claude Code: `claude mcp add --scope user lyricon -- node /cesta/lyricon/mcp/index.js --allow-origin https://moje.domena.cz`.
 

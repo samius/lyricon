@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
-const { dist, MARK } = require('../tools/dist.js');
+const { dist, MARK, CF_HEADERS } = require('../tools/dist.js');
 const LC = require('./load.js');
 const { ORDER } = LC;
 
@@ -233,6 +233,48 @@ test('npm run dist odmítne kořen disku, repo a nad ním i cizí neprázdnou sl
     // soubor místo složky
     fs.writeFileSync(path.join(out, 'soubor'), 'x');
     assert.throws(() => dist(path.join(out, 'soubor')), /není složka/);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('npm run dist:cloudflare: výstup = soubory pro web + _headers (bez značky), hlavičky = CSP z index.html + nginx', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
+  try {
+    const walk = (/** @type {string} */ dir, d = dir) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir, path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join('/')]));
+    const { dir, files } = dist(path.join(out, 'cf'), { cloudflare: true });
+    assert.deepEqual(walk(dir).sort(), [...webFiles(), CF_HEADERS].sort());
+    assert.deepEqual(files.sort(), [...webFiles(), CF_HEADERS].sort());
+    dist(dir, { cloudflare: true }); // opakovaně do stejné složky (bez značky, jen soubory pro web + _headers)
+    dist(dir); // a zpět na běžný dist
+    assert.ok(fs.existsSync(path.join(dir, MARK)));
+
+    // Formát Cloudflare Pages: řádek s cestou, pod ním odsazené „Jméno: hodnota“, # komentář.
+    /** @type {Record<string, Record<string, string>>} */
+    const rules = {};
+    let cur = '';
+    for (const line of read('tools/cloudflare/_headers').split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      if (!/^\s/.test(line)) {
+        cur = line.trim();
+        rules[cur] = {};
+        continue;
+      }
+      const m = /^\s+([A-Za-z-]+): (.+)$/.exec(line);
+      assert.ok(m && cur, line);
+      rules[cur][m[1].toLowerCase()] = m[2];
+    }
+    const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
+    const all = rules['/*'];
+    assert.equal(all['content-security-policy'], csp + "; frame-ancestors 'none'");
+    // Stejné hodnoty jako nginx v DEPLOY.md kap. 3.
+    const nginx = Object.fromEntries([...read('DEPLOY.md').matchAll(/add_header ([A-Za-z-]+) "([^"]+)" always;/g)].map((m) => [m[1].toLowerCase(), m[2]]));
+    assert.deepEqual(Object.keys(nginx).sort(), ['cache-control', 'content-security-policy', 'referrer-policy', 'strict-transport-security', 'x-content-type-options']);
+    for (const [k, v] of Object.entries(nginx)) {
+      if (k === 'content-security-policy') assert.ok(all[k].endsWith(v), 'frame-ancestors jako nginx');
+      else assert.equal(all[k], v, k);
+    }
+    assert.equal(rules['/manifest.webmanifest']['content-type'], 'application/manifest+json');
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }

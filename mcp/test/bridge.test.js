@@ -27,10 +27,10 @@ async function paired(opts = {}, appOpts = {}) {
 // --- Origin a Host -------------------------------------------------------------------------
 
 test('Origin: výchozí seznam, localhost a 127.0.0.1 s portem; null jen s volbou', () => {
-  for (const o of ['https://lyricon.cz', 'https://lyricon.samius.cz', 'http://localhost:8000', 'http://127.0.0.1:47000', 'http://localhost']) {
+  for (const o of ['https://app.lyricon.cz', 'https://lyricon.samius.cz', 'http://localhost:8000', 'http://127.0.0.1:47000', 'http://localhost']) {
     assert.ok(originAllowed(o), o);
   }
-  for (const o of [undefined, '', 'null', 'https://evil.example', 'http://lyricon.cz', 'https://lyricon.cz.evil.example', 'https://lyricon.cz/', 'https://localhost:8000', 'http://127.0.0.2:80', 'http://localhost.evil.example', 'https://www.lyricon.cz']) {
+  for (const o of [undefined, '', 'null', 'https://evil.example', 'http://lyricon.cz', 'https://app.lyricon.cz.evil.example', 'https://app.lyricon.cz/', 'https://lyricon.cz', 'https://localhost:8000', 'http://127.0.0.2:80', 'http://localhost.evil.example', 'https://www.lyricon.cz']) {
     assert.ok(!originAllowed(o), String(o));
   }
   assert.ok(originAllowed('null', ['null']));
@@ -45,7 +45,7 @@ test('Origin: výchozí seznam, localhost a 127.0.0.1 s portem; null jen s volbo
 test('spojení: cizí Origin, chybějící Origin, null, cizí Host a jiná cesta odmítnuty před první zprávou (403)', async (t) => {
   const { bridge, port, logs } = await startBridge();
   t.after(() => bridge.close());
-  for (const origin of ['https://lyricon.cz', 'http://localhost:8000', 'http://127.0.0.1:9']) {
+  for (const origin of ['https://app.lyricon.cz', 'http://localhost:8000', 'http://127.0.0.1:9']) {
     const r = await connect(port, { origin });
     assert.ok(r.ws, origin);
     r.ws.close();
@@ -66,7 +66,7 @@ test('spojení: cizí Origin, chybějící Origin, null, cizí Host a jiná cest
 test('--allow-origin: null (file://) a vlastní adresa', async (t) => {
   const { bridge, port } = await startBridge({ allowOrigins: ['null', 'https://moje.example/'] });
   t.after(() => bridge.close());
-  for (const origin of ['null', 'https://moje.example', 'https://lyricon.cz']) {
+  for (const origin of ['null', 'https://moje.example', 'https://app.lyricon.cz']) {
     const r = await connect(port, { origin });
     assert.ok(r.ws, origin);
     r.ws.close();

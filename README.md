@@ -106,7 +106,7 @@ Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (pa
 
 Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server lyriconu nic
 neukládá: prohlížeč volá přímo `api.github.com` (Contents API) tokenem, který si vytvoříš sám.
-Přihlášení přes GitHub (GitHub App) přijde později, až bude doména lyricon.cz; zatím je jen token.
+Přihlášení přes GitHub (GitHub App) přijde později na https://app.lyricon.cz (plán v [DEPLOY.md](DEPLOY.md) kap. 6); zatím je jen token.
 
 1. Na GitHubu založ **soukromé** repo (třeba `lyricon-texty`) a vytvoř **fine-grained token**
    (Settings → Developer settings → Fine-grained tokens): *Only select repositories* → to jedno repo,

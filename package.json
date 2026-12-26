@@ -12,6 +12,7 @@
     "smoke": "node tools/smoke.js",
     "sw": "node tools/webfiles.js --sw",
     "dist": "node tools/dist.js",
+    "dist:cloudflare": "node tools/dist.js --cloudflare",
     "icons": "node tools/icons.js",
     "mcp:tools": "node tools/mcp-tools.js",
     "mcp:install": "npm ci --prefix mcp",
