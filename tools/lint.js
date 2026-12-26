@@ -1,5 +1,7 @@
 // „Lint“ zakázaných API (plán kap. 6.1): text písně se nesmí dostat do HTML ani do kódu.
 // Projde src/*.js a index.html; při nálezu skončí s chybou.
+// v1.1 (tech v2.0 kap. 5.9, 10.1): token GitHubu (klíč lyricon:gh-auth, předpony tokenů) jen
+// v auth.js, síť (fetch) jen v gh.js, žádné console.* v src/.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,6 +19,13 @@ const JS_RULES = [
   [/\bcreateContextualFragment\b/, 'createContextualFragment'],
   [/\bDOMParser\b/, 'DOMParser'],
   [/\.srcdoc\b/, 'srcdoc'],
+  [/\bconsole\s*\./, 'console.* (nic do konzole, ani token, ani text písně)'],
+];
+
+/** Pravidla jen pro některé soubory: [vzor, název, soubory, kde je to dovolené]. */
+const ONLY_IN = [
+  [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
+  [/\bfetch\s*\(/, 'fetch mimo gh.js', ['gh.js']],
 ];
 
 const HTML_RULES = [
@@ -40,7 +49,11 @@ function check() {
     });
   };
   const src = path.join(root, 'src');
-  for (const f of fs.readdirSync(src).filter((f) => f.endsWith('.js'))) scan(path.join(src, f), JS_RULES, true);
+  for (const f of fs.readdirSync(src).filter((f) => f.endsWith('.js'))) {
+    scan(path.join(src, f), JS_RULES, true);
+    // I v komentářích: token ani síť nemají v cizím souboru co dělat.
+    scan(path.join(src, f), ONLY_IN.filter((r) => !r[2].includes(f)).map((r) => [r[0], r[1]]), false);
+  }
   scan(path.join(root, 'index.html'), HTML_RULES, false);
   return problems;
 }
@@ -52,4 +65,4 @@ if (require.main === module) {
   console.log('lint: zakázaná API nenalezena (src/*.js, index.html)');
 }
 
-module.exports = { check, JS_RULES, HTML_RULES };
+module.exports = { check, JS_RULES, HTML_RULES, ONLY_IN };
