@@ -1,0 +1,168 @@
+// @ts-check
+// Texty pro rozhraní a export (UX kap. 7, 9, 11): skloňování, data v knihovně, TXT.
+// Čisté funkce bez DOM, testují se v Node.
+(function (LC) {
+  'use strict';
+  const M = LC.model;
+
+  /**
+   * Předložka „v“ / „ve“ před číslovkou podle jejího vyslovení: ve 2 (dvou), ve 3, ve 4,
+   * ve 12–14, ve 20–49, ve 100–199 (stu), ve 200–499…; jinak v (v 1, v 5, v 11, v 50).
+   * @param {number} n
+   */
+  function vPrep(n) {
+    n = Math.abs(Math.floor(n));
+    if (n >= 1000) {
+      const k = Math.floor(n / 1000);
+      return k === 1 ? 'v' : vPrep(k);
+    }
+    if (n >= 100) return n < 500 ? 've' : 'v';
+    if (n >= 20) return n < 50 ? 've' : 'v';
+    if (n >= 10) return n >= 12 && n <= 14 ? 've' : 'v';
+    return n >= 2 && n <= 4 ? 've' : 'v';
+  }
+
+  /** Číslovky, před kterými je „ze“: dvou, tří, čtyř, šesti, sedmi (a desítky/stovky z nich). */
+  const ZE_DIGITS = [2, 3, 4, 6, 7];
+
+  /**
+   * Předložka „z“ / „ze“ před číslovkou ve 2. pádě podle vyslovení: ze 2 (dvou), ze 3, ze 4,
+   * ze 6 (šesti), ze 7, ze 13, 14, 16, 17, ze 20–49 a 60–79, ze 100–199 (sta), ze 200… (dvou set);
+   * jinak z (z 1, z 5, z 8, z 10–12, z 50, z 1000).
+   * @param {number} n
+   */
+  function zPrep(n) {
+    n = Math.abs(Math.floor(n));
+    if (n >= 1000) {
+      const k = Math.floor(n / 1000);
+      return k === 1 ? 'z' : zPrep(k);
+    }
+    if (n >= 100) {
+      const k = Math.floor(n / 100);
+      return k === 1 || ZE_DIGITS.includes(k) ? 'ze' : 'z';
+    }
+    if (n >= 20) return ZE_DIGITS.includes(Math.floor(n / 10)) ? 'ze' : 'z';
+    if (n >= 10) return [13, 14, 16, 17].includes(n) ? 'ze' : 'z';
+    return ZE_DIGITS.includes(n) ? 'ze' : 'z';
+  }
+
+  /** „Varianta 1 z 5“, „Varianta 2 ze 2“ (UX 4.1, 4.2). @param {number} k @param {number} n */
+  function variantOf(k, n) {
+    return 'Varianta ' + k + ' ' + zPrep(n) + ' ' + n;
+  }
+
+  /**
+   * Šestý pád s předložkou: „v 1 kombinaci“, „ve 2 kombinacích“, „v 5 kombinacích“.
+   * @param {number} n @param {string} one tvar pro 1 @param {string} many tvar pro ostatní
+   */
+  function inN(n, one, many) {
+    return vPrep(n) + ' ' + n + ' ' + (n === 1 ? one : many);
+  }
+
+  /** @param {number} n */
+  function inCombos(n) {
+    return inN(n, 'kombinaci', 'kombinacích');
+  }
+
+  /** @param {number} n */
+  function inParts(n) {
+    return inN(n, 'části', 'částech');
+  }
+
+  /**
+   * Počet ve 4. pádě: 1 řádek, 2–4 řádky, 0 a 5+ řádků.
+   * @param {number} n @param {[string, string, string]} forms
+   */
+  function count(n, forms) {
+    const f = n === 1 ? forms[0] : n >= 2 && n <= 4 ? forms[1] : forms[2];
+    return n + ' ' + f;
+  }
+
+  /** @param {number} n */
+  function lines(n) {
+    return count(n, ['řádek', 'řádky', 'řádků']);
+  }
+
+  /** Lišta označení (UX 5.1): „Označen 1 řádek“, „Označeny 3 řádky“, „Označeno 5 řádků“. @param {number} n */
+  function markedLines(n) {
+    return (n === 1 ? 'Označen ' : n >= 2 && n <= 4 ? 'Označeny ' : 'Označeno ') + lines(n);
+  }
+
+  /** @param {number} ms */
+  function startOfDay(ms) {
+    const d = new Date(ms);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  /**
+   * Čas poslední úpravy v knihovně (UX 9): „dnes 14:02“, „včera“, „12. 12.“, jiný rok „12. 12. 2025“.
+   * @param {number} u @param {number} [now]
+   */
+  function libraryDate(u, now = Date.now()) {
+    const d = new Date(u);
+    const today = startOfDay(now);
+    const day = startOfDay(u);
+    if (day === today) return 'dnes ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (day === startOfDay(today - 12 * 3600 * 1000)) return 'včera';
+    const base = d.getDate() + '. ' + (d.getMonth() + 1) + '.';
+    return d.getFullYear() === new Date(now).getFullYear() ? base : base + ' ' + d.getFullYear();
+  }
+
+  /** Zobrazovaný název písně. @param {Song} song */
+  function songTitle(song) {
+    return song.t.trim() || 'Bez názvu';
+  }
+
+  /** Název kombinace k zobrazení: prázdný = „Bez názvu“ jako u písní (review kroku 3). @param {{ t: string }} combo */
+  function comboName(combo) {
+    return combo.t.trim() || 'Bez názvu';
+  }
+
+  /**
+   * Sestavený text (UX 7): používané varianty, prázdné řádky a části bez textu vynechané.
+   * @param {Song} song
+   * @returns {{ t: string, lines: string[] }[]}
+   */
+  function assembled(song) {
+    const out = [];
+    for (const part of song.p) {
+      const ls = part.r.map((l) => M.mainText(song, l)).filter((x) => x.trim() !== '');
+      if (ls.length) out.push({ t: part.t, lines: ls });
+    }
+    return out;
+  }
+
+  /**
+   * TXT (UX 7, plán 6.3): název, prázdný řádek, části `[Název]` + verše, mezi částmi prázdný
+   * řádek. Konce řádků \n, na konci jeden \n. Jen výsledné znění.
+   * @param {Song} song
+   */
+  function toTxt(song) {
+    const blocks = [songTitle(song)];
+    for (const part of assembled(song)) {
+      blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + part.lines.join('\n'));
+    }
+    return blocks.join('\n\n') + '\n';
+  }
+
+  /**
+   * Jméno souboru „noční-vlak.txt“: malá písmena, mezery → pomlčky, diakritika zůstane,
+   * znaky zakázané v souborových systémech pryč.
+   * @param {Song} song @param {string} ext včetně tečky
+   */
+  function fileName(song, ext) {
+    const base = songTitle(song)
+      .toLocaleLowerCase('cs')
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, '')
+      .replace(/[\s.]+/g, '-')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80)
+      .replace(/-+$/, '');
+    return (base || 'bez-názvu') + ext;
+  }
+
+  const api = { vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName };
+  LC.text = api;
+  if (typeof module === 'object' && module) module.exports = api;
+})(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

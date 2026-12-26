@@ -1,0 +1,2982 @@
+// @ts-check
+// Aplikace (UX krok 1 = tech kroky 1–2): knihovna, psaní jako v textovém editoru, vložení textu,
+// varianty s ● Používám a ♥ Líbí se mi, Kopírovat odkaz, Čtení + TXT, telefon (vysouvací knihovna,
+// spodní panel řádku, spodní lišta). Text písně se do stránky vkládá jen přes value/textContent
+// (plán kap. 6.1).
+(function (LC) {
+  'use strict';
+  const U = LC.util;
+  const M = LC.model;
+  const T = LC.text;
+  const { $, h } = LC.dom;
+
+  /** Chybové stavy otevření odkazu nebo souboru (UX 10.4): nadpis a vysvětlení. */
+  const ERRORS = /** @type {Record<string, { title: string, text: string }>} */ ({
+    corrupt: { title: 'Odkaz se nepodařilo otevřít.', text: 'Je asi zkrácený nebo poškozený. Požádej o nový odkaz nebo o soubor s písní.' },
+    invalid: { title: 'Odkaz se nepodařilo otevřít.', text: 'Je asi zkrácený nebo poškozený. Požádej o nový odkaz nebo o soubor s písní.' },
+    'newer-version': { title: 'Tenhle odkaz je z novější verze lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
+    'too-large': { title: 'Odkaz je příliš velký na otevření.', text: 'Požádej o soubor s písní.' },
+    'not-lyricon': { title: 'Tohle není odkaz lyricon.', text: 'Zkontroluj, že je zkopírovaný celý, nebo požádej o soubor s písní.' },
+    'bad-file': { title: 'Tohle není soubor s písní lyricon.', text: '' },
+    unsupported: { title: 'Odkaz se nepodařilo otevřít.', text: 'Tenhle prohlížeč neumí otevřít komprimovaný odkaz. Zkus aktuální Chrome, Firefox nebo Safari.' },
+  });
+  /** Soubor má vlastní texty tam, kde odkaz mluví o odkazu (UX 10.4). */
+  const FILE_ERRORS = /** @type {Record<string, { title: string, text: string }>} */ ({
+    corrupt: { title: 'Soubor se nepodařilo otevřít.', text: 'Je asi poškozený. Požádej o nový soubor nebo odkaz.' },
+    invalid: { title: 'Soubor se nepodařilo otevřít.', text: 'Je asi poškozený. Požádej o nový soubor nebo odkaz.' },
+    'newer-version': { title: 'Tenhle soubor je z novější verze lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
+    'too-large': { title: 'Soubor je příliš velký na otevření.', text: '' },
+    // Ani záloha knihovny, ani soubor s písní (UX v1.1 7.3).
+    'not-ours': { title: 'Tohle není záloha ani soubor s písní lyricon.', text: 'Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' },
+    // Soubor se hlásí jako záloha knihovny (format), ale chybí mu platný seznam písní.
+    'bad-backup': { title: 'Záloha je poškozená a nejde obnovit.', text: '' },
+  });
+  /** @param {unknown} e @param {boolean} [file] */
+  function errorOf(e, file) {
+    const code = e instanceof U.LcError ? e.code : 'corrupt';
+    return (file && FILE_ERRORS[code]) || ERRORS[code] || ERRORS.corrupt;
+  }
+  const QUOTA_TEXT = 'Nedaří se ukládat – úložiště prohlížeče je plné. Poslední změny zatím nejsou uložené.';
+  const SHARE_WARN = 'Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace a poznámky (i s iniciálami). Odkaz není šifrovaný.';
+  const SIGN_TIP = 'Podepiš se iniciálami, ať spoluautor ví, od koho poznámka je.';
+  const STATUS = /** @type {Record<string, string>} */ ({
+    saved: 'Uloženo',
+    saving: 'Ukládám…',
+    quota: 'Nedaří se ukládat – úložiště prohlížeče je plné.',
+    'no-storage': 'Úložiště prohlížeče není dostupné, píseň je jen v adrese.',
+  });
+  /** Kombinace jen z řádků s jediným zněním je vždy použitá (kontrola kroku 3). */
+  const FIXED_HINT = 'Tyhle řádky mají jen jedno znění – kombinace se od ostatních zatím neliší. Přidej řádku další variantu.';
+  const PART_NAMES = ['Sloka', 'Refrén', 'Předrefrén', 'Mezihra', 'Bridge'];
+  /** Telefonní rozložení: úzké okno, nebo telefon na šířku (dotyk + malá výška, UX 2.2). */
+  const NARROW = '(max-width: 759px), (pointer: coarse) and (max-height: 500px)';
+  const WIDE = '(min-width: 1100px)';
+
+  let history = LC.history.createHistory(M.createSong());
+  /** Nová píseň se do knihovny zapíše až po první úpravě (UX kap. 9). */
+  let dirty = false;
+  /** Probíhá překreslení: focusout z odstraněných prvků se ignoruje. */
+  let rendering = false;
+  /** Nová varianta z Ctrl+Enter / tlačítka; nezměněná nebo prázdná se po odchodu smaže (UX 4.2). */
+  /** @type {{ vid: string, x: string, after: Song } | null} */
+  let fresh = null;
+  /** Stav po akci, kterou lišta nabízí vrátit (Vrátit funguje jen bez další změny). */
+  /** @type {Song | null} */
+  let undoable = null;
+  /** Knihovna: id → přehled (dekódováno z URL v localStorage). */
+  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string }[]} */
+  let library = [];
+  /** Přejmenování v knihovně: id písně, jejíž název se právě upravuje. */
+  /** @type {string | null} */
+  let renaming = null;
+  /** Spodní panel řádku na telefonu je otevřený. */
+  let sheetOpen = false;
+  /** popstate už otevřel píseň; následný hashchange se přeskočí. */
+  let popping = false;
+  /** Adresa už patří jinému záznamu (Zpět/Vpřed, vložený odkaz) a cílová píseň se otevírá:
+   * úpravy staré písně mezitím jen do úložiště (store.detach), do adresy ne. */
+  let leaving = false;
+  /** Nově vzniklý řádek z Enter (nastaví ho funkce předaná act). @type {string | null} */
+  let newLineId = null;
+  /** Pořadí načtené písně (loadSong) a písně vykreslené v DOM (render). Dokud se liší, patří
+   * editor v DOM jiné písni: ID řádků a variant jsou v každé písni pořadová, takže úprava by se
+   * zapsala do nové písně (review kroku 4). Úpravy se do vykreslení zahazují. */
+  let loaded = 0;
+  let shown = -1;
+  /** Karta kombinace v panelu (UX 5.2); do odkazu nepatří, je to otevřený panel. @type {string | null} */
+  let openCombo = null;
+  /** Kotva označení řádků pro Shift+klik a Shift+Alt+šipky (UX 5.1). @type {string | null} */
+  let markAnchor = null;
+  /**
+   * Úsek od kotvy z posledního Shift+kliku / Shift+Alt+šipky: base = označení mimo úsek.
+   * Další Shift krok od stejné kotvy a konce úsek nahradí (zmenší i zvětší), ostatní označené řádky zůstanou.
+   * @type {{ anchor: string, end: string, base: string[] } | null}
+   */
+  let markSpan = null;
+  /** Poslední zkopírovaný odkaz (háček pro smoke). */
+  /** @type {string | null} */
+  let copied = null;
+  /** Otevřený editor poznámky: 'v:<varianta>', 'c:<kombinace>', 's' (vzkaz k písni). @type {string | null} */
+  let noteEdit = null;
+  /** Poznámky, jejichž text v této písni změnil tento prohlížeč (podpis pak jde za ním, UX 8.1). */
+  /** @type {Set<string>} */
+  let noteMine = new Set();
+  /** Panel Píseň (vzkaz, přehled) i s vybraným řádkem – tlačítko 💬 v hlavičce. */
+  let songPanel = false;
+  /** Lišta „úložiště je plné“ je vidět. */
+  let quotaShown = false;
+  /** Prohlížeč nabídl instalaci (beforeinstallprompt): tip „nainstaluj si lyricon“ dává smysl (UX v1.1 8). */
+  let installable = false;
+
+  const store = LC.store.createStore({
+    storage: LC.store.browserStorage(),
+    session: LC.store.browserSession(),
+    getHref: () => location.href,
+    replaceUrl: (url) => globalThis.history.replaceState(null, '', url),
+    onStatus: (s) => {
+      showStatus(s);
+      if (s === 'saved') noteSaved();
+      quotaNotice(s);
+    },
+    onConflict: (copy, from) => conflict(copy, from),
+  });
+  /** Podpis u poznámek zapamatovaný v prohlížeči (UX 8.1). */
+  let signState = store.readSign();
+  /** Trvalé úložiště prohlížeče (tech v1.1 kap. 7). */
+  const persist = LC.persist.createPersist({
+    manager: globalThis.navigator && navigator.storage,
+    protocol: location.protocol,
+    storage: LC.store.browserStorage(),
+  });
+  const baseToast = LC.dom.createToast($('toast'));
+  /** Lišta dole; na telefonu po zobrazení posune řádek s kurzorem nad ni. */
+  const toast = {
+    /** @type {typeof baseToast.show} */
+    show(...args) {
+      baseToast.show(...args);
+      const lid = activeLine();
+      if (lid) keepLineVisible(lid);
+    },
+    hide: () => baseToast.hide(),
+    get visible() {
+      return baseToast.visible;
+    },
+  };
+  /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */
+  const BOTTOM_BAR = 56;
+
+  /** @type {any} */
+  let savingTimer = null;
+  /** „Ukládám…“ až po ~1 s ukládání, jinak by blikalo při každém písmenu (UX kontrola kroku 2). @param {string} s */
+  function showStatus(s) {
+    if (s === 'saving') {
+      if (savingTimer === null) savingTimer = setTimeout(() => {
+        savingTimer = null;
+        paintStatus('saving');
+      }, 1000);
+      return;
+    }
+    if (savingTimer !== null) clearTimeout(savingTimer);
+    savingTimer = null;
+    paintStatus(s);
+  }
+  /** @param {string} s */
+  function paintStatus(s) {
+    const el = $('status');
+    el.textContent = STATUS[s] || '';
+    el.classList.toggle('error', s === 'quota' || s === 'no-storage');
+  }
+
+  /**
+   * Lišta nahoře (otevření z odkazu, chyby). Jde zavřít × (kromě trvalé lišty plného úložiště).
+   * `sub` = druhý řádek lišty (vzkaz k písni, vynechané kombinace).
+   * @typedef {{ label: string, run: () => void, primary?: boolean }} NoticeAction
+   * @param {string} text
+   * @param {{ error?: boolean, actions?: NoticeAction[], sub?: { text: string, actions?: NoticeAction[], className?: string }[], persistent?: boolean, kind?: string, onDismiss?: () => void }} [opts]
+   */
+  function notice(text, opts = {}) {
+    const el = $('notice');
+    el.classList.toggle('hidden', !text);
+    el.classList.toggle('error', !!opts.error);
+    el.dataset.kind = opts.kind || '';
+    if (text && opts.kind !== 'quota') quotaShown = false;
+    if (!text) {
+      el.replaceChildren();
+      return;
+    }
+    const btn = (/** @type {NoticeAction} */ a) => h('button', { type: 'button', className: a.primary ? 'primary' : '', text: a.label, onclick: () => a.run() });
+    el.replaceChildren(
+      h('span', { className: 'notice-text', text }),
+      ...(opts.actions || []).map(btn),
+      ...(opts.persistent ? [] : [h('button', { type: 'button', className: 'close icon', text: '×', 'aria-label': 'Zavřít lištu', title: 'Zavřít', onclick: () => {
+        notice('');
+        if (opts.onDismiss) opts.onDismiss();
+      } })]),
+      ...(opts.sub || []).map((x) => h('div', { className: 'notice-sub ' + (x.className || '') }, [h('span', { className: 'notice-text', text: x.text }), ...(x.actions || []).map(btn)])),
+    );
+  }
+
+  /** Trvalá červená lišta při plném úložišti (UX 10.4); po úspěšném uložení zmizí. @param {string} s */
+  function quotaNotice(s) {
+    if (s === 'quota' && !quotaShown) {
+      notice(QUOTA_TEXT, { error: true, persistent: true, kind: 'quota', actions: [
+        { label: 'Stáhnout soubor s písní', run: () => downloadFile() },
+        { label: 'Uvolnit místo', run: () => setLibrary(true) },
+      ] });
+      quotaShown = true;
+    } else if (s === 'saved' && quotaShown) {
+      quotaShown = false;
+      if ($('notice').dataset.kind === 'quota') notice('');
+    }
+  }
+
+  /** Dialog s chybou otevření (UX 10.4): píseň se neotevře, nic se nezapíše. @param {{ title: string, text: string }} err */
+  function errorDialog(err) {
+    LC.dom.dialog(err.title, [err.text ? h('p', { text: err.text }) : null], [
+      { label: 'Otevřít knihovnu', run: (close) => {
+        close();
+        setLibrary(true);
+      } },
+      { label: 'Zavřít', primary: true },
+    ], { className: 'error-dialog' });
+    const b = /** @type {HTMLElement | null} */ (document.querySelector('.error-dialog .dialog-buttons .primary'));
+    if (b) b.focus();
+  }
+
+  /**
+   * Souběh dvou karet (plán 4.3): jiná karta mezitím uložila tuto píseň, takže store stav této
+   * karty uložil jako kopii. Historie se přepíše na kopii (další úpravy jdou do ní).
+   * @param {Song} copy @param {string} from původní id
+   */
+  function conflict(copy, from) {
+    if (song().id === from) {
+      const when = Date.now();
+      history.rebase((x) => {
+        if (x.id !== from) return x;
+        /** @type {Song} */
+        const out = { ...x, id: copy.id, o: from, t: x === song() ? copy.t : LC.store.conflictTitle(x.t, when) };
+        delete out.f;
+        return out;
+      });
+      const title = /** @type {HTMLInputElement} */ ($('title'));
+      if (document.activeElement !== title) title.value = song().t;
+    }
+    notice('Píseň mezitím změnila jiná karta. Aby se nic nepřepsalo, změny z této karty jsou uložené jako kopie „' + copy.t + '“.', {
+      kind: 'conflict',
+      actions: [{ label: 'Otevřít verzi z jiné karty', run: () => void switchTo(from) }],
+    });
+    void refreshLibrary();
+  }
+
+  /** Jiná karta uložila otevřenou píseň a tato nemá nic rozepsaného: nabídnout načtení. */
+  function changedElsewhere() {
+    const id = song().id;
+    if (!dirty || !store.changedElsewhere(id)) return;
+    if (!store.idle) return;
+    notice('Píseň se mezitím změnila v jiné kartě.', {
+      kind: 'elsewhere',
+      actions: [{ label: 'Načíst změny', primary: true, run: () => void reloadFromStorage(id) }],
+    });
+  }
+
+  /** Načte uloženou verzi otevřené písně (změněnou jinou kartou). @param {string} id */
+  async function reloadFromStorage(id) {
+    if (song().id !== id) return;
+    // Mezitím rozepsaná změna v této kartě: nenačítat (přepsalo by ji). Zápis ji uloží jako kopii
+    // a ukáže lištu souběhu, takže uživatel o kopii ví (review kola 2).
+    if (!store.idle) {
+      notice('');
+      void store.flush();
+      return;
+    }
+    const url = store.urlOf(id);
+    if (!url) return;
+    let s;
+    try {
+      s = (await LC.codec.decode(url)).song;
+    } catch (e) {
+      errorDialog(errorOf(e));
+      return;
+    }
+    if (song().id !== id || !store.idle) return;
+    store.detach();
+    store.adopt(id, url);
+    globalThis.history.replaceState(null, '', LC.codec.withFragment(location.href, LC.codec.extractFragment(url)));
+    loadSong(s);
+    notice('');
+    render();
+  }
+
+  function song() {
+    return history.present;
+  }
+
+  function isNarrow() {
+    return matchMedia(NARROW).matches;
+  }
+
+  // ---------- změny ----------
+
+  /**
+   * Provede operaci (nebo řetěz operací jako jeden krok Zpět) a naplánuje uložení.
+   * @param {{ type: string, [k: string]: any } | ((s: Song) => Song)} op
+   * @param {{ merge?: string, render?: boolean }} [opts]
+   * @returns {{ song: Song, created: string[] } | null}
+   */
+  function act(op, opts = {}) {
+    if (shown !== loaded) return null;
+    let res;
+    try {
+      res = typeof op === 'function' ? { song: op(song()), created: [] } : LC.ops.apply(song(), op);
+    } catch (e) {
+      if (e instanceof U.LcError && e.code === 'limit') {
+        notice('Píseň by byla příliš velká – dosáhla limitu.', { error: true });
+        return null;
+      }
+      throw e;
+    }
+    history.commit(res.song, opts.merge);
+    // První úprava v této relaci: požádat o trvalé úložiště (z akce uživatele, tech v1.1 kap. 7).
+    void persist.request({ once: true }).then(persistResult);
+    if (undoable) {
+      undoable = null;
+      toast.hide();
+    }
+    changed(opts.render !== false);
+    return res;
+  }
+
+  /** Změna UI stavu (pohled, vybraný řádek): do URL ano, do historie Zpět ne. @param {UiState} ui */
+  function setUi(ui) {
+    if (shown !== loaded) return;
+    history.setUi(LC.ops.apply(song(), { type: 'setUi', ui }).song);
+    if (dirty) persistLater();
+  }
+
+  /** Naplánuje uložení otevřené písně. */
+  function persistLater() {
+    store.schedule(song());
+    if (leaving) store.detach();
+  }
+
+  /** @param {boolean} rerender */
+  function changed(rerender) {
+    dirty = true;
+    persistLater();
+    if (rerender) render();
+    else updateTools();
+  }
+
+  /**
+   * Lišta s Vrátit po akci (smazání části, varianty, vložení textu). Vrátit = Zpět, jen dokud
+   * nepřišla další změna.
+   * @param {string} text @param {{ label: string, run: () => void }[]} [more]
+   */
+  function undoToast(text, more = []) {
+    const after = song();
+    toast.show(text, [{ label: 'Vrátit', run: () => {
+      if (song() === after) undo();
+    } }, ...more], { onHide: () => {
+      if (undoable === after) undoable = null;
+    } });
+    undoable = after;
+  }
+
+  function updateTools() {
+    /** @type {HTMLButtonElement} */ ($('undo')).disabled = !history.canUndo;
+    /** @type {HTMLButtonElement} */ ($('redo')).disabled = !history.canRedo;
+  }
+
+  // ---------- vykreslení ----------
+
+  /** @returns {'e' | 'f' | 'r'} */
+  function view() {
+    const ui = song().ui;
+    return ui && (ui.w === 'r' || ui.w === 'f') ? ui.w : 'e';
+  }
+
+  function render() {
+    rendering = true;
+    try {
+      const s = song();
+      shown = loaded;
+      const focus = rememberFocus();
+      const title = /** @type {HTMLInputElement} */ ($('title'));
+      if (title.value !== s.t) title.value = s.t;
+      document.title = T.songTitle(s) + ' – lyricon';
+      const w = view();
+      document.querySelectorAll('button[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.view === w)));
+      document.body.dataset.mode = w;
+      $('editor').classList.toggle('hidden', w !== 'e');
+      $('reader').classList.toggle('hidden', w !== 'r');
+      $('favs').classList.toggle('hidden', w !== 'f');
+      $('editor').classList.remove('previewing');
+      $('editor').replaceChildren();
+      $('reader').replaceChildren();
+      $('favs').replaceChildren();
+      if (w === 'e') {
+        $('editor').replaceChildren(
+          ...s.p.map((part, pi) => renderPart(s, part, pi)),
+          h('button', { type: 'button', className: 'add-part', text: '+ Přidat část', onclick: () => addPart() }),
+        );
+      } else if (w === 'f') renderFavs(s);
+      else renderReader(s);
+      renderPanel(s);
+      renderMarkbar(s);
+      LC.dom.autosize($('editor').querySelectorAll('textarea.text'));
+      LC.dom.fitWidth($('editor').querySelectorAll('input.part-title'));
+      renderLibrary();
+      updateTools();
+      restoreFocus(focus);
+    } finally {
+      rendering = false;
+    }
+  }
+
+  /** @param {Song} s @param {Part} part @param {number} pi */
+  function renderPart(s, part, pi) {
+    const menuBtn = h('button', {
+      type: 'button', className: 'part-menu icon', text: '▾', 'aria-label': 'Možnosti části ' + part.t,
+      'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Název, přesun, duplikát, smazání',
+      onclick: (/** @type {Event} */ e) => partMenu(/** @type {HTMLElement} */ (e.currentTarget), part.i),
+    });
+    const d = marks(s);
+    const allMarked = part.r.every((l) => d.includes(l));
+    const chips = M.combos(s).filter((c) => M.comboHome(s, c) === part.i);
+    return h('section', { className: 'part', dataset: { part: part.i } }, [
+      h('div', { className: 'part-head' }, [
+        h('input', {
+          type: 'text', className: 'part-title', value: part.t, 'aria-label': 'Název části', spellcheck: 'false',
+          dataset: { focus: 'part:' + part.i },
+          oninput: (/** @type {Event} */ e) => {
+            act({ type: 'renamePart', part: part.i, t: inputValue(e) }, { merge: 'part:' + part.i, render: false });
+            LC.dom.fitWidth([/** @type {HTMLInputElement} */ (e.target)]);
+          },
+          onkeydown: (/** @type {KeyboardEvent} */ e) => {
+            if (e.key === 'Enter' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              focusLine(part.r[0], 0);
+            }
+          },
+        }),
+        menuBtn,
+        chips.length ? h('div', { className: 'chips', role: 'group', 'aria-label': 'Kombinace v části ' + part.t }, chips.map((c) => renderChip(s, c))) : null,
+        h('button', {
+          type: 'button', className: 'select-part', text: allMarked && d.length ? 'Zrušit výběr části' : 'Vybrat část',
+          title: 'Označit celou část pro kombinaci', onclick: () => markPart(part.i),
+        }),
+      ]),
+      ...part.r.map((lid, k) => renderLine(s, part, pi, lid, k)),
+    ]);
+  }
+
+  /** @param {Song} s @param {Part} part @param {number} pi @param {string} lid @param {number} k */
+  function renderLine(s, part, pi, lid, k) {
+    const line = s.r[lid];
+    const main = s.a[line.m];
+    const n = line.v.length;
+    const selected = !!(s.ui && s.ui.s === lid);
+    const d = marks(s);
+    const marked = d.includes(lid);
+    const inCombos = M.combosWithLine(s, lid);
+    const used = inCombos.some((c) => M.isComboActive(s, c));
+    const hasNote = line.v.some((v) => !!s.a[v].n);
+    const label = part.t + ', řádek ' + (k + 1) + (n > 1 ? ', ' + T.count(n, ['varianta', 'varianty', 'variant']) : '') +
+      (inCombos.length ? ', ' + T.inCombos(inCombos.length) : '') + (hasNote ? ', poznámka' : '') + (main.h ? ', líbí se mi' : '') + (marked ? ', označený' : '');
+    const margin = d.length
+      // Rozpracovaný výběr: v okraji zaškrtávátka u všech řádků (UX 5.1, na telefonu 44×44 px).
+      ? h('button', {
+        type: 'button', className: 'count check', role: 'checkbox', 'aria-checked': String(marked), text: marked ? '✓' : '',
+        title: 'Označit řádek pro kombinaci (Shift+klik = úsek)', 'aria-label': 'Označit řádek ' + (k + 1) + ' (' + part.t + ')',
+        onclick: (/** @type {MouseEvent} */ e) => marginClick(e, lid),
+      })
+      : h('button', {
+        type: 'button', className: 'count', text: n > 1 ? String(n) : '1',
+        title: 'Možnosti řádku – varianty (Shift/Ctrl+klik označí řádky pro kombinaci)', 'aria-label': 'Možnosti řádku ' + (k + 1) + ': ' + T.count(n, ['varianta', 'varianty', 'variant']),
+        onclick: (/** @type {MouseEvent} */ e) => marginClick(e, lid),
+      });
+    return h('div', { className: 'line' + (selected ? ' selected' : '') + (n > 1 ? ' multi' : '') + (marked ? ' marked' : ''), dataset: { line: lid } }, [
+      margin,
+      h('textarea', {
+        className: 'text', rows: 1, value: main.x, 'aria-label': label, spellcheck: 'true',
+        placeholder: pi === 0 && k === 0 && s.p.length === 1 && part.r.length === 1 ? 'Začni psát… nebo vlož celý text (Ctrl+V)' : '',
+        dataset: { focus: 'line:' + lid },
+        onfocus: () => {
+          select(lid, false);
+          if (isNarrow()) keepLineVisible(lid);
+        },
+        oninput: (/** @type {Event} */ e) => {
+          const el = /** @type {HTMLTextAreaElement} */ (e.target);
+          LC.dom.singleLine(el);
+          const vid = song().r[lid].m;
+          act({ type: 'setText', variant: vid, x: el.value }, { merge: 'text:' + lid, render: false });
+          // Psaní v editoru = oprava používané varianty, hned i v kartě panelu.
+          const card = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="variant:' + vid + '"]'));
+          if (card) card.value = song().a[vid].x;
+          LC.dom.autosize(card ? [el, card] : [el]);
+        },
+        onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
+        onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
+      }),
+      h('span', { className: 'mark', text: main.h ? '♥' : '', title: main.h ? 'Používaná varianta se ti líbí' : '', 'aria-hidden': 'true' }),
+      // 💬 = některá varianta řádku má poznámku (UX 3.4); iniciály jen tam, kde je vidět text.
+      h('span', { className: 'note-mark', text: hasNote ? '💬' : '', title: hasNote ? 'Řádek má poznámku' : '', 'aria-hidden': 'true' }),
+      // ⛓N = řádek je v N kombinacích, zelené, když je některá z nich použitá (UX 3.4).
+      h('span', {
+        className: 'chain' + (used ? ' on' : ''), 'aria-hidden': 'true',
+        title: inCombos.length ? 'Řádek je ' + T.inCombos(inCombos.length) + (used ? ', některá je použitá' : '') : '',
+      }, inCombos.length ? [LC.dom.chainIcon(), document.createTextNode(String(inCombos.length))] : []),
+      h('button', { type: 'button', className: 'more icon', text: '⋯', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', onclick: () => openLinePanel(lid) }),
+    ]);
+  }
+
+  /** @param {Song} s */
+  function renderPanel(s) {
+    const panel = $('panel');
+    const lid = s.ui && s.ui.s;
+    const combo = openCombo ? M.combos(s).find((c) => c.i === openCombo) : undefined;
+    if (openCombo && !combo) openCombo = null;
+    document.body.classList.toggle('sheet-open', sheetOpen && view() === 'e' && (songPanel || !!combo || (!!lid && U.has(s.r, lid))));
+    if (view() !== 'e') {
+      panel.replaceChildren();
+      return;
+    }
+    if (combo) {
+      renderComboCard(s, combo);
+      return;
+    }
+    if (songPanel || !lid || !U.has(s.r, lid)) {
+      const n = M.counts(s);
+      panel.replaceChildren(
+        h('div', { className: 'panel-head' }, [
+          h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
+          h('h2', { text: 'Píseň' }),
+          h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeSheet(true) }),
+        ]),
+        h('h3', { className: 'note-head', text: 'Vzkaz k písni' }),
+        noteBlock(s, 's', s, 'Vzkaz k písni', '+ Napsat vzkaz k písni') || h('span'),
+        h('p', { className: 'muted', text: T.count(n.parts, ['část', 'části', 'částí']) + ' · ' + T.lines(n.lines) + ' · ' + T.count(n.variants, ['varianta', 'varianty', 'variant']) }),
+        ...(songPanel ? [] : [h('p', { className: 'empty-panel', text: 'Klikni do řádku a uvidíš jeho varianty. Novou variantu přidá Ctrl+Enter.' })]),
+        ...comboList(s, M.combos(s), 'Kombinace'),
+      );
+      autosizeNotes(panel);
+      return;
+    }
+    const line = s.r[lid];
+    const n = line.v.length;
+    const pid = M.partOfLine(s).get(lid);
+    const part = s.p.find((p) => p.i === pid);
+    const lineNo = part ? part.r.indexOf(lid) + 1 : 0;
+    panel.replaceChildren(
+      h('div', { className: 'panel-head' }, [
+        h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
+        h('h2', { text: 'Řádek ' + lineNo + (part ? ' · ' + part.t : '') }),
+        h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeSheet(true) }),
+      ]),
+      h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, line.v.map((vid, k) => {
+        const v = s.a[vid];
+        const isMain = line.m === vid;
+        const tags = M.combosWithVariant(s, vid).map((c) => T.comboName(c));
+        return h('div', { className: 'variant' + (isMain ? ' main' : ''), dataset: { variant: vid } }, [
+          h('label', { className: 'radio', title: 'Používám' }, [h('input', {
+            type: 'radio', name: 'main-' + lid, checked: isMain,
+            'aria-label': 'Používám, ' + T.variantOf(k + 1, n).toLowerCase(),
+            onchange: () => act({ type: 'setMain', line: lid, variant: vid }),
+          })]),
+          h('div', { className: 'vbody' }, [
+            h('textarea', {
+              className: 'vtext', rows: 1, value: v.x, 'aria-label': 'Text varianty ' + (k + 1), spellcheck: 'true',
+              dataset: { focus: 'variant:' + vid },
+              oninput: (/** @type {Event} */ e) => {
+                const card = /** @type {HTMLTextAreaElement} */ (e.target);
+                LC.dom.singleLine(card);
+                act({ type: 'setText', variant: vid, x: card.value }, { merge: 'text:' + vid, render: false });
+                // Úprava používané varianty se hned ukáže i v textu písně (bez překreslení panelu).
+                const cur = song();
+                /** @type {HTMLTextAreaElement | null} */
+                let el = null;
+                if (cur.r[lid] && cur.r[lid].m === vid) {
+                  el = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="line:' + lid + '"]'));
+                  if (el) el.value = cur.a[vid].x;
+                }
+                LC.dom.autosize(el ? [card, el] : [card]);
+              },
+              onkeydown: (/** @type {KeyboardEvent} */ e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dropFresh();
+                  focusLine(lid);
+                } else if (e.key === 'Enter' && (e.shiftKey || e.altKey) && !e.ctrlKey && !e.metaKey) {
+                  // Jako v editoru: znění je jeden řádek textu, Shift/Alt+Enter nic nevloží (review kola 2).
+                  e.preventDefault();
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  dropFresh();
+                  focusLine(lid);
+                }
+              },
+              onblur: () => {
+                if (!rendering) setTimeout(() => dropFresh(vid), 0);
+              },
+            }),
+            tags.length ? h('span', { className: 'vtags', title: 'Kombinace s touto variantou' }, [LC.dom.chainIcon(), document.createTextNode(' ' + tags.join(', '))]) : null,
+          ]),
+          h('button', {
+            type: 'button', className: 'heart' + (v.h ? ' on' : ''), text: v.h ? '♥' : '♡', 'aria-pressed': v.h ? 'true' : 'false',
+            'aria-label': 'Líbí se mi', title: 'Líbí se mi',
+            onclick: () => act({ type: 'setHeart', variant: vid, h: !v.h }),
+          }),
+          h('button', {
+            type: 'button', className: 'note-btn' + (v.n ? ' on' : ''), text: '💬', 'aria-label': (v.n ? 'Upravit poznámku k variantě ' : 'Poznámka k variantě ') + (k + 1),
+            title: v.n ? 'Upravit poznámku' : 'Přidat poznámku', dataset: { focus: 'note-add:v:' + vid }, 'aria-expanded': String(noteEdit === 'v:' + vid),
+            onclick: () => openNote('v:' + vid),
+          }),
+          n > 1 && h('button', { type: 'button', className: 'del', text: '✕', 'aria-label': 'Smazat variantu ' + (k + 1), title: 'Smazat variantu', onclick: () => deleteVariant(vid) }),
+          // Poznámka přes celou šířku karty (pod textem a tlačítky), ať se editor nemačká.
+          noteEdit === 'v:' + vid || v.n ? h('div', { className: 'variant-note' }, [noteBlock(s, 'v:' + vid, v, 'Poznámka k variantě ' + (k + 1))]) : null,
+        ]);
+      })),
+      h('p', { className: 'muted' + (n === 1 ? '' : ' hidden'), text: 'Přidej další znění tohoto řádku a porovnej je.' }),
+      h('button', { type: 'button', className: 'add-variant', text: '+ Přidat variantu', onclick: () => addVariant(lid) }),
+      h('p', { className: 'hint', text: 'Ctrl+Enter přidá variantu, Alt+↑/↓ přepne používanou.' }),
+      ...comboList(s, M.combosWithLine(s, lid), 'V kombinacích'),
+      h('button', { type: 'button', className: 'mark-more', text: 'Vybrat více řádků', onclick: () => startMarking(lid) }),
+      h('p', { className: 'hint desk-only', text: 'Pro kombinaci označ řádky Shift/Ctrl+klikem do okraje nebo Shift+Alt+↑/↓.' }),
+    );
+    LC.dom.autosize(panel.querySelectorAll('textarea.vtext'));
+    autosizeNotes(panel);
+  }
+
+  /** @param {Song} s */
+  function renderReader(s) {
+    const parts = T.assembled(s);
+    $('reader').replaceChildren(
+      h('div', { className: 'reader-tools' }, [
+        h('button', { type: 'button', text: 'Kopírovat text', onclick: () => void copyText() }),
+        h('button', { type: 'button', text: 'Stáhnout TXT', onclick: () => downloadTxt() }),
+      ]),
+      h('h1', { className: 'reader-title', text: T.songTitle(s) }),
+      ...(parts.length
+        ? parts.map((p) => h('section', { className: 'reader-part' }, [
+          p.t.trim() ? h('h2', { text: p.t }) : null,
+          ...p.lines.map((x) => h('p', { text: x })),
+        ]))
+        : [h('p', { className: 'muted', text: 'Píseň je zatím prázdná. Text napíšeš v Psaní.' })]),
+    );
+  }
+
+  // ---------- poznámky s iniciálami (UX 8, 8.1) ----------
+
+  /**
+   * Objekt poznámky podle klíče editoru ('s' píseň, 'v:<id>' varianta, 'c:<id>' kombinace).
+   * @param {Song} s @param {string} key @returns {{ n?: string, nb?: string } | null}
+   */
+  function noteOwner(s, key) {
+    if (key === 's') return s;
+    if (key.startsWith('v:')) return U.has(s.a, key.slice(2)) ? s.a[key.slice(2)] : null;
+    if (key.startsWith('c:')) return M.combos(s).find((c) => c.i === key.slice(2)) || null;
+    return null;
+  }
+
+  /** Operace zápisu poznámky. @param {string} key @param {string} n @param {string} b */
+  function noteOp(key, n, b) {
+    if (key === 's') return { type: 'setSongNote', n, b };
+    if (key.startsWith('v:')) return { type: 'setVariantNote', variant: key.slice(2), n, b };
+    return { type: 'setComboNote', combo: key.slice(2), n, b };
+  }
+
+  /**
+   * Poznámka k zobrazení: 💬, štítek s iniciálami před textem (bez podpisu jen text), čtečka
+   * „Poznámka od TK: …“. Jako tlačítko otevře editor.
+   * @param {{ n?: string, nb?: string }} o @param {false | (() => void)} open @param {string} [key]
+   */
+  function noteView(o, open, key) {
+    const n = o.n || '';
+    const who = o.nb ? 'Poznámka od ' + o.nb : 'Poznámka';
+    const kids = [
+      h('span', { className: 'note-icon', text: '💬', 'aria-hidden': 'true' }),
+      o.nb ? h('span', { className: 'sign-tag', text: o.nb, 'aria-hidden': 'true' }) : null,
+      h('span', { className: 'note-text', text: n }),
+      h('span', { className: 'sr-only', text: open ? ' – upravit' : '' }),
+    ];
+    if (!open) return h('p', { className: 'note', 'aria-label': who + ': ' + n }, kids);
+    return h('button', {
+      type: 'button', className: 'note', 'aria-label': who + ': ' + n + ' – upravit', title: 'Upravit poznámku',
+      dataset: { focus: 'note-show:' + key }, onclick: open,
+    }, kids);
+  }
+
+  /**
+   * Poznámka v kartě: editor (je-li otevřený), jinak text poznámky, jinak tlačítko `empty`.
+   * @param {Song} s @param {string} key @param {{ n?: string, nb?: string }} o @param {string} label @param {string} [empty]
+   */
+  function noteBlock(s, key, o, label, empty) {
+    if (noteEdit === key) return noteEditor(key, o, label);
+    if (o.n) return noteView(o, () => openNote(key), key);
+    return empty ? h('button', { type: 'button', className: 'note-new', text: empty, dataset: { focus: 'note-add:' + key }, onclick: () => openNote(key) }) : null;
+  }
+
+  /**
+   * Editor poznámky: víceřádkový text (ukládá se při psaní) a nepovinné pole Podpis.
+   * Poznámka nese iniciály toho, kdo ji naposledy změnil; u cizí poznámky upozornění.
+   * @param {string} key @param {{ n?: string, nb?: string }} o @param {string} label
+   */
+  function noteEditor(key, o, label) {
+    const foreign = () => {
+      const cur = noteOwner(song(), key);
+      return cur && cur.n && cur.nb && cur.nb !== signState.sign && !noteMine.has(key) ? cur.nb : '';
+    };
+    const warn = h('p', { className: 'note-warn' });
+    const paintWarn = () => {
+      const f = foreign();
+      // Bez vlastního Podpisu by úprava poznámku nepodepsala nikým (UX kontrola kroku 5, drobnost 4).
+      warn.textContent = !f ? '' : signState.sign ? 'Píše ' + f + ' – tvou úpravou se podepíšeš ty.' : 'Píše ' + f + ' – po tvé úpravě bude poznámka bez podpisu.';
+      warn.classList.toggle('hidden', !f);
+    };
+    paintWarn();
+    const area = /** @type {HTMLTextAreaElement} */ (h('textarea', {
+      className: 'note-area', rows: 2, value: o.n || '', 'aria-label': label, placeholder: 'Poznámka…', spellcheck: 'true',
+      dataset: { focus: 'note:' + key },
+      oninput: () => {
+        noteMine.add(key);
+        if (!act(noteOp(key, area.value, signState.sign), { merge: 'note:' + key, render: false })) return;
+        paintWarn();
+        LC.dom.autosize([area]);
+      },
+      onkeydown: (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeNote(true);
+        }
+      },
+    }));
+    const sign = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', className: 'note-sign', value: signState.sign, size: 4, placeholder: 'např. TK',
+      'aria-label': 'Tvoje iniciály u poznámek', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      dataset: { focus: 'sign:' + key },
+      oninput: () => {
+        const clean = U.cleanSign(sign.value);
+        if (sign.value !== clean) sign.value = clean;
+        signState = { sign: clean, set: true };
+        store.writeSign(clean);
+        tip.classList.add('hidden');
+        // Nový podpis dostane jen poznámka, kterou jsem v tomto otevření psal(a) (UX 8.1): otevřenou
+        // cizí poznámku změna Podpisu bez změny textu nepřepodepíše (ani při shodných iniciálách).
+        const cur = noteOwner(song(), key);
+        if (cur && cur.n && noteMine.has(key)) act(noteOp(key, cur.n, clean), { merge: 'sign:' + key, render: false });
+        paintWarn();
+      },
+      onkeydown: (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Escape' || e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeNote(true);
+        }
+      },
+    }));
+    const tip = h('p', { className: 'hint note-tip' + (!signState.set && !signState.sign ? '' : ' hidden'), text: SIGN_TIP });
+    return h('div', {
+      className: 'note-editor', dataset: { noteEditor: key },
+      onfocusout: (/** @type {FocusEvent} */ e) => {
+        if (rendering) return;
+        const to = /** @type {Node | null} */ (e.relatedTarget);
+        const box = /** @type {HTMLElement} */ (e.currentTarget);
+        if (to && box.contains(to)) return;
+        // Bez překreslení (klik, kvůli kterému fokus odešel, by se ztratil); editor zůstane otevřený.
+        setTimeout(() => {
+          if (noteEdit === key && !box.contains(document.activeElement)) noteLeft(key);
+        }, 0);
+      },
+    }, [
+      warn,
+      area,
+      h('div', { className: 'note-sign-row' }, [
+        h('label', { className: 'note-sign-label' }, [document.createTextNode('Podpis: '), sign]),
+        h('span', { className: 'muted', text: 'nepovinné' }),
+        h('button', { type: 'button', className: 'note-done', text: 'Hotovo', onclick: () => closeNote(true) }),
+      ]),
+      tip,
+    ]);
+  }
+
+  /** Otevře editor poznámky a dá do něj kurzor. @param {string} key */
+  function openNote(key) {
+    if (noteEdit === key) return;
+    noteEdit = key;
+    history.seal();
+    render();
+    focusKey('note:' + key);
+    const area = document.querySelector('[data-focus="note:' + key + '"]');
+    if (area && isNarrow()) area.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Fokus opustil editor poznámky: konec slučování kroků Zpět, 💬 u řádku podle poznámek.
+   * Uložená poznámka bez podpisu (prázdné pole Podpis) = tip už se neukáže (UX 8.1).
+   * @param {string} key
+   */
+  function noteLeft(key) {
+    history.seal();
+    const s = song();
+    const cur = noteOwner(s, key);
+    if (!signState.set && cur && cur.n && noteMine.has(key)) {
+      signState = { sign: signState.sign, set: true };
+      store.writeSign(signState.sign);
+    }
+    if (key.startsWith('v:')) {
+      const lid = M.lineOfVariant(s).get(key.slice(2));
+      const mark = lid ? $('editor').querySelector('[data-line="' + lid + '"] .note-mark') : null;
+      if (lid && mark) {
+        const has = s.r[lid].v.some((v) => !!s.a[v].n);
+        mark.textContent = has ? '💬' : '';
+        mark.setAttribute('title', has ? 'Řádek má poznámku' : '');
+      }
+    }
+  }
+
+  /**
+   * Zavře editor poznámky (Esc, Hotovo).
+   * @param {boolean} refocus fokus zpět na poznámku
+   */
+  function closeNote(refocus) {
+    const key = noteEdit;
+    if (!key) return;
+    noteLeft(key);
+    noteEdit = null;
+    render();
+    if (!refocus) return;
+    const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="note-show:' + key + '"], [data-focus="note-add:' + key + '"]'));
+    if (el) el.focus({ preventScroll: true });
+  }
+
+  /** @param {HTMLElement} root */
+  function autosizeNotes(root) {
+    LC.dom.autosize(root.querySelectorAll('textarea.note-area'));
+  }
+
+  /** Panel Píseň s vzkazem (tlačítko 💬 v hlavičce, lišta vzkazu [Zobrazit]); bez vzkazu rovnou editor. */
+  function openSongPanel() {
+    if (view() !== 'e') setView('e');
+    openCombo = null;
+    songPanel = true;
+    if (isNarrow()) sheetOpen = true;
+    if (!song().n) {
+      openNote('s');
+      return;
+    }
+    render();
+    const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="note-show:s"]'));
+    if (el) el.focus({ preventScroll: true });
+  }
+
+  // ---------- Oblíbené (UX 6) ----------
+
+  /** Přepínač „Jen řádky s ♥“: pohodlí jen pro tuto kartu (sessionStorage), do odkazu nepatří. */
+  const FAV_ONLY_KEY = 'lyricon:fav-only';
+  let favOnly = false;
+  try {
+    favOnly = globalThis.sessionStorage.getItem(FAV_ONLY_KEY) === '1';
+  } catch {
+    /* bez sessionStorage: přepínač jen do reloadu */
+  }
+
+  /**
+   * Pohled Oblíbené: celá píseň v pořadí; u řádku používané znění velkým písmem, pod ním ostatní
+   * oblíbené varianty menším písmem s Používat; oblíbené kombinace jako celá skupina s Použít.
+   * Psát se tu nedá, klik na text přepne do Psaní na ten řádek.
+   * @param {Song} s
+   */
+  function renderFavs(s) {
+    const fav = M.favorites(s);
+    const head = h('div', { className: 'favs-head' }, [
+      h('h1', { className: 'favs-title' }, [h('span', { className: 'favs-label', text: 'Oblíbené' }), document.createTextNode(' · ' + T.songTitle(s))]),
+      fav.empty ? null : h('label', { className: 'fav-only' }, [
+        h('input', {
+          type: 'checkbox', checked: favOnly, dataset: { focus: 'fav-only' },
+          onchange: (/** @type {Event} */ e) => {
+            favOnly = /** @type {HTMLInputElement} */ (e.target).checked;
+            try {
+              globalThis.sessionStorage.setItem(FAV_ONLY_KEY, favOnly ? '1' : '0');
+            } catch {
+              /* nevadí */
+            }
+            render();
+          },
+        }),
+        document.createTextNode(' Jen řádky s ♥'),
+      ]),
+    ]);
+    if (fav.empty) {
+      $('favs').replaceChildren(head, h('p', { className: 'favs-empty', text: 'Zatím nemáš nic oblíbeného. V Psaní označ srdíčkem ♡ varianty nebo kombinace, které se ti líbí.' }));
+      return;
+    }
+    const combos = new Map(M.combos(s).map((c) => [c.i, c]));
+    $('favs').replaceChildren(head, ...fav.parts.flatMap((fp) => {
+      const part = /** @type {Part} */ (s.p.find((p) => p.i === fp.part));
+      const items = fp.items.flatMap((it) => {
+        if ('combo' in it) {
+          const c = combos.get(it.combo);
+          return c ? [renderFavCombo(s, c)] : [];
+        }
+        if (favOnly && !it.fav) return [];
+        return [renderFavLine(s, part, it)];
+      });
+      if (!items.length) return [];
+      return [h('section', { className: 'fav-part', dataset: { part: part.i } }, [
+        part.t.trim() ? h('h2', { text: part.t }) : null,
+        ...items,
+      ])];
+    }));
+  }
+
+  /**
+   * Řádek v Oblíbených. Bez srdíček jen ztlumený text (souvislost písně).
+   * @param {Song} s @param {Part} part @param {{ line: string, main: string, others: string[], fav: boolean }} it
+   */
+  function renderFavLine(s, part, it) {
+    const line = s.r[it.line];
+    const n = line.v.length;
+    const k = part.r.indexOf(it.line) + 1;
+    const main = s.a[it.main];
+    const where = part.t + ', řádek ' + k;
+    return h('div', { className: 'fav-line' + (it.fav ? '' : ' dim'), dataset: { favLine: it.line } }, [
+      h('div', { className: 'fav-row' }, [
+        h('button', {
+          type: 'button', className: 'fav-main' + (main.x.trim() ? '' : ' empty'), text: main.x.trim() ? main.x : '(prázdný řádek)',
+          title: 'Upravit v Psaní', 'aria-label': where + ': ' + (main.x.trim() ? main.x : 'prázdný řádek') + ' – upravit v Psaní',
+          dataset: { focus: 'fav-main:' + it.line },
+          onclick: () => setView('e', it.line),
+        }),
+        it.fav ? favHeart(s, it.main, it.line, 'používané varianty, ' + where) : null,
+        // Místo pro ● drží srdíčka hlavní a ostatních variant pod sebou (šířka jako Používat).
+        // Na telefonu zůstane jen slovo „používám“ (UX kontrola kroku 4), tečka je jen ozdoba.
+        it.fav ? h('span', n > 1 ? { className: 'fav-used', title: 'Používám' } : { className: 'fav-used', 'aria-hidden': 'true' },
+          n > 1 ? [h('span', { className: 'dot', text: '●', 'aria-hidden': 'true' }), h('span', { className: 'word', text: 'používám' })] : []) : null,
+      ]),
+      it.others.length ? h('ul', { className: 'fav-others', 'aria-label': 'Další oblíbené varianty, ' + where }, it.others.map((vid) => {
+        const v = s.a[vid];
+        return h('li', { className: 'fav-alt', dataset: { variant: vid } }, [
+          h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty'), text: v.x.trim() ? v.x : '(prázdná)' }),
+          favHeart(s, vid, it.line, 'varianty ' + (line.v.indexOf(vid) + 1) + ', ' + where),
+          h('button', {
+            type: 'button', className: 'fav-use', text: 'Používat', dataset: { focus: 'fav-use:' + vid },
+            title: 'Udělat z této varianty používanou (hlavní)', 'aria-label': 'Používat variantu ' + (line.v.indexOf(vid) + 1) + ', ' + where,
+            onclick: () => {
+              if (!act({ type: 'setMain', line: it.line, variant: vid })) return;
+              const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="fav-main:' + it.line + '"]'));
+              if (el) el.focus({ preventScroll: true });
+            },
+          }),
+        ]);
+      })) : null,
+    ]);
+  }
+
+  /**
+   * Po odebrání ♥ v Oblíbených (prvek mohl z pohledu zmizet): fokus na text řádku `lid`, nebo
+   * nejbližšího dalšího vykresleného řádku, jinak na Vrátit v liště – ne na body.
+   * @param {string} lid
+   */
+  function focusFavFrom(lid) {
+    const order = M.lineOrder(song());
+    const from = Math.max(0, order.indexOf(lid));
+    for (const l of order.slice(from)) {
+      const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="fav-main:' + l + '"]'));
+      if (el) return el.focus({ preventScroll: true });
+    }
+    const undoBtn = /** @type {HTMLElement | null} */ ($('toast').querySelector('button'));
+    if (undoBtn) undoBtn.focus({ preventScroll: true });
+  }
+
+  /**
+   * Srdíčko varianty v Oblíbených; odebrání nabídne Vrátit (položka z pohledu zmizí).
+   * @param {Song} s @param {string} vid @param {string} lid řádek varianty @param {string} what
+   */
+  function favHeart(s, vid, lid, what) {
+    const on = !!s.a[vid].h;
+    return h('button', {
+      type: 'button', className: 'heart' + (on ? ' on' : ''), text: on ? '♥' : '♡', 'aria-pressed': String(on),
+      'aria-label': 'Líbí se mi, ' + what, title: on ? 'Odebrat srdíčko' : 'Líbí se mi',
+      dataset: { focus: 'fav-heart:' + vid },
+      onclick: () => {
+        if (!act({ type: 'setHeart', variant: vid, h: !on }) || !on) return;
+        undoToast('Srdíčko odebráno.');
+        focusFavFrom(lid);
+      },
+    });
+  }
+
+  /**
+   * Oblíbená kombinace v Oblíbených: celá skupina řádků (znění z kombinace), Použít / ✓ Použito, ♥.
+   * @param {Song} s @param {Combo} c
+   */
+  function renderFavCombo(s, c) {
+    const active = M.isComboActive(s, c);
+    const name = T.comboName(c);
+    return h('div', { className: 'fav-combo combo-card' + (active ? ' active' : ''), dataset: { combo: c.i }, role: 'group', 'aria-label': 'Kombinace ' + name }, [
+      h('div', { className: 'combo-head' }, [
+        h('span', { className: 'fav-combo-name', text: name }),
+        h('button', {
+          type: 'button', className: 'heart on', text: '♥', 'aria-pressed': 'true', dataset: { focus: 'fav-combo-heart:' + c.i },
+          'aria-label': 'Líbí se mi (kombinace ' + name + ')', title: 'Odebrat srdíčko kombinace – nezávislé na srdíčkách řádků',
+          onclick: () => {
+            if (!act({ type: 'setComboHeart', combo: c.i, h: false })) return;
+            undoToast('Kombinace „' + name + '“ odebrána z oblíbených.');
+            // Karta stála v místě prvního řádku kombinace; řádky písně pokračují od něj.
+            focusFavFrom(M.comboLines(song(), c)[0] || '');
+          },
+        }),
+        active
+          ? h('span', { className: 'used', text: '✓ Použito' })
+          : h('button', {
+            type: 'button', className: 'primary apply', text: 'Použít', dataset: { focus: 'fav-apply:' + c.i },
+            title: 'Nastavit používané varianty všech řádků kombinace', 'aria-label': 'Použít kombinaci ' + name,
+            onclick: () => {
+              applyCombo(c.i);
+              const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="fav-combo-heart:' + c.i + '"]'));
+              if (el) el.focus({ preventScroll: true });
+            },
+          }),
+      ]),
+      h('ul', { className: 'fav-combo-rows' }, M.comboLines(s, c).map((lid) => {
+        const vid = c.m[lid];
+        const x = s.a[vid].x;
+        const inUse = s.r[lid].m === vid;
+        // Stav řádku i jinak než barvou (UX kap. 12): ○ a text pro čtečku.
+        return h('li', { className: inUse ? 'in-use' : 'other', dataset: { comboLine: lid } }, [
+          h('span', { className: 'row-mark', text: inUse ? '' : '○', 'aria-hidden': 'true' }),
+          h('button', {
+            type: 'button', className: 'fav-combo-text' + (x.trim() ? '' : ' empty'),
+            title: inUse ? 'Upravit v Psaní' : 'Teď se používá jiné znění – upravit v Psaní',
+            onclick: () => setView('e', lid),
+          }, [document.createTextNode(x.trim() ? x : '(prázdný řádek)'), inUse ? null : h('span', { className: 'sr-only', text: ' – teď se používá jiné znění' })]),
+        ]);
+      })),
+      c.n ? noteView(c, false) : null,
+      M.isComboFixed(s, c) ? h('p', { className: 'hint', text: FIXED_HINT }) : null,
+    ]);
+  }
+
+  // ---------- knihovna ----------
+
+  /** Podpis zobrazeného obsahu knihovny: stejný = nepřekreslovat (klik by se ztratil). */
+  let librarySig = '';
+
+  function renderLibrary() {
+    if (renaming) return;
+    const cur = song();
+    const items = library.slice();
+    const listed = items.some((x) => x.id === cur.id);
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), items]);
+    if (sig === librarySig && $('library').firstChild) return;
+    librarySig = sig;
+    $('library').replaceChildren(
+      h('div', { className: 'lib-head' }, [
+        h('h2', { text: 'Knihovna' }),
+        h('button', { type: 'button', className: 'icon lib-close', text: '×', 'aria-label': 'Zavřít knihovnu', onclick: () => setLibrary(false) }),
+      ]),
+      h('button', {
+        type: 'button', className: 'new-song', text: '+ Nová píseň', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
+          { label: 'Prázdná', run: () => void newSong() },
+          { label: 'Vložit text…', run: () => pasteDialog() },
+          { label: 'Ukázková píseň', run: () => void openDemo() },
+        ], 'Nová píseň'),
+      }),
+      h('button', { type: 'button', className: 'import-song', text: 'Vložit odkaz nebo soubor', onclick: () => importDialog() }),
+      items.length
+        ? h('ul', { className: 'songs' }, items.map((x) => {
+          const isCur = x.id === cur.id;
+          const t = isCur ? T.songTitle(cur) : x.t.trim() || 'Bez názvu';
+          return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
+            h('button', {
+              type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false,
+              onclick: () => void switchTo(x.id),
+            }, [
+              h('span', { className: 'song-title', text: t }),
+              h('span', { className: 'song-meta' }, [
+                h('span', { text: T.libraryDate(isCur ? cur.u : x.u) }),
+                x.f ? h('span', { className: 'tag', text: 'z odkazu' }) : null,
+              ]),
+            ]),
+            h('button', {
+              type: 'button', className: 'song-menu icon', text: '⋯', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+              onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
+                { label: 'Přejmenovat', run: () => startRename(x.id) },
+                { label: 'Duplikovat', run: () => void duplicateSong(x.id) },
+                { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) },
+              ], 'Píseň'),
+            }),
+          ]);
+        }))
+        : h('div', { className: 'lib-empty' }, [
+          h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
+          h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', onclick: () => void openDemo() }),
+        ]),
+      h('div', { className: 'lib-foot' }, [
+        h('button', { type: 'button', className: 'lib-storage', title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
+          h('span', { className: 'lib-storage-title', text: '☁ Úložiště a záloha' }),
+          h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
+        ]),
+        // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
+        h('button', { type: 'button', className: 'lib-song-note', text: '💬 Vzkaz k písni', onclick: () => {
+          closeLibraryIfOverlay();
+          openSongPanel();
+        } }),
+        h('button', { type: 'button', className: 'lib-help', text: 'Klávesové zkratky', onclick: () => helpDialog() }),
+      ]),
+    );
+  }
+
+  /** Ukázková píseň (vlastní fiktivní text s variantami a kombinacemi) jako nová píseň v knihovně. */
+  async function openDemo() {
+    await newSong(LC.demo.create());
+    void refreshLibrary();
+  }
+
+  /** Zkratky z UX 12 (na Macu ⌘ a ⌥). */
+  const SHORTCUTS = [
+    ['Enter / Backspace', 'nový řádek / spojit s předchozím'],
+    ['Ctrl+Enter', 'přidat variantu řádku'],
+    ['Alt+↑ / Alt+↓', 'přepnout používanou variantu'],
+    ['Alt+L', 'srdíčko (líbí se mi) používané varianty'],
+    ['Shift+Alt+↑ / ↓', 'označit řádky pro kombinaci'],
+    ['Ctrl+K', 'uložit kombinaci z označených řádků'],
+    ['Ctrl+Z / Ctrl+Shift+Z', 'zpět / znovu'],
+    ['Ctrl+Shift+S', 'Sdílet'],
+    ['Ctrl+\\', 'knihovna'],
+    ['Alt+U', 'úložiště a záloha'],
+    ['Alt+1 / 2 / 3', 'Psaní / Oblíbené / Čtení'],
+    ['Esc', 'zrušit označení, zavřít panel nebo dialog'],
+    ['?', 'tahle nápověda (mimo psaní textu)'],
+  ];
+
+  /** Nápověda klávesových zkratek (UX 12): `?` v hlavičce nebo klávesa ?. */
+  function helpDialog() {
+    if (document.querySelector('dialog[open]')) return;
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    const keys = (/** @type {string} */ k) => (mac ? k.replace(/Ctrl/g, '⌘').replace(/Alt/g, '⌥') : k);
+    closeLibraryIfOverlay();
+    LC.dom.dialog('Klávesové zkratky', [
+      h('table', { className: 'shortcuts' }, [
+        h('thead', {}, [h('tr', {}, [h('th', { scope: 'col', text: 'Zkratka' }), h('th', { scope: 'col', text: 'Akce' })])]),
+        h('tbody', {}, SHORTCUTS.map(([k, what]) => h('tr', {}, [
+          // Každá zkratka zvlášť a nezalomená; zalomit se smí jen mezi nimi (úzký telefon).
+          h('td', {}, keys(k).split(' / ').flatMap((x, i) => [i ? document.createTextNode(' / ') : null, h('kbd', { text: x })])),
+          h('td', { text: what }),
+        ]))),
+      ]),
+      h('p', { className: 'hint', text: mac ? 'Na Windows a Linuxu Ctrl místo ⌘ a Alt místo ⌥.' : 'Na Macu ⌘ místo Ctrl a ⌥ místo Alt.' }),
+    ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
+  }
+
+  async function refreshLibrary() {
+    const lib = await store.library();
+    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o }));
+    renderLibrary();
+  }
+
+  /** Po uložení otevřené písně: přehled knihovny z paměti (bez dekódování). */
+  function noteSaved() {
+    const s = song();
+    if (!dirty) return;
+    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o };
+    const i = library.findIndex((x) => x.id === s.id);
+    if (i >= 0) library[i] = entry;
+    else library.push(entry);
+    library.sort((a, b) => b.u - a.u);
+    renderLibrary();
+  }
+
+  /** @param {boolean} open */
+  function setLibrary(open) {
+    document.body.classList.toggle('lib-open', open);
+    $('lib-toggle').setAttribute('aria-expanded', String(open));
+    if (open && !matchMedia(WIDE).matches) {
+      const first = /** @type {HTMLElement | null} */ ($('library').querySelector('.song.current .song-open, .new-song'));
+      if (first) first.focus();
+    }
+  }
+
+  function libraryOpen() {
+    return document.body.classList.contains('lib-open');
+  }
+
+  /** Na úzkém okně se knihovna po výběru zavře. */
+  function closeLibraryIfOverlay() {
+    if (!matchMedia(WIDE).matches) setLibrary(false);
+  }
+
+  /** @param {Song} s @param {{ dirty?: boolean }} [opts] */
+  function loadSong(s, opts = {}) {
+    loaded++;
+    leaving = false;
+    history = LC.history.createHistory(s);
+    dirty = opts.dirty !== false;
+    fresh = null;
+    undoable = null;
+    sheetOpen = false;
+    openCombo = null;
+    markAnchor = null;
+    noteEdit = null;
+    noteMine = new Set();
+    songPanel = false;
+    toast.hide();
+  }
+
+  /**
+   * Otevře píseň z knihovny (pushState: Zpět v prohlížeči vrátí předchozí; po smazání otevřené
+   * písně replaceState, aby se smazaná přes Zpět nevrátila jako „z odkazu“).
+   * @param {string} id @param {{ replace?: boolean }} [opts]
+   */
+  async function switchTo(id, opts = {}) {
+    if (song().id === id && dirty) {
+      closeLibraryIfOverlay();
+      return;
+    }
+    await store.flush();
+    const url = store.urlOf(id);
+    if (!url) return;
+    let s;
+    try {
+      s = (await LC.codec.decode(url)).song;
+    } catch (e) {
+      errorDialog(errorOf(e));
+      return;
+    }
+    const to = LC.codec.withFragment(location.href, LC.codec.extractFragment(url));
+    // Úhozy během dekódování patří staré písni: uložit je hned (jen do úložiště), jinak by je
+    // store.save nové písně zahodil.
+    store.detach();
+    if (opts.replace) globalThis.history.replaceState(null, '', to);
+    else globalThis.history.pushState(null, '', to);
+    // Vykreslit hned po loadSong, před prvním await (editor v DOM musí patřit song()).
+    loadSong(s);
+    notice('');
+    closeLibraryIfOverlay();
+    render();
+    focusLine(firstLine(), 0);
+    store.adopt(s.id, url);
+    await store.save(s);
+  }
+
+  /**
+   * Nová prázdná píseň (do knihovny až po první úpravě).
+   * @param {Song} [s] hotová píseň (Vložit text) @param {{ replace?: boolean }} [opts] viz switchTo
+   */
+  async function newSong(s, opts = {}) {
+    await store.flush();
+    store.detach();
+    if (opts.replace) globalThis.history.replaceState(null, '', location.href.split('#')[0]);
+    else globalThis.history.pushState(null, '', location.href.split('#')[0]);
+    loadSong(s || M.createSong(), { dirty: !!s });
+    notice('');
+    closeLibraryIfOverlay();
+    render();
+    focusLine(firstLine(), 0);
+    if (s) await store.save(s);
+  }
+
+  function pasteDialog() {
+    const area = /** @type {HTMLTextAreaElement} */ (h('textarea', { className: 'paste-area', rows: 12, 'aria-label': 'Text písně', spellcheck: 'false' }));
+    LC.dom.dialog('Nová píseň z textu', [
+      h('p', { className: 'muted', text: 'Prázdný řádek odděluje části. Řádek jako [Refrén], Refrén: nebo 2. se stane názvem části.' }),
+      area,
+    ], [
+      { label: 'Zrušit' },
+      { label: 'Vytvořit píseň', primary: true, run: (close) => {
+        const parts = LC.paste.parseText(area.value);
+        if (!parts.length) {
+          area.focus();
+          return;
+        }
+        close();
+        const base = M.createSong();
+        let s = LC.ops.apply(base, { type: 'insertParts', index: 0, parts }).song;
+        s = LC.ops.apply(s, { type: 'deletePart', part: base.p[0].i }).song;
+        void newSong(s).then(() => toast.show(pasteSummary(parts)));
+      } },
+    ], { className: 'paste-dialog' });
+    area.focus();
+  }
+
+  /** @param {{ lines: string[] }[]} parts */
+  function pasteSummary(parts) {
+    const n = parts.reduce((k, p) => k + p.lines.length, 0);
+    return 'Vloženo ' + T.lines(n) + ' ' + T.inParts(parts.length) + '.';
+  }
+
+  /** @param {string} id */
+  function startRename(id) {
+    const li = $('library').querySelector('[data-song="' + id + '"]');
+    if (!li) return;
+    const entry = library.find((x) => x.id === id);
+    const cur = song().id === id ? song().t : entry ? entry.t : '';
+    renaming = id;
+    let done = false;
+    const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', className: 'rename', value: cur, 'aria-label': 'Nový název písně', placeholder: 'Bez názvu' }));
+    const finish = (/** @type {boolean} */ save) => {
+      if (done) return;
+      done = true;
+      renaming = null;
+      librarySig = '';
+      if (save && input.value !== cur) void renameSong(id, input.value);
+      else renderLibrary();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') finish(true);
+      else if (e.key === 'Escape') {
+        e.stopPropagation();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
+    li.replaceChildren(input);
+    input.focus();
+    input.select();
+  }
+
+  /** @param {string} id @param {string} t */
+  async function renameSong(id, t) {
+    if (song().id === id) {
+      act({ type: 'setTitle', t });
+      return;
+    }
+    const url = store.urlOf(id);
+    if (!url) return;
+    const s = LC.ops.apply((await LC.codec.decode(url)).song, { type: 'setTitle', t }).song;
+    const ok = await store.put(s);
+    await refreshLibrary();
+    if (!ok) toast.show('Nový název se nepodařilo uložit – ' + storageProblem() + '.');
+  }
+
+  /** @param {string} id */
+  async function duplicateSong(id) {
+    await store.flush();
+    const url = store.urlOf(id);
+    const src = song().id === id ? song() : url ? (await LC.codec.decode(url)).song : null;
+    if (!src) return;
+    const taken = new Set(library.map((x) => x.id));
+    let nid;
+    do nid = U.randomSongId(); while (taken.has(nid));
+    /** @type {Song} */
+    const copy = { ...src, id: nid, t: U.cutChars(T.songTitle(src) + ' (kopie)', U.LIMITS.title), u: Date.now() };
+    delete copy.f;
+    delete copy.o;
+    delete copy.ui;
+    const ok = await store.put(copy);
+    await refreshLibrary();
+    // UX kontrola kroku 2: kopie se neotevře, lišta řekne, že vznikla.
+    if (ok) toast.show('Vytvořena kopie „' + copy.t + '“.');
+    else toast.show('Kopii se nepodařilo uložit – ' + storageProblem() + '.');
+  }
+
+  /** Proč se zápis do knihovny nepovedl (do hlášky). */
+  function storageProblem() {
+    return store.status === 'no-storage' ? 'úložiště prohlížeče není dostupné' : 'úložiště prohlížeče je plné';
+  }
+
+  /** Smazání písně s Vrátit 10 s (UX 9). @param {string} id */
+  async function deleteSong(id) {
+    const isCur = song().id === id;
+    if (isCur) await store.flush();
+    const entry = library.find((x) => x.id === id);
+    const t = isCur ? T.songTitle(song()) : (entry && entry.t.trim()) || 'Bez názvu';
+    const removed = store.remove(id);
+    library = library.filter((x) => x.id !== id);
+    if (isCur) {
+      const next = library[0];
+      if (next) await switchTo(next.id, { replace: true });
+      else await newSong(undefined, { replace: true });
+    } else renderLibrary();
+    toast.show('Píseň „' + t + '“ smazána.', [{ label: 'Vrátit', run: () => {
+      store.restore(removed);
+      void refreshLibrary().then(() => (isCur ? switchTo(id) : undefined));
+    } }]);
+  }
+
+  // ---------- fokus ----------
+
+  /** @param {Event} e */
+  function inputValue(e) {
+    return /** @type {HTMLInputElement} */ (e.target).value;
+  }
+
+  function rememberFocus() {
+    const el = /** @type {HTMLInputElement | null} */ (document.activeElement);
+    if (!el || !el.dataset || !el.dataset.focus) return null;
+    return { key: el.dataset.focus, start: el.selectionStart, end: el.selectionEnd };
+  }
+
+  /** @param {{ key: string, start: number | null, end: number | null } | null} f */
+  function restoreFocus(f) {
+    if (!f) return;
+    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + f.key + '"]'));
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Tlačítka (Oblíbené) kurzor nemají: selectionStart je undefined.
+    if (f.start !== null && f.start !== undefined && typeof el.setSelectionRange === 'function') el.setSelectionRange(Math.min(f.start, el.value.length), Math.min(f.end || f.start, el.value.length));
+  }
+
+  /** @param {string} key @param {number} [pos] kurzor (výchozí konec) */
+  function focusKey(key, pos) {
+    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + key + '"]'));
+    if (!el) return;
+    el.focus();
+    const p = pos === undefined ? el.value.length : Math.min(pos, el.value.length);
+    el.setSelectionRange(p, p);
+  }
+
+  /** @param {string | undefined} lid @param {number} [pos] */
+  function focusLine(lid, pos) {
+    if (lid) focusKey('line:' + lid, pos);
+  }
+
+  function firstLine() {
+    return M.lineOrder(song())[0];
+  }
+
+  // ---------- řádky a varianty ----------
+
+  /** @param {string} lid @param {boolean} [rerender] */
+  function select(lid, rerender = true) {
+    const ui = song().ui;
+    // Fokus do řádku v editoru (i do už vybraného) = jeho varianty místo karty kombinace.
+    const hadCard = (openCombo !== null || songPanel) && !rendering;
+    if (hadCard) {
+      openCombo = null;
+      songPanel = false;
+    }
+    if (ui && ui.s === lid) {
+      if (hadCard) paintPanel();
+      return;
+    }
+    if (noteEdit && noteEdit.startsWith('v:') && !rendering) noteEdit = null;
+    history.seal();
+    setUi({ s: lid });
+    if (rerender) render();
+    else {
+      document.querySelectorAll('.line.selected').forEach((el) => el.classList.remove('selected'));
+      const row = $('editor').querySelector('[data-line="' + lid + '"]');
+      if (row) row.classList.add('selected');
+      paintPanel();
+    }
+  }
+
+  /** Překreslí jen panel (fokus v editoru zůstane). */
+  function paintPanel() {
+    rendering = true;
+    try {
+      renderPanel(song());
+    } finally {
+      rendering = false;
+    }
+  }
+
+  /** Možnosti řádku: na telefonu spodní panel (UX 2.2), na počítači pravý panel. @param {string} lid */
+  function openLinePanel(lid) {
+    if (openCombo || songPanel) {
+      openCombo = null;
+      songPanel = false;
+      renderPanel(song());
+    }
+    select(lid, false);
+    if (isNarrow()) {
+      sheetOpen = true;
+      renderPanel(song());
+      keepLineVisible(lid);
+      const first = /** @type {HTMLElement | null} */ ($('panel').querySelector('.variant.main input[type="radio"]'));
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {boolean} [refocus] */
+  function closeSheet(refocus) {
+    if (!sheetOpen) return false;
+    sheetOpen = false;
+    if (openCombo || songPanel) {
+      openCombo = null;
+      songPanel = false;
+      renderPanel(song());
+    }
+    document.body.classList.remove('sheet-open', 'sheet-full');
+    const ui = song().ui;
+    if (refocus && ui && ui.s) focusLine(ui.s);
+    return true;
+  }
+
+  /**
+   * Řádek s kurzorem na telefonu vždy viditelný: pod hlavičkou a nad spodním panelem, nad lištou
+   * (toastem) i nad místem spodní lišty Psaní/Čtení – ta se při psaní schová a po odchodu
+   * fokusu vrátí přes řádek (UX 2.2, UX kontrola kroku 2, drobnost 1).
+   * @param {string} lid
+   */
+  function keepLineVisible(lid) {
+    requestAnimationFrame(() => {
+      const row = $('editor').querySelector('[data-line="' + lid + '"]');
+      if (!row || !isNarrow()) return;
+      const r = row.getBoundingClientRect();
+      const vv = globalThis.visualViewport;
+      const top = /** @type {HTMLElement} */ (document.querySelector('.top')).getBoundingClientRect().bottom;
+      let bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+      const sheet = document.body.classList.contains('sheet-open');
+      if (sheet) bottom = Math.min(bottom, $('panel').getBoundingClientRect().top);
+      else bottom -= BOTTOM_BAR;
+      if (toast.visible && !sheet) bottom = Math.min(bottom, $('toast').getBoundingClientRect().top);
+      if (!sheet && !$('markbar').classList.contains('hidden')) bottom = Math.min(bottom, $('markbar').getBoundingClientRect().top);
+      if (sheet) {
+        // Otevřený panel: spodní hrana vybraného řádku přesně na hranu panelu. Řádek je celý
+        // vidět a další řádek začíná až pod panelem, takže ho hrana nepřeřízne (UX kontrola
+        // kroku 2, kolo 2, drobnost 2). Vysoký řádek, který se nevejde, jde nahoru pod hlavičku.
+        const dy = r.height > bottom - top ? r.top - top : r.bottom - bottom;
+        if (Math.abs(dy) > 1) scrollBy({ top: dy, behavior: 'instant' });
+        return;
+      }
+      if (r.bottom > bottom - 8 || r.top < top + 8) scrollBy({ top: r.top - (top + Math.max(8, (bottom - top - r.height) / 2)), behavior: 'instant' });
+    });
+  }
+
+  /** Řádek s kurzorem (na telefonu ho drží viditelný keepLineVisible). */
+  function activeLine() {
+    const el = /** @type {HTMLElement | null} */ (document.activeElement);
+    const key = el && el.dataset ? el.dataset.focus || '' : '';
+    return key.startsWith('line:') ? key.slice(5) : null;
+  }
+
+  /** @param {string} lid */
+  function addVariant(lid) {
+    const before = song().a[song().r[lid].m].x;
+    const res = act({ type: 'addVariant', line: lid }, { render: false });
+    if (!res) return;
+    fresh = { vid: res.created[0], x: before, after: song() };
+    if (isNarrow()) sheetOpen = true;
+    render();
+    focusKey('variant:' + res.created[0]);
+    if (isNarrow()) keepLineVisible(lid);
+  }
+
+  /**
+   * Nová varianta, která zůstala prázdná nebo nezměněná, se po Esc / odchodu sama smaže (UX 4.2).
+   * @param {string} [vid] jen když jde o tuto variantu
+   */
+  function dropFresh(vid) {
+    const f = fresh;
+    if (!f || (vid && f.vid !== vid)) return;
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (vid && active && active.dataset && active.dataset.focus === 'variant:' + vid) return;
+    fresh = null;
+    const s = song();
+    const v = s.a[f.vid];
+    if (!v || (v.x.trim() !== '' && v.x !== f.x)) return;
+    if (s === f.after) {
+      history.revert();
+      changed(true);
+    } else {
+      const lid = M.lineOfVariant(s).get(f.vid);
+      if (lid && s.r[lid].v.length > 1) act({ type: 'deleteVariant', variant: f.vid });
+    }
+  }
+
+  /**
+   * Smazání, kterého se dotknou kombinace: nejdřív dialog s jejich seznamem a s tím, co se s nimi
+   * stane (UX 4.3); bez dotčených kombinací rovnou. `run` dostane seznam dotčených kombinací.
+   * @param {{ type: string, [k: string]: any }} op
+   * @param {{ title: string, lead: string, button: string, many?: boolean }} text many = maže se víc řádků (část)
+   * @param {(aff: { i: string, t: string, effect: string, left: number }[]) => void} run
+   */
+  function confirmDelete(op, text, run) {
+    const s = song();
+    const aff = LC.ops.affectedCombos(s, op);
+    if (!aff.length) {
+      run(aff);
+      return;
+    }
+    const hearts = new Set(M.combos(s).filter((c) => c.h).map((c) => c.i));
+    LC.dom.dialog(text.title, [
+      h('p', { text: text.lead + ' ' + T.inCombos(aff.length) + ':' }),
+      h('ul', { className: 'affected' }, aff.map((c) => h('li', {}, [
+        h('strong', { text: T.comboName(c) + (hearts.has(c.i) ? ' ♥' : '') }),
+        document.createTextNode(' – ' + (c.effect === 'deleted'
+          ? (c.left === 1 ? 'zbude 1 řádek, smaže se' : 'nezbude žádný řádek, smaže se')
+          : (text.many ? 'řádky z ní vypadnou' : 'řádek z ní vypadne'))),
+      ]))),
+    ], [
+      { label: 'Zrušit' },
+      { label: text.button, primary: true, run: (close) => {
+        close();
+        if (song() === s) run(aff);
+      } },
+    ], { className: 'confirm-dialog' });
+  }
+
+  /** „, změněna 1 kombinace“ / „, změněny 2 kombinace“ / „, změněno 5 kombinací“ (UX 4.3). @param {number} n */
+  function changedCombos(n) {
+    if (!n) return '';
+    if (n === 1) return ', změněna 1 kombinace';
+    return n <= 4 ? ', změněny ' + n + ' kombinace' : ', změněno ' + n + ' kombinací';
+  }
+
+  /** @param {string} vid */
+  function deleteVariant(vid) {
+    const op = { type: 'deleteVariant', variant: vid };
+    const x = song().a[vid].x;
+    confirmDelete(op, { title: 'Smazat variantu?', lead: (x.trim() ? '„' + x + '“' : 'Prázdná varianta') + ' je', button: 'Smazat variantu' }, (aff) => {
+      if (fresh && fresh.vid === vid) fresh = null;
+      if (act(op)) undoToast('Varianta smazána' + changedCombos(aff.length) + '.');
+    });
+  }
+
+  /** @param {string} partId */
+  function deletePart(partId) {
+    const part = song().p.find((p) => p.i === partId);
+    if (!part) return;
+    const op = { type: 'deletePart', part: partId };
+    confirmDelete(op, { title: 'Smazat část?', lead: 'Řádky části „' + part.t + '“ jsou', button: 'Smazat část', many: true }, (aff) => {
+      if (act(op)) undoToast('Část smazána' + changedCombos(aff.length) + '.');
+    });
+  }
+
+  /** @param {HTMLElement} anchor @param {string} partId */
+  function partMenu(anchor, partId) {
+    const s = song();
+    const pi = s.p.findIndex((p) => p.i === partId);
+    const part = s.p[pi];
+    const base = part.t.replace(/\s+\d+$/, '');
+    /** @type {({ label: string, run: () => void, danger?: boolean, current?: boolean } | null)[]} */
+    const items = PART_NAMES.map((name) => ({
+      label: name, current: base === name,
+      run: () => {
+        act({ type: 'renamePart', part: partId, t: name === 'Sloka' ? LC.ops.nextVerseTitle(song(), pi) : name });
+      },
+    }));
+    items.push(
+      { label: 'Vlastní název…', run: () => focusKey('part:' + partId) },
+      null,
+      { label: 'Vybrat část', run: () => markPart(partId) },
+      { label: 'Přidat řádek', run: () => addLine(partId, part.r.length) },
+    );
+    if (pi > 0) items.push({ label: 'Posunout nahoru', run: () => act({ type: 'movePart', part: partId, index: pi - 1 }) });
+    if (pi < s.p.length - 1) items.push({ label: 'Posunout dolů', run: () => act({ type: 'movePart', part: partId, index: pi + 1 }) });
+    items.push(
+      { label: 'Duplikovat', run: () => {
+        if (act({ type: 'duplicatePart', part: partId })) toast.show('Část zduplikována.');
+      } },
+      null,
+      { label: 'Smazat část', danger: true, run: () => deletePart(partId) },
+    );
+    LC.dom.openMenu(anchor, items, 'Část ' + part.t);
+  }
+
+  /** @param {string} partId @param {number} index */
+  function addLine(partId, index) {
+    const res = act({ type: 'insertLine', part: partId, index }, { render: false });
+    if (!res) return;
+    setUi({ s: res.created[0] });
+    render();
+    focusLine(res.created[0], 0);
+  }
+
+  function addPart() {
+    const res = act({ type: 'addPart' }, { render: false });
+    if (!res) return;
+    setUi({ s: res.created[1] });
+    render();
+    focusLine(res.created[1], 0);
+  }
+
+  // ---------- kombinace (UX kap. 5) ----------
+
+  /** Rozpracovaný výběr = označené řádky (ui.d, jde do odkazu). @param {Song} s */
+  function marks(s) {
+    return (s.ui && s.ui.d) || [];
+  }
+
+  /**
+   * Nové označení (v pořadí písně). Do historie Zpět nepatří, do odkazu ano.
+   * @param {string[]} ids @param {boolean} [rerender]
+   */
+  function setMarks(ids, rerender = true) {
+    const d = M.inSongOrder(song(), ids);
+    if (!d.length) markAnchor = null;
+    setUi({ d });
+    if (rerender) render();
+    else {
+      rendering = true;
+      try {
+        const focus = rememberFocus();
+        const s = song();
+        $('editor').classList.remove('previewing');
+        $('editor').replaceChildren(...s.p.map((part, pi) => renderPart(s, part, pi)), h('button', { type: 'button', className: 'add-part', text: '+ Přidat část', onclick: () => addPart() }));
+        renderMarkbar(s);
+        LC.dom.autosize($('editor').querySelectorAll('textarea.text'));
+        LC.dom.fitWidth($('editor').querySelectorAll('input.part-title'));
+        restoreFocus(focus);
+      } finally {
+        rendering = false;
+      }
+    }
+  }
+
+  function clearMarks() {
+    markAnchor = null;
+    setMarks([]);
+  }
+
+  /**
+   * Klik do okraje řádku (UX 5.1): Shift = úsek od kotvy, Ctrl/⌘ = přidat/odebrat řádek
+   * (i nesousední, z jiné části), během označování obyčejný klik přepíná; jinak otevře možnosti řádku.
+   * @param {MouseEvent} e @param {string} lid
+   */
+  function marginClick(e, lid) {
+    const s = song();
+    const d = marks(s);
+    const sel = s.ui && s.ui.s && U.has(s.r, s.ui.s) ? s.ui.s : null;
+    if (e.shiftKey) {
+      const anchor = markAnchor && U.has(s.r, markAnchor) ? markAnchor : sel || lid;
+      markAnchor = anchor;
+      extendMarks(s, anchor, null, lid);
+    } else if (e.ctrlKey || e.metaKey || d.length) {
+      // První Ctrl+klik vezme i vybraný řádek, ať jde rovnou o dva (klik do okraje + Ctrl+klik).
+      const base = !d.length && sel && sel !== lid && (e.ctrlKey || e.metaKey) ? [sel] : d;
+      markAnchor = lid;
+      setMarks(base.includes(lid) ? base.filter((l) => l !== lid) : base.concat([lid]));
+    } else {
+      markAnchor = lid;
+      openLinePanel(lid);
+    }
+  }
+
+  /**
+   * Shift+klik / Shift+Alt+šipka: k označení přidá úsek kotva–to. Když navazuje na předchozí úsek
+   * (stejná kotva a konec = from), ten nahradí; nesousední označené řádky nikdy nezahodí (review kroku 3).
+   * @param {Song} s @param {string} anchor @param {string | null} from @param {string} to @param {boolean} [rerender]
+   */
+  function extendMarks(s, anchor, from, to, rerender = true) {
+    const d = marks(s);
+    const cont = markSpan && markSpan.anchor === anchor && (from === null || markSpan.end === from) &&
+      d.join() === M.inSongOrder(s, markSpan.base.concat(M.lineRange(s, anchor, markSpan.end))).join();
+    const base = cont && markSpan ? markSpan.base : d;
+    setMarks(base.concat(M.lineRange(s, anchor, to)), rerender);
+    markSpan = { anchor, end: to, base: base.filter((l) => U.has(s.r, l)) };
+  }
+
+  /** Vybrat část: celá část jedním úkonem; když už je celá označená, označení části zruší. @param {string} partId */
+  function markPart(partId) {
+    const s = song();
+    const part = s.p.find((p) => p.i === partId);
+    if (!part) return;
+    const d = marks(s);
+    const all = part.r.every((l) => d.includes(l));
+    markAnchor = part.r[part.r.length - 1];
+    setMarks(all ? d.filter((l) => !part.r.includes(l)) : d.concat(part.r));
+  }
+
+  /** Telefon: „Vybrat více řádků“ v panelu řádku – zaškrtávátka u řádků (UX 5.1). @param {string} lid */
+  function startMarking(lid) {
+    markAnchor = lid;
+    closeSheet();
+    const a = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (a && a.blur) a.blur();
+    setMarks(marks(song()).concat([lid]));
+  }
+
+  /** Lišta dole: počet označených, Uložit kombinaci, Zrušit (UX 5.1). @param {Song} s */
+  function renderMarkbar(s) {
+    const bar = $('markbar');
+    const d = view() === 'e' ? marks(s) : [];
+    document.body.classList.toggle('marking', d.length > 0);
+    bar.classList.toggle('hidden', !d.length);
+    if (!d.length) {
+      bar.replaceChildren();
+      return;
+    }
+    const few = d.length < 2;
+    bar.replaceChildren(
+      // Na telefonu jen „3 řádky“, ať se lišta vejde na jeden řádek.
+      h('span', { className: 'markbar-text' }, [
+        h('span', { className: 'long', text: T.markedLines(d.length).slice(0, -T.lines(d.length).length) }),
+        document.createTextNode(T.lines(d.length)),
+      ]),
+      h('button', {
+        type: 'button', className: 'primary save-combo', text: few ? 'Označ aspoň 2 řádky' : 'Uložit kombinaci', disabled: few,
+        title: 'Uložit kombinaci z používaných variant (Ctrl+K)', onclick: () => saveCombo(),
+      }),
+      h('button', { type: 'button', className: 'cancel-marks', title: 'Zrušit označení (Esc)', onclick: () => clearMarks() }, [
+        document.createTextNode('Zrušit'), h('kbd', { text: 'Esc' }),
+      ]),
+    );
+  }
+
+  /** Uložit kombinaci z právě používaných variant označených řádků a otevřít její kartu (UX 5.1). */
+  function saveCombo() {
+    const d = marks(song());
+    if (d.length < 2) return;
+    const res = act({ type: 'addCombo', lines: d }, { render: false });
+    if (!res) return;
+    markAnchor = null;
+    setUi({ d: [] });
+    openCombo = res.created[0];
+    if (isNarrow()) sheetOpen = true;
+    render();
+    const name = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="combo-title:' + openCombo + '"]'));
+    if (name) {
+      name.focus({ preventScroll: true });
+      name.select();
+    }
+  }
+
+  /** @param {string} cid */
+  function openComboCard(cid) {
+    openCombo = cid;
+    if (noteEdit && noteEdit !== 'c:' + cid && noteEdit !== 's') noteEdit = null;
+    if (isNarrow()) sheetOpen = true;
+    render();
+    const head = /** @type {HTMLElement | null} */ ($('panel').querySelector('.combo-card .apply, .combo-card .combo-title'));
+    if (head && !isNarrow()) head.focus({ preventScroll: true });
+  }
+
+  function closeCombo() {
+    if (!openCombo) return;
+    openCombo = null;
+    if (isNarrow()) closeSheet();
+    render();
+  }
+
+  /** Použít kombinaci jedním klikem = jeden krok Zpět (UX 5.2). @param {string} cid */
+  function applyCombo(cid) {
+    const c = M.combos(song()).find((x) => x.i === cid);
+    if (!c || M.isComboActive(song(), c)) return;
+    if (act({ type: 'applyCombo', combo: cid })) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
+  }
+
+  /** @param {string} cid */
+  function deleteCombo(cid) {
+    const c = M.combos(song()).find((x) => x.i === cid);
+    if (!c) return;
+    if (openCombo === cid) openCombo = null;
+    if (isNarrow()) closeSheet();
+    if (act({ type: 'deleteCombo', combo: cid })) undoToast('Kombinace „' + T.comboName(c) + '“ smazána.');
+  }
+
+  /** Z karty kombinace: ukázat řádek v textu a zvýraznit ho (bez psaní, karta zůstane). @param {string} lid */
+  function showLine(lid) {
+    setUi({ s: lid });
+    render();
+    const row = $('editor').querySelector('[data-line="' + lid + '"]');
+    if (!row) return;
+    if (isNarrow()) keepLineVisible(lid);
+    else row.scrollIntoView({ block: 'nearest' });
+    row.classList.add('flash');
+    setTimeout(() => row.classList.remove('flash'), 1500);
+  }
+
+  /**
+   * Čip kombinace nad částí (UX 5.3): stisknutý = použitá, klik = Použít (u použité otevře kartu).
+   * Najetí / fokus podbarví řádky kombinace a ostatní ztlumí (náhled bez přepnutí).
+   * @param {Song} s @param {Combo} c
+   */
+  function renderChip(s, c) {
+    const active = M.isComboActive(s, c);
+    const preview = (/** @type {boolean} */ on) => {
+      $('editor').classList.toggle('previewing', on);
+      for (const lid of Object.keys(c.m)) {
+        const row = $('editor').querySelector('[data-line="' + lid + '"]');
+        if (row) row.classList.toggle('in-preview', on);
+      }
+    };
+    const el = h('button', {
+      type: 'button', className: 'chip' + (active ? ' on' : ''), 'aria-pressed': String(active), dataset: { combo: c.i },
+      onclick: () => (active ? openComboCard(c.i) : applyCombo(c.i)),
+      onmouseenter: () => preview(true), onmouseleave: () => preview(false),
+      onfocus: () => preview(true), onblur: () => preview(false),
+    }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', text: '♥', 'aria-hidden': 'true' }) : null]);
+    chipName(el, s, c);
+    return el;
+  }
+
+  /**
+   * Název na čipu (dlouhý zkrátí CSS výpustkou), celý název v aria-label a title.
+   * @param {Element} el @param {Song} s @param {Combo} c
+   */
+  function chipName(el, s, c) {
+    const name = T.comboName(c);
+    /** @type {HTMLElement} */ (el.firstChild).textContent = name;
+    el.setAttribute('aria-label', name + (c.h ? ', líbí se mi' : ''));
+    el.setAttribute('title', name + ' – ' + (M.isComboActive(s, c)
+      ? 'použito, klik otevře kartu kombinace'
+      : 'klik použije kombinaci (' + T.lines(Object.keys(c.m).length) + ')'));
+  }
+
+  /**
+   * Seznam kombinací v panelu (řádek: „V kombinacích (N)“, píseň: všechny).
+   * @param {Song} s @param {Combo[]} list @param {string} title
+   */
+  function comboList(s, list, title) {
+    if (!list.length) return [];
+    return [
+      h('h2', { className: 'combo-list-title', text: title + ' (' + list.length + ')' }),
+      h('ul', { className: 'combo-list' }, list.map((c) => h('li', {}, [h('button', {
+        type: 'button', className: 'combo-open', dataset: { combo: c.i }, onclick: () => openComboCard(c.i),
+      }, [
+        h('span', { className: 'combo-name', text: T.comboName(c) }),
+        c.h ? h('span', { className: 'heart-mark', text: '♥', 'aria-label': 'líbí se mi' }) : null,
+        M.isComboActive(s, c) ? h('span', { className: 'used', text: '✓ Použito' }) : null,
+        h('span', { className: 'chev', text: '›', 'aria-hidden': 'true' }),
+      ])]))),
+    ];
+  }
+
+  /**
+   * Karta kombinace (UX 5.2): název, ♥, ⋯ (Přejmenovat, Smazat), řádky s výběrem varianty,
+   * ✓ Použito / Použít. Poznámka ke kombinaci je v modelu, UI přijde v kroku spolupráce.
+   * @param {Song} s @param {Combo} c
+   */
+  function renderComboCard(s, c) {
+    const active = M.isComboActive(s, c);
+    const parts = M.partOfLine(s);
+    const menuBtn = h('button', {
+      type: 'button', className: 'icon combo-menu', text: '⋯', 'aria-label': 'Možnosti kombinace', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+      onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
+        { label: 'Přejmenovat', run: () => {
+          const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="combo-title:' + c.i + '"]'));
+          if (el) {
+            el.focus();
+            el.select();
+          }
+        } },
+        { label: c.n ? 'Upravit poznámku' : 'Poznámka', run: () => openNote('c:' + c.i) },
+        null,
+        { label: 'Smazat kombinaci', danger: true, run: () => deleteCombo(c.i) },
+      ], 'Kombinace ' + T.comboName(c)),
+    });
+    $('panel').replaceChildren(
+      h('div', { className: 'panel-head' }, [
+        h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
+        h('h2', { text: 'Kombinace' }),
+        h('button', { type: 'button', className: 'combo-close', text: 'Zavřít', title: 'Zavřít kartu kombinace (Esc)', onclick: () => closeCombo() }),
+      ]),
+      h('div', { className: 'combo-card' + (active ? ' active' : ''), dataset: { combo: c.i } }, [
+        h('div', { className: 'combo-head' }, [
+          h('input', {
+            type: 'text', className: 'combo-title', value: c.t, 'aria-label': 'Název kombinace', spellcheck: 'false', placeholder: 'Bez názvu',
+            dataset: { focus: 'combo-title:' + c.i },
+            oninput: (/** @type {Event} */ e) => {
+              act({ type: 'renameCombo', combo: c.i, t: inputValue(e) }, { merge: 'combo:' + c.i, render: false });
+              // Čip nad částí hned s novým názvem (bez překreslení, fokus zůstane v názvu).
+              const cur = M.combos(song()).find((x) => x.i === c.i);
+              const el = document.querySelector('.chip[data-combo="' + c.i + '"]');
+              if (cur && el) chipName(el, song(), cur);
+            },
+            onchange: () => render(),
+            onkeydown: (/** @type {KeyboardEvent} */ e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                history.seal();
+                render();
+                const next = /** @type {HTMLElement | null} */ ($('panel').querySelector('.combo-card .apply, .combo-card .heart'));
+                if (next) next.focus();
+              }
+            },
+          }),
+          h('button', {
+            type: 'button', className: 'heart' + (c.h ? ' on' : ''), text: c.h ? '♥' : '♡', 'aria-pressed': c.h ? 'true' : 'false',
+            'aria-label': 'Líbí se mi (kombinace)', title: 'Líbí se mi – nezávislé na srdíčkách řádků',
+            onclick: () => act({ type: 'setComboHeart', combo: c.i, h: !c.h }),
+          }),
+          menuBtn,
+        ]),
+        h('ul', { className: 'combo-rows' }, M.comboLines(s, c).map((lid) => {
+          const line = s.r[lid];
+          const vid = c.m[lid];
+          const part = s.p.find((p) => p.i === parts.get(lid));
+          const where = (part ? part.t + ' · ' : '') + 'ř. ' + (part ? part.r.indexOf(lid) + 1 : '?');
+          const k = line.v.indexOf(vid);
+          return h('li', { className: 'combo-row' + (line.m === vid ? ' in-use' : ''), dataset: { comboLine: lid } }, [
+            h('button', { type: 'button', className: 'combo-where', text: where, title: 'Ukázat řádek v textu', onclick: () => showLine(lid) }),
+            h('p', { className: 'combo-text' + (s.a[vid].x.trim() ? '' : ' empty'), text: s.a[vid].x.trim() ? s.a[vid].x : '(prázdný řádek)' }),
+            line.v.length > 1
+              ? h('select', {
+                className: 'combo-variant', 'aria-label': 'Varianta pro ' + where,
+                onchange: (/** @type {Event} */ e) => act({ type: 'setComboVariant', combo: c.i, line: lid, variant: /** @type {HTMLSelectElement} */ (e.target).value }),
+              }, line.v.map((v, j) => h('option', {
+                value: v, selected: v === vid,
+                // Krátký popisek, ať se v otevřeném seznamu znění neusekávají (UX kontrola kroku 3).
+                text: (j + 1) + ' · ' + shorten(s.a[v].x, 30) + (line.m === v ? ' (používám)' : ''),
+              })))
+              : h('span', { className: 'muted combo-single', text: k === 0 && line.v.length === 1 ? 'jediná varianta' : '' }),
+          ]);
+        })),
+        noteEdit === 'c:' + c.i || c.n ? noteBlock(s, 'c:' + c.i, c, 'Poznámka ke kombinaci') : null,
+        h('div', { className: 'combo-foot' }, [
+          active
+            ? h('span', { className: 'used', text: '✓ Použito' })
+            : h('button', { type: 'button', className: 'primary apply', text: 'Použít', title: 'Nastavit používané varianty všech řádků kombinace', onclick: () => applyCombo(c.i) }),
+        ]),
+      ]),
+      ...(M.isComboFixed(s, c) ? [h('p', { className: 'hint fixed', text: FIXED_HINT })] : []),
+      h('p', { className: 'hint', text: 'Použít nastaví používané varianty těchto řádků; ostatní řádky a srdíčka se nemění.' }),
+    );
+    autosizeNotes($('panel'));
+  }
+
+  /** Zkrácený text do rozbalovacího seznamu (celé znění je vidět nad ním). @param {string} x @param {number} n */
+  function shorten(x, n) {
+    if (!x.trim()) return '(prázdná)';
+    const chars = [...x];
+    return chars.length > n ? chars.slice(0, n - 1).join('') + '…' : x;
+  }
+
+  /** Krátké upozornění pod řádkem (Alt+↑/↓). @param {string} lid @param {string} text */
+  function lineHint(lid, text) {
+    const row = $('editor').querySelector('[data-line="' + lid + '"]');
+    if (!row) return;
+    const el = h('span', { className: 'line-hint', text, role: 'status' });
+    row.appendChild(el);
+    setTimeout(() => el.remove(), 1500);
+  }
+
+  /**
+   * Klávesy v řádku editoru (UX 3.1, 4.2, 12).
+   * @param {KeyboardEvent} e @param {string} lid
+   */
+  function lineKey(e, lid) {
+    if (e.isComposing) return;
+    const s = song();
+    const pid = M.partOfLine(s).get(lid);
+    const pi = s.p.findIndex((p) => p.i === pid);
+    const part = s.p[pi];
+    if (!part) return;
+    const idx = part.r.indexOf(lid);
+    const line = s.r[lid];
+    const input = /** @type {HTMLTextAreaElement} */ (e.target);
+    const start = input.selectionStart || 0;
+    const end = input.selectionEnd || 0;
+    const mod = e.ctrlKey || e.metaKey;
+    const order = M.lineOrder(s);
+    const pos = order.indexOf(lid);
+
+    if (e.key === 'Enter' && mod && !e.altKey) {
+      e.preventDefault();
+      addVariant(lid);
+    } else if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      const x = input.value;
+      const solo = line.v.length === 1;
+      if (solo && x === '' && idx > 0) {
+        // Prázdný řádek = konec části: řádky od něj jdou do nové části pod (UX 3.1).
+        if (act({ type: 'splitPart', part: part.i, at: idx })) focusLine(lid, 0);
+        return;
+      }
+      if (solo && x === '' && idx === 0) return;
+      const res = act((cur) => {
+        let next = cur;
+        if (solo && start !== end) next = LC.ops.apply(next, { type: 'setText', variant: line.m, x: x.slice(0, start) + x.slice(end) }).song;
+        const r = LC.ops.apply(next, { type: 'splitLine', line: lid, at: start });
+        newLineId = r.created[0];
+        return r.song;
+      });
+      if (res && newLineId) {
+        setUi({ s: newLineId });
+        render();
+        focusLine(newLineId, 0);
+      }
+    } else if (e.key === 'Backspace' && !mod && !e.altKey && start === 0 && end === 0) {
+      if (idx > 0) {
+        const prev = part.r[idx - 1];
+        const prevLen = M.mainText(s, prev).length;
+        e.preventDefault();
+        if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
+          // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
+          focusLine(prev, prevLen);
+          toast.show('Spojený řádek by byl moc dlouhý.');
+          return;
+        }
+        if (line.v.length === 1 && s.r[prev].v.length === 1) {
+          const op = { type: 'joinLine', line: lid };
+          const x = M.mainText(s, lid);
+          confirmDelete(op, { title: 'Spojit řádky?', lead: x.trim() ? 'Řádek „' + x + '“ je' : 'Prázdný řádek je', button: 'Spojit řádky' }, (aff) => {
+            if (!act(op, { render: false })) return;
+            setUi({ s: prev });
+            render();
+            focusLine(prev, prevLen);
+            if (aff.length) undoToast('Řádky spojeny' + changedCombos(aff.length) + '.');
+          });
+          return;
+        }
+        // Řádek s alternativami se nespojuje, kurzor jen přejde na konec předchozího.
+        focusLine(prev, prevLen);
+      } else if (pi > 0) {
+        e.preventDefault();
+        if (act({ type: 'mergePart', part: part.i })) {
+          focusLine(lid, 0);
+          // Název části zmizí: lišta s Vrátit, ať to není potichu (UX kontrola kroku 2).
+          undoToast('Části spojeny.');
+        }
+      } else if (input.value === '' && line.v.length === 1 && part.r.length > 1) {
+        e.preventDefault();
+        const next = part.r[1];
+        const op = { type: 'deleteLine', line: lid };
+        confirmDelete(op, { title: 'Smazat řádek?', lead: 'Prázdný řádek je', button: 'Smazat řádek' }, (aff) => {
+          if (!act(op, { render: false })) return;
+          setUi({ s: next });
+          render();
+          focusLine(next, 0);
+          if (aff.length) undoToast('Řádek smazán' + changedCombos(aff.length) + '.');
+        });
+      }
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && e.shiftKey && !mod) {
+      // Shift+Alt+↑/↓: označit úsek řádků od kotvy (UX 5.1, 12).
+      e.preventDefault();
+      if (!markAnchor || !marks(s).length || !U.has(s.r, markAnchor)) markAnchor = lid;
+      const target = order[pos + (e.key === 'ArrowUp' ? -1 : 1)] || lid;
+      extendMarks(s, markAnchor, lid, target, false);
+      focusLine(target, start);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && !mod && !e.shiftKey) {
+      e.preventDefault();
+      const n = line.v.length;
+      if (n < 2) {
+        lineHint(lid, 'Řádek má jen jednu variantu');
+        return;
+      }
+      const k = line.v.indexOf(line.m) + (e.key === 'ArrowUp' ? -1 : 1);
+      if (k < 0 || k >= n) {
+        lineHint(lid, T.variantOf(line.v.indexOf(line.m) + 1, n));
+        return;
+      }
+      act({ type: 'setMain', line: lid, variant: line.v[k] });
+      focusLine(lid, start);
+      lineHint(lid, T.variantOf(k + 1, n));
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !mod && !e.shiftKey) {
+      // Uvnitř zalomeného řádku se šipka pohybuje po vizuálních řádcích; na první/poslední
+      // přejde na sousední řádek písně.
+      const up = e.key === 'ArrowUp';
+      const edge = LC.dom.caretEdges(input, up ? start : end);
+      if (up ? !edge.first : !edge.last) return;
+      const target = order[pos + (up ? -1 : 1)];
+      if (target) {
+        e.preventDefault();
+        const el = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="line:' + target + '"]'));
+        // Nahoru do zalomeného řádku: kurzor na jeho konec (poslední vizuální řádka); dolů ze
+        // zalomeného řádku: na začátek sousedního.
+        const wrapped = (/** @type {HTMLTextAreaElement} */ x) => !LC.dom.caretEdges(x, 0).last;
+        if (up) focusLine(target, el && wrapped(el) ? undefined : start);
+        else focusLine(target, wrapped(input) ? 0 : start);
+      }
+    } else if (e.code === 'KeyL' && e.altKey && !mod) {
+      e.preventDefault();
+      act({ type: 'setHeart', variant: line.m, h: !s.a[line.m].h });
+    } else if (e.key === 'Escape') {
+      if (closeSheet()) e.preventDefault();
+    } else if (e.key === 'Enter') {
+      // Shift/Alt+Enter: řádek písně je vždy jeden řádek textu (textarea by vložila konec řádku).
+      e.preventDefault();
+    }
+  }
+
+  /**
+   * Vložení víceřádkového textu do editoru (UX 3.2): řádky bez názvů částí a prázdných řádků
+   * jdou za aktuální řádek, jinak se vloží jako nové části za aktuální část.
+   * @param {ClipboardEvent} e @param {string} lid
+   */
+  function linePaste(e, lid) {
+    const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    if (!/[\r\n]/.test(text.trim())) return;
+    const parts = LC.paste.parseText(text);
+    if (!parts.length) return;
+    e.preventDefault();
+    const input = /** @type {HTMLInputElement} */ (e.target);
+    const caret = { start: input.selectionStart || 0, end: input.selectionEnd || 0, x: input.value };
+    const rows = text.replace(/\r\n?/g, '\n').split('\n').map((r) => r.trim());
+    const plain = parts.length === 1 && !rows.some((r) => r && LC.paste.headingOf(r) !== null);
+    /** @type {string | null} */
+    let focusTo = null;
+    const res = act((s) => {
+      const pid = /** @type {string} */ (M.partOfLine(s).get(lid));
+      const pi = s.p.findIndex((p) => p.i === pid);
+      const part = s.p[pi];
+      const line = s.r[lid];
+      const empty = s.a[line.m].x === '' && line.v.length === 1;
+      if (plain) {
+        let next = s;
+        let lines = parts[0].lines;
+        let at = part.r.indexOf(lid) + 1;
+        if (empty) {
+          next = LC.ops.apply(next, { type: 'setText', variant: line.m, x: lines[0] }).song;
+          lines = lines.slice(1);
+          focusTo = lid;
+        }
+        for (const x of lines) {
+          const r = LC.ops.apply(next, { type: 'insertLine', part: pid, index: at++, text: x });
+          next = r.song;
+          focusTo = r.created[0];
+        }
+        return next;
+      }
+      const r = LC.ops.apply(s, { type: 'insertParts', index: pi + 1, parts });
+      let next = r.song;
+      focusTo = r.created[1] || null;
+      if (part.r.length === 1 && empty) next = LC.ops.apply(next, { type: 'deletePart', part: pid }).song;
+      return next;
+    }, { render: false });
+    if (!res) return;
+    if (focusTo) setUi({ s: focusTo });
+    render();
+    if (focusTo) focusLine(focusTo);
+    undoToast(pasteSummary(parts), [{ label: 'Vložit jako jeden řádek', run: () => {
+      undo();
+      const joined = parts.map((p) => p.lines.join(' ')).join(' ');
+      const s = song();
+      if (!U.has(s.r, lid)) return;
+      act({ type: 'setText', variant: s.r[lid].m, x: caret.x.slice(0, caret.start) + joined + caret.x.slice(caret.end) });
+      focusLine(lid, caret.start + joined.length);
+    } }]);
+  }
+
+  function undo() {
+    fresh = null;
+    history.undo();
+    changed(true);
+  }
+  function redo() {
+    fresh = null;
+    history.redo();
+    changed(true);
+  }
+
+  /**
+   * Přepnutí pohledu (ui.w jde do odkazu). Z Oblíbených klik na text = Psaní na tom řádku.
+   * @param {'e' | 'f' | 'r'} w @param {string} [lid]
+   */
+  function setView(w, lid) {
+    if (view() === w && !lid) return;
+    closeSheet();
+    if (view() !== w) openCombo = null;
+    history.seal();
+    setUi(lid ? { w, s: lid } : { w });
+    render();
+    if (w === 'e') {
+      const ui = song().ui;
+      const target = ui && ui.s && U.has(song().r, ui.s) ? ui.s : firstLine();
+      focusLine(target);
+      if (lid && target) {
+        if (isNarrow()) keepLineVisible(target);
+        else {
+          const row = $('editor').querySelector('[data-line="' + target + '"]');
+          if (row) row.scrollIntoView({ block: 'center' });
+        }
+      }
+    } else scrollTo(0, 0);
+  }
+
+  // ---------- odkaz, schránka, TXT ----------
+
+  /** Uloží poslední změnu a vrátí aktuální odkaz (nikdy starou verzi). */
+  async function currentUrl() {
+    let url = await store.flush();
+    if (!dirty || !url) {
+      dirty = true;
+      url = await store.save(song());
+    }
+    return /** @type {string} */ (url);
+  }
+
+  /** @param {string} text */
+  async function writeClipboard(text) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('clipboard');
+    await navigator.clipboard.writeText(text);
+  }
+
+  /** Popisek tlačítka Sdílet (na chvíli „Ukládám…“). @param {string} [text] */
+  function shareLabel(text) {
+    $('share').textContent = text || 'Sdílet';
+  }
+
+  /** „3 200“ – tisíce oddělené pevnou mezerou. @param {number} n */
+  function fmtNumber(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  /**
+   * Dialog Sdílet (UX 10.1): počká na poslední změnu, upozorní, co držitel odkazu uvidí, ukáže
+   * délku; nad LONG_URL varuje před zkrácením a výrazně nabídne soubor. Schránka, nebo ruční kopie.
+   */
+  async function share() {
+    if (document.querySelector('dialog.share-dialog')) return;
+    const btn = /** @type {HTMLButtonElement} */ ($('share'));
+    shareLabel('Ukládám…');
+    btn.setAttribute('aria-busy', 'true');
+    let url;
+    try {
+      url = await currentUrl();
+    } finally {
+      btn.removeAttribute('aria-busy');
+      shareLabel();
+    }
+    const s = song();
+    const long = LC.codec.isLongUrl(url);
+    const field = /** @type {HTMLInputElement} */ (h('input', { type: 'text', className: 'copy-field share-url', readonly: true, value: url, 'aria-label': 'Odkaz na píseň' }));
+    const msg = h('p', { className: 'share-msg', role: 'status', 'aria-live': 'polite' });
+    /** @type {any} */
+    let copiedTimer = null;
+    const copyBtn = /** @type {HTMLButtonElement} */ (h('button', {
+      type: 'button', className: 'primary share-copy', text: 'Kopírovat odkaz',
+      onclick: async () => {
+        copied = url;
+        try {
+          await writeClipboard(url);
+          copyBtn.textContent = 'Zkopírováno ✓';
+          msg.classList.remove('error');
+          msg.textContent = 'Odkaz zkopírován.';
+          if (copiedTimer) clearTimeout(copiedTimer);
+          copiedTimer = setTimeout(() => (copyBtn.textContent = 'Kopírovat odkaz'), 2000);
+        } catch {
+          msg.classList.add('error');
+          msg.textContent = 'Kopírování se nepovedlo. Odkaz je označený, zkopíruj ho Ctrl+C (na telefonu podržením).';
+          field.focus();
+          field.select();
+        }
+      },
+    }));
+    const nav = /** @type {any} */ (navigator);
+    const fileBtn = (/** @type {boolean} */ strong) => h('button', {
+      type: 'button', className: strong ? 'primary share-file' : 'linklike share-file', text: strong ? 'Stáhnout soubor s písní' : 'Stáhnout jako soubor',
+      title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor', onclick: () => downloadFile(),
+    });
+    LC.dom.dialog('Sdílet „' + T.songTitle(s) + '“', [
+      h('p', { className: 'share-warn' }, [h('span', { className: 'warn-icon', text: '⚠', 'aria-hidden': 'true' }), document.createTextNode(' ' + SHARE_WARN)]),
+      h('div', { className: 'share-row' }, [field, copyBtn]),
+      msg,
+      h('p', { className: 'muted share-len', text: 'Odkaz má ' + fmtNumber(url.length) + ' ' + (url.length === 1 ? 'znak' : url.length <= 4 ? 'znaky' : 'znaků') + '.' }),
+      long
+        ? h('div', { className: 'share-long' }, [
+          h('p', {}, [h('strong', { text: 'Odkaz je dlouhý, ne všude projde.' }), document.createTextNode(' E-mail, chat nebo zkracovač odkazů ho může useknout. Pošli radši soubor s celou písní.')]),
+          h('p', { className: 'share-file-row' }, [fileBtn(true), h('span', { className: 'muted', text: ' .lyricon' })]),
+        ])
+        : h('p', { className: 'share-file-row muted' }, [document.createTextNode('Celý stav i v souboru: '), fileBtn(false)]),
+      nav.share && isNarrow() ? h('p', {}, [h('button', { type: 'button', className: 'share-native', text: 'Sdílet…', onclick: () => {
+        nav.share({ title: T.songTitle(s), url }).catch(() => {});
+      } })]) : null,
+      h('p', { className: 'muted share-txt' }, [document.createTextNode('Jen hotový text bez variant: '), h('button', { type: 'button', className: 'linklike', text: 'Stáhnout TXT', onclick: () => downloadTxt() })]),
+    ], [{ label: 'Zavřít' }], { className: 'share-dialog' + (long ? ' long' : '') });
+    copyBtn.focus();
+  }
+
+  /**
+   * Stáhne soubor (Blob + <a download>, funguje i z file://).
+   * @param {string} name @param {string} text @param {string} type
+   * @param {string} [done] text lišty po stažení ('' = bez lišty, hlásí to volající)
+   */
+  function download(name, text, type, done) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = /** @type {HTMLAnchorElement} */ (h('a', { download: name, className: 'hidden' }));
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    if (done !== '') toast.show(done || 'Staženo: ' + name);
+  }
+
+  /** Soubor s celým stavem písně `.lyricon` (plán 6.3). */
+  function downloadFile() {
+    const s = song();
+    download(T.fileName(s, '.lyricon'), LC.codec.encodeFile(s), 'application/json');
+  }
+
+  async function copyText() {
+    const txt = T.toTxt(song());
+    try {
+      await writeClipboard(txt);
+      toast.show('Text zkopírován.');
+    } catch {
+      manualCopy('Kopírovat text', txt, 'Kopírování se nepovedlo. Text je označený, zkopíruj ho Ctrl+C (na telefonu podržením).');
+    }
+  }
+
+  function downloadTxt() {
+    const s = song();
+    download(T.fileName(s, '.txt'), T.toTxt(s), 'text/plain;charset=utf-8');
+  }
+
+  /** Ruční kopie, když schránka není dostupná (UX 10.4). @param {string} title @param {string} value @param {string} text */
+  function manualCopy(title, value, text) {
+    const multi = value.includes('\n');
+    const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (multi
+      ? h('textarea', { className: 'copy-field', readonly: true, rows: 10, 'aria-label': title, value })
+      : h('input', { type: 'text', className: 'copy-field', readonly: true, 'aria-label': title, value }));
+    LC.dom.dialog(title, [h('p', { className: 'copy-msg', text }), field], [{ label: 'Zavřít', primary: true }], { className: 'copy-dialog' });
+    field.focus();
+    field.select();
+  }
+
+  // ---------- otevření písně ----------
+
+  /**
+   * Lišty po otevření písně z odkazu nebo souboru (UX 10.3): kopie / nová, pod tím vzkaz k písni
+   * a vynechané kombinace.
+   * @param {{ kind: string, song: Song, warnings: { code: string, count: number }[] }} res
+   */
+  function openedNotice(res) {
+    /** @type {{ text: string, actions?: NoticeAction[], className?: string }[]} */
+    const sub = [];
+    const dropped = res.warnings.find((w) => w.code === 'combo-dropped');
+    if (dropped) sub.push({ text: 'Píseň otevřena, ale ' + T.count(dropped.count, ['kombinace byla poškozená a vynechala', 'kombinace byly poškozené a vynechaly', 'kombinací bylo poškozených a vynechalo']) + ' se.' });
+    const n = res.song.n;
+    if (n && (res.kind === 'new' || res.kind === 'copy')) {
+      const one = n.replace(/\s+/g, ' ').trim();
+      const short = [...one].length > 120 ? [...one].slice(0, 119).join('') + '…' : one;
+      sub.push({ className: 'song-note', text: (res.song.nb ? 'Vzkaz k písni od ' + res.song.nb + ': ' : 'Vzkaz k písni: ') + short, actions: [{ label: 'Zobrazit', run: () => openSongPanel() }] });
+    }
+    if (res.kind === 'copy') {
+      const mine = res.song.o;
+      notice('Otevřeno z odkazu jako nová kopie „' + res.song.t + '“. Tvoje původní verze zůstala beze změny.', {
+        actions: mine && store.urlOf(mine) ? [{ label: 'Otevřít moji verzi', run: () => void switchTo(mine) }] : [], sub,
+      });
+    } else if (res.kind === 'new') notice('Píseň otevřena z odkazu a uložena do knihovny.', { sub });
+    else if (sub.length) notice(sub[0].text, { sub: sub.slice(1) });
+    else notice('');
+  }
+
+  /**
+   * Otevře píseň (odkaz nebo soubor) podle pravidel kap. 4.3. Chyba = dialog (UX 10.4), nic se
+   * nezapíše. Nad 300 ms ukáže „Otevírám píseň…“.
+   * @param {() => Promise<{ kind: string, song: Song, warnings: { code: string, count: number }[] }>} run
+   * @param {boolean} [file]
+   * @returns {Promise<{ kind: string, song: Song } | null>}
+   */
+  async function openWith(run, file) {
+    const slow = setTimeout(() => ($('status').textContent = 'Otevírám píseň…'), 300);
+    try {
+      const res = await run();
+      loadSong(res.song);
+      openedNotice(res);
+      // Vykreslit hned po loadSong, knihovnu až potom (editor v DOM musí patřit song()).
+      render();
+      await refreshLibrary();
+      return res;
+    } catch (e) {
+      leaving = false;
+      errorDialog(errorOf(e, file));
+      return null;
+    } finally {
+      clearTimeout(slow);
+      showStatus(store.status);
+    }
+  }
+
+  /**
+   * Otevře odkaz z adresy (start stránky, Zpět/Vpřed, ručně změněná adresa).
+   * @param {string} url @param {string | null} [resume] id písně uložené touto kartou (reload) nebo '*'
+   */
+  function openLink(url, resume = null) {
+    return openWith(() => store.open(url, { resume }));
+  }
+
+  /**
+   * Otevře ručně vloženou píseň (dialog Vložit odkaz nebo soubor): nový záznam historie, takže
+   * Zpět v prohlížeči vrátí předchozí píseň.
+   * @param {{ song: Song, warnings: { code: string, count: number }[] }} decoded @param {boolean} file
+   */
+  async function openManual(decoded, file) {
+    await store.flush();
+    // Jako u hashchange: úhozy během otevírání patří staré písni a jdou jen do úložiště.
+    leaving = true;
+    store.detach();
+    globalThis.history.pushState(null, '', location.href.split('#')[0]);
+    closeLibraryIfOverlay();
+    const res = await openWith(() => store.openDecoded(decoded), file);
+    if (res) focusLine(firstLine(), 0);
+    return res;
+  }
+
+  /** Vložit odkaz nebo soubor ručně (UX 10.2): celá URL (i cizí file://), část za #, nebo soubor .lyricon. */
+  function importDialog() {
+    const err = h('div', { className: 'import-error hidden', role: 'alert' });
+    const showErr = (/** @type {{ title: string, text: string }} */ x) => {
+      err.replaceChildren(h('strong', { text: x.title }), document.createTextNode(x.text ? ' ' + x.text : ''));
+      err.classList.remove('hidden');
+    };
+    const input = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', className: 'import-link', 'aria-label': 'Odkaz na píseň', placeholder: 'https://…#lc1… nebo jen lc1…', autocomplete: 'off', spellcheck: 'false',
+      onkeydown: (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void openInput();
+        }
+      },
+      oninput: () => err.classList.add('hidden'),
+    }));
+    const picker = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'file', className: 'hidden import-file', accept: FILE_ACCEPT, 'aria-label': 'Soubor s písní',
+      onchange: () => {
+        const f = picker.files && picker.files[0];
+        if (f) void openFile(f);
+        picker.value = '';
+      },
+    }));
+    let busy = false;
+    const openInput = async () => {
+      const v = input.value.trim();
+      if (!v || busy) {
+        input.focus();
+        return;
+      }
+      busy = true;
+      try {
+        const decoded = await LC.codec.decode(v);
+        dlg.close();
+        await openManual(decoded, false);
+      } catch (e) {
+        showErr(errorOf(e));
+        input.focus();
+      } finally {
+        busy = false;
+      }
+    };
+    const openFile = async (/** @type {File} */ f) => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (f.size > LC.backup.MAX_BYTES) throw new U.LcError('too-large');
+        // Záloha knihovny vložená sem: místo chyby potvrzení obnovení (UX v1.1 7.3).
+        const any = LC.backup.decodeAny(await f.text());
+        dlg.close();
+        if (any.kind === 'library') confirmRestore(any, true);
+        else await openManual(any.decoded, true);
+      } catch (e) {
+        showErr(errorOf(e, true));
+      } finally {
+        busy = false;
+      }
+    };
+    const drop = h('div', { className: 'drop-zone' }, [
+      document.createTextNode('nebo '),
+      h('button', { type: 'button', className: 'pick-file', text: 'Vybrat soubor .lyricon', onclick: () => picker.click() }),
+      h('span', { className: 'muted', text: ' (lze i přetáhnout)' }),
+      picker,
+    ]);
+    const dlg = LC.dom.dialog('Otevřít píseň z odkazu', [
+      h('p', { text: 'Vlož odkaz, který ti někdo poslal:' }),
+      input,
+      drop,
+      err,
+    ], [
+      { label: 'Zrušit' },
+      { label: 'Otevřít', primary: true, run: () => void openInput() },
+    ], { className: 'import-dialog' });
+    // Přetažení souboru kamkoli do dialogu.
+    dlg.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dlg.classList.add('dragging');
+    });
+    dlg.addEventListener('dragleave', (e) => {
+      if (e.target === dlg) dlg.classList.remove('dragging');
+    });
+    dlg.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dlg.classList.remove('dragging');
+      const f = e.dataTransfer && e.dataTransfer.files[0];
+      if (f) void openFile(f);
+    });
+    input.focus();
+  }
+
+  // ---------- úložiště a záloha (v1.1: UX 2.2, 7, 8; tech kap. 6, 7) ----------
+
+  /** Oba druhy souborů (soubor s písní i záloha knihovny) ve všech vstupech; rozliší se podle `format`. */
+  const FILE_ACCEPT = '.lyricon,.lyricon-knihovna,application/json,text/plain';
+  /** Výsledek posledního obnovení (háček pro smoke). */
+  /** @type {{ added: number, same: number, copies: number, broken: number, failed: number } | null} */
+  let lastRestore = null;
+
+  /** „26. 12. 2026“ @param {number} ms */
+  function fullDate(ms) {
+    const d = new Date(ms);
+    return d.getDate() + '. ' + (d.getMonth() + 1) + '. ' + d.getFullYear();
+  }
+
+  /** Počet vlastních písní (ne z odkazu) v knihovně. */
+  function ownSongs() {
+    return library.filter((x) => !x.f).length;
+  }
+
+  /**
+   * Výsledek žádosti o trvalé úložiště: po zamítnutí nejvýš jedna lišta za život prohlížeče
+   * (UX v1.1 8), a jen když nahoře zrovna nic jiného není (nepřekryje souběh ani otevření odkazu).
+   * @param {boolean | null} res
+   */
+  function persistResult(res) {
+    const row = document.querySelector('.storage-dialog .persist-row');
+    if (row && res !== null) void paintPersist();
+    if (res !== false || !persist.tipDue(ownSongs())) return;
+    if (!$('notice').classList.contains('hidden')) return;
+    notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je do souboru.', {
+      kind: 'persist-tip',
+      actions: [{ label: 'Úložiště a záloha', run: () => {
+        persist.tipDone();
+        notice('');
+        storageDialog();
+      } }],
+      onDismiss: () => persist.tipDone(),
+    });
+  }
+
+  /** Řádek Trvalé úložiště prohlížeče v sekci Toto zařízení (UX v1.1 8). */
+  async function paintPersist() {
+    const on = await persist.persisted();
+    const row = document.querySelector('.storage-dialog .persist-row');
+    const hint = document.querySelector('.storage-dialog .persist-hint');
+    if (!row || !hint) return;
+    const section = /** @type {HTMLElement} */ (row.parentElement);
+    section.classList.toggle('hidden', on === null);
+    row.replaceChildren(
+      document.createTextNode('Trvalé úložiště prohlížeče: '),
+      on ? h('span', { className: 'ok', text: '✓ zapnuté' }) : h('span', { text: 'nepovolené.' }),
+    );
+    const standalone = matchMedia('(display-mode: standalone)').matches;
+    hint.textContent = on ? '' : 'Prohlížeč může písně smazat, když dojde místo. Občas si stáhni zálohu knihovny.' +
+      (installable && !standalone ? ' Tip: nainstaluj si lyricon jako aplikaci.' : '');
+    hint.classList.toggle('hidden', !!on);
+  }
+
+  /** Dialog Úložiště a záloha (UX v1.1 2.2), zatím bez poskytovatelů (GitHub přijde v dalším kroku). */
+  function storageDialog() {
+    if (document.querySelector('dialog[open]')) return;
+    closeLibraryIfOverlay();
+    const err = h('div', { className: 'restore-error hidden', role: 'alert' });
+    const msg = h('p', { className: 'backup-msg muted', role: 'status', 'aria-live': 'polite' });
+    const showErr = (/** @type {{ title: string, text: string }} */ x) => {
+      err.replaceChildren(h('strong', { text: x.title }), document.createTextNode(x.text ? ' ' + x.text : ''));
+      err.classList.remove('hidden');
+    };
+    let busy = false;
+    const restoreFile = async (/** @type {File} */ f) => {
+      if (busy) return;
+      busy = true;
+      err.classList.add('hidden');
+      try {
+        if (f.size > LC.backup.MAX_BYTES) throw new U.LcError('too-large');
+        const any = LC.backup.decodeAny(await f.text());
+        dlg.close();
+        if (any.kind === 'library') {
+          confirmRestore(any, false);
+          return;
+        }
+        // Soubor s jednou písní: otevře se jako píseň z odkazu (UX v1.1 7.3).
+        const res = await openManual(any.decoded, true);
+        if (!res) return;
+        const mine = res.song.o;
+        if (res.kind === 'copy') {
+          notice('Byl to soubor s jednou písní, otevřela se jako nová kopie „' + res.song.t + '“. Tvoje původní verze zůstala beze změny.', {
+            actions: mine && store.urlOf(mine) ? [{ label: 'Otevřít moji verzi', run: () => void switchTo(mine) }] : [],
+          });
+        } else if (res.kind === 'same') notice('Byl to soubor s jednou písní. Ta už v knihovně je, otevřela se.');
+        else notice('Byl to soubor s jednou písní, otevřela se jako nová píseň.');
+      } catch (e) {
+        showErr(errorOf(e, true));
+      } finally {
+        busy = false;
+      }
+    };
+    const picker = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'file', className: 'hidden restore-file', accept: FILE_ACCEPT, 'aria-label': 'Soubor se zálohou knihovny',
+      onchange: () => {
+        const f = picker.files && picker.files[0];
+        if (f) void restoreFile(f);
+        picker.value = '';
+      },
+    }));
+    const dlg = LC.dom.dialog('Úložiště a záloha', [
+      h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
+      h('section', { className: 'backup-section' }, [
+        h('h3', { text: 'Záloha do souboru' }),
+        h('p', { className: 'muted', text: 'Jeden soubor se všemi písněmi. Obnovení nic nesmaže, jen přidá, co v knihovně chybí.' }),
+        h('div', { className: 'backup-row' }, [
+          h('button', { type: 'button', className: 'backup-download', text: 'Stáhnout zálohu knihovny', onclick: () => void downloadBackup(msg) }),
+          h('button', { type: 'button', className: 'backup-restore', text: 'Obnovit ze zálohy…', onclick: () => picker.click() }),
+          picker,
+        ]),
+        msg,
+        err,
+      ]),
+      persist.supported ? h('section', { className: 'device-section hidden' }, [
+        h('h3', { text: 'Toto zařízení' }),
+        h('p', { className: 'persist-row' }),
+        h('p', { className: 'persist-hint muted hidden' }),
+      ]) : null,
+    ], [{ label: 'Zavřít', primary: true }], { className: 'storage-dialog' });
+    // Záloha přetažená do dialogu (UX v1.1 7.2).
+    dlg.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dlg.classList.add('dragging');
+    });
+    dlg.addEventListener('dragleave', (e) => {
+      if (e.target === dlg) dlg.classList.remove('dragging');
+    });
+    dlg.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dlg.classList.remove('dragging');
+      const f = e.dataTransfer && e.dataTransfer.files[0];
+      if (f) void restoreFile(f);
+    });
+    if (persist.supported) void paintPersist();
+    /** @type {HTMLElement} */ (dlg.querySelector('.backup-download')).focus();
+  }
+
+  /** Stáhne zálohu celé knihovny (UX v1.1 7.1) a požádá o trvalé úložiště. @param {HTMLElement} msg */
+  async function downloadBackup(msg) {
+    // Žádost hned z kliknutí, ne až po čtení knihovny (Firefox bere jen čerstvou akci uživatele).
+    const asked = persist.request();
+    await store.flush();
+    const lib = await store.library();
+    const songs = lib.songs.map((x) => x.song);
+    if (!songs.length) {
+      msg.textContent = 'Knihovna je prázdná – zatím není co zálohovat.';
+    } else {
+      const text = 'Záloha knihovny stažena (' + T.count(songs.length, ['píseň', 'písně', 'písní']) + ').' +
+        (lib.broken.length ? ' ' + T.count(lib.broken.length, ['poškozený záznam', 'poškozené záznamy', 'poškozených záznamů']) + ' v ní není.' : '');
+      download(LC.backup.fileName(), LC.backup.encodeLibrary(songs), 'application/json', '');
+      msg.textContent = text;
+    }
+    persistResult(await asked);
+  }
+
+  /**
+   * Potvrzení před obnovením (UX v1.1 7.2). `fromImport`: záloha přišla přes Vložit odkaz nebo
+   * soubor / přetažení na stránku (UX 7.3).
+   * @param {{ exported: number | null, songs: Song[], broken: number }} any @param {boolean} fromImport
+   */
+  function confirmRestore(any, fromImport) {
+    const n = any.songs.length;
+    const what = any.exported ? 'Záloha z ' + fullDate(any.exported) : 'Záloha';
+    const dlg = LC.dom.dialog('Obnovit ze zálohy', [
+      fromImport ? h('p', { text: 'Tohle je záloha celé knihovny, ne soubor s jednou písní.' }) : null,
+      h('p', { className: 'restore-summary', text: n
+        ? what + ' obsahuje ' + T.count(n, ['píseň', 'písně', 'písní']) + '. Přidají se do knihovny, nic se nesmaže.'
+        : what + ' neobsahuje žádnou píseň, kterou by šlo obnovit.' }),
+      any.broken ? h('p', { className: 'muted', text: T.count(any.broken, ['píseň je v záloze poškozená a vynechá se.', 'písně jsou v záloze poškozené a vynechají se.', 'písní je v záloze poškozených a vynechá se.']) }) : null,
+    ], n
+      ? [{ label: 'Zrušit' }, { label: 'Obnovit', primary: true, run: (close) => {
+        close();
+        void restore(any);
+      } }]
+      : [{ label: 'Zavřít', primary: true }], { className: 'restore-dialog' });
+    /** @type {HTMLElement} */ (dlg.querySelector('.dialog-buttons .primary')).focus();
+  }
+
+  /**
+   * Obnovení = sloučení bez přepsání (tech v1.1 kap. 6): nové písně a kopie se zapíšou vedle
+   * stávajících, nic se nemaže ani nemění.
+   * @param {{ exported: number | null, songs: Song[], broken: number }} any
+   */
+  async function restore(any) {
+    await store.flush();
+    const lib = await store.library();
+    const plan = LC.backup.merge(lib.songs.map((x) => x.song), any.songs, {
+      now: any.exported || Date.now(),
+      reserved: lib.broken.map((b) => b.key.slice(LC.store.SONG_PREFIX.length)),
+    });
+    // Zápis jen na volné klíče: píseň, kterou mezitím uložila jiná karta, se nepřepíše.
+    const res = await LC.backup.write(plan, {
+      putNew: (s) => store.putNew(s),
+      read: async (id) => {
+        const url = store.urlOf(id);
+        try {
+          return url ? (await LC.codec.decode(url)).song : null;
+        } catch {
+          return null;
+        }
+      },
+      now: any.exported || Date.now(),
+    });
+    const { added, copies, failed } = res;
+    lastRestore = { added, same: plan.same + res.same, copies, broken: any.broken, failed };
+    await refreshLibrary();
+    notice(LC.backup.summary(lastRestore), { kind: 'restore', error: failed > 0 });
+  }
+
+  /** Píše se do prvku? (tam je ? obyčejný znak) @param {Element | null} el */
+  function isEditable(el) {
+    return !!el && (el.matches('input, textarea, select') || /** @type {HTMLElement} */ (el).isContentEditable);
+  }
+
+  /** Klávesové zkratky celé aplikace (UX 12). @param {KeyboardEvent} e */
+  function globalKey(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (document.querySelector('dialog[open]')) return;
+    if (mod && !e.altKey && k === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+    } else if (mod && !e.altKey && k === 'y') {
+      e.preventDefault();
+      redo();
+    } else if (mod && e.shiftKey && k === 's') {
+      e.preventDefault();
+      void share();
+    } else if (mod && !e.altKey && !e.shiftKey && k === 'k') {
+      e.preventDefault();
+      if (view() === 'e') saveCombo();
+    } else if (mod && e.key === '\\') {
+      e.preventDefault();
+      setLibrary(!libraryOpen());
+    } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyU') {
+      e.preventDefault();
+      storageDialog();
+    } else if (e.altKey && !mod && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) {
+      e.preventDefault();
+      setView(e.code === 'Digit1' ? 'e' : e.code === 'Digit2' ? 'f' : 'r');
+    } else if (e.key === '?' && !mod && !e.altKey && !isEditable(/** @type {Element | null} */ (e.target))) {
+      e.preventDefault();
+      helpDialog();
+    } else if (e.key === 'Escape') {
+      if (e.defaultPrevented) return;
+      if (LC.dom.closeMenu()) return;
+      if (closeSheet(true)) return;
+      if (marks(song()).length) {
+        clearMarks();
+        return;
+      }
+      if (openCombo) {
+        closeCombo();
+        return;
+      }
+      if (libraryOpen() && !matchMedia(WIDE).matches) setLibrary(false);
+    }
+  }
+
+  async function start() {
+    $('undo').addEventListener('click', undo);
+    $('redo').addEventListener('click', redo);
+    $('share').addEventListener('click', () => void share());
+    $('song-note').addEventListener('click', () => openSongPanel());
+    $('txt').addEventListener('click', downloadTxt);
+    $('help').addEventListener('click', () => helpDialog());
+    $('lib-toggle').addEventListener('click', () => setLibrary(!libraryOpen()));
+    $('backdrop').addEventListener('click', () => setLibrary(false));
+    document.querySelectorAll('button[data-view]').forEach((b) => b.addEventListener('click', () => setView(/** @type {'e' | 'f' | 'r'} */ (/** @type {HTMLElement} */ (b).dataset.view))));
+    $('title').addEventListener('input', (e) => act({ type: 'setTitle', t: inputValue(e) }, { merge: 'title', render: false }));
+    document.addEventListener('keydown', globalKey);
+    // Spodní lišta se při psaní na telefonu schová (otevřená klávesnice, UX 2.2).
+    document.addEventListener('focusin', (e) => {
+      const t = /** @type {HTMLElement} */ (e.target);
+      document.body.classList.toggle('typing', t.matches('input[type="text"], textarea'));
+    });
+    // Lišta se vrací se zpožděním: jinak by se objevila uprostřed klepnutí u spodního okraje
+    // (focusout přijde při touchstart, klik pak trefí lištu místo tlačítka).
+    document.addEventListener('focusout', () => setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || !a.matches('input[type="text"], textarea')) document.body.classList.remove('typing');
+    }, 400));
+    // Uložit hned při odchodu ze stránky – synchronně, async gzip by nedoběhl.
+    addEventListener('pagehide', () => store.flushSync());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') store.flushSync();
+    });
+    // Zpět/Vpřed mezi písněmi uvnitř aplikace: uložená verze, žádná kopie. Cílová adresa se vezme
+    // hned; čekající změny otevřené písně jdou jen do úložiště (detach), do adresy už ne –
+    // jinak by přepsaly záznam historie, na který se právě přešlo (review kola 2).
+    addEventListener('popstate', () => {
+      popping = true;
+      setTimeout(() => (popping = false), 0);
+      const target = location.href;
+      leaving = true;
+      store.detach();
+      if (location.hash.startsWith('#lc')) void openLink(target, '*');
+      else {
+        loadSong(M.createSong(), { dirty: false });
+        render();
+        void refreshLibrary();
+      }
+    });
+    // Ručně změněná adresa (vložený odkaz do adresního řádku).
+    addEventListener('hashchange', () => {
+      if (popping) return;
+      const target = location.href;
+      const frag = LC.codec.extractFragment(target);
+      const mine = store.lastUrl ? LC.codec.extractFragment(store.lastUrl) : null;
+      if (frag && frag !== mine) {
+        leaving = true;
+        store.detach();
+        void openLink(target);
+      }
+    });
+    addEventListener('storage', (e) => {
+      if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
+      if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
+      if (!e.key || e.key === LC.store.SONG_PREFIX + song().id) changedElsewhere();
+    });
+    // Soubor .lyricon přetažený kamkoli na stránku otevře dialog Vložit (prohlížeč by ho jinak otevřel sám).
+    addEventListener('dragover', (e) => {
+      if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault();
+    });
+    addEventListener('drop', (e) => {
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      // Soubor puštěný mimo dialog, který soubory bere: prohlížeč ho nesmí otevřít sám.
+      e.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
+      importDialog();
+      const f = e.dataTransfer.files[0];
+      const dlg = document.querySelector('dialog.import-dialog');
+      if (dlg && f) {
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        dlg.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      }
+    });
+    // Prohlížeč umí aplikaci nainstalovat (Chromium); výchozí nabídku prohlížeče nerušíme.
+    addEventListener('beforeinstallprompt', () => (installable = true));
+    matchMedia(WIDE).addEventListener('change', (e) => setLibrary(e.matches));
+    // Jiná šířka = jiné zalomení dlouhých řádků.
+    let resizing = false;
+    addEventListener('resize', () => {
+      if (resizing) return;
+      resizing = true;
+      requestAnimationFrame(() => {
+        resizing = false;
+        LC.dom.autosize(document.querySelectorAll('#editor textarea.text, #panel textarea.vtext'));
+      });
+    });
+    matchMedia(NARROW).addEventListener('change', () => {
+      sheetOpen = false;
+      render();
+    });
+    showStatus(store.status);
+    setLibrary(matchMedia(WIDE).matches);
+
+    let opened = false;
+    if (location.hash.length > 1) {
+      // Obnova uložené verze jen při obnovení stránky / Zpět-Vpřed (review kola 2).
+      opened = !!(await openLink(location.href, LC.store.resumeFor(LC.store.navigationType(), store.tabSongId())));
+    }
+    if (!opened && !location.hash.startsWith('#lc')) {
+      const last = store.lastOpened();
+      if (last) {
+        try {
+          let url = last;
+          let { song: s } = await LC.codec.decode(last);
+          // V knihovně může být novější verze (jiná karta) – otevřít tu, ať ji CAS nepřepíše.
+          const stored = store.urlOf(s.id);
+          if (stored && stored !== last) {
+            try {
+              s = (await LC.codec.decode(stored)).song;
+              url = stored;
+            } catch {
+              /* poškozený záznam: zůstane poslední adresa */
+            }
+          }
+          loadSong(s);
+          store.adopt(s.id, stored === null ? null : url);
+          globalThis.history.replaceState(null, '', LC.codec.withFragment(location.href, LC.codec.extractFragment(url)));
+          opened = true;
+        } catch {
+          /* poškozená poslední píseň: začne se nová */
+        }
+      }
+    }
+    await refreshLibrary();
+    render();
+    if (!opened) focusLine(firstLine(), 0);
+    document.documentElement.dataset.ready = '1';
+  }
+
+  // Háček pro smoke testy (tools/smoke.js): čtení stavu a vynucení uložení.
+  /** @type {any} */ (globalThis).lyriconDebug = {
+    song: () => song(),
+    flush: () => store.flush(),
+    status: () => store.status,
+    copied: () => copied,
+    /** Operace přímo (smoke: kombinace, jejichž UI přijde v kroku 3). @param {any} op */
+    act: (op) => act(op),
+    library: () => library.map((x) => x.id),
+    sign: () => signState,
+    /** Výsledek posledního obnovení ze zálohy (smoke). */
+    restored: () => lastRestore,
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void start());
+  else void start();
+})(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

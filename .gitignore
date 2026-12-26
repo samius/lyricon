@@ -1,0 +1,5 @@
+node_modules/
+smoke-out/
+# symlink na složku s repozitáři (pomůcka při vývoji), do repa nepatří
+/git
+dist/

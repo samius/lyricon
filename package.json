@@ -1,0 +1,21 @@
+{
+  "name": "lyricon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "lyricon – psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes URL",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "tsc -p jsconfig.json && node tools/lint.js",
+    "test": "node --test --test-reporter=spec \"test/*.test.js\"",
+    "smoke": "node tools/smoke.js",
+    "sw": "node tools/webfiles.js --sw",
+    "dist": "node tools/dist.js",
+    "icons": "node tools/icons.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

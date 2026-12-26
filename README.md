@@ -1,0 +1,304 @@
+# lyricon
+
+Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.
+Statická aplikace bez serveru a bez sestavení: stačí otevřít `index.html`. Přes localhost nebo HTTPS
+se dá nainstalovat jako aplikace (PWA) a funguje i offline.
+
+Stav: **první verze (kroky 1–6)** – knihovna písní, psaní jako v textovém editoru, varianty řádků
+(● používám, ♥ líbí se mi), kombinace, pohled Oblíbené, Čtení a TXT, poznámky s iniciálami, sdílení
+odkazem a souborem, rozložení pro telefon, instalace a offline, ukázková píseň, nápověda zkratek.
+**v1.1 krok 1:** záloha celé knihovny do souboru a obnovení se sloučením, trvalé úložiště prohlížeče
+(GitHub jako úložiště přijde v dalších krocích).
+Nasazení na web: [DEPLOY.md](DEPLOY.md).
+
+## Spuštění
+
+Aplikace nic neposílá na žádný server: píseň je v adrese za `#` a v úložišti prohlížeče.
+
+| Jak | Postup | Instalace a offline |
+|---|---|---|
+| **ze souboru** | otevři `index.html` dvojklikem nebo přetažením do prohlížeče (`file:///…/lyricon/index.html`) | ne – prohlížeč service worker z `file://` nespustí; aplikace jinak funguje celá |
+| **z podadresáře** | celou složku dej kamkoli na web nebo do jiné složky (`https://example.org/neco/lyricon/`); všechny cesty jsou relativní | ano, je-li to HTTPS |
+| **přes localhost** | ve složce repa (nebo `dist/`) spusť libovolný statický server, např. `python3 -m http.server 8000`, a otevři `http://localhost:8000/` | ano (localhost prohlížeč bere jako zabezpečený) |
+| **web** | https://lyricon.samius.cz (statický nginx, viz [DEPLOY.md](DEPLOY.md)) | ano |
+
+Úložiště prohlížeče je pro každý původ zvlášť: písně z `file://`, z `localhost:8000` a z webu jsou
+tři různé knihovny. Mezi nimi se píseň přenese odkazem nebo souborem (níže).
+
+**Ukázka:** v prázdné knihovně (a vždy v menu **+ Nová píseň**) je **Ukázková píseň** – krátká
+vymyšlená píseň s variantami, srdíčky, dvěma kombinacemi, poznámkou a vzkazem. Každé otevření
+založí novou píseň, kterou jde upravit nebo smazat.
+
+### Instalace (PWA)
+
+Jen přes HTTPS nebo localhost (ne z `file://`):
+
+- **Chrome / Edge na počítači:** ikona instalace v adresním řádku, nebo menu ⋮ → *Nainstalovat lyricon*.
+- **Android (Chrome):** menu ⋮ → *Přidat na plochu* / *Nainstalovat aplikaci*.
+- **iPhone, iPad (Safari):** Sdílet → *Přidat na plochu*.
+
+Nainstalovaná aplikace nemá adresní řádek: odkaz od někoho otevřeš v knihovně přes **Vložit odkaz nebo
+soubor**, svůj pošleš tlačítkem **Sdílet**. Spuštění z ikony otevře naposledy upravenou píseň.
+
+### Offline
+
+Po prvním načtení přes HTTPS nebo localhost si service worker (`sw.js`) uloží **jen soubory aplikace**
+(seznam v `sw.js`). Další spuštění i obnovení stránky pak funguje bez sítě, včetně úprav, ukládání
+a nového odkazu. Data písní v cache nejsou nikdy: jsou v adrese a v `localStorage` (jako adresy).
+Nová verze aplikace se stáhne na pozadí při dalším spuštění s připojením a použije se po dalším
+obnovení stránky; otevřená píseň se tím neztratí.
+
+### Předávání písně (odkaz a soubor)
+
+1. **Sdílet** (hlavička, Ctrl+Shift+S) počká na poslední změnu a nabídne **Kopírovat odkaz**. Odkaz
+   obsahuje celou píseň.
+2. Příjemce odkaz otevře:
+   - v prohlížeči, když je aplikace na webu (stejná adresa) – stačí kliknout;
+   - ve **své instalaci** (jiný počítač, `file://`, nainstalovaná PWA): v knihovně **Vložit odkaz nebo
+     soubor** a vložit celý odkaz (i s cizí cestou `file:///C:/…`) nebo jen část za `#`.
+3. Příjemce doplní variantu nebo poznámku (s iniciálami v poli **Podpis**) a pošle **nový** odkaz.
+   Původní odkaz dál ukazuje původní stav.
+4. Když se vrácený odkaz otevře u autora, uloží se jako **kopie** „… (z odkazu 26. 12.)“ s lištou
+   [Otevřít moji verzi]; nic se nepřepíše ani neslučuje.
+
+**Soubor `.lyricon`** (v dialogu Sdílet *Stáhnout soubor s písní*) nese stejný stav jako odkaz. Hodí se
+pro dlouhé písně (odkaz nad 8 000 znaků může e-mail nebo chat zkrátit) a otevírá se stejně: Vložit
+odkaz nebo soubor (výběr souboru nebo přetažení). TXT je jen výsledný text ke čtení, zpět se nenačte.
+
+### Záloha knihovny a trvalé úložiště
+
+Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (patička knihovny, Alt+U) otevře dialog:
+
+- **Stáhnout zálohu knihovny** – jeden soubor se všemi písněmi
+  `lyricon-zaloha-knihovny-RRRR-MM-DD.lyricon-knihovna` (čitelný JSON
+  `{"format":"lyricon-library","v":1,"exported":…,"songs":[…]}`, jedna píseň na řádek, bez stavu pohledu).
+  Nic jiného z prohlížeče v něm není.
+- **Obnovit ze zálohy…** (výběr souboru nebo přetažení do dialogu) – po potvrzení se písně **přidají**:
+  stejná píseň se přeskočí, nová se přidá, jiná verze písně, kterou už máš, se uloží jako kopie
+  „… (ze zálohy 26. 12.)“ (datum zálohy). Nic se nesmaže ani nepřepíše, poškozená píseň v záloze zbytek
+  nezastaví. Stejnou zálohu jde obnovit opakovaně, podruhé nic nepřibude.
+- Oba druhy souborů jdou do obou vstupů: záloha vložená přes **Vložit odkaz nebo soubor** (i přetažená
+  na stránku) nabídne obnovení, soubor s jednou písní v **Obnovit ze zálohy…** se otevře jako píseň.
+  Rozhoduje pole `format` v souboru, ne přípona. Limit souboru zálohy 20 MB.
+- **Trvalé úložiště prohlížeče** (`navigator.storage.persist()`): aplikace o něj požádá bez ptaní při
+  první úpravě písně v každém spuštění a při stažení zálohy, jen když ještě není povolené (Firefox se
+  může zeptat dialogem, Chromium a Safari rozhodnou samy). Výsledek ukazuje sekce *Toto zařízení*
+  v dialogu (na `file://` a v prohlížeči bez API se nezobrazuje). Když prohlížeč žádost zamítne a v knihovně
+  jsou aspoň 3 vlastní písně, ukáže se jednou lišta s odkazem na zálohu; po zavření už nikdy
+  (`lyricon:persist-tip` v `localStorage`).
+
+### Soukromí odkazu
+
+- Odkaz **není šifrovaný**. Komprese a Base64URL text jen zkrátí. Kdo má odkaz nebo soubor, uvidí
+  celou píseň: i nepoužité varianty, srdíčka, kombinace, poznámky a iniciály. Dialog Sdílet to říká.
+- Část za `#` prohlížeč na server neposílá (ani na lyricon.samius.cz), ale odkaz uvidí každá služba,
+  přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.
+- Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`); texty nikam neodesílá.
+
+### Formát odkazu a jeho omezení
+
+`…/index.html#lc1.z.<Base64URL(gzip(JSON))>` – čitelný příznak formátu a verze `lc1`, `z` = gzip,
+`j` = nekomprimovaný JSON (prohlížeč bez `CompressionStream`, zápis při zavírání stránky). Podrobně:
+[docs/url-format.md](docs/url-format.md).
+
+- Délka roste s obsahem: krátká píseň ~1–2 kB, píseň s desítkami variant a kombinací ~8–30 kB.
+  Nad 8 000 znaků Sdílet varuje a nabídne soubor. Prohlížeč z adresního řádku otevře odkaz zhruba do 2 MB.
+- Limity při otevření: rozbalený JSON nejvýš 2 MiB, části ≤ 500, řádky ≤ 5 000, varianty ≤ 20 000,
+  kombinace ≤ 2 000, verš ≤ 2 000 znaků, poznámka ≤ 10 000. Poškozený, zkrácený nebo příliš velký odkaz
+  ukáže chybu a nic nepřepíše; odkaz z novější verze požádá o aktualizaci.
+- `localStorage` obsahuje jen adresy (`lyricon:song:<id>` → celý odkaz, `lyricon:last`, `lyricon:sign`)
+  a od v1.1 příznak `lyricon:persist-tip` (lišta o trvalém úložišti už byla).
+  Když je úložiště plné, píseň zůstane v adrese a aplikace nabídne stažení souboru.
+- Žádné slučování: dvě verze písně jsou dvě samostatné kopie.
+
+## Ovládání
+
+| Klávesa | Akce |
+|---|---|
+| Enter | rozdělí řádek v místě kurzoru (řádek s variantami se nedělí, jen přibude řádek pod) |
+| Enter na prázdném řádku | konec části: řádky od něj jdou do nové části „Sloka N“ |
+| Backspace na začátku řádku | spojí s předchozím řádkem (jen řádky bez variant a do limitu 2000 znaků); na začátku části spojí části (lišta s Vrátit) |
+| ↑ / ↓ | v zalomeném řádku po vizuálních řádcích, z první / poslední přejde na předchozí / další řádek |
+| Ctrl+Enter | nová varianta řádku (kopie používaného znění); nezměněná nebo prázdná po Esc / odchodu zmizí |
+| Alt+↑ / Alt+↓ | přepne používanou variantu |
+| Alt+L | srdíčko (líbí se mi) používané varianty |
+| Shift+Alt+↑ / ↓ | přidá k označení pro kombinaci úsek od řádku, kde se začalo (jiné označené řádky zůstanou) |
+| Ctrl+K | uloží kombinaci z označených řádků |
+| Ctrl+Z / Ctrl+Shift+Z | zpět / znovu |
+| Ctrl+Shift+S | Sdílet |
+| Ctrl+\ | knihovna |
+| Alt+1 / Alt+2 / Alt+3 | Psaní / Oblíbené / Čtení |
+| Alt+U | Úložiště a záloha |
+| Esc | zavře menu, dialog, panel řádku; zruší označení řádků; zavře kartu kombinace, knihovnu |
+| ? (mimo psaní textu) | nápověda klávesových zkratek (také `?` v hlavičce, na telefonu v knihovně) |
+
+Na Macu ⌘ místo Ctrl, ⌥ místo Alt. Vložení víceřádkového textu (Ctrl+V) ho rozdělí na části a řádky
+(prázdný řádek = nová část, `[Refrén]`, `Refrén:`, `R:`, `2.` = název části); lišta nabídne Vrátit
+nebo Vložit jako jeden řádek. Totéž v knihovně přes **+ Nová píseň → Vložit text**.
+
+**Knihovna** (vlevo, na užším okně a telefonu přes ☰) ukazuje písně z tohoto prohlížeče seřazené
+podle poslední úpravy; přehled vzniká dekódováním odkazů v localStorage. Menu `⋯`: Přejmenovat,
+Duplikovat, Smazat (s Vrátit). Nová píseň se do knihovny zapíše až po prvním napsaném znaku.
+
+**Čtení** ukáže jen výsledný text; **TXT** stáhne `<název-písně>.txt` (název, `[Část]`, verše, UTF-8, `\n`).
+
+Dlouhý řádek se v editoru i v kartě varianty zalamuje, nikdy se neusekne.
+
+**Kombinace** = pojmenovaná skupina řádků, každý s konkrétní variantou (např. dva řádky, které se rýmují
+jen v určitém znění). Bez omezení na dvojice, i přes víc částí; různé kombinace smí sdílet řádek
+i variantu (oprava textu varianty se projeví ve všech).
+
+- **Označení řádků:** klik do okraje řádku (číslo vlevo) a Shift+klik do okraje dalšího = úsek;
+  Ctrl/⌘+klik přidá i nesousední řádek; Shift+Alt+↑/↓ z klávesnice; **Vybrat část** v záhlaví nebo
+  v menu části `▾`; na telefonu v panelu řádku **Vybrat více řádků** (zaškrtávátka u řádků).
+  Rozpracované označení je v odkazu (přežije reload i poslání odkazu).
+- **Uložit kombinaci** (lišta dole nebo Ctrl+K) uloží právě používané varianty označených řádků
+  a otevře kartu kombinace s názvem „Kombinace N“ k přejmenování.
+- **Karta kombinace** (pravý panel, na telefonu spodní panel): název, ♥ (nezávislé na srdíčkách
+  řádků), pro každý řádek výběr varianty, **Použít** / **✓ Použito**, `⋯` → Přejmenovat, Smazat (s Vrátit).
+  Klik na „Sloka 1 · ř. 2“ ukáže řádek v textu.
+- **Čipy nad částí:** kombinace má čip v části se svým prvním řádkem; stisknutý (zelený) = použitá.
+  Klik = Použít (jeden krok Zpět, ostatní řádky a srdíčka se nemění), u použité otevře kartu.
+  Najetí myší podbarví řádky kombinace.
+- **⛓N** na konci řádku = řádek je v N kombinacích (zelené, když je některá použitá). Panel řádku ukazuje
+  „V kombinacích (N)“ a u každé varianty, ve kterých kombinacích je.
+- **Smazání** varianty, řádku nebo části, které jsou v kombinacích, se nejdřív zeptá a vypíše dotčené
+  kombinace: z kombinace vypadne jen ten řádek, kombinace s jediným zbylým řádkem zanikne. Lišta
+  nabídne Vrátit (vrátí vše přesně), funguje i Ctrl+Z.
+
+**Oblíbené** (přepínač pohledů nahoře, na telefonu spodní lišta, Alt+2; pohled je v odkazu) ukazuje celou píseň
+v pořadí, jen pro výběr, psát se tu nedá:
+
+- U řádku s aspoň jednou variantou se srdíčkem je **používané znění velkým písmem** (● používám) a pod ním
+  **ostatní oblíbené varianty menším písmem** s tlačítkem **Používat** = změna hlavní varianty přímo tady
+  (projeví se v editoru i v odkazu). ♥ u varianty jde odebrat (lišta s Vrátit); hlavní se tím nemění.
+- Řádky bez srdíček jsou pro souvislost vidět ztlumeně; **Jen řádky s ♥** je schová (pamatuje si to jen
+  tahle karta prohlížeče, do odkazu nepatří).
+- **Oblíbené kombinace** (♥ kombinace, nezávislé na srdíčkách řádků) jsou vždy celá skupina řádků se zněním
+  z kombinace, v místě svého prvního řádku, s **Použít** / **✓ Použito**. Šedé znění v kartě = teď se používá jiné.
+- Klik na text řádku přepne do Psaní s kurzorem v tom řádku. Bez srdíček krátká nápověda, co označit.
+
+Kombinace jen z řádků, které mají jediné znění, je vždy „použitá“ a od jiných kombinací stejných řádků se neliší;
+karta kombinace i Oblíbené to řeknou krátkou nápovědou.
+
+**Poznámky** (jedna u každého objektu, víceřádkové, ukládají se při psaní; prázdná = smazaná):
+
+- **k variantě** – v kartě varianty tlačítko 💬; poznámka zůstane u svého znění i po přepnutí ●. Řádek, jehož
+  některá varianta má poznámku, má na konci 💬.
+- **ke kombinaci** – v kartě kombinace `⋯` → Poznámka; je vidět v kartě i v Oblíbených.
+- **vzkaz k písni** – 💬 v hlavičce (panel Píseň, na telefonu spodní panel; na telefonu užším než 360 px je 💬 v knihovně). Po otevření z odkazu ho ukáže lišta
+  „Vzkaz k písni od TK: …“ [Zobrazit].
+- **Iniciály:** pod textem poznámky je nepovinné pole **Podpis** (1–3 písmena, velká; mezery, tečky a číslice
+  se zahodí). Pamatuje si ho tento prohlížeč a předvyplní ho do dalších poznámek. Poznámka nese iniciály toho,
+  kdo ji naposledy změnil (štítek před textem, např. `(TK)`); u cizí poznámky upozornění „Píše TK – tvou úpravou
+  se podepíšeš ty.“ (s prázdným Podpisem „… po tvé úpravě bude poznámka bez podpisu.“), podpis se přepne až změnou textu. Zpět vrátí text i původní podpis. U variant řádků se autor
+  neukazuje. Čtení a TXT poznámky ani iniciály nevypisují.
+
+**Sdílet** (hlavička, Ctrl+Shift+S) počká na poslední změnu (i při rychlém psaní) a otevře dialog: upozornění,
+že držitel odkazu uvidí celou píseň včetně nepoužitých variant a poznámek s iniciálami (odkaz není šifrovaný),
+odkaz s délkou a **Kopírovat odkaz** (když schránka nejde, odkaz se označí k ruční kopii). Nad 8 000 znaků
+varuje, že e-mail nebo chat může odkaz zkrátit, a výrazně nabídne **soubor s písní**; jinak je soubor menší
+odkaz. Na telefonu navíc systémové **Sdílet…**, když ho prohlížeč umí.
+
+**Soubor `.lyricon`** = celý stav písně jako čitelný JSON `{"format":"lyricon","v":1,"song":{…}}` (stejná píseň
+jako v odkazu, limit 4 MB). Otevře se v knihovně přes **Vložit odkaz nebo soubor** (výběr souboru nebo
+přetažení do dialogu či na stránku). Stejné pole přijme i odkaz: celou adresu (i cizí `file:///C:/…`), nebo jen
+část za `#`. Otevření se řídí stejnými pravidly jako odkaz: stejný stav otevře uloženou píseň, jiná verze
+stejné písně se uloží jako kopie „… (z odkazu 26. 12.)“ s lištou [Otevřít moji verzi]; nic se nepřepíše.
+
+**Dvě karty se stejnou písní:** karta před zápisem ověří, že píseň v úložišti mezitím nezměnila jiná karta.
+Když ano, nepřepíše ji a své změny uloží jako kopii „… (souběžná úprava 26. 12.)“ s lištou [Otevřít verzi
+z jiné karty]. Karta, ve které se zrovna nic nepíše, rovnou nabídne [Načíst změny].
+
+**Chyby** (poškozený nebo zkrácený odkaz, odkaz z novější verze, příliš velký obsah, špatný soubor) ukáže dialog
+a nic se nezapíše. Plné úložiště prohlížeče = trvalá červená lišta s [Stáhnout soubor s písní] a [Uvolnit
+místo]; píseň zůstane v paměti i v adrese a po uvolnění místa se zase uloží.
+
+Na telefonu (< 760 px, i telefon na šířku s výškou do 500 px) jsou možnosti řádku ve spodním panelu (klepnutí na číslo variant nebo `⋯`
+na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / Čtení) jsou ve spodní liště.
+
+## Testy
+
+Potřeba Node.js 22. Aplikace nemá žádné závislosti; vývojové jsou `typescript` (jen kontrola JSDoc)
+a `playwright-core` (smoke test).
+
+```sh
+npm install
+npm run lint    # tsc --checkJs nad src/ + kontrola zakázaných API (innerHTML, eval…)
+npm test        # unit testy (node:test), bez prohlížeče: model, kodek, validace, úložiště, ukázka,
+                # seznam souborů pro web, manifest a ikony, service worker (instalace, aktivace, fetch), dist
+npm run smoke   # headless Chromium, ~1–1,5 min (na atlasu: nice -n 19 npm run smoke);
+                # SMOKE_SHOTS=<složka> uloží screenshoty, při výjimce diagnostika do smoke-out/fail-<čas>/
+```
+
+Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-headless-shell`, pokud ještě není).
+
+### Scénáře ze zadání → kontroly
+
+Čísla jsou sekce v `tools/smoke.js` (komentáře `// ---------- N.`); „unit“ = `test/*.test.js`.
+
+| Scénář (zadání, kap. Předání a ověření) | Automaticky |
+|---|---|
+| Dvě písně, úpravy, obnovení stránky, v `localStorage` jen adresy | smoke 1 (jen klíče `lyricon:*` s adresami, které se dekódují), 8 (dvě písně, přepnutí, reload), 5 (reload hned po psaní), 17 (ukázka); unit `importer`, `collab` (úložiště nad falešným `localStorage`) |
+| Oba příklady kombinací: sdílené A, oprava A v obou, nezávislá srdíčka, přepínání jako celek | smoke 14 (přes UI), 15 (Oblíbené); unit `combos`, `model` |
+| … změna pořadí | smoke 14 (vložení řádku před refrén), 15 (totéž v Oblíbených), 17 (Refrén posunutý nad sloku přes menu ▾); unit `model` (`moveLine`, `movePart`) |
+| Odkaz v prázdném profilu → alternativa + poznámka → nový odkaz; starý i nový stav současně | smoke 3, 16 (s iniciálami, vrácení přes Vložit odkaz s cizí `file://` cestou → kopie, původní beze změny) |
+| Diakritika a typografie | smoke 1 („pryč“), 6–7, 16; unit `codec`, `paste`, `text` |
+| Víceřádkový text | smoke 7 (vložení textu, části), 12–13 (zalamování), 16 a 17 (víceřádkové poznámky) |
+| Dlouhý obsah | smoke 12 (dlouhé řádky), 16 (odkaz nad 8 000 znaků → soubor); unit `codec`, `validate` |
+| Poškozený vstup | smoke 4 (poškozený odkaz, novější verze), 16 (zkrácený, příliš velký, špatný soubor, plná kvóta); unit `validate`, `codec` |
+| Rychlá úprava těsně před kopírováním | smoke 9 (schránka i ruční kopie), 8b (napsat a hned Zpět), 8c (pomalé kódování) |
+| Načtení z lokálního souboru, spuštění z podadresáře | smoke 1 (`file://`), 2 (`/sub/dir/` přes http), 17 (vyrobený `dist/` z `file://` i přes localhost) |
+| Offline: opětovné načtení bez sítě a další úpravy | smoke 17 (service worker, cache = přesně soubory ze `sw.js`, offline + zavřený server, reload, úpravy, varianta, nový odkaz, nová karta, data nikdy v cache); unit `webfiles` |
+| Instalace PWA | samotnou instalaci jen ručně (headless Chromium ji neumí); automaticky manifest, ikony, SW a smoke 17: Chromium hlásí aplikaci jako instalovatelnou (`Page.getInstallabilityErrors` bez chyb) |
+| Historie prohlížeče se neplní psaním | smoke 1, 16 (50 úprav) |
+| Telefon | smoke 11–18 (spodní panely, 44 px, 320/360/390 px) |
+| v1.1: záloha knihovny → smazaná data → obnovení, nic nechybí; obnovení do plné knihovny nic nepřepíše | smoke 18 (záloha → nový profil → obnovení, stejný obsah; podruhé nic nového; změněná píseň + záloha → kopie; soubor s písní a cizí soubor v obou vstupech); unit `backup` |
+| v1.1: trvalé úložiště | smoke 18 (http s podvrženým `navigator.storage`: nežádá se při spuštění, žádost při první úpravě a stažení zálohy, řádek Toto zařízení, jednorázová lišta, `file://` bez řádku); unit `persist` |
+
+**Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
+a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
+skutečná schránka a systémové Sdílet na telefonu; vzhled na skutečném telefonu; přenos odkazu mezi dvěma
+počítači; skutečné `navigator.storage.persist()` (dialog ve Firefoxu, rozhodnutí Chromia a Safari)
+a stažení / výběr zálohy na telefonu. Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
+
+## Vývoj
+
+- **Po každé změně souborů aplikace** (`index.html`, `app.css`, `src/`, `icons/`, manifest) spusť
+  `npm run sw`: přepíše v `sw.js` seznam souborů a verzi cache (otisk obsahu). Bez toho `npm test` selže
+  a `npm run dist` odmítne pokračovat – jinak by nainstalované aplikace dál běžely ze staré cache.
+- Nový skript v `src/` patří do `index.html` (pevné pořadí) i do `test/load.js`; test to hlídá.
+- Ikony: zdroje `icons/icon.svg` a `icons/maskable.svg`, PNG vyrobí `npm run icons` (headless Chromium)
+  a commitnou se.
+- `npm run dist` → `dist/` (jen soubory pro web, viz [DEPLOY.md](DEPLOY.md)); `dist/` do gitu nepatří.
+  Výstupní složku dist celou maže, cizí neprázdnou složku (bez značky `.lyricon-dist`) odmítne.
+
+## Struktura
+
+| Soubor | Obsah |
+|---|---|
+| `index.html`, `app.css` | stránka (CSP v `<meta>`, klasické skripty v pevném pořadí), vzhled |
+| `manifest.webmanifest`, `icons/` | PWA: název, barvy, ikony (SVG, PNG 192/512, maskovatelná 512, apple-touch-icon) |
+| `sw.js` | service worker: cache-first statických souborů, verze z obsahu, stará cache se smaže |
+| `src/util.js` | konstanty, limity, chyby |
+| `src/model.js` | vytvoření písně, ID, odvozené pohledy (použité kombinace, pořadí řádků kombinace, čip v části, Oblíbené) |
+| `src/ops.js` | operace `apply(song, op)` (neměnné), `affectedCombos` |
+| `src/history.js` | Zpět/Znovu |
+| `src/canon.js` | kanonický JSON |
+| `src/codec.js` | odkaz `lc1.z` / `lc1.j`, soubor `.lyricon` |
+| `src/validate.js`, `src/migrate.js` | kontrola vstupu, migrace verzí |
+| `src/importer.js` | otevření odkazu bez přepsání (nová / stejná / kopie) |
+| `src/paste.js` | rozdělení vloženého textu na části a řádky |
+| `src/store.js` | localStorage (jen URL), synchronizace s adresou, knihovna (put/remove/restore), souběh karet (CAS), podpis |
+| `src/text.js` | skloňování, datum v knihovně, export TXT, jméno souboru |
+| `src/backup.js` | záloha knihovny `.lyricon-knihovna`, rozlišení souborů podle `format`, sloučení bez přepsání |
+| `src/persist.js` | `navigator.storage.persist()`: kdy žádat, jednorázová lišta |
+| `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
+| `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
+| `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
+| `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
+| `tools/` | `smoke.js`, `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js` |
+| `test/` | unit testy |
+| `docs/url-format.md` | formát odkazu |
+
+Moduly jsou klasické skripty (ne ES moduly, ty Chrome z `file://` nespustí); v Node je načte `test/load.js`.

@@ -1,0 +1,216 @@
+'use strict';
+// Soubory pro web, manifest, ikony a service worker (plán kap. 5): seznam v sw.js musí odpovídat
+// skutečným souborům aplikace, cache se jen naplní při instalaci a nikdy se do ní nic nepřidá.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
+const { dist, MARK } = require('../tools/dist.js');
+const { ORDER } = require('./load.js');
+
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const html = read('index.html');
+/** Místní odkazy z index.html (src= a href=), bez „./“. */
+const htmlRefs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1].replace(/^\.\//, ''));
+const scripts = [...html.matchAll(/<script defer src="\.\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+
+test('všechny soubory pro web existují a jsou to soubory', () => {
+  for (const f of webFiles()) assert.ok(fs.statSync(path.join(root, f)).isFile(), f);
+});
+
+test('index.html odkazuje jen na soubory pro web a načítá každý skript ze src/', () => {
+  const files = new Set(webFiles());
+  for (const r of htmlRefs) assert.ok(files.has(r), 'index.html odkazuje na ' + r + ', který není v seznamu pro web');
+  const srcJs = webFiles().filter((f) => f.startsWith('src/'));
+  assert.deepEqual([...srcJs].sort(), [...scripts].sort(), 'každý src/*.js má být v index.html (a nic navíc)');
+});
+
+test('test/load.js načítá moduly ve stejném pořadí jako index.html', () => {
+  const order = scripts.map((s) => s.replace(/^src\/|\.js$/g, '')).filter((n) => ORDER.includes(n));
+  assert.deepEqual(order, ORDER);
+});
+
+test('manifest: česky, relativní start_url a scope, ikony z webu se správnou velikostí', () => {
+  const m = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(m.name, 'lyricon');
+  assert.equal(m.lang, 'cs');
+  assert.equal(m.start_url, './');
+  assert.equal(m.scope, './');
+  assert.equal(m.display, 'standalone');
+  const files = new Set(webFiles());
+  const purposes = new Set();
+  for (const ic of m.icons) {
+    assert.ok(files.has(ic.src), 'ikona ' + ic.src + ' není v seznamu pro web');
+    purposes.add(ic.purpose + ' ' + ic.sizes);
+    if (ic.type === 'image/png') {
+      const b = fs.readFileSync(path.join(root, ic.src));
+      assert.equal(b.toString('latin1', 1, 4), 'PNG');
+      const [w, hgt] = [b.readUInt32BE(16), b.readUInt32BE(20)];
+      assert.equal(`${w}x${hgt}`, ic.sizes, ic.src);
+    }
+  }
+  for (const need of ['any 192x192', 'any 512x512', 'maskable 512x512', 'any any']) assert.ok(purposes.has(need), need);
+  const apple = fs.readFileSync(path.join(root, 'icons/apple-touch-icon.png'));
+  assert.equal(apple.readUInt32BE(16), 180);
+});
+
+test('pwa.js registruje ./sw.js a přidá ./manifest.webmanifest, které jsou v seznamu pro web', () => {
+  const src = read('src/pwa.js');
+  assert.match(src, /register\('\.\/sw\.js'/);
+  assert.match(src, /'\.\/manifest\.webmanifest'/);
+  assert.ok(webFiles().includes('sw.js') && webFiles().includes('manifest.webmanifest'));
+});
+
+test('sw.js je aktuální: seznam souborů = soubory pro web (bez sw.js) + „./“, verze = otisk obsahu', () => {
+  const sw = read('sw.js');
+  assert.equal(withHeader(sw), sw, 'sw.js není aktuální – spusť `npm run sw`');
+  const env = loadSw();
+  assert.deepEqual([...env.FILES], precacheFiles());
+  assert.equal(env.VERSION, version());
+  for (const f of env.FILES) if (f !== './') assert.ok(fs.existsSync(path.join(root, f)), f);
+  // Nic z vývoje (testy, nástroje, dokumentace, balíčky) do cache nejde.
+  assert.ok(env.FILES.every((f) => !/^(test|tools|docs|node_modules|smoke-out|dist)\/|package|README|DEPLOY|\.md$/.test(f)));
+});
+
+/**
+ * sw.js ve vm s falešným self/caches/fetch.
+ * @param {Record<string, string[]>} [existing] už existující cache
+ */
+function loadSw(existing = {}) {
+  /** @type {Record<string, Function>} */
+  const handlers = {};
+  /** @type {Map<string, Map<string, string>>} */
+  const store = new Map(Object.entries(existing).map(([k, v]) => [k, new Map(v.map((u) => [u, 'old']))]));
+  const log = { put: 0, fetched: /** @type {string[]} */ ([]), skip: 0, claim: 0 };
+  const scope = 'https://lyricon.example/app/';
+  const abs = (u) => new URL(u, scope).href.replace(/\?.*$/, '');
+  const cacheObj = (name) => {
+    if (!store.has(name)) store.set(name, new Map());
+    const m = store.get(name);
+    return {
+      addAll: async (reqs) => reqs.forEach((r) => m.set(abs(r.url), 'body:' + r.url + ':' + r.cache)),
+      put: async () => { log.put++; },
+      add: async () => { log.put++; },
+      match: async (req, opts = {}) => {
+        const u = typeof req === 'string' ? abs(req) : (opts.ignoreSearch ? abs(req.url) : req.url);
+        return m.get(u) || undefined;
+      },
+    };
+  };
+  const ctx = {
+    self: {
+      addEventListener: (t, fn) => (handlers[t] = fn),
+      skipWaiting: async () => { log.skip++; },
+      clients: { claim: async () => { log.claim++; } },
+      registration: { scope },
+    },
+    caches: {
+      open: async (n) => cacheObj(n),
+      keys: async () => [...store.keys()],
+      delete: async (n) => store.delete(n),
+    },
+    fetch: async (req) => {
+      log.fetched.push(req.url);
+      return 'network:' + req.url;
+    },
+    Request: class { constructor(u, o = {}) { this.url = new URL(u, scope).href; this.cache = o.cache; } },
+    URL,
+    Promise,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(read('sw.js') + '\n;globalThis.FILES = FILES; globalThis.VERSION = VERSION; globalThis.CACHE = CACHE;', ctx);
+  /** Událost s waitUntil / respondWith; vrací slib, na který SW čekal, nebo odpověď. */
+  const fire = async (type, extra = {}) => {
+    let p = null;
+    let r = undefined;
+    handlers[type]({ ...extra, waitUntil: (x) => (p = x), respondWith: (x) => (r = x) });
+    if (p) await p;
+    return r === undefined ? undefined : await r;
+  };
+  return { FILES: ctx.FILES, VERSION: ctx.VERSION, CACHE: ctx.CACHE, fire, store, log, scope };
+}
+
+test('SW: instalace uloží přesně seznam souborů (mimo HTTP cache), aktivace smaže jen staré cache lyricon', async () => {
+  const sw = loadSw({ 'lyricon-stara': ['https://lyricon.example/app/index.html'], 'cizi-cache': ['x'] });
+  await sw.fire('install');
+  const mine = sw.store.get(sw.CACHE);
+  assert.equal(mine.size, sw.FILES.length);
+  assert.ok([...mine.values()].every((v) => v.endsWith(':reload')));
+  assert.equal(sw.log.skip, 1);
+  await sw.fire('activate');
+  assert.deepEqual([...sw.store.keys()].sort(), ['cizi-cache', sw.CACHE].sort());
+  assert.equal(sw.log.claim, 1);
+});
+
+test('SW: cache-first, stránka s fragmentem i dotazem = index.html z cache, nic dalšího se do cache nezapíše', async () => {
+  const sw = loadSw();
+  await sw.fire('install');
+  const req = (u, mode = 'no-cors', method = 'GET') => ({ url: new URL(u, sw.scope).href, mode, method });
+  // Fragment se na SW neposílá: navigace na ./ nebo ./index.html (i s ?…) dostane index z cache.
+  assert.match(String(await sw.fire('fetch', { request: req('./', 'navigate') })), /^body:/);
+  assert.match(String(await sw.fire('fetch', { request: req('./index.html?x=1', 'navigate') })), /^body:/);
+  assert.match(String(await sw.fire('fetch', { request: req('./src/app.js') })), /^body:/);
+  assert.deepEqual(sw.log.fetched, []);
+  // Neznámý soubor jde na síť a do cache se neuloží.
+  assert.equal(await sw.fire('fetch', { request: req('./neco.json') }), 'network:https://lyricon.example/app/neco.json');
+  // Mimo scope, cizí původ a POST SW neobsluhuje vůbec.
+  assert.equal(await sw.fire('fetch', { request: req('https://lyricon.example/jinde.js') }), undefined);
+  assert.equal(await sw.fire('fetch', { request: req('https://cizi.example/app/x.js') }), undefined);
+  assert.equal(await sw.fire('fetch', { request: req('./', 'navigate', 'POST') }), undefined);
+  assert.equal(sw.log.put, 0);
+  assert.equal(sw.store.get(sw.CACHE).size, sw.FILES.length);
+  assert.doesNotMatch(read('sw.js').replace(/\/\/.*$/gm, ''), /\.put\(|cache\.add\(|localStorage|location\.hash/);
+});
+
+test('npm run dist: složka obsahuje přesně soubory pro web a značku, opakovaný dist do ní projde', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
+  try {
+    const walk = (/** @type {string} */ dir, d = dir) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir, path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join('/')]));
+    const { dir, files } = dist(path.join(out, 'web'));
+    assert.deepEqual(walk(dir).sort(), [...files, MARK].sort());
+    for (const f of files) assert.ok(fs.readFileSync(path.join(dir, f)).equals(fs.readFileSync(path.join(root, f))), f);
+    fs.writeFileSync(path.join(dir, 'stary-soubor.js'), 'x'); // ze starší verze: dist s naší značkou ho smaže
+    dist(dir);
+    assert.deepEqual(walk(dir).sort(), [...files, MARK].sort());
+    fs.rmSync(path.join(dir, MARK)); // bez značky, ale jen soubory pro web (např. starší dist) → projde
+    dist(dir);
+    assert.ok(fs.existsSync(path.join(dir, MARK)));
+    fs.mkdirSync(path.join(out, 'prazdna'));
+    dist(path.join(out, 'prazdna'));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('npm run dist odmítne kořen disku, repo a nad ním i cizí neprázdnou složku a nic nesmaže', () => {
+  assert.throws(() => dist('/'), /kořen disku/);
+  assert.throws(() => dist(path.parse(root).root), /kořen disku/);
+  assert.throws(() => dist(root), /výstup nesmí být repo/);
+  assert.throws(() => dist(path.dirname(root)), /výstup nesmí být repo/);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-dist-'));
+  try {
+    // jiný web vedle (překlep /var/www místo /var/www/lyricon)
+    fs.mkdirSync(path.join(out, 'jiny-web'));
+    fs.writeFileSync(path.join(out, 'jiny-web', 'index.html'), 'cizí');
+    assert.throws(() => dist(out), /není prázdná.*jiny-web/);
+    assert.equal(fs.readFileSync(path.join(out, 'jiny-web', 'index.html'), 'utf8'), 'cizí');
+    // soubory pro web + cizí soubor ve stejné složce
+    const w = path.join(out, 'w');
+    fs.mkdirSync(path.join(w, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(w, 'index.html'), 'x');
+    fs.writeFileSync(path.join(w, 'src', 'cizi.js'), 'x');
+    assert.throws(() => dist(w), /cizí src\/cizi\.js/);
+    assert.ok(fs.existsSync(path.join(w, 'src', 'cizi.js')));
+    // značka jako složka se nepočítá
+    fs.mkdirSync(path.join(w, MARK));
+    assert.throws(() => dist(w), /není prázdná/);
+    // soubor místo složky
+    fs.writeFileSync(path.join(out, 'soubor'), 'x');
+    assert.throws(() => dist(path.join(out, 'soubor')), /není složka/);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

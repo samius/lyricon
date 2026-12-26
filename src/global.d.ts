@@ -1,0 +1,49 @@
+// Typy jmenného prostoru LC pro kontrolu `tsc --checkJs`. Za běhu nic nedělá.
+// Každý modul v src/ je klasický skript, který se přidá do globalThis.LC
+// (v prohlížeči přes <script defer>, v Node přes require).
+
+interface LCNamespace {
+  util: typeof import('./util.js');
+  model: typeof import('./model.js');
+  canon: typeof import('./canon.js');
+  ops: typeof import('./ops.js');
+  history: typeof import('./history.js');
+  paste: typeof import('./paste.js');
+  migrate: typeof import('./migrate.js');
+  validate: typeof import('./validate.js');
+  codec: typeof import('./codec.js');
+  importer: typeof import('./importer.js');
+  store: typeof import('./store.js');
+  text: typeof import('./text.js');
+  backup: typeof import('./backup.js');
+  persist: typeof import('./persist.js');
+  dom: typeof import('./dom.js');
+  demo: typeof import('./demo.js');
+  pwa: typeof import('./pwa.js');
+}
+
+declare var LC: LCNamespace;
+declare var module: { exports: unknown } | undefined;
+
+/** Píseň (kap. 2.1 technického plánu). Neznámá pole se zachovávají. */
+interface Song {
+  id: string;
+  t: string;
+  n?: string;
+  nb?: string;
+  u: number;
+  nx: number;
+  f?: number;
+  o?: string;
+  p: Part[];
+  r: Record<string, Line>;
+  a: Record<string, Variant>;
+  c?: Combo[];
+  ui?: UiState;
+  [extra: string]: unknown;
+}
+interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }
+interface Line { m: string; v: string[]; [extra: string]: unknown }
+interface Variant { x: string; h?: number; n?: string; nb?: string; [extra: string]: unknown }
+interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; [extra: string]: unknown }
+interface UiState { w?: 'e' | 'f' | 'r'; s?: string; d?: string[] }

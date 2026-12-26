@@ -1,0 +1,73 @@
+// Service worker lyricon (plán kap. 5): cache-first pro statické soubory aplikace.
+// Registruje ho src/pwa.js jen na HTTPS / localhost. Cache obsahuje jen soubory ze seznamu FILES
+// (uloží se při instalaci); nic dalšího se do ní nikdy nezapisuje, takže data písní (adresa
+// za # se na server ani sem neposílá, localStorage) v cache nejsou. Nová verze = nová cache,
+// stará se při aktivaci smaže.
+'use strict';
+// --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
+const VERSION = '24a581a3c7d9';
+const FILES = [
+  './',
+  'app.css',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon.svg',
+  'icons/maskable-512.png',
+  'index.html',
+  'manifest.webmanifest',
+  'src/app.js',
+  'src/backup.js',
+  'src/canon.js',
+  'src/codec.js',
+  'src/demo.js',
+  'src/dom.js',
+  'src/history.js',
+  'src/importer.js',
+  'src/migrate.js',
+  'src/model.js',
+  'src/ops.js',
+  'src/paste.js',
+  'src/persist.js',
+  'src/pwa.js',
+  'src/store.js',
+  'src/text.js',
+  'src/util.js',
+  'src/validate.js',
+];
+// --- konec generované části ---
+const CACHE = 'lyricon-' + VERSION;
+const PREFIX = 'lyricon-';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      // cache: 'reload' – obejít HTTP cache prohlížeče, ať se do nové verze nedostane starý soubor.
+      .then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const rel = url.pathname.slice(scope.pathname.length);
+  // Stránka aplikace (s jakýmkoli fragmentem – ten se sem neposílá) = index.html z cache.
+  const isIndex = req.mode === 'navigate' && (rel === '' || rel === 'index.html');
+  event.respondWith(
+    caches.open(CACHE)
+      .then((cache) => cache.match(isIndex ? './' : req, { ignoreSearch: isIndex }))
+      .then((hit) => hit || fetch(req)),
+  );
+});

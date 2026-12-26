@@ -1,0 +1,70 @@
+name: deploy
+
+# Po merge do main: testy, pak nasazení na Cloudflare Pages.
+#   app.lyricon.cz  ← projekt lyricon-app      (výstup `npm run dist` + cloudflare/_headers)
+#   lyricon.cz      ← projekt lyricon-landing  (složka landing/)
+# Pull requesty jen testují, nic nenasazují.
+#
+# Potřebné secrets v repu (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   token s právem „Account → Cloudflare Pages → Edit“
+#   CLOUDFLARE_ACCOUNT_ID  ID účtu z Cloudflare dashboardu
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Ověřit, že sw.js odpovídá souborům aplikace
+        run: |
+          npm run sw
+          git diff --exit-code -- sw.js || (echo "::error::sw.js není aktuální – spusť npm run sw a commitni" && exit 1)
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sestavit aplikaci
+        run: |
+          npm run dist
+          rm -f dist/.lyricon-dist
+          cp cloudflare/_headers dist/_headers
+      - name: Nasadit app.lyricon.cz
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=lyricon-app --branch=main --commit-hash=${{ github.sha }}
+      - name: Nasadit lyricon.cz (landing)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy landing --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}

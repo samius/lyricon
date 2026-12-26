@@ -1,0 +1,538 @@
+// @ts-check
+// Úložiště a synchronizace s adresou (plán kap. 4.1, 4.2).
+//  - localStorage obsahuje VÝHRADNĚ URL: `lyricon:song:<id>` → celá URL písně,
+//    `lyricon:last` → URL naposledy otevřené písně. Přehled knihovny vzniká dekódováním.
+//  - Po změně: stav v paměti hned, zakódování + replaceState + zápis s debounce 400 ms.
+//  - flush() zruší čekání a vrátí Promise zápisu nejnovějšího stavu (pro Sdílet/Kopírovat).
+//    Zápisy běží sériově, starší výsledek nikdy nepřepíše novější.
+//  - flushSync() při odchodu ze stránky (pagehide, visibilitychange:hidden): async gzip by
+//    nedoběhl, takže čekající stav zapíše hned synchronně jako lc1.j; další úprava pak
+//    zapíše zase lc1.z. Pozdě doběhlý starší async zápis ho nepřepíše (pořadová čísla).
+//  - sessionStorage (jen pro tuto kartu) si pamatuje id písně, kterou karta naposledy
+//    uložila. Jen při obnovení stránky (a Zpět/Vpřed, resumeFor) platí: reload může vzít adresu se starším fragmentem, než je v localStorage
+//    (URL pro reload se určí na začátku navigace, před pagehide); open() s `resume`
+//    pak otevře uloženou novější verzi místo kopie „z odkazu“.
+//  - Souběh dvou karet (compare-and-swap, plán 4.3): store si pro každou píseň pamatuje URL, kterou
+//    naposledy přečetl nebo zapsal. Když je v localStorage před zápisem jiná (zapsala ji jiná karta),
+//    nepřepíše ji: stav této karty uloží jako kopii (nové id, `o` = původní, název „… (souběžná
+//    úprava 26. 12.)“) a ohlásí to přes onConflict. Novější verze z druhé karty zůstane.
+//  - Podpis (iniciály u poznámek, UX 8.1) je nastavení prohlížeče. I ten je v localStorage jako
+//    URL: `lyricon:sign` → adresa aplikace + `#podpis=TK` (prázdné = tip už se neukazuje).
+// Závislosti na prohlížeči (localStorage, history, časovače) jdou zvenku, takže modul
+// běží i v Node testech nad falešným úložištěm.
+(function (LC) {
+  'use strict';
+  const U = LC.util;
+
+  const SONG_PREFIX = 'lyricon:song:';
+  const LAST_KEY = 'lyricon:last';
+  const TAB_KEY = 'lyricon:tab';
+  const SIGN_KEY = 'lyricon:sign';
+  const SIGN_FRAG = 'podpis=';
+
+  /**
+   * @typedef {{
+   *   getItem(k: string): string | null, setItem(k: string, v: string): void,
+   *   removeItem(k: string): void, key(i: number): string | null, readonly length: number
+   * }} StorageLike
+   *
+   * @typedef {'saved' | 'saving' | 'quota' | 'no-storage'} SaveStatus
+   */
+
+  /**
+   * @param {{
+   *   storage: StorageLike | null,
+   *   session?: StorageLike | null,
+   *   getHref: () => string,
+   *   replaceUrl: (url: string) => void,
+   *   debounceMs?: number,
+   *   onStatus?: (s: SaveStatus) => void,
+   *   onConflict?: (copy: Song, originalId: string) => void,
+   *   now?: () => number,
+   *   setTimer?: (fn: () => void, ms: number) => any,
+   *   clearTimer?: (t: any) => void,
+   * }} env
+   */
+  function createStore(env) {
+    const debounceMs = env.debounceMs === undefined ? 400 : env.debounceMs;
+    const setTimer = env.setTimer || ((fn, ms) => setTimeout(fn, ms));
+    const clearTimer = env.clearTimer || ((t) => clearTimeout(t));
+    const storage = usable(env.storage) ? env.storage : null;
+    /** @type {SaveStatus} */
+    let status = storage ? 'saved' : 'no-storage';
+    /** @type {Song | null} */
+    let pending = null;
+    /** @type {any} */
+    let timer = null;
+    /** @type {Promise<void>} */
+    let chain = Promise.resolve();
+    /** @type {string | null} */
+    let lastUrl = null;
+    /** Pořadí naplánovaných stavů: poslední naplánovaný a poslední zapsaný. */
+    let seq = 0;
+    let writtenSeq = 0;
+    /** @type {Song | null} poslední naplánovaný stav (i když už se zapisuje async) */
+    let latest = null;
+    /** Stavy do tohoto pořadí patří písni, od které se odešlo (detach): do adresy už nesmí. */
+    let detachedSeq = 0;
+    /** CAS: id písně → URL, kterou tento store naposledy přečetl nebo zapsal (null = má chybět). */
+    /** @type {Map<string, string | null>} */
+    const known = new Map();
+    /** Písně uložené kvůli souběhu jako kopie: staré id → kopie (pro stavy naplánované předtím). */
+    /** @type {Map<string, { id: string, t: string }>} */
+    const renamed = new Map();
+    const now = env.now || (() => Date.now());
+
+    /** @param {SaveStatus} s */
+    function setStatus(s) {
+      status = s;
+      if (env.onStatus) env.onStatus(s);
+    }
+
+    /**
+     * Zapíše URL do úložiště; překročení kvóty aplikaci neshodí. Když záznam mezitím změnila jiná
+     * karta (není to URL, kterou store zná), nezapíše nic a vrátí 'conflict'.
+     * @param {Song} song @param {string} url @returns {'ok' | 'conflict' | 'fail'}
+     */
+    function persist(song, url) {
+      if (!storage) return 'ok';
+      const key = SONG_PREFIX + song.id;
+      try {
+        if (known.has(song.id) && storage.getItem(key) !== known.get(song.id)) return 'conflict';
+        storage.setItem(key, url);
+        known.set(song.id, url);
+        storage.setItem(LAST_KEY, url);
+        setStatus('saved');
+        return 'ok';
+      } catch {
+        setStatus('quota');
+        return 'fail';
+      }
+    }
+
+    /** Stav naplánovaný před uložením kopie (souběh) patří kopii. @param {Song} song @returns {Song} */
+    function fix(song) {
+      const r = renamed.get(song.id);
+      if (!r) return song;
+      /** @type {Song} */
+      const out = { ...song, id: r.id, o: song.id, t: r.t };
+      delete out.f;
+      return out;
+    }
+
+    /** Kopie písně při souběhu dvou karet (nové id, které v úložišti není). @param {Song} song */
+    function conflictCopy(song) {
+      let id;
+      do id = U.randomSongId(); while (storage && storage.getItem(SONG_PREFIX + id) !== null);
+      /** @type {Song} */
+      const copy = { ...song, id, o: song.id, t: conflictTitle(song.t, now()) };
+      delete copy.f;
+      return copy;
+    }
+
+    /**
+     * Zápis písně se CAS: při souběhu se uloží kopie (lc1.j synchronně, další úprava zapíše zase z).
+     * @param {Song} song @param {string} url
+     * @returns {{ song: Song, url: string, ok: boolean }}
+     */
+    function persistCas(song, url) {
+      const res = persist(song, url);
+      if (res !== 'conflict') return { song, url, ok: res === 'ok' };
+      const copy = conflictCopy(song);
+      const curl = LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(copy));
+      renamed.set(song.id, { id: copy.id, t: copy.t });
+      const ok = persist(copy, curl) === 'ok';
+      if (env.onConflict) env.onConflict(copy, song.id);
+      return { song: copy, url: curl, ok };
+    }
+
+    /** Zapamatuje si v kartě id uložené písně (pro reload se starším fragmentem). @param {string} id */
+    function rememberTab(id) {
+      if (!env.session) return;
+      try {
+        env.session.setItem(TAB_KEY, id);
+      } catch {
+        /* nedostupné sessionStorage: bez obnovy po reloadu */
+      }
+    }
+
+    /** @param {Song} song @param {string} frag @param {number} n */
+    function commit(song, frag, n) {
+      writtenSeq = n;
+      const res = persistCas(song, LC.codec.withFragment(env.getHref(), frag));
+      lastUrl = res.url;
+      env.replaceUrl(res.url);
+      rememberTab(res.song.id);
+      return res.url;
+    }
+
+    /** @param {Song} song @param {number} n */
+    async function write(song, n) {
+      song = fix(song);
+      const frag = await LC.codec.encode(song);
+      // Mezitím už zapsal novější stav (flushSync) → tento výsledek zahodit.
+      if (n <= writtenSeq) return lastUrl;
+      // Píseň, od které se mezitím odešlo (detach ji už uložil synchronně): zahodit.
+      if (n <= detachedSeq) return null;
+      return commit(song, frag, n);
+    }
+
+    return {
+      get status() {
+        return status;
+      },
+      /** URL posledního zápisu. */
+      get lastUrl() {
+        return lastUrl;
+      },
+      /** Naplánuje uložení (debounce). @param {Song} song */
+      schedule(song) {
+        pending = song;
+        latest = song;
+        seq++;
+        if (status === 'saved') setStatus('saving');
+        if (timer !== null) clearTimer(timer);
+        timer = setTimer(() => {
+          timer = null;
+          this.flush();
+        }, debounceMs);
+      },
+      /**
+       * Uloží nejnovější stav hned a vrátí jeho URL (nebo URL posledního zápisu, když nic nečeká).
+       * @returns {Promise<string | null>}
+       */
+      flush() {
+        if (timer !== null) {
+          clearTimer(timer);
+          timer = null;
+        }
+        const song = pending;
+        const n = seq;
+        pending = null;
+        /** @type {Promise<string | null>} */
+        const result = chain.then(() => (song ? write(song, n) : lastUrl));
+        chain = result.then(() => {}, () => {});
+        return result;
+      },
+      /**
+       * Uloží píseň hned (např. po otevření odkazu). `adopt`: píseň se právě otevírá z úložiště,
+       * takže její uložená URL je ta, kterou tato karta zná (CAS). true = URL, která je v úložišti
+       * teď; řetězec/null = URL, ze které se píseň opravdu přečetla (null = záznam má chybět).
+       * @param {Song} song @param {{ adopt?: boolean | string | null }} [opts]
+       */
+      save(song, opts = {}) {
+        if (opts.adopt === true) this.adopt(song.id);
+        else if (opts.adopt !== undefined && opts.adopt !== false) this.adopt(song.id, opts.adopt);
+        pending = song;
+        latest = song;
+        seq++;
+        return this.flush();
+      },
+      /**
+       * Odchod od otevřené písně, když adresa už ukazuje jinam (popstate, hashchange): ještě
+       * nezapsaný stav se hned synchronně uloží jen do úložiště (lc1.j, do adresy nikdy) a už
+       * běžící async zápis se zahodí, takže pozdě nepřepíše `lyricon:last` ani adresu nové písně.
+       * Synchronní: po návratu je stará píseň v úložišti.
+       */
+      detach() {
+        if (timer !== null) {
+          clearTimer(timer);
+          timer = null;
+        }
+        pending = null;
+        const song = latest ? fix(latest) : null;
+        latest = null;
+        detachedSeq = seq;
+        if (song && seq > writtenSeq) {
+          writtenSeq = seq;
+          persistCas(song, LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(song)));
+        }
+      },
+      /**
+       * Synchronní zápis při odchodu ze stránky: když nejnovější stav ještě není zapsaný
+       * (čeká na debounce nebo na async gzip), zapíše ho hned jako lc1.j.
+       * @returns {string | null} URL zápisu, nebo null, když nebylo co zapsat
+       */
+      flushSync() {
+        if (timer !== null) {
+          clearTimer(timer);
+          timer = null;
+        }
+        pending = null;
+        if (!latest || seq <= writtenSeq) return null;
+        const song = fix(latest);
+        return commit(song, LC.codec.encodeSync(song), seq);
+      },
+      /**
+       * Zapíše jinou než otevřenou píseň (přejmenování nebo duplikát v knihovně). Adresu, kartu
+       * ani `lyricon:last` nemění. Vrací URL, nebo null, když se zápis nepovedl (kvóta).
+       * @param {Song} song
+       */
+      async put(song) {
+        const url = LC.codec.withFragment(env.getHref(), await LC.codec.encode(song));
+        if (!storage) return null;
+        try {
+          storage.setItem(SONG_PREFIX + song.id, url);
+          known.set(song.id, url);
+          return url;
+        } catch {
+          setStatus('quota');
+          return null;
+        }
+      },
+      /**
+       * Zapíše novou píseň jen tehdy, když její klíč v úložišti ještě není (obnovení ze zálohy).
+       * Volné místo se ověřuje synchronně až po zakódování, těsně před zápisem: píseň, kterou
+       * mezitím uložila jiná karta, se nikdy nepřepíše.
+       * @param {Song} song
+       * @returns {Promise<{ result: 'ok', url: string } | { result: 'taken' | 'failed', url: null }>}
+       *   taken = klíč je obsazený, failed = úložiště chybí nebo je plné
+       */
+      async putNew(song) {
+        const url = LC.codec.withFragment(env.getHref(), await LC.codec.encode(song));
+        if (!storage) return { result: 'failed', url: null };
+        try {
+          if (storage.getItem(SONG_PREFIX + song.id) !== null) return { result: 'taken', url: null };
+          storage.setItem(SONG_PREFIX + song.id, url);
+          known.set(song.id, url);
+          return { result: 'ok', url };
+        } catch {
+          setStatus('quota');
+          return { result: 'failed', url: null };
+        }
+      },
+      /** Uložená URL písně, nebo null. @param {string} id */
+      urlOf(id) {
+        return storage ? storage.getItem(SONG_PREFIX + id) : null;
+      },
+      /**
+       * Smaže píseň z knihovny (a `lyricon:last`, když ukazuje na ni). Vrací, co bylo smazáno,
+       * pro Vrátit (restore).
+       * @param {string} id
+       * @returns {{ id: string, url: string | null, last: string | null }}
+       */
+      remove(id) {
+        /** @type {{ id: string, url: string | null, last: string | null }} */
+        const out = { id, url: null, last: null };
+        if (!storage) return out;
+        const url = storage.getItem(SONG_PREFIX + id);
+        out.url = url;
+        const last = storage.getItem(LAST_KEY);
+        if (last && url && LC.codec.extractFragment(last) === LC.codec.extractFragment(url)) {
+          out.last = last;
+          storage.removeItem(LAST_KEY);
+        }
+        storage.removeItem(SONG_PREFIX + id);
+        known.set(id, null);
+        return out;
+      },
+      /** Vrátí smazanou píseň. @param {{ id: string, url: string | null, last: string | null }} removed */
+      restore(removed) {
+        if (!storage || !removed.url) return;
+        try {
+          storage.setItem(SONG_PREFIX + removed.id, removed.url);
+          known.set(removed.id, removed.url);
+          if (removed.last) storage.setItem(LAST_KEY, removed.last);
+        } catch {
+          setStatus('quota');
+        }
+      },
+      /**
+       * Píseň se otevírá z úložiště: její URL tam (nebo `url`, ze které se právě přečetla) je
+       * výchozí bod pro CAS.
+       * @param {string} id @param {string | null} [url]
+       */
+      adopt(id, url) {
+        // Původní píseň se otevírá znovu (výslovně): její stavy už do kopie ze souběhu nepatří.
+        renamed.delete(id);
+        if (!storage) return;
+        known.set(id, url !== undefined ? url : storage.getItem(SONG_PREFIX + id));
+      },
+      /**
+       * Změnila uloženou píseň jiná karta (v úložišti je jiná URL, než kterou tato karta zná)?
+       * @param {string} id
+       */
+      changedElsewhere(id) {
+        if (!storage || !known.has(id)) return false;
+        return storage.getItem(SONG_PREFIX + id) !== known.get(id);
+      },
+      /** Nic nečeká na zápis (žádná neuložená změna v této kartě). */
+      get idle() {
+        return timer === null && pending === null && seq <= writtenSeq;
+      },
+      /**
+       * Podpis u poznámek (UX 8.1) zapamatovaný v tomto prohlížeči. `set` = už ho někdo zadal nebo
+       * uložil poznámku bez podpisu (tip se pak neukazuje).
+       * @returns {{ sign: string, set: boolean }}
+       */
+      readSign() {
+        if (!storage) return { sign: '', set: false };
+        try {
+          const url = storage.getItem(SIGN_KEY);
+          if (url === null) return { sign: '', set: false };
+          const frag = LC.codec.extractFragment(url);
+          let sign = '';
+          if (frag.startsWith(SIGN_FRAG)) {
+            try {
+              sign = U.cleanSign(decodeURIComponent(frag.slice(SIGN_FRAG.length)));
+            } catch {
+              sign = '';
+            }
+          }
+          return { sign, set: true };
+        } catch {
+          return { sign: '', set: false };
+        }
+      },
+      /** Zapamatuje podpis (i prázdný). @param {string} sign */
+      writeSign(sign) {
+        if (!storage) return;
+        try {
+          storage.setItem(SIGN_KEY, LC.codec.withFragment(env.getHref(), SIGN_FRAG + encodeURIComponent(U.cleanSign(sign))));
+        } catch {
+          /* plné úložiště: podpis jen do konce relace (hlášku dá ukládání písně) */
+        }
+      },
+      /** Id písně, kterou tato karta naposledy uložila (sessionStorage), nebo null. */
+      tabSongId() {
+        if (!env.session) return null;
+        try {
+          return env.session.getItem(TAB_KEY);
+        } catch {
+          return null;
+        }
+      },
+      /**
+       * Písně v knihovně, nejnovější první. Poškozené záznamy vrací zvlášť (nic se nemaže).
+       * @returns {Promise<{ songs: { song: Song, url: string }[], broken: { key: string, error: string }[] }>}
+       */
+      async library() {
+        const songs = [];
+        const broken = [];
+        if (!storage) return { songs, broken };
+        for (const key of songKeys(storage)) {
+          const url = storage.getItem(key);
+          try {
+            const { song } = await LC.codec.decode(url || '');
+            songs.push({ song, url: /** @type {string} */ (url) });
+          } catch (e) {
+            broken.push({ key, error: e instanceof U.LcError ? e.code : 'error' });
+          }
+        }
+        songs.sort((a, b) => b.song.u - a.song.u);
+        return { songs, broken };
+      },
+      /** URL naposledy otevřené písně. */
+      lastOpened() {
+        return storage ? storage.getItem(LAST_KEY) : null;
+      },
+      /**
+       * Otevře odkaz/fragment podle pravidel kap. 4.3 a uloží výsledek.
+       * `resume`: id písně, kterou tato karta sama uložila (start stránky po reloadu), nebo '*'
+       * (Zpět/Vpřed mezi písněmi uvnitř aplikace). Je-li v odkazu
+       * stejné id a v knihovně stejně nová nebo novější verze, jde o starší fragment z reloadu
+       * → otevře se uložená verze (kind 'resume'), žádná kopie.
+       * @param {string} input
+       * @param {{ now?: number, rng?: () => number, resume?: string | null }} [opts]
+       */
+      async open(input, opts = {}) {
+        return this.openDecoded(await LC.codec.decode(input), opts);
+      },
+      /**
+       * Jako open(), ale nad už dekódovanou písní (soubor .lyricon).
+       * @param {{ song: Song, warnings: { code: string, count: number }[] }} decoded
+       * @param {{ now?: number, rng?: () => number, resume?: string | null }} [opts]
+       */
+      async openDecoded(decoded, opts = {}) {
+        const lib = await this.library();
+        const inc = decoded.song;
+        const mine = opts.resume && (opts.resume === '*' || opts.resume === inc.id) ? lib.songs.find((x) => x.song.id === inc.id) : undefined;
+        if (mine && mine.song.u >= inc.u) {
+          // CAS proti URL, ze které se knihovna přečetla, ne proti té, co je v úložišti teď
+          // (jiná karta mohla píseň uložit během dekódování knihovny → kopie ze souběhu).
+          const url = await this.save(mine.song, { adopt: mine.url });
+          return { kind: /** @type {const} */ ('resume'), song: mine.song, url, warnings: decoded.warnings };
+        }
+        const res = LC.importer.resolve(lib.songs.map((x) => x.song), inc, opts);
+        const known = res.kind === 'same' ? lib.songs.find((x) => x.song.id === res.song.id) : undefined;
+        const url = await this.save(res.song, { adopt: known ? known.url : null });
+        return { ...res, url, warnings: decoded.warnings };
+      },
+    };
+  }
+
+  /** Název kopie při souběhu dvou karet. @param {string} t @param {number} ms */
+  function conflictTitle(t, ms) {
+    const suffix = ' (souběžná úprava ' + U.shortDate(ms) + ')';
+    return U.cutChars(t || 'Bez názvu', U.LIMITS.title - suffix.length) + suffix;
+  }
+
+  /** @param {StorageLike} storage */
+  function songKeys(storage) {
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && k.startsWith(SONG_PREFIX)) keys.push(k);
+    }
+    return keys;
+  }
+
+  /** Je úložiště použitelné (soukromé okno, zakázané cookies → ne)? @param {StorageLike | null} s */
+  function usable(s) {
+    if (!s) return false;
+    try {
+      const k = 'lyricon:probe';
+      s.setItem(k, '1');
+      s.removeItem(k);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Úložiště v prohlížeči, nebo null, když přístup k němu hodí výjimku.
+   * @returns {StorageLike | null}
+   */
+  function browserStorage() {
+    try {
+      return globalThis.localStorage || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** sessionStorage v prohlížeči, nebo null. @returns {StorageLike | null} */
+  function browserSession() {
+    try {
+      return globalThis.sessionStorage || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Obnova uložené verze při startu jen po obnovení stránky nebo Zpět/Vpřed v prohlížeči
+   * (review kola 2). Běžná navigace na starou záložku ve stejné kartě se řídí pravidly
+   * otevření odkazu (kopie, plán 4.3).
+   * @param {string | undefined} navType PerformanceNavigationTiming.type
+   * @param {string | null} tabId id písně, kterou karta naposledy uložila
+   */
+  function resumeFor(navType, tabId) {
+    return navType === 'reload' || navType === 'back_forward' ? tabId : null;
+  }
+
+  /** Typ navigace této stránky (navigate / reload / back_forward / prerender), nebo undefined. */
+  function navigationType() {
+    try {
+      const nav = /** @type {PerformanceNavigationTiming | undefined} */ (performance.getEntriesByType('navigation')[0]);
+      return nav ? nav.type : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  const api = { createStore, browserStorage, browserSession, resumeFor, navigationType, conflictTitle, SONG_PREFIX, LAST_KEY, TAB_KEY, SIGN_KEY };
+  LC.store = api;
+  if (typeof module === 'object' && module) module.exports = api;
+})(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

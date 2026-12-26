@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>lyricon</title>
+<meta name="theme-color" content="#185c53">
+<meta name="description" content="Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="./icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="stylesheet" href="./app.css">
+<script defer src="./src/util.js"></script>
+<script defer src="./src/model.js"></script>
+<script defer src="./src/paste.js"></script>
+<script defer src="./src/canon.js"></script>
+<script defer src="./src/ops.js"></script>
+<script defer src="./src/history.js"></script>
+<script defer src="./src/migrate.js"></script>
+<script defer src="./src/validate.js"></script>
+<script defer src="./src/codec.js"></script>
+<script defer src="./src/importer.js"></script>
+<script defer src="./src/store.js"></script>
+<script defer src="./src/text.js"></script>
+<script defer src="./src/backup.js"></script>
+<script defer src="./src/persist.js"></script>
+<script defer src="./src/dom.js"></script>
+<script defer src="./src/demo.js"></script>
+<script defer src="./src/app.js"></script>
+<script defer src="./src/pwa.js"></script>
+</head>
+<body>
+<header class="top">
+  <button id="lib-toggle" class="icon" type="button" aria-label="Knihovna" title="Knihovna (Ctrl+\)" aria-controls="library" aria-expanded="false">☰</button>
+  <span class="brand">lyricon</span>
+  <label class="title-wrap"><input id="title" class="title" type="text" placeholder="Bez názvu" aria-label="Název písně" autocomplete="off" spellcheck="false"><span class="pen" aria-hidden="true">✎</span></label>
+  <span id="status" class="status" aria-live="polite"></span>
+  <nav class="views" aria-label="Pohled">
+    <button type="button" data-view="e" title="Psaní (Alt+1)">Psaní</button><button type="button" data-view="f" title="Oblíbené (Alt+2)">Oblíbené</button><button type="button" data-view="r" title="Čtení (Alt+3)">Čtení</button>
+  </nav>
+  <span class="tools">
+    <button id="undo" class="icon" type="button" title="Zpět (Ctrl+Z)" aria-label="Zpět">↶</button>
+    <button id="redo" class="icon" type="button" title="Znovu (Ctrl+Shift+Z)" aria-label="Znovu">↷</button>
+    <button id="song-note" class="icon" type="button" title="Vzkaz k písni a přehled písně" aria-label="Vzkaz k písni">💬</button>
+    <button id="txt" type="button" title="Stáhnout výsledný text jako TXT">TXT</button>
+    <button id="help" class="icon" type="button" title="Klávesové zkratky (?)" aria-label="Klávesové zkratky">?</button>
+  </span>
+  <button id="share" class="primary" type="button" title="Sdílet píseň odkazem nebo souborem (Ctrl+Shift+S)">Sdílet</button>
+</header>
+<div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+<div class="layout">
+  <aside id="library" class="library" aria-label="Knihovna"></aside>
+  <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+  <div id="editor" class="editor" role="main" aria-label="Text písně"></div>
+  <div id="favs" class="favs hidden" aria-label="Oblíbené"></div>
+  <div id="reader" class="reader hidden" aria-label="Čtení"></div>
+  <aside id="panel" class="panel" aria-label="Řádek"></aside>
+</div>
+<nav class="bottom-bar" aria-label="Pohled">
+  <button type="button" data-view="e">Psaní</button><button type="button" data-view="f">Oblíbené</button><button type="button" data-view="r">Čtení</button>
+</nav>
+<div id="markbar" class="markbar hidden" role="region" aria-label="Označené řádky"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<noscript><p class="notice">lyricon potřebuje zapnutý JavaScript.</p></noscript>
+</body>
+</html>

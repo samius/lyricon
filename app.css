@@ -1,0 +1,717 @@
+/* lyricon – vzhled podle UX plánu (kap. 1, 2, 12). Zelená = používám, oranžová = líbí se mi. */
+:root {
+  --bg: #fbfaf5;
+  --ink: #172e2d;
+  --muted: #60706e;
+  --line: #d6dcd5;
+  --main: #185c53;
+  --mint: #e1eee6;
+  --heart: #ac481c;
+  --focus: #db8638;
+  --warn-bg: #fff4d6;
+  --err-bg: #fde3df;
+  --err: #a1261b;
+  --serif: Georgia, "Times New Roman", serif;
+  --top-h: 56px;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: calc(var(--top-h) + 8px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button {
+  font: inherit;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+button.icon { min-width: 32px; padding: 2px 6px; }
+:where(input, textarea) { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+input:focus, textarea:focus { outline: 3px solid var(--focus); outline-offset: 0; border-radius: 8px; }
+.hidden { display: none !important; }
+/* Text jen pro čtečku. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+
+/* ---------- hlavička ---------- */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--top-h);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.brand { font-weight: 700; color: var(--main); letter-spacing: 0.02em; }
+.title-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.title {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  font-size: 20px;
+  font-weight: 600;
+  background: transparent;
+  padding: 2px 6px;
+}
+.pen { color: var(--muted); font-size: 14px; }
+.status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.status.error { color: var(--err); font-weight: 600; }
+.tools { display: flex; gap: 6px; }
+.views { display: flex; }
+.views button { border-radius: 0; }
+.views button:first-child { border-radius: 8px 0 0 8px; }
+.views button:last-child { border-radius: 0 8px 8px 0; }
+.views button + button { border-left: 0; }
+[data-view][aria-pressed="true"] { background: var(--mint); color: var(--main); font-weight: 600; border-color: var(--main); }
+
+/* ---------- lišty ---------- */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+}
+.notice.error { background: var(--err-bg); }
+.notice-text { flex: 1 1 260px; }
+.notice .close { border: 0; background: transparent; font-size: 20px; line-height: 1; }
+.notice-sub { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(23, 46, 45, 0.12); }
+.notice-sub .notice-text { overflow-wrap: anywhere; }
+.toast {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.toast button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+.toast-text { flex: 1 1 auto; }
+
+/* ---------- rozložení: desktop ≥ 1100 px tři sloupce ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 340px;
+  grid-template-areas: "lib main panel";
+  gap: 16px;
+  padding: 16px;
+  align-items: start;
+}
+body:not(.lib-open) .layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "main panel"; }
+body:not(.lib-open) .library { display: none; }
+.library { grid-area: lib; position: sticky; top: calc(var(--top-h) + 16px); max-height: calc(100vh - var(--top-h) - 32px); overflow: auto; }
+.editor, .reader, .favs { grid-area: main; width: 100%; max-width: 720px; justify-self: center; }
+.reader { max-width: 640px; }
+.panel {
+  grid-area: panel;
+  position: sticky;
+  top: calc(var(--top-h) + 16px);
+  max-height: calc(100vh - var(--top-h) - 32px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+body[data-mode="r"] .panel, body[data-mode="f"] .panel { display: none; }
+body[data-mode="r"] .layout, body[data-mode="f"] .layout { grid-template-columns: 260px minmax(0, 1fr); }
+body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .layout { grid-template-columns: minmax(0, 1fr); }
+.backdrop { display: none; }
+.bottom-bar { display: none; }
+.lib-close, .more, .grip, .sheet-close { display: none; }
+
+/* ---------- 760–1099 px: knihovna se vysouvá zleva přes obsah ---------- */
+@media (max-width: 1099px) {
+  .layout, body:not(.lib-open) .layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "main panel"; }
+  body[data-mode="r"] .layout, body[data-mode="r"]:not(.lib-open) .layout,
+  body[data-mode="f"] .layout, body[data-mode="f"]:not(.lib-open) .layout { grid-template-columns: minmax(0, 1fr); }
+  .library, body:not(.lib-open) .library {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    max-height: none;
+    z-index: 30;
+    background: #fff;
+    border-right: 1px solid var(--line);
+    padding: 12px;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    visibility: hidden;
+  }
+  body.lib-open .library { transform: none; visibility: visible; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15); }
+  body.lib-open .backdrop { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(23, 46, 45, 0.3); }
+  .lib-close { display: inline-block; }
+}
+
+/* ---------- telefon a úzké okno < 760 px, i telefon na šířku (dotyk + výška ≤ 500 px, UX 2.2) ---------- */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .top { gap: 6px; padding: 6px 8px; }
+  .brand, .views, .status, .pen, #txt, #redo { display: none; }
+  .title { font-size: 17px; }
+  #share { padding: 4px 10px; min-height: 44px; }
+  #song-note, #undo { min-height: 44px; min-width: 44px; }
+  .layout, body:not(.lib-open) .layout, body[data-mode="r"] .layout, body[data-mode="f"] .layout { display: block; padding: 8px 8px 72px; }
+  .editor { max-width: none; }
+  .panel { display: none; }
+  body.sheet-open .panel {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    height: 60vh;
+    max-height: 60vh;
+    z-index: 30;
+    border-radius: 16px 16px 0 0;
+    border-width: 2px 0 0;
+    border-color: var(--main);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.15);
+    padding: 4px 12px 16px;
+  }
+  body.sheet-open.sheet-full .panel { height: calc(100vh - var(--top-h)); max-height: calc(100vh - var(--top-h)); }
+  body.sheet-open .editor { padding-bottom: 60vh; }
+  .grip {
+    display: block;
+    width: 64px;
+    min-height: 20px;
+    margin: 0 auto 2px;
+    border: 0;
+    background: transparent;
+    position: relative;
+  }
+  .grip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 8px; height: 4px; border-radius: 2px; background: var(--line); }
+  .sheet-close { display: inline-block; min-height: 44px; }
+  .bottom-bar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+    background: #fff;
+    border-top: 1px solid var(--line);
+  }
+  .bottom-bar button { flex: 1; min-height: 52px; border: 0; border-radius: 0; }
+  body.typing .bottom-bar, body.sheet-open .bottom-bar { display: none; }
+  .toast { bottom: 64px; left: 8px; }
+  body.typing .toast { bottom: 8px; }
+  /* Místo pod posledním řádkem, aby šel posunout nad lištu (keepLineVisible). */
+  body:has(.toast:not(.hidden)) .layout { padding-bottom: 200px; }
+}
+@media (orientation: landscape) and (max-width: 959px) and (max-height: 500px) {
+  body.sheet-open .panel { height: 70vh; max-height: 70vh; }
+}
+
+/* ---------- knihovna ---------- */
+.lib-head { display: flex; align-items: center; justify-content: space-between; }
+.library h2, .panel h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.new-song, .import-song { width: 100%; margin-bottom: 8px; text-align: left; }
+.songs { list-style: none; margin: 0; padding: 0; }
+.song { display: flex; align-items: stretch; gap: 2px; border-radius: 8px; }
+.song.current { background: var(--mint); }
+.song-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+}
+.song-title { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song.current .song-title { color: var(--main); }
+.song-meta { display: flex; gap: 6px; color: var(--muted); font-size: 13px; }
+.tag { border: 1px solid var(--muted); border-radius: 10px; padding: 0 6px; font-size: 12px; }
+.song-menu { border: 0; background: transparent; color: var(--muted); }
+.rename { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.lib-empty { margin: 8px 4px; }
+.lib-empty p { margin: 0 0 8px; }
+.demo-song { width: 100%; text-align: left; }
+.lib-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
+.lib-foot button { border: 0; background: transparent; color: var(--main); padding: 4px; text-align: left; }
+.lib-foot button:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* ☁ Úložiště a záloha je v patičce vždy (UX v1.1 2.1). Klávesové zkratky jsou v knihovně jen na
+   telefonu (na počítači je ? v hlavičce), vzkaz k písni jen pod 360 px (jinak je 💬 v hlavičce). */
+.lib-help, .lib-song-note { display: none; }
+.lib-foot button.lib-storage { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; }
+.lib-storage-sub { color: var(--muted); font-size: 13px; }
+.lib-foot button.lib-storage:hover .lib-storage-sub { text-decoration: none; }
+.help-dialog table.shortcuts { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 15px; }
+.shortcuts th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 700; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
+.shortcuts td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.shortcuts td:first-child { white-space: nowrap; }
+.shortcuts kbd { display: inline-block; white-space: nowrap; font-family: inherit; font-size: 14px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: #fff; }
+
+/* ---------- menu a dialogy ---------- */
+.menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 200px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
+}
+.menu button { display: block; width: 100%; text-align: left; border: 0; min-height: 36px; }
+.menu button:hover, .menu button:focus-visible { background: var(--mint); }
+.menu button.current { font-weight: 600; color: var(--main); }
+.menu button.danger { color: var(--err); }
+.menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  width: min(560px, calc(100vw - 32px));
+  color: var(--ink);
+  background: #fff;
+}
+.dialog::backdrop { background: rgba(23, 46, 45, 0.35); }
+.dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.paste-area, .copy-field { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-family: var(--serif); }
+.copy-field { font-family: ui-monospace, monospace; font-size: 13px; }
+button.linklike { border: 0; background: transparent; padding: 0 2px; min-height: 0; color: var(--main); text-decoration: underline; text-underline-offset: 2px; font-size: inherit; }
+
+/* ---------- sdílení, vložení odkazu, chyby (UX 10) ---------- */
+.share-warn { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); }
+.share-row { display: flex; gap: 8px; align-items: stretch; }
+.share-row .copy-field { flex: 1; min-width: 0; }
+.share-copy { flex: none; white-space: nowrap; }
+.share-msg { margin: 6px 0 0; font-size: 14px; min-height: 0; }
+.share-msg:empty { display: none; }
+.share-msg.error { color: var(--err); font-weight: 600; }
+.share-len { margin: 6px 0 0; }
+.share-long { margin-top: 12px; padding: 8px 10px; border: 2px solid var(--heart); border-radius: 8px; }
+.share-long p { margin: 0 0 8px; }
+.share-long p:last-child { margin-bottom: 0; }
+.share-file-row { margin: 12px 0 0; }
+.share-txt { margin: 12px 0 0; }
+.import-link { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-family: ui-monospace, monospace; font-size: 13px; }
+.drop-zone { margin-top: 10px; padding: 10px; border: 2px dashed var(--line); border-radius: 8px; }
+.import-dialog.dragging .drop-zone { border-color: var(--main); background: var(--mint); }
+.import-error { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--err-bg); }
+.error-dialog p { margin: 0; }
+
+/* ---------- úložiště a záloha (v1.1, UX 2.2, 7, 8) ---------- */
+.storage-dialog h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.storage-dialog p { margin: 0 0 6px; }
+.storage-lead { margin: 0 0 4px; }
+.backup-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-dialog.dragging .backup-section { outline: 2px dashed var(--main); outline-offset: 4px; border-radius: 8px; background: var(--mint); }
+.restore-error { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--err-bg); }
+.persist-row .ok { color: var(--main); font-weight: 600; }
+.restore-dialog p { margin: 0 0 8px; }
+@media (max-width: 759px) {
+  /* Telefon: dialog na celou obrazovku, tlačítka dole přes celou šířku (UX 9). */
+  .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; flex-direction: column; }
+  .storage-dialog[open] { display: flex; }
+  .storage-dialog .dialog-buttons { margin-top: auto; padding-top: 16px; }
+  .storage-dialog .dialog-buttons button, .backup-row button { flex: 1 1 100%; min-height: 44px; }
+}
+
+/* ---------- poznámky s iniciálami (UX 8, 8.1) ---------- */
+.note { display: flex; align-items: baseline; gap: 6px; width: 100%; margin: 4px 0 0; padding: 2px 4px; border: 0; background: transparent; text-align: left; font-size: 14px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; }
+button.note:hover .note-text { text-decoration: underline; text-underline-offset: 2px; }
+.note-icon { flex: none; }
+.note-text { flex: 1 1 auto; min-width: 0; }
+.sign-tag { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--bg); line-height: 1; white-space: nowrap; align-self: flex-start; }
+.note-new { margin: 4px 0 8px; }
+.note-head { font-size: 13px; margin: 8px 0 4px; color: var(--muted); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.note-editor { margin: 6px 0 2px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.note-area { display: block; width: 100%; min-height: 3.2em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; line-height: 1.4; resize: vertical; overflow: hidden; }
+.note-warn { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.note-sign-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.note-sign-label { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.note-sign { width: 9ch; box-sizing: content-box; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; font-weight: 700; text-transform: uppercase; }
+.note-sign::placeholder { text-transform: none; font-weight: 400; }
+.note-done { margin-left: auto; }
+.note-tip { margin: 6px 0 0; }
+.variant .note-btn { border: 0; background: transparent; color: var(--muted); padding: 0 4px; min-width: 32px; filter: grayscale(1); opacity: 0.7; }
+.variant .note-btn.on, .variant .note-btn[aria-expanded="true"] { filter: none; opacity: 1; }
+.fav-combo .note { padding-left: 0; }
+
+/* ---------- editor ---------- */
+.part { margin-bottom: 24px; }
+.part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 4px 40px; }
+.part-title {
+  border: 0;
+  background: transparent;
+  color: var(--main);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 6px;
+  /* Bez field-sizing (Firefox, starší Safari) nastaví šířku podle textu dom.fitWidth. Název se nikdy
+     nezmenší pod text (čipy spadnou na další řádek) a ▾ zůstane hned za ním (UX kontrola kroku 3). */
+  flex: 0 0 auto;
+  min-width: min(6ch, 100%);
+  max-width: 100%;
+}
+.part-menu { border: 0; background: transparent; color: var(--main); }
+/* Název části jen tak široký jako text, ať se čipy kombinací vejdou vedle (UX 5.3). */
+@supports (field-sizing: content) {
+  .part-title { flex: 0 1 auto; field-sizing: content; min-width: 6ch; }
+}
+.width-mirror { position: absolute; top: 0; left: -10000px; visibility: hidden; white-space: pre; }
+.select-part { margin-left: auto; font-size: 13px; min-height: 28px; padding: 2px 10px; color: var(--main); }
+
+/* ---------- kombinace: čipy, ⛓, označení, lišta (UX kap. 5) ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 12em; min-width: 0; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 14px;
+  font-size: 14px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* Dlouhý název: výpustka po ~18 znacích, celý je v title a aria-label (UX kontrola kroku 3). */
+.chip-name { display: inline-block; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.on { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+.chip .heart-mark { color: var(--heart); margin-left: 4px; }
+.chip.on .heart-mark { color: #ffd2bd; }
+.editor.previewing .line:not(.in-preview) { opacity: 0.45; }
+.line.in-preview { background: var(--mint); }
+.line .chain { flex: none; min-width: 0; color: var(--muted); font-size: 13px; line-height: 32px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chain-icon { width: 13px; height: 13px; margin-right: 1px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.line .chain.on .chain-icon { stroke-width: 2; }
+.line .chain:empty { display: none; }
+.line .chain.on { color: var(--main); font-weight: 600; }
+.line.marked { background: var(--mint); }
+.line .count.check, .line:not(.multi) .count.check {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--main);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0;
+  user-select: none;
+}
+.line .count.check::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  background: #fff;
+  z-index: -1;
+}
+.line .count.check[aria-checked="true"]::before { border-color: var(--main); background: var(--mint); }
+.line .count { user-select: none; }
+.line.flash { animation: flash 1.5s ease-out; }
+@keyframes flash { from { background: #cfe5d8; } to { background: transparent; } }
+.markbar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 16px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--main);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+.markbar-text { font-weight: 600; color: var(--main); }
+/* „Označ aspoň 2 řádky“ je jediná nápověda, co dělat: tmavý text, ne zprůhlednění (kontrast ≥ 4,5:1). */
+.markbar .save-combo:disabled { opacity: 1; background: var(--mint); border-color: var(--line); color: #3d4c4a; }
+.markbar kbd { margin-left: 6px; font: 12px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+body.marking .toast { bottom: 80px; }
+body.marking .layout { padding-bottom: 96px; }
+
+.line {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-left: 3px solid transparent;
+  border-radius: 0 8px 8px 0;
+}
+.line.selected { border-left-color: var(--main); background: var(--mint); }
+.line .count {
+  width: 34px;
+  min-height: 32px;
+  flex: none;
+  text-align: right;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0 6px 0 0;
+}
+/* Řádek s jednou variantou: číslo ani značka nejsou vidět (čtvereček by se pletl se zaškrtávátkem
+   kombinací), klikací plocha zůstává – kurzor ruky a title (UX kontrola kroku 2). */
+.line:not(.multi) .count { color: transparent; }
+.line.multi .count:hover { border-color: var(--line); border-radius: 8px; }
+/* Řádek i karta varianty jsou textarea rows=1 s výškou podle obsahu: dlouhý text se zalamuje
+   (UX 3.4, 4.2). Konce řádků se do textu nedostanou (app.js, dom.singleLine). */
+.line .text, .variant .vtext {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  line-height: 1.4;
+}
+.line .text {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 19px;
+  padding: 3px 6px;
+}
+.caret-mirror { position: absolute; top: 0; left: -10000px; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
+.line .text::placeholder { color: #8a9795; font-style: italic; }
+.line .mark { width: 22px; flex: none; color: var(--heart); text-align: center; line-height: 32px; }
+.line .note-mark { flex: none; font-size: 13px; line-height: 32px; filter: grayscale(1); opacity: 0.8; }
+.line .note-mark:empty { display: none; }
+.line-hint {
+  position: absolute;
+  left: 46px;
+  top: 100%;
+  z-index: 5;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+}
+.add-part { margin: 4px 0 0 40px; }
+
+/* ---------- panel řádku ---------- */
+.panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.panel-head h2 { margin: 0; flex: 1; }
+.variant {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 6px 0;
+}
+.variant.main { background: var(--mint); border-color: var(--main); }
+.variant { flex-wrap: wrap; }
+.variant-note { flex: 1 1 100%; min-width: 0; padding-left: 30px; }
+.variant-note .note { margin-top: 0; }
+.variant .radio { display: flex; align-items: center; justify-content: center; min-width: 24px; min-height: 32px; cursor: pointer; }
+.variant input[type="radio"] { accent-color: var(--main); margin: 0; width: 18px; height: 18px; }
+.variant .vbody { flex: 1; min-width: 0; }
+.variant .vtext { width: 100%; border: 0; background: transparent; font-family: var(--serif); font-size: 17px; padding: 2px 4px; }
+.vtags { display: block; padding: 0 4px; color: var(--muted); font-size: 12px; }
+.variant .heart { border: 0; background: transparent; color: var(--heart); font-size: 20px; padding: 0 6px; min-width: 32px; }
+.variant .del { border: 0; background: transparent; color: var(--muted); padding: 0 6px; min-width: 32px; }
+.add-variant { margin-top: 4px; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.empty-panel { color: var(--muted); font-size: 14px; }
+.mark-more { margin-top: 12px; }
+.panel .combo-list-title { margin-top: 16px; }
+.combo-list { list-style: none; margin: 0; padding: 0; }
+.combo-open { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; margin: 4px 0; }
+.combo-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.heart-mark { color: var(--heart); }
+.used { color: var(--main); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.chev { color: var(--muted); }
+.combo-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 8px; }
+.combo-card.active { border-color: var(--main); }
+.combo-head { display: flex; align-items: center; gap: 4px; }
+.combo-title { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; font-weight: 600; font-size: 17px; padding: 4px 6px; }
+.combo-title:hover { border-color: var(--line); }
+.combo-card .heart { border: 0; background: transparent; color: var(--heart); font-size: 20px; padding: 0 6px; min-width: 32px; }
+.combo-menu { border: 0; background: transparent; }
+.combo-rows { list-style: none; margin: 8px 0; padding: 0; }
+.combo-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.combo-where { border: 0; background: transparent; padding: 0 2px; min-height: 24px; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.combo-text { margin: 2px 0 4px; padding: 0 2px; font-family: var(--serif); font-size: 17px; line-height: 1.4; overflow-wrap: break-word; }
+.combo-row.in-use .combo-text { color: var(--main); }
+.combo-text.empty { color: var(--muted); font-style: italic; }
+.combo-variant { width: 100%; min-height: 32px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 2px 6px; }
+.combo-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 36px; }
+.combo-close { font-size: 14px; min-height: 28px; padding: 2px 10px; }
+.affected { margin: 0 0 4px; padding-left: 20px; }
+.affected li { margin: 2px 0; }
+
+/* ---------- čtení ---------- */
+.reader-tools { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 8px; }
+.reader-title { font-family: var(--serif); font-size: 28px; margin: 0 0 16px; }
+.reader-part { margin-bottom: 24px; }
+.reader-part h2 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--main); margin: 0 0 4px; }
+.reader-part p { font-family: var(--serif); font-size: 21px; line-height: 1.5; margin: 0; }
+
+/* ---------- dotykové cíle ≥ 44×44 px (UX 12) ---------- */
+@media (max-width: 759px), (pointer: coarse) {
+  button.icon, .song-menu, .part-menu { min-width: 44px; min-height: 44px; }
+  .variant .radio, .variant .heart, .variant .del { min-width: 44px; min-height: 44px; }
+  .line .count { width: 44px; min-height: 44px; }
+  /* ⋯ má místo vyhrazené u každého řádku (vidět jen u vybraného): výběr nezúží text ani neposune ⛓N. */
+  .line .more { display: inline-block; visibility: hidden; flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
+  .line.selected .more { visibility: visible; }
+  /* Místo na ♥ jen u řádku se srdíčkem, ať vyhrazené ⋯ text tolik nezúží. */
+  .line .mark:empty { display: none; }
+  .line .count.check::before { width: 22px; height: 22px; }
+  .line .chain { line-height: 44px; }
+  .chip, .combo-where, .combo-close, .combo-variant { min-height: 44px; }
+  .combo-card .heart, .combo-menu { min-width: 44px; min-height: 44px; }
+  .mark-more, .combo-open { min-height: 44px; }
+  .menu button { min-height: 44px; }
+  .song-open { min-height: 44px; }
+}
+
+/* ---------- kombinace na telefonu (za obecnými pravidly kombinací, ať je přebijí) ---------- */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .markbar { left: 8px; right: 8px; transform: none; bottom: 64px; max-width: none; padding: 6px 6px 6px 10px; flex-wrap: nowrap; gap: 6px; font-size: 15px; }
+  .markbar button { padding: 4px 8px; min-height: 44px; white-space: nowrap; }
+  .markbar-text { white-space: nowrap; font-weight: 400; font-size: 14px; }
+  body.typing .markbar { bottom: 8px; }
+  .markbar-text { flex: 1 1 auto; }
+  .markbar .long { display: none; }
+  body.marking .toast { bottom: 132px; }
+  body.marking.typing .toast { bottom: 76px; }
+  body.marking .layout { padding-bottom: 200px; }
+  body.sheet-open .markbar { display: none; }
+  .select-part, .markbar kbd, .desk-only { display: none; }
+  /* Čipy v jednom vodorovně posuvném řádku pod názvem části (UX kontrola kroku 3). */
+  .chips { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library { transition: none !important; }
+}
+
+/* ---------- Oblíbené (UX 6) ---------- */
+.favs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 12px; }
+.favs-title { font-size: 15px; font-weight: 600; margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.favs-label { color: var(--main); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+.fav-only { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); cursor: pointer; min-height: 32px; }
+.fav-only input { width: 18px; height: 18px; margin: 0; accent-color: var(--main); }
+.favs-empty { font-size: 16px; color: var(--muted); max-width: 44ch; margin: 24px 0; }
+.fav-part { margin-bottom: 20px; }
+.fav-part h2 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--main); margin: 0 0 4px; }
+.fav-line { padding: 2px 0; }
+.fav-row, .fav-alt { display: flex; align-items: center; gap: 4px; }
+/* Text řádku je tlačítko (klik = Psaní na tomto řádku), ale vypadá jako text písně. */
+.fav-main, .fav-alt-text, .fav-combo-text {
+  border: 0; background: transparent; padding: 2px 4px; min-height: 0; text-align: left; border-radius: 6px;
+  white-space: normal; overflow-wrap: anywhere; cursor: text;
+}
+.fav-main { font-family: var(--serif); font-size: 20px; line-height: 1.45; flex: 1 1 auto; min-width: 0; color: var(--ink); }
+.fav-main:hover, .fav-combo-text:hover { background: var(--mint); }
+.fav-line.dim .fav-main { color: var(--muted); font-size: 18px; }
+.favs .empty { font-style: italic; color: var(--muted); }
+.fav-used, .fav-use { width: 96px; flex: none; text-align: center; }
+.fav-used { color: var(--main); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.fav-used .word { margin-left: 0.3em; }
+.fav-row .heart, .fav-alt .heart, .fav-combo .heart {
+  border: 0; background: transparent; color: var(--heart); font-size: 20px; padding: 0 6px; min-width: 32px; flex: none;
+}
+.fav-others { list-style: none; margin: 0 0 4px; padding: 0 0 0 20px; }
+.fav-alt-text { font-family: var(--serif); font-size: 15px; color: var(--muted); flex: 1 1 auto; min-width: 0; cursor: default; }
+.fav-use { font-size: 13px; min-height: 28px; padding: 2px 6px; color: var(--main); }
+.fav-combo { margin: 6px 0 10px; background: #fff; }
+.fav-combo .combo-head { display: flex; align-items: center; gap: 8px; }
+.fav-combo-name { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* Hlavní akce karty se nikdy nezmenší, zalomí se název (UX kontrola kroku 4). */
+.fav-combo .apply, .fav-combo .used { flex: none; white-space: nowrap; }
+.fav-combo-rows { list-style: none; margin: 4px 0 0; padding: 0; }
+.fav-combo-rows li { display: flex; align-items: baseline; }
+.fav-combo-rows .row-mark { flex: none; width: 1.1em; text-align: center; font-size: 12px; color: var(--muted); align-self: center; }
+.fav-combo-text { font-family: var(--serif); font-size: 18px; line-height: 1.45; flex: 1 1 auto; min-width: 0; color: var(--ink); }
+.fav-combo-rows .other .fav-combo-text { color: var(--muted); }
+.fav-combo .hint { margin-top: 4px; }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .favs { max-width: none; }
+  .fav-row .heart, .fav-alt .heart, .fav-combo .heart, .fav-use, .fav-combo .apply, .fav-only { min-height: 44px; min-width: 44px; }
+  .fav-main { font-size: 19px; }
+  .fav-used, .fav-use { width: 84px; }
+  .fav-used { font-size: 12px; }
+  .fav-used .dot { display: none; }
+  .fav-used .word { margin-left: 0; }
+  .fav-others { padding-left: 8px; }
+}
+/* Telefon: poznámky, sdílení a vložení (UX 8.1: Podpis přes celou šířku, 44 px). Až za obecnými pravidly. */
+@media (max-width: 759px), (pointer: coarse) {
+  .variant .note-btn, .note-done, .note-new, .pick-file, .share-copy, .share-file, .share-native, .import-song, .notice button { min-height: 44px; }
+  .variant .note-btn { min-width: 44px; }
+  button.note { min-height: 44px; }
+  .note-sign-label { flex: 1 1 100%; }
+  .note-sign { flex: 1; width: auto; min-height: 44px; }
+  .share-row { flex-wrap: wrap; }
+  .share-row .copy-field { flex: 1 1 100%; min-height: 44px; }
+  .share-copy { flex: 1 1 100%; }
+  button.linklike { min-height: 44px; }
+}
+/* Telefon: lišta po otevření odkazu nezabere půl obrazovky (UX kontrola kroku 5, drobnost 1):
+   × vpravo nahoře v prvním řádku, ze vzkazu k písni jen 2 řádky (celý za [Zobrazit]). */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .notice { position: relative; padding-right: 48px; }
+  .notice > .close { position: absolute; top: 0; right: 0; min-width: 44px; min-height: 44px; }
+  .notice-sub.song-note .notice-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .note-sign { box-sizing: border-box; }
+}
+/* Telefon: ? v hlavičce není (místo), nápověda zkratek je v knihovně. Pod 360 px i 💬 (drobnost 5). */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  #help { display: none; }
+  .lib-help { display: block; }
+  .lib-foot button, .demo-song { min-height: 44px; }
+  .shortcuts td:first-child { white-space: normal; }
+}
+@media (max-width: 359px) {
+  #song-note { display: none; }
+  .lib-song-note { display: block; }
+}

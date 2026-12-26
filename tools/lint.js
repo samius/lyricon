@@ -1,0 +1,55 @@
+// „Lint“ zakázaných API (plán kap. 6.1): text písně se nesmí dostat do HTML ani do kódu.
+// Projde src/*.js a index.html; při nálezu skončí s chybou.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+
+const JS_RULES = [
+  [/\.innerHTML\b/, 'innerHTML'],
+  [/\.outerHTML\b/, 'outerHTML'],
+  [/\binsertAdjacentHTML\b/, 'insertAdjacentHTML'],
+  [/\bdocument\.write(ln)?\s*\(/, 'document.write'],
+  [/(^|[^.\w])eval\s*\(/, 'eval'],
+  [/\bnew\s+Function\b/, 'new Function'],
+  [/\bset(Timeout|Interval)\s*\(\s*['"`]/, 'setTimeout/setInterval s řetězcem'],
+  [/\bcreateContextualFragment\b/, 'createContextualFragment'],
+  [/\bDOMParser\b/, 'DOMParser'],
+  [/\.srcdoc\b/, 'srcdoc'],
+];
+
+const HTML_RULES = [
+  [/<script(?![^>]*\bsrc=)[^>]*>/i, 'inline <script>'],
+  [/\sstyle\s*=/i, 'atribut style='],
+  [/\son[a-z]+\s*=/i, 'atribut on…='],
+  [/<style\b/i, 'inline <style>'],
+  [/(src|href)\s*=\s*["']?(https?:)?\/\//i, 'odkaz na cizí zdroj (CDN)'],
+];
+
+/** @returns {{ file: string, line: number, rule: string }[]} */
+function check() {
+  const problems = [];
+  const scan = (file, rules, stripComments) => {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    lines.forEach((text, i) => {
+      const code = stripComments ? text.replace(/\/\/.*$/, '') : text;
+      for (const [re, rule] of rules) {
+        if (re.test(code)) problems.push({ file: path.relative(root, file), line: i + 1, rule });
+      }
+    });
+  };
+  const src = path.join(root, 'src');
+  for (const f of fs.readdirSync(src).filter((f) => f.endsWith('.js'))) scan(path.join(src, f), JS_RULES, true);
+  scan(path.join(root, 'index.html'), HTML_RULES, false);
+  return problems;
+}
+
+if (require.main === module) {
+  const problems = check();
+  for (const p of problems) console.error(`${p.file}:${p.line}: zakázané ${p.rule}`);
+  if (problems.length) process.exit(1);
+  console.log('lint: zakázaná API nenalezena (src/*.js, index.html)');
+}
+
+module.exports = { check, JS_RULES, HTML_RULES };
