@@ -1313,9 +1313,8 @@
           return;
         }
         close();
-        const base = M.createSong();
-        let s = LC.ops.apply(base, { type: 'insertParts', index: 0, parts }).song;
-        s = LC.ops.apply(s, { type: 'deletePart', part: base.p[0].i }).song;
+        // Stejná cesta jako nástroj lyricon_create_song (src/actions.js).
+        const s = LC.actions.songFromParts(parts);
         void newSong(s).then(() => toast.show(pasteSummary(parts)));
       } },
     ], { className: 'paste-dialog' });

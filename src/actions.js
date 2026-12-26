@@ -425,6 +425,19 @@
     };
   }
 
+  /**
+   * Nová píseň z textu rozděleného paste.parseText – stejně jako vložení textu v UI (Nová píseň
+   * z textu); bez částí zůstane prázdná „Sloka 1“. Překročení limitu = LcError('limit').
+   * @param {{ t: string, lines: string[] }[]} parts @param {{ id?: string, t?: string, now?: number }} [opts]
+   */
+  function songFromParts(parts, opts = {}) {
+    const song = M.createSong(opts);
+    if (!parts.length) return song;
+    const o = { now: song.u };
+    const s = LC.ops.apply(song, { type: 'insertParts', index: 0, parts }, o).song;
+    return LC.ops.apply(s, { type: 'deletePart', part: song.p[0].i }, o).song;
+  }
+
   // --- akce ---------------------------------------------------------------------------------
 
   /**
@@ -521,13 +534,7 @@
         const all = await songs(ctx);
         const taken = new Set(all.map((s) => s.id));
         const t = now(ctx);
-        let song = M.createSong({ id: U.newSongId((x) => taken.has(x)), t: input.title.trim(), now: t });
-        const parts = LC.paste.parseText(input.text);
-        if (parts.length) {
-          const first = song.p[0].i;
-          song = applyOp(ctx, song, { type: 'insertParts', index: 0, parts }, 0).song;
-          song = applyOp(ctx, song, { type: 'deletePart', part: first }, 0).song;
-        }
+        let song = songFromParts(LC.paste.parseText(input.text), { id: U.newSongId((x) => taken.has(x)), t: input.title.trim(), now: t });
         /** @type {Record<string, unknown>} */
         const extra = {};
         if (input.tags && input.tags.length) {
@@ -691,7 +698,7 @@
     }));
   }
 
-  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, ActionError, call, get, validate, toolList, readable };
+  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, ActionError, call, get, validate, toolList, readable, songFromParts };
   LC.actions = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
