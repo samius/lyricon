@@ -4,6 +4,10 @@
 // větve, prázdné repo, archivované repo, rate limit. Nic nejde ven.
 //  - Unit testy: fake.fetch(url, init) místo globálního fetch (vrací Response).
 //  - Smoke: fake.handle({ method, url, headers, body }) v page.route, CORS hlavičky jako GitHub.
+//  - GitHub App (v1.1 kroky 5+6): uživatelé s instalacemi (addUser, addInstallation), autorizace
+//    s PKCE (authorize → kód), token endpoint github.com/login/oauth/access_token (oauthFetch – volá
+//    ho přihlašovací služba), user tokeny ghu_ (8 h) a jednorázové refresh tokeny ghr_, /user,
+//    /user/installations, /user/installations/{id}/repositories, permissions.push v /repos.
 // Tokeny i jména jsou vymyšlené.
 const crypto = require('node:crypto');
 
@@ -36,6 +40,112 @@ class FakeGitHub {
     /** Háčky před operací: (req) => void | response */
     this.hooks = [];
     this.nextId = 1000;
+    /** login → { installations: number[], push: boolean } */
+    this.users = new Map();
+    /** id instalace → { account, repos: Set<'vlastník/repo'>, all: boolean } */
+    this.installations = new Map();
+    /** kód → { login, challenge, redirectUri, clientId, t, used } */
+    this.codes = new Map();
+    /** refresh token → { login, used } */
+    this.refreshTokens = new Map();
+    /** požadavky na token endpoint (bez tajemství): { grant, ok } */
+    this.oauthRequests = [];
+    /** Očekávané Client ID a secret přihlašovací služby (nastaví test, falešné hodnoty). */
+    this.clientId = null;
+    this.clientSecret = null;
+    this.seq = 1;
+  }
+
+  /** Uživatel GitHubu (pro přihlášení přes GitHub App). push = má do rep právo zápisu. */
+  addUser(login, opts = {}) {
+    this.users.set(login, { installations: [], push: opts.push !== false });
+  }
+
+  /** Instalace aplikace u uživatele: repa (nebo all = všechna jeho). */
+  addInstallation(login, repos, opts = {}) {
+    const id = opts.id || 5000 + this.installations.size;
+    this.installations.set(id, { account: opts.account || login, repos: new Set(repos), all: !!opts.all });
+    this.users.get(login).installations.push(id);
+    return id;
+  }
+
+  /** Repa, ke kterým má user token přístup (průnik instalací). */
+  userRepos(login) {
+    const u = this.users.get(login);
+    const out = new Set();
+    if (!u) return out;
+    for (const id of u.installations) {
+      const inst = this.installations.get(id);
+      if (!inst) continue;
+      if (inst.all) for (const full of this.repos.keys()) { if (full.startsWith(inst.account + '/')) out.add(full); }
+      else for (const full of inst.repos) out.add(full);
+    }
+    return out;
+  }
+
+  /** Autorizace na GitHubu (smoke ji volá z falešné stránky authorize): vydá kód pro PKCE. */
+  authorize(login, params) {
+    const code = 'kod' + (this.seq++) + crypto.randomBytes(6).toString('hex');
+    this.codes.set(code, { login, challenge: params.code_challenge, method: params.code_challenge_method, redirectUri: params.redirect_uri, clientId: params.client_id, t: Date.now(), used: false });
+    return code;
+  }
+
+  /** Nový pár tokenů uživatele (ghu_ 8 h, ghr_ 6 měsíců). */
+  issue(login, opts = {}) {
+    const at = 'ghu_' + login.replace(/-/g, '') + 'AT' + (this.seq++) + crypto.randomBytes(8).toString('hex');
+    const rt = 'ghr_' + login.replace(/-/g, '') + 'RT' + (this.seq++) + crypto.randomBytes(8).toString('hex');
+    this.tokens.set(at, { user: login, write: this.users.get(login).push, pair: rt });
+    this.refreshTokens.set(rt, { login, used: false });
+    return { access_token: at, expires_in: opts.expiresIn || 28800, refresh_token: rt, refresh_token_expires_in: 15897600, token_type: 'bearer', scope: '' };
+  }
+
+  /** Zneplatní všechny tokeny uživatele (zrušená autorizace aplikace na GitHubu). */
+  revoke(login) {
+    for (const [t, v] of this.tokens) if (v.user === login) this.tokens.delete(t);
+    for (const v of this.refreshTokens.values()) if (v.login === login) v.used = true;
+  }
+
+  /** Token endpoint GitHubu (POST github.com/login/oauth/access_token) – chyby se stavem 200 jako GitHub. */
+  oauth(body) {
+    const ok = (o) => ({ status: 200, body: o });
+    const err = (e) => ok({ error: e, error_description: e });
+    if (this.oauthFailing > 0) {
+      this.oauthFailing--;
+      this.oauthRequests.push({ grant: body.grant_type || 'code', ok: false });
+      return { status: 502, body: { message: 'Server Error' } };
+    }
+    if (body.client_id !== this.clientId || body.client_secret !== this.clientSecret) {
+      this.oauthRequests.push({ grant: body.grant_type || 'code', ok: false });
+      return err('incorrect_client_credentials');
+    }
+    if (body.grant_type === 'refresh_token') {
+      const r = this.refreshTokens.get(body.refresh_token);
+      this.oauthRequests.push({ grant: 'refresh', ok: !!(r && !r.used) });
+      if (!r || r.used) return err('bad_refresh_token');
+      r.used = true;
+      // Refresh je jednorázový: starý access token tím přestane platit.
+      for (const [t, v] of this.tokens) if (v.pair === body.refresh_token) this.tokens.delete(t);
+      const out = this.issue(r.login);
+      return ok(out);
+    }
+    const c = this.codes.get(body.code);
+    const verifierOk = c && body.code_verifier && crypto.createHash('sha256').update(body.code_verifier).digest('base64url') === c.challenge && c.method === 'S256';
+    const good = c && !c.used && verifierOk && c.redirectUri === body.redirect_uri && Date.now() - c.t < 600000;
+    this.oauthRequests.push({ grant: 'code', ok: !!good });
+    if (c && c.redirectUri !== body.redirect_uri) return err('redirect_uri_mismatch');
+    if (!good) return err('bad_verification_code');
+    c.used = true;
+    return ok(this.issue(c.login));
+  }
+
+  /** fetch pro přihlašovací službu (server/github-auth.mjs): jen token endpoint GitHubu. */
+  get oauthFetch() {
+    return async (url, init = {}) => {
+      if (String(url) !== 'https://github.com/login/oauth/access_token') throw new Error('přihlašovací služba volá něco jiného: ' + url);
+      if (this.oauthOffline) throw new TypeError('fetch failed');
+      const out = this.oauth(JSON.parse(init.body || '{}'));
+      return new Response(JSON.stringify(out.body), { status: out.status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+    };
   }
 
   /** Nové repo. empty = bez jediného commitu (výchozí větev ještě neexistuje). */
@@ -115,14 +225,36 @@ class FakeGitHub {
     }
     const tok = this.tokens.get(auth.replace(/^Bearer /, ''));
     if (!tok) return json(401, { message: 'Bad credentials' });
+    const allowed = tok.user ? this.userRepos(tok.user) : tok.repos;
+    if (tok.user && method === 'GET') {
+      const pageOf = (list) => {
+        const per = Number(url.searchParams.get('per_page') || '30');
+        const page = Number(url.searchParams.get('page') || '1');
+        return list.slice((page - 1) * per, page * per);
+      };
+      if (url.pathname === '/user') return json(200, { login: tok.user, id: 1 });
+      if (url.pathname === '/user/installations') {
+        const list = this.users.get(tok.user).installations.map((id) => ({ id, account: { login: this.installations.get(id).account }, repository_selection: this.installations.get(id).all ? 'all' : 'selected', app_slug: 'lyricon-test' }));
+        return json(200, { total_count: list.length, installations: pageOf(list) });
+      }
+      const im = /^\/user\/installations\/(\d+)\/repositories$/.exec(url.pathname);
+      if (im) {
+        const inst = this.installations.get(Number(im[1]));
+        if (!inst || !this.users.get(tok.user).installations.includes(Number(im[1]))) return json(404, { message: 'Not Found' });
+        const names = inst.all ? [...this.repos.keys()].filter((f) => f.startsWith(inst.account + '/')) : [...inst.repos];
+        const list = names.filter((f) => this.repos.has(f)).map((f) => ({ id: this.repos.get(f).id, name: f.split('/')[1], full_name: f, owner: { login: f.split('/')[0] }, private: this.repos.get(f).private }));
+        return json(200, { total_count: list.length, repositories: pageOf(list) });
+      }
+    }
     const m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(url.pathname);
     if (!m) return json(404, { message: 'Not Found' });
     const full = decodeURIComponent(m[1]) + '/' + decodeURIComponent(m[2]);
     const repo = this.repos.get(full);
-    if (!repo || (tok.repos !== '*' && !tok.repos.has(full))) return json(404, { message: 'Not Found' });
+    if (!repo || (allowed !== '*' && !allowed.has(full))) return json(404, { message: 'Not Found' });
     const rest = m[3] || '';
     if (rest === '') {
-      return json(200, { id: repo.id, full_name: full, private: repo.private, archived: repo.archived, default_branch: repo.defaultBranch });
+      const perms = tok.user ? { permissions: { admin: false, push: tok.write, pull: true } } : {};
+      return json(200, { id: repo.id, full_name: full, private: repo.private, archived: repo.archived, default_branch: repo.defaultBranch, ...perms });
     }
     let mm = /^\/branches\/(.+)$/.exec(rest);
     if (mm && method === 'GET') {

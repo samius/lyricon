@@ -348,6 +348,8 @@
     let flowGen = 0;
     /** Hlavní tlačítko po kliknutí „Přesměrovávám na GitHub…“ (UX 3.1). */
     let redirecting = false;
+    /** Začátek přihlášení právě běží (dvojklik). */
+    let starting = false;
     /** @type {ReturnType<typeof LC.sync.createSync> | null} */
     let syncer = null;
     let syncing = false;
@@ -795,8 +797,9 @@
      * (state + PKCE v sessionStorage, tech 5.2).
      */
     async function startLogin() {
-      if (!login || !session || !deps.assign || redirecting) return;
+      if (!login || !session || !deps.assign || starting) return;
       if (!deps.online()) return;
+      starting = true;
       redirecting = true;
       flow.notice = '';
       changed();
@@ -804,10 +807,17 @@
         await deps.flush();
         const url = await LC.auth.begin({ session, config: login, origin, back: deps.getHref() });
         deps.assign(url);
+        // Kdyby se stránka neodnesla (Zpět z GitHubu z bfcache), tlačítko zase ožije.
+        setTimer(() => {
+          redirecting = false;
+          changed();
+        }, 3000);
       } catch {
         redirecting = false;
         flow.notice = 'failed';
         changed();
+      } finally {
+        starting = false;
       }
     }
 
