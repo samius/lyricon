@@ -109,7 +109,11 @@ test('nastavení lyricon:sync: zápis a čtení, poškozené = null, patch, adre
   assert.equal(G.readConfig(st), null);
   const cfg = { p: 'github', owner: 'tomas-pise', repo: 'lyricon-texty', branch: '', dir: 'lyricon', rid: 7, etag: null, at: 0, via: 'pat' };
   G.writeConfig(st, cfg);
-  assert.deepEqual(G.readConfig(st), cfg);
+  // Bez txt (nastavení z kroku 3) = TXT vedle písně vypnutý (krok 4).
+  assert.deepEqual(G.readConfig(st), { ...cfg, txt: 0 });
+  G.writeConfig(st, { ...cfg, txt: 1 });
+  assert.equal(G.readConfig(st).txt, 1);
+  G.writeConfig(st, cfg);
   G.patchConfig(st, { etag: 'W/"x"', at: NOW });
   assert.equal(G.readConfig(st).etag, 'W/"x"');
   assert.ok(!st.getItem(S.CONFIG_KEY).includes('github_pat_'), 'token v nastavení není');

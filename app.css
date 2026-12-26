@@ -73,6 +73,11 @@ input:focus, textarea:focus { outline: 3px solid var(--focus); outline-offset: 0
 .pen { color: var(--muted); font-size: 14px; }
 .status { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .status.error { color: var(--err); font-weight: 600; }
+/* Ukazatel GitHubu (UX v1.0 4.1): šedý text u názvu, chyba oranžově a podtrženě, klik = Úložiště a záloha. */
+.cloud-ind { border: 0; background: transparent; color: var(--muted); font-size: 12px; min-height: 24px; padding: 2px 4px; white-space: nowrap; cursor: pointer; }
+.cloud-ind:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cloud-ind .cloud-icon { display: none; }
+.cloud-ind[data-kind="error"] { color: var(--heart); text-decoration: underline; text-underline-offset: 2px; }
 .tools { display: flex; gap: 6px; }
 .views { display: flex; }
 .views button { border-radius: 0; }
@@ -178,6 +183,12 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 @media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
   .top { gap: 6px; padding: 6px 8px; }
   .brand, .views, .status, .pen, #txt, #redo { display: none; }
+  /* Telefon: v normálním stavu nic, jen ☁⨯ (offline) a ⚠ (chyba) 44×44 (UX v1.0 4.1). */
+  .cloud-ind { min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; text-decoration: none; }
+  .cloud-ind[data-kind="error"] { text-decoration: none; }
+  .cloud-ind .cloud-text { display: none; }
+  .cloud-ind .cloud-icon { display: inline; }
+  .cloud-ind:not([data-kind="offline"]):not([data-kind="error"]) { display: none; }
   .title { font-size: 17px; }
   #share { padding: 4px 10px; min-height: 44px; }
   #song-note, #undo { min-height: 44px; min-width: 44px; }

@@ -71,6 +71,8 @@
     /** Pořadí naplánovaných stavů: poslední naplánovaný a poslední zapsaný. */
     let seq = 0;
     let writtenSeq = 0;
+    /** Pořadové číslo posledního stavu se změnou obsahu (ne jen pohledu nebo výběru). */
+    let contentSeq = 0;
     /** @type {Song | null} poslední naplánovaný stav (i když už se zapisuje async) */
     let latest = null;
     /** Stavy do tohoto pořadí patří písni, od které se odešlo (detach): do adresy už nesmí. */
@@ -184,11 +186,15 @@
       get lastUrl() {
         return lastUrl;
       },
-      /** Naplánuje uložení (debounce). @param {Song} song */
-      schedule(song) {
+      /**
+       * Naplánuje uložení (debounce). `ui`: mění se jen pohled nebo výběr, ne obsah písně.
+       * @param {Song} song @param {{ ui?: boolean }} [opts]
+       */
+      schedule(song, opts = {}) {
         pending = song;
         latest = song;
         seq++;
+        if (!opts.ui) contentSeq = seq;
         if (status === 'saved') setStatus('saving');
         if (timer !== null) clearTimer(timer);
         timer = setTimer(() => {
@@ -225,6 +231,7 @@
         pending = song;
         latest = song;
         seq++;
+        contentSeq = seq;
         return this.flush();
       },
       /**
@@ -246,6 +253,20 @@
           writtenSeq = seq;
           persistCas(song, LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(song)));
         }
+      },
+      /**
+       * Otevřenou píseň smazala jiná karta: ještě nezapsaný stav se zahodí (nic se nezapíše, ani
+       * pozdě doběhlý async zápis), aby se smazaná píseň další úpravou neuložila zpět.
+       */
+      drop() {
+        if (timer !== null) {
+          clearTimer(timer);
+          timer = null;
+        }
+        pending = null;
+        latest = null;
+        detachedSeq = seq;
+        writtenSeq = seq;
       },
       /**
        * Synchronní zápis při odchodu ze stránky: když nejnovější stav ještě není zapsaný
@@ -380,6 +401,13 @@
       /** Nic nečeká na zápis (žádná neuložená změna v této kartě). */
       get idle() {
         return timer === null && pending === null && seq <= writtenSeq;
+      },
+      /**
+       * Čeká na zápis změna obsahu (úprava uživatele nebo AI), ne jen změna pohledu či výběru? Tu
+       * nejde zahodit, když synchronizace přinese novější verzi z jiného zařízení.
+       */
+      get contentPending() {
+        return contentSeq > writtenSeq;
       },
       /**
        * Podpis u poznámek (UX 8.1) zapamatovaný v tomto prohlížeči. `set` = už ho někdo zadal nebo

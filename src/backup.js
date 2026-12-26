@@ -101,6 +101,17 @@
   }
 
   /**
+   * Název kopie ze zálohy pro knihovnu (UX kontrola kroku 1, P3): přípona „(ze zálohy 26. 12.)“
+   * by se v úzké knihovně usekla, proto se ukáže jako štítek pod názvem. Jiný název = null.
+   * @param {string} t @returns {{ base: string, label: string } | null}
+   */
+  function splitTitle(t) {
+    const m = SUFFIX_RE.exec(t);
+    if (!m || m.index === 0) return null;
+    return { base: t.slice(0, m.index), label: m[0].trim().slice(1, -1) };
+  }
+
+  /**
    * Je uložená píseň `s` stejná jako píseň `inc` ze zálohy? Stejná píseň, její kopie z odkazu
    * (importer.sameSong) nebo kopie z dřívějšího obnovení téže zálohy.
    * @param {Song} s @param {Song} inc @param {string} key contentKey(inc)
@@ -224,7 +235,7 @@
     return text;
   }
 
-  const api = { FORMAT, EXT, MAX_BYTES, encodeLibrary, fileName, readLibrary, decodeAny, merge, write, summary, copyTitle, same };
+  const api = { FORMAT, EXT, MAX_BYTES, encodeLibrary, fileName, readLibrary, decodeAny, merge, write, summary, copyTitle, splitTitle, same };
   LC.backup = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
