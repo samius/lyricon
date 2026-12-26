@@ -179,6 +179,30 @@ Poznámky:
     `lyricon/README.md` → připojení projde (GitHub hlásí práva uživatele, ne tokenu); po úpravě písně
     a Synchronizovat teď musí přijít „Token nemá právo zapisovat.“ s Vyměnit token a nic se neztratí.
     U repa bez README musí hláška přijít už při připojení.
+11. v1.1 GitHub a automatická synchronizace (kontrolní seznam 10.3, A1–A12; na https://lyricon.samius.cz
+    nebo app.lyricon.cz se skutečným GitHubem, vlastním soukromým repem a fine-grained tokenem):
+    - **A1** repo a token podle návodu v aplikaci (Only select repositories, Contents: Read and write) –
+      návod sedí s tím, co GitHub ukazuje.
+    - **A2** Připojit GitHub na webu: písně se odešlou, v repu `lyricon/README.md` a `lyricon/songs/*.lyricon`,
+      v hlavičce „Uloženo ☁✓“; úprava → „Uloženo ☁“ → do ~15 s commit „lyricon: <název>“ a zase „Uloženo ☁✓“.
+    - **A3** druhé zařízení (telefon / nainstalovaná PWA): po připojení stejného repa všechny písně; úprava na
+      jednom se na druhém objeví nejpozději za 2 min nebo hned po návratu do karty, otevřená píseň se
+      přenačte s lištou „Píseň byla aktualizována z jiného zařízení.“
+    - **A4** souběh: obě zařízení offline, upravit stejnou píseň, obě online → nic se neztratí, na jednom
+      vznikne „… (souběžná úprava D. M.)“ s lištou.
+    - **A5** smazání: smazat píseň → „smazána i z GitHubu“, soubor z repa zmizí, na druhém zařízení lišta
+      „… byla smazána na jiném zařízení“; v historii repa zůstane.
+    - **A6** smazat data webu (Clear site data) → po novém připojení tokenu se všechno stáhne z repa.
+    - **A7** token jen pro čtení / zrušený token / token k jinému repu: srozumitelná hláška s Vyměnit token,
+      v hlavičce „⚠ GitHub neukládá“, lišta jen jednou, písně zůstanou v zařízení.
+    - **A8** veřejné repo: při připojení varování.
+    - **A9** Odpojit a zapomenout token (nechat / smazat písně): token pryč z `localStorage`, písně v repu zůstanou.
+    - **A10** Firefox a Safari (i z `file://` ve Firefoxu): připojení, automatika, ukazatel; Firefox se na trvalé
+      úložiště zeptá dialogem jen při stažení zálohy nebo připojení GitHubu, ne při psaní.
+    - **A11** záloha knihovny s připojeným GitHubem: stažení a obnovení, kopie „ze zálohy“ se odešle do repa.
+    - **A12** token jen pro čtení u repa, kde už je `lyricon/README.md`: připojení projde, po úpravě
+      a Synchronizovat teď „Token nemá právo zapisovat.“; u repa bez README hláška už při připojení (viz bod 10).
+    - TXT: v Pokročilých zapnout *Ukládat vedle písně i čitelný TXT* → po další úpravě `lyricon/txt/<id>.txt`.
 
 ## 5. Cloudflare Pages (app.lyricon.cz)
 

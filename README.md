@@ -93,14 +93,15 @@ Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (pa
   Nic jiného z prohlížeče v něm není.
 - **Obnovit ze zálohy…** (výběr souboru nebo přetažení do dialogu) – po potvrzení se písně **přidají**:
   stejná píseň se přeskočí, nová se přidá, jiná verze písně, kterou už máš, se uloží jako kopie
-  „… (ze zálohy 26. 12.)“ (datum zálohy). Nic se nesmaže ani nepřepíše, poškozená píseň v záloze zbytek
+  „… (ze zálohy 26. 12.)“ (datum zálohy; knihovna ukáže původní název a pod ním štítek „ze zálohy 26. 12.“). Nic se nesmaže ani nepřepíše, poškozená píseň v záloze zbytek
   nezastaví. Stejnou zálohu jde obnovit opakovaně, podruhé nic nepřibude.
 - Oba druhy souborů jdou do obou vstupů: záloha vložená přes **Vložit odkaz nebo soubor** (i přetažená
   na stránku) nabídne obnovení, soubor s jednou písní v **Obnovit ze zálohy…** se otevře jako píseň.
   Rozhoduje pole `format` v souboru, ne přípona. Limit souboru zálohy 20 MB.
 - **Trvalé úložiště prohlížeče** (`navigator.storage.persist()`): aplikace o něj požádá bez ptaní při
-  první úpravě písně v každém spuštění a při stažení zálohy, jen když ještě není povolené (Firefox se
-  může zeptat dialogem, Chromium a Safari rozhodnou samy). Výsledek ukazuje sekce *Toto zařízení*
+  první úpravě písně v každém spuštění, při stažení zálohy a při připojení GitHubu, jen když ještě není
+  povolené (Chromium a Safari rozhodnou samy). Firefox se ptá dialogem, proto v něm jen při stažení zálohy
+  a připojení GitHubu, ne uprostřed psaní. Výsledek ukazuje sekce *Toto zařízení*
   v dialogu (na `file://` a v prohlížeči bez API se nezobrazuje). Když prohlížeč žádost zamítne a v knihovně
   jsou aspoň 3 vlastní písně, ukáže se jednou lišta s odkazem na zálohu; po zavření už nikdy
   (`lyricon:persist-tip` v `localStorage`).
@@ -115,7 +116,8 @@ Přihlášení přes GitHub (GitHub App) přijde později na https://app.lyricon
    (Settings → Developer settings → Fine-grained tokens): *Only select repositories* → to jedno repo,
    *Permissions → Contents: Read and write*. Podrobný návod je přímo v aplikaci (odkaz ve formuláři).
 2. **☁ Úložiště a záloha → Připojit GitHub**: repo (`vlastník/repo` nebo adresa `https://github.com/…`),
-   token, v *Pokročilé* případně větev (prázdná = výchozí) a složka (výchozí `lyricon`, prázdná = kořen repa).
+   token, v *Pokročilé* případně větev (prázdná = výchozí), složka (výchozí `lyricon`, prázdná = kořen repa)
+   a **Ukládat vedle písně i čitelný TXT** (výchozí vypnuto).
 3. **Připojit tokenem** ověří token a repo a hned synchronizuje. U klasického tokenu (`ghp_…`, platí pro
    všechna tvá repa) a u veřejného repa se nejdřív zeptá.
    Token jen pro čtení (*Contents: Read-only*) se při připojení pozná jen tehdy, když ve složce ještě není
@@ -127,9 +129,26 @@ V repu: `<složka>/README.md` (co tam je a že soubory needitovat ručně) a `<s
 jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložení i smazání je commit
 „lyricon: <název písně>“ / „lyricon: smazáno – <název>“.
 
-- **Synchronizovat teď** (dialog a patička knihovny) pošle změny a stáhne novější verze. V tomto kroku jen
-  ručně; automatická synchronizace přijde v dalším kroku. Offline je tlačítko neaktivní.
-- Píseň změněná na dvou zařízeních zároveň: nic se nepřepíše, vznikne kopie „… (souběžná úprava D. M.)“.
+- **Automatická synchronizace**: změny se odešlou 15 s po poslední úpravě (při souvislém psaní nejpozději
+  po 3 min) a hned při odchodu z písně nebo ze stránky; novější verze se stáhnou při startu, po návratu
+  do karty, po připojení k síti a každé 2 min (neviditelná karta nestahuje). Průchod drží Web Lock
+  `lyricon-sync`, takže víc karet nesynchronizuje naráz. Offline se nic nezkouší, změny počkají v zařízení.
+- **Ukazatel v hlavičce** (místo místního „Uloženo“): „Uloženo ☁✓“ (vše v GitHubu), „Uloženo ☁“ (v zařízení,
+  odeslání čeká), „Ukládám… ☁“ (až po 1 s), „Uloženo v zařízení · offline“, „⚠ GitHub neukládá“. Na telefonu
+  jen ikona při offline (☁⨯) a chybě (⚠). Klepnutí otevře ☁ Úložiště a záloha. Výpadek GitHubu (5xx, limit)
+  se prvních 10 min ukazuje jako offline, pak jako chyba.
+- **Synchronizovat teď** (dialog a patička knihovny) pošle změny a stáhne novější verze hned a vypíše
+  výsledek. Offline je tlačítko neaktivní. Při stahování mnoha písní ukazuje průběh „Načítám písně
+  z GitHubu… 8 z 40“.
+- Automatika je tichá: lištu ukáže jen u kopie ze souběhu (se Zobrazit), smazání na jiném zařízení a nové
+  chyby (jednou). Otevřená píseň změněná jinde se přenačte („Píseň byla aktualizována z jiného zařízení.“);
+  když v ní právě píšeš, nic se nepřepíše a lišta nabídne Načíst změny. Píseň otevřenou v kartě, kterou jiná
+  karta smazala (Odpojit a smazat), další úprava neuloží zpět – otevře se nová prázdná píseň.
+- **TXT vedle písně** (Pokročilé): po každém odeslání písně i `<složka>/txt/<id>.txt` s čitelným textem
+  (jako tlačítko TXT); smazání písně smaže i TXT. Nezměněný TXT se neposílá. U písní, které se od zapnutí
+  nezměnily, TXT vznikne až s další úpravou.
+- Píseň změněná na dvou zařízeních zároveň: nic se nepřepíše, vznikne kopie „… (souběžná úprava D. M.)“;
+  u otevřené písně to oznámí lišta nahoře s Otevřít verzi z jiného zařízení.
 - Smazání písně se při synchronizaci smaže i v repu a na dalších zařízeních. Když by se mělo naráz smazat
   víc písní (polovina a víc), aplikace se zeptá.
 - Druhé zařízení se stejným repem písně **sloučí** (nic se nesmaže); prázdný prohlížeč po vložení tokenu
@@ -349,13 +368,14 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
 | WebMCP (`navigator.modelContext`) | unit `webmcp` (falešný modelContext, oba tvary API); smoke 21 (falešný `navigator.modelContext` v prohlížeči). Skutečný WebMCP ověřený není (headless Chromium ho nemá) |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
+| v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
 a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
 skutečná schránka a systémové Sdílet na telefonu; vzhled na skutečném telefonu; přenos odkazu mezi dvěma
 počítači; skutečné `navigator.storage.persist()` (dialog ve Firefoxu, rozhodnutí Chromia a Safari)
 a stažení / výběr zálohy na telefonu; skutečný GitHub (token, prázdné repo, CORS odpovědi 304, token jen pro
-čtení u repa s README) – ověří se ručně s tokenem po kroku 4. Připojení AI na skutečném Claude Desktopu,
+čtení u repa s README, automatika na dvou zařízeních) – kontrolní seznam A1–A12 v [DEPLOY.md](DEPLOY.md) kap. 4. Připojení AI na skutečném Claude Desktopu,
 v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v [mcp/README.md](mcp/README.md). Seznam pro kontrolu po nasazení je v [DEPLOY.md](DEPLOY.md).
 
 ## Vývoj
@@ -370,12 +390,17 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
   `list({fresh: true})` musí obejít ETag (úplný výpis). Klíče v `localStorage`: `lyricon:sync` (nastavení
   bez tokenu), `lyricon:gh-auth` (token), `lyricon:sync:<id>`, `lyricon:sync-of`, `lyricon:sync-dirty`,
   `lyricon:sync-broken`.
-- **TXT vedle písně (rozhodnutí kroku 3, vratné)**: volitelné `.txt` nebude součástí knihovny ani
-  `list()`. Zapisuje ho `sync.js` po úspěšném zápisu písně přes volitelné metody poskytovatele
+- **TXT vedle písně**: `.txt` není součástí knihovny ani `list()`. Zapisuje ho `sync.js` (volba `txt`
+  v `createSync`, text dává `LC.text.toTxt`) po úspěšném zápisu písně přes volitelné metody poskytovatele
   `writeDerived(path, text, message)` / `removeDerived(path, message)` s cestou relativní ke složce
-  poskytovatele, `txt/<id>.txt` (mimo `songs/`, takže výpis písní zůstane jen `.lyricon`), přepis bez
-  kontroly verze (odvozený soubor, poslední vyhrává). Poskytovatel bez těch metod TXT neumí. Zatím je
-  nikdo nevolá (krok 4).
+  poskytovatele, `txt/<id>.txt` (mimo `songs/`, takže výpis písní zůstane jen `.lyricon`). `gh.js` přečte
+  aktuální `sha`, stejný obsah (git blob SHA-1) přeskočí, při souběhu (409/422) to zkusí jednou znovu –
+  odvozený soubor, poslední vyhrává. Chyba TXT synchronizaci nezastaví. Poskytovatel bez těch metod TXT
+  neumí. Nastavení `txt: 0|1` v `lyricon:sync`.
+- **Automatika** (`src/ghui.js`): časy `PUSH_IDLE_MS`, `PUSH_MAX_MS`, `PULL_MS`, `TRANSIENT_MS`; časovače
+  přes `deps.setTimer` (výchozí `unref`, jinak by Node v testech nedoběhl). Aplikace volá `cloud.edited()`
+  po každé změně, `flushPending()` při odchodu z písně / stránky a `pull()` při startu, návratu a online.
+  Smoke zkracuje časy přes `lyriconDebug.syncTiming({ idle, max, pull, transient })`.
 - **Akce pro AI (v1.2, `src/actions.js`)**: jedna definice nástroje = `name`, `description`, `inputSchema`
   (podmnožina JSON Schema, kterou umí vlastní kontrola `LC.actions.validate`; test hlídá klíčová slova),
   `readOnly` / `destructive` a `run(ctx, input)`. `LC.actions.call(ctx, name, input)` vrací
@@ -433,12 +458,12 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/webmcp.js` | WebMCP adaptér: tytéž akce přes `navigator.modelContext`, jen když ho prohlížeč nabízí |
 | `src/aiconnect.js` | spojení s mostem lyricon-mcp (porty, hello, párování, resume, volání akcí, zrušení; jediné místo s `WebSocket`) |
 | `src/aiui.js` | připojení AI v rozhraní: patička, dialog s kódem a návodem, ukazatel ✦ AI, lišty a přehled změn, potvrzení smazání |
-| `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička |
+| `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička, automatická synchronizace a stav ukazatele v hlavičce |
 | `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
+| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
 | `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
 | `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |
