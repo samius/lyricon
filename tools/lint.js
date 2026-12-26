@@ -2,6 +2,8 @@
 // Projde src/*.js a index.html; při nálezu skončí s chybou.
 // v1.1 (tech v2.0 kap. 5.9, 10.1): token GitHubu (klíč lyricon:gh-auth, předpony tokenů) jen
 // v auth.js, síť (fetch) jen v gh.js, žádné console.* v src/.
+// v1.2 (tech v1.2 kap. 2.1): v mostu mcp/*.js patří stdout jen MCP – žádné console.* ani
+// process.stdout.write (logy přes process.stderr, odpovědi jen serveStdio v mcp.js).
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,6 +28,11 @@ const JS_RULES = [
 const ONLY_IN = [
   [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
   [/\bfetch\s*\(/, 'fetch mimo gh.js', ['gh.js']],
+];
+
+const MCP_RULES = [
+  [/\bconsole\s*\./, 'console.* v mostu (stdout patří MCP, logy na stderr)'],
+  [/\bprocess\.stdout\.write\b/, 'process.stdout.write v mostu (odpovědi jen přes serveStdio)'],
 ];
 
 const HTML_RULES = [
@@ -54,6 +61,8 @@ function check() {
     // I v komentářích: token ani síť nemají v cizím souboru co dělat.
     scan(path.join(src, f), ONLY_IN.filter((r) => !r[2].includes(f)).map((r) => [r[0], r[1]]), false);
   }
+  const mcp = path.join(root, 'mcp');
+  for (const f of fs.readdirSync(mcp).filter((f) => f.endsWith('.js'))) scan(path.join(mcp, f), MCP_RULES, true);
   scan(path.join(root, 'index.html'), HTML_RULES, false);
   return problems;
 }
@@ -62,7 +71,7 @@ if (require.main === module) {
   const problems = check();
   for (const p of problems) console.error(`${p.file}:${p.line}: zakázané ${p.rule}`);
   if (problems.length) process.exit(1);
-  console.log('lint: zakázaná API nenalezena (src/*.js, index.html)');
+  console.log('lint: zakázaná API nenalezena (src/*.js, mcp/*.js, index.html)');
 }
 
-module.exports = { check, JS_RULES, HTML_RULES, ONLY_IN };
+module.exports = { check, JS_RULES, HTML_RULES, MCP_RULES, ONLY_IN };
