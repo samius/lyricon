@@ -328,6 +328,19 @@
    * @returns {SVGSVGElement}
    */
   function icon(name, cls) {
+    // Naparsovaná ikona se drží jako šablona a vrací se její kopie: překreslení písně se stovkami
+    // řádků jinak parsovalo tytéž tvary znovu u každého řádku (review kroku 1, výkon).
+    const key = name + ' ' + (cls || '');
+    let tpl = iconCache.get(key);
+    if (!tpl) iconCache.set(key, (tpl = buildIcon(name, cls)));
+    return /** @type {SVGSVGElement} */ (tpl.cloneNode(true));
+  }
+
+  /** @type {Map<string, SVGSVGElement>} */
+  const iconCache = new Map();
+
+  /** @param {string} name @param {string} [cls] @returns {SVGSVGElement} */
+  function buildIcon(name, cls) {
     const svg = /** @type {SVGSVGElement} */ (document.createElementNS(SVG, 'svg'));
     svg.setAttribute('class', 'ico' + (cls ? ' ' + cls : '') + ' ico-' + name);
     svg.setAttribute('viewBox', '0 0 24 24');
