@@ -216,7 +216,8 @@
       for (const part of op.parts) {
         const res = OPS.addPart(song, { index: index++, t: part.t, lines: part.lines });
         song = res.song;
-        created.push(...(res.created || []));
+        // Smyčka místo push(...spread): spread s desítkami tisíc ID přeteče zásobník (review v1.2).
+        for (const id of res.created || []) created.push(id);
       }
       return { song, created };
     },
