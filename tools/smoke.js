@@ -1840,7 +1840,7 @@ async function main() {
       check('💬 na konci řádku s poznámkou (ikona bubliny), popisek řádku „… poznámka“', !!(await m.$(`[data-line="${L2}"] .note-mark svg.ico-note`)) &&
         /poznámka/.test(await m.getAttribute(`[data-line="${L2}"] .text`, 'aria-label')) && (await m.evaluate(`document.querySelector('[data-line="${L1}"] .note-mark').childElementCount`)) === 0);
       const tagStyle = await m.evaluate(`(() => { const t = document.querySelector('.sign-tag'); const c = getComputedStyle(t); return { h: t.getBoundingClientRect().height, fw: c.fontWeight, fs: c.fontSize, color: c.color, border: c.borderTopColor, radius: parseFloat(c.borderTopLeftRadius) }; })()`);
-      check('štítek iniciál: 20 px, 12 px tučně, rámeček --border #8b91ad, text --text, kulatý', Math.round(tagStyle.h) === 20 && Number(tagStyle.fw) >= 700 && tagStyle.fs === '12px' && tagStyle.border === 'rgb(139, 145, 173)' && tagStyle.color === 'rgb(20, 27, 61)' && tagStyle.radius >= 8, JSON.stringify(tagStyle));
+      check('štítek iniciál: 20 px, 12 px tučně, rámeček --border #7d84a1, text --text, kulatý', Math.round(tagStyle.h) === 20 && Number(tagStyle.fw) >= 700 && tagStyle.fs === '12px' && tagStyle.border === 'rgb(125, 132, 161)' && tagStyle.color === 'rgb(20, 27, 61)' && tagStyle.radius >= 8, JSON.stringify(tagStyle));
       // Vzkaz k písni přes 💬 v hlavičce: rovnou editor, Podpis předvyplněný.
       await m.click('#song-note');
       await m.waitForSelector('[data-note-editor="s"] .note-area');
