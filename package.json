@@ -12,7 +12,8 @@
     "smoke": "node tools/smoke.js",
     "sw": "node tools/webfiles.js --sw",
     "dist": "node tools/dist.js",
-    "icons": "node tools/icons.js"
+    "icons": "node tools/icons.js",
+    "mcp:tools": "node tools/mcp-tools.js"
   },
   "devDependencies": {
     "playwright-core": "1.65.1",

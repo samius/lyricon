@@ -300,6 +300,26 @@
           return { result: 'failed', url: null };
         }
       },
+      /**
+       * Zapíše jinou než otevřenou píseň jen tehdy, když je v úložišti pořád `expect` (URL, ze které
+       * se píseň přečetla) – compare-and-swap pro akce (src/actions.js). Kontrola je synchronní až
+       * po zakódování, těsně před zápisem. Adresu, kartu ani `lyricon:last` nemění.
+       * @param {Song} song @param {string} expect
+       * @returns {Promise<'ok' | 'conflict' | 'failed'>} conflict = záznam mezitím změnila jiná karta
+       */
+      async replace(song, expect) {
+        const url = LC.codec.withFragment(env.getHref(), await LC.codec.encode(song));
+        if (!storage) return 'failed';
+        try {
+          if (storage.getItem(SONG_PREFIX + song.id) !== expect) return 'conflict';
+          storage.setItem(SONG_PREFIX + song.id, url);
+          known.set(song.id, url);
+          return 'ok';
+        } catch {
+          setStatus('quota');
+          return 'failed';
+        }
+      },
       /** Uložená URL písně, nebo null. @param {string} id */
       urlOf(id) {
         return storage ? storage.getItem(SONG_PREFIX + id) : null;

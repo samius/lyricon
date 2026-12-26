@@ -866,8 +866,18 @@
     return self;
   }
 
+  /**
+   * Otisk obsahu písně mimo synchronizaci (tech v2.0 11.4/4): stejný jako `h` v záznamech
+   * synchronizace, tedy `baseHash` nástrojů MCP (src/actions.js). Nemění se přepnutím pohledu ani
+   * synchronizací beze změny.
+   * @param {Song} song @param {(text: string) => Promise<string>} [digest]
+   */
+  function contentHash(song, digest) {
+    return (digest || defaultDigest())(fingerprintInput(song));
+  }
+
   const api = {
-    createSync, forget, fileName, idOf, fileText, fingerprintInput, parseRecord, fnv, SyncError,
+    createSync, forget, fileName, idOf, fileText, fingerprintInput, contentHash, parseRecord, fnv, SyncError,
     CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
   };
   LC.sync = api;

@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '49f83b10b8c9';
+const VERSION = '81ada368bf02';
 const FILES = [
   './',
   'app.css',
@@ -16,6 +16,7 @@ const FILES = [
   'icons/maskable-512.png',
   'index.html',
   'manifest.webmanifest',
+  'src/actions.js',
   'src/app.js',
   'src/auth.js',
   'src/backup.js',
