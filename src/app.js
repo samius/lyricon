@@ -37,7 +37,7 @@
     return (file && FILE_ERRORS[code]) || ERRORS[code] || ERRORS.corrupt;
   }
   const QUOTA_TEXT = 'Nedaří se ukládat – úložiště prohlížeče je plné. Poslední změny zatím nejsou uložené.';
-  const SHARE_WARN = 'Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace a poznámky (i s iniciálami). Odkaz není šifrovaný.';
+  const SHARE_WARN = 'Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky (i s iniciálami) a štítky. Odkaz není šifrovaný.';
   const SIGN_TIP = 'Podepiš se iniciálami, ať spoluautor ví, od koho poznámka je.';
   const STATUS = /** @type {Record<string, string>} */ ({
     saved: 'Uloženo',
@@ -64,8 +64,20 @@
   /** @type {Song | null} */
   let undoable = null;
   /** Knihovna: id → přehled (dekódováno z URL v localStorage). */
-  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string }[]} */
+  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string, g: string[] }[]} */
   let library = [];
+  /** Otevřené pole „+ Štítek“ (UX štítků 2.1): rozepsaný text a zvýrazněný návrh (-1 = žádný). */
+  /** @type {{ text: string, active: number } | null} */
+  let tagField = null;
+  /** Štítek, který píseň už má a uživatel ho zadal znovu: čip na 1 s zabliká (klíč). @type {string | null} */
+  let flashTag = null;
+  /** Štítky otevřené písně přidané AI (klíče, ✦ u čipu, UX štítků kap. 6). @type {Set<string>} */
+  let aiTags = new Set();
+  /**
+   * Filtr knihovny podle štítků (UX štítků 4.2): rozbalený, vybrané klíče. Nepamatuje se (jen v paměti karty).
+   * @type {{ open: boolean, sel: string[] }}
+   */
+  const tagFilter = { open: false, sel: [] };
   /** Přejmenování v knihovně: id písně, jejíž název se právě upravuje. */
   /** @type {string | null} */
   let renaming = null;
@@ -480,6 +492,7 @@
       $('favs').replaceChildren();
       if (w === 'e') {
         $('editor').replaceChildren(
+          renderTags(s),
           ...s.p.map((part, pi) => renderPart(s, part, pi)),
           h('button', { type: 'button', className: 'add-part', text: '+ Přidat část', onclick: () => addPart() }),
         );
@@ -1194,6 +1207,227 @@
     ]);
   }
 
+  // ---------- štítky (UX štítků kap. 2–3, 7) ----------
+
+  /**
+   * Štítky knihovny (klíč → zobrazovaný tvar a počet písní) včetně neuložených změn otevřené písně.
+   * @returns {Map<string, { tag: string, songs: number }>}
+   */
+  function libTags() {
+    const cur = song();
+    const list = library.map((x) => (x.id === cur.id ? { id: x.id, g: LC.tags.of(cur), u: cur.u } : x));
+    if (!library.some((x) => x.id === cur.id) && LC.tags.of(cur).length) list.push({ id: cur.id, g: LC.tags.of(cur), u: cur.u });
+    return LC.tags.library(list);
+  }
+
+  /** Oznámení pro čtečku (aria-live) bez lišty. @param {string} text */
+  function announce(text) {
+    const el = $('live');
+    el.textContent = '';
+    setTimeout(() => (el.textContent = text), 50);
+  }
+
+  /** Řádek štítků nad první částí v Psaní (UX 2). @param {Song} s */
+  function renderTags(s) {
+    const lib = libTags();
+    const tags = LC.tags.of(s);
+    const full = tags.length >= LC.tags.MAX_TAGS;
+    if (full) tagField = null;
+    const list = h('ul', { className: 'tag-list', 'aria-label': 'Štítky písně' }, tags.map((t, i) => {
+      const k = LC.tags.key(t);
+      const shownTag = LC.tagui.display(t, lib);
+      return h('li', { className: 'tag-chip' + (aiTags.has(k) ? ' ai' : '') + (flashTag === k ? ' flash' : ''), dataset: { tag: k } }, [
+        aiTags.has(k) ? h('span', { className: 'tag-ai', text: '✦', title: 'Přidala AI', 'aria-label': 'přidala AI' }) : null,
+        h('span', { className: 'tag-text', text: shownTag }),
+        h('button', {
+          type: 'button', className: 'tag-x', text: '×', 'aria-label': 'Odebrat štítek ' + shownTag, title: 'Odebrat štítek',
+          dataset: { focus: 'tagx:' + k }, onclick: () => removeTag(i),
+        }),
+      ]);
+    }));
+    /** @type {HTMLElement | null} */
+    let tail;
+    if (full) tail = h('span', { className: 'tag-max', text: 'Max. ' + LC.tags.MAX_TAGS + ' štítků' });
+    else if (tagField) tail = tagCombo(s, lib);
+    else {
+      tail = h('button', {
+        type: 'button', className: 'tag-add', text: '+ Štítek', dataset: { focus: 'tags:add' },
+        onclick: () => {
+          tagField = { text: '', active: -1 };
+          render();
+          focusKey('tags:input');
+        },
+      });
+    }
+    return h('div', {
+      className: 'tags-row',
+      onfocusout: (/** @type {FocusEvent} */ e) => {
+        if (rendering || !tagField) return;
+        const row = /** @type {HTMLElement} */ (e.currentTarget);
+        const to = /** @type {Node | null} */ (e.relatedTarget);
+        if (to && row.contains(to)) return;
+        // Klik mimo (i jinam v editoru): pole se zavře, rozepsaný text se zahodí (UX 2.1).
+        setTimeout(() => {
+          if (!tagField || row.contains(document.activeElement)) return;
+          tagField = null;
+          if (document.contains(row)) row.replaceWith(renderTags(song()));
+        }, 0);
+      },
+    }, [list, tail]);
+  }
+
+  /**
+   * Pole s našeptávačem (combobox, UX 3 a 7). Psaní překresluje jen návrhy, ne celý editor.
+   * @param {Song} s @param {Map<string, { tag: string, songs: number }>} lib
+   */
+  function tagCombo(s, lib) {
+    const field = /** @type {{ text: string, active: number }} */ (tagField);
+    const input = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', className: 'tag-input', id: 'tag-input', value: field.text, role: 'combobox',
+      'aria-label': 'Přidat štítek', 'aria-autocomplete': 'list', 'aria-controls': 'tag-options', 'aria-expanded': 'false',
+      autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', dataset: { focus: 'tags:input' },
+    }));
+    const listbox = h('ul', { className: 'tag-options hidden', id: 'tag-options', role: 'listbox', 'aria-label': 'Návrhy štítků' });
+    const count = h('span', { className: 'tag-count' });
+    /** @type {{ tag: string, create: boolean }[]} */
+    let options = [];
+    const paint = () => {
+      const r = LC.tagui.suggest(lib, LC.tags.of(song()), field.text);
+      options = r.items.map((x) => ({ tag: x.tag, create: false }));
+      if (r.create) options.push({ tag: r.create, create: true });
+      // Při psaní je zvýrazněný první návrh (klik, dvě tři písmena a Enter, UX 0); bez textu nic.
+      if (field.active >= options.length) field.active = options.length - 1;
+      listbox.replaceChildren(...options.map((o, i) => {
+        const x = r.items[i];
+        return h('li', {
+          id: 'tag-opt-' + i, role: 'option', className: 'tag-option' + (o.create ? ' create' : ''), 'aria-selected': String(i === field.active),
+          onmousedown: (/** @type {Event} */ e) => e.preventDefault(),
+          onclick: () => commitTag(o.tag),
+        }, o.create
+          ? [h('span', { text: 'Vytvořit „' + o.tag + '“' })]
+          : [h('span', { className: 'tag-option-name', text: o.tag }), h('span', { className: 'tag-option-n', text: String(x.songs), 'aria-hidden': 'true' }),
+            h('span', { className: 'sr-only', text: ', ' + T.count(x.songs, ['píseň', 'písně', 'písní']) })]);
+      }));
+      const open = options.length > 0;
+      listbox.classList.toggle('hidden', !open);
+      input.setAttribute('aria-expanded', String(open));
+      if (field.active >= 0 && open) input.setAttribute('aria-activedescendant', 'tag-opt-' + field.active);
+      else input.removeAttribute('aria-activedescendant');
+      count.textContent = LC.tagui.counter(field.text);
+      const act = listbox.querySelector('[aria-selected="true"]');
+      if (act) /** @type {HTMLElement} */ (act).scrollIntoView({ block: 'nearest' });
+    };
+    input.addEventListener('input', () => {
+      let v = input.value;
+      // Čárka a nový řádek štítek potvrdí (UX 1, 3); vložený text s čárkami = víc štítků.
+      if (/[,\n\r]/.test(v)) {
+        const pieces = v.split(/[,\n\r]/);
+        v = /** @type {string} */ (pieces.pop());
+        for (const p of pieces) if (LC.tags.clean(p)) commitTag(p, true);
+        if (!tagField) return;
+      }
+      const t = LC.tagui.fieldText(v);
+      if (t !== input.value) {
+        const pos = Math.min(input.selectionStart || t.length, t.length);
+        input.value = t;
+        input.setSelectionRange(pos, pos);
+      }
+      field.text = t;
+      field.active = LC.tags.clean(t) ? 0 : -1;
+      paint();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!options.length) return;
+        e.preventDefault();
+        const d = e.key === 'ArrowDown' ? 1 : -1;
+        field.active = field.active < 0 ? (d > 0 ? 0 : options.length - 1) : (field.active + d + options.length) % options.length;
+        paint();
+      } else if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        const o = options[field.active];
+        if (o) commitTag(o.tag);
+        else if (LC.tags.clean(field.text)) commitTag(field.text);
+        else closeTagField(true);
+      } else if (e.key === 'Tab' && !e.shiftKey) {
+        // Tab přijme zvýrazněný návrh do pole (nepotvrdí, UX 3).
+        const o = options[field.active];
+        if (o && !o.create && o.tag !== field.text) {
+          e.preventDefault();
+          input.value = field.text = o.tag;
+          paint();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTagField(true);
+      }
+    });
+    input.addEventListener('focus', () => {
+      if (isNarrow()) setTimeout(() => listbox.parentElement && /** @type {HTMLElement} */ (listbox.parentElement).scrollIntoView({ block: 'start' }), 300);
+    });
+    paint();
+    return h('div', { className: 'tag-combo' }, [input, count, listbox]);
+  }
+
+  /** Zavře pole (Esc, prázdný Enter); fokus zpět na + Štítek. @param {boolean} refocus */
+  function closeTagField(refocus) {
+    tagField = null;
+    render();
+    if (refocus) focusKey('tags:add');
+  }
+
+  /**
+   * Přidá štítek z pole nebo návrhu (sjednocený s knihovnou, UX 1.1). Pole zůstane otevřené pro další.
+   * @param {string} text @param {boolean} [quiet] bez překreslení pole (víc štítků z vloženého textu)
+   */
+  function commitTag(text, quiet) {
+    const s = song();
+    const tags = LC.tags.of(s);
+    const t = LC.tagui.unify(text, libTags());
+    if (!t) return;
+    const k = LC.tags.key(t);
+    if (tagField) {
+      tagField.text = '';
+      tagField.active = -1;
+    }
+    if (tags.some((x) => LC.tags.key(x) === k)) {
+      // Už ho má: nepřidat podruhé, čip na 1 s zabliká (UX 3).
+      flashTag = k;
+      if (!quiet) {
+        render();
+        focusKey('tags:input');
+      }
+      setTimeout(() => {
+        if (flashTag !== k) return;
+        flashTag = null;
+        const el = $('editor').querySelector('.tag-chip.flash');
+        if (el) el.classList.remove('flash');
+      }, 1000);
+      return;
+    }
+    if (tags.length >= LC.tags.MAX_TAGS) return;
+    act({ type: 'setTags', tags: tags.concat(t) }, { render: false });
+    if (LC.tags.of(song()).length >= LC.tags.MAX_TAGS) tagField = null;
+    render();
+    focusKey(tagField ? 'tags:input' : 'tags:add');
+    announce('Štítek ' + t + ' přidán.');
+  }
+
+  /** Odebere štítek (bez potvrzení, lišta s Vrátit, UX 2.1); fokus na další čip, u posledního na + Štítek. @param {number} i */
+  function removeTag(i) {
+    const tags = LC.tags.of(song());
+    const t = tags[i];
+    if (t === undefined) return;
+    const shownTag = LC.tagui.display(t, libTags());
+    aiTags.delete(LC.tags.key(t));
+    act({ type: 'setTags', tags: tags.filter((_, j) => j !== i) });
+    undoToast('Štítek „' + shownTag + '“ odebrán.');
+    const next = LC.tags.of(song())[i];
+    if (next !== undefined) focusKey('tagx:' + LC.tags.key(next));
+    else focusKey('tags:add');
+  }
+
   // ---------- knihovna ----------
 
   /** Podpis zobrazeného obsahu knihovny: stejný = nepřekreslovat (klik by se ztratil). */
@@ -1202,12 +1436,19 @@
   function renderLibrary() {
     if (renaming) return;
     const cur = song();
-    const items = library.slice();
-    const listed = items.some((x) => x.id === cur.id);
+    const lib = libTags();
+    // Filtr podle štítků (UX štítků 4.2): seznam z knihovny, otevřená píseň v něm vždy.
+    const filt = LC.tagui.filter(library.map((x) => (x.id === cur.id ? { ...x, g: LC.tags.of(cur) } : x)), tagFilter.sel, lib);
+    tagFilter.sel = filt.sel;
+    if (!lib.size) tagFilter.open = false;
+    const items = library.filter((x) => !filt.active || filt.hits.has(x.id) || x.id === cur.id);
     const foot = cloud && cloud.footer();
-    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), items, foot, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
+    // Fokus v knihovně (čip filtru, Zrušit) přežije překreslení.
+    const fa = /** @type {HTMLElement | null} */ (document.activeElement);
+    const keep = fa && $('library').contains(fa) && fa.dataset.lfocus ? fa.dataset.lfocus : null;
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
@@ -1222,19 +1463,32 @@
         ], 'Nová píseň'),
       }),
       h('button', { type: 'button', className: 'import-song', text: 'Vložit odkaz nebo soubor', onclick: () => importDialog() }),
+      ...(lib.size ? [renderTagFilter(filt)] : []),
+      ...(filt.active && !filt.hits.size ? [h('div', { className: 'filter-empty' }, [
+        h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
+        h('button', { type: 'button', className: 'filter-clear', text: 'Zrušit filtr', dataset: { lfocus: 'filter-clear' }, onclick: () => setFilter([]) }),
+      ])] : []),
       items.length
         ? h('ul', { className: 'songs' }, items.map((x) => {
           const isCur = x.id === cur.id;
           const t = isCur ? T.songTitle(cur) : x.t.trim() || 'Bez názvu';
+          const date = T.libraryDate(isCur ? cur.u : x.u);
+          const tags = (isCur ? LC.tags.of(cur) : x.g).map((g) => LC.tagui.display(g, lib));
+          const outside = filt.active && !filt.hits.has(x.id);
           return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
             h('button', {
               type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false,
+              // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7).
+              'aria-label': tags.length || outside ? t + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
+                (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
               onclick: () => void switchTo(x.id),
             }, [
               h('span', { className: 'song-title', text: t }),
               h('span', { className: 'song-meta' }, [
-                h('span', { text: T.libraryDate(isCur ? cur.u : x.u) + (aiSongs.has(x.id) ? ' · AI' : '') }),
+                h('span', { className: 'song-date', text: date + (aiSongs.has(x.id) ? ' · AI' : '') }),
                 x.f ? h('span', { className: 'tag', text: 'z odkazu' }) : null,
+                outside ? h('span', { className: 'song-outside', text: 'mimo filtr' }) : null,
+                tags.length ? h('span', { className: 'song-tags', text: '· ' + tags.join(' · '), title: tags.join(', ') }) : null,
               ]),
             ]),
             h('button', {
@@ -1273,6 +1527,65 @@
         h('button', { type: 'button', className: 'lib-help', text: 'Klávesové zkratky', onclick: () => helpDialog() }),
       ]),
     );
+    if (keep) {
+      const el = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + keep + '"]'));
+      if (el) el.focus();
+      else if (keep.startsWith('chip:') || keep === 'filter-clear' || keep === 'filter-cancel') {
+        const t = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="filter-toggle"]'));
+        if (t) t.focus();
+      }
+    }
+  }
+
+  /**
+   * Filtr knihovny podle štítků (UX štítků 4.2): rozbalovací tlačítko, přepínací čipy s počtem písní,
+   * které by zůstaly, a „3 z 14 písní [Zrušit]“, dokud je filtr zapnutý.
+   * @param {ReturnType<typeof LC.tagui.filter>} filt
+   */
+  function renderTagFilter(filt) {
+    const names = filt.chips.filter((c) => c.on).map((c) => c.tag);
+    const label = filt.active ? 'Filtr: ' + names.join(', ') : 'Filtr podle štítků';
+    return h('div', { className: 'tag-filter' + (tagFilter.open ? ' open' : '') }, [
+      h('button', {
+        type: 'button', className: 'filter-toggle', 'aria-expanded': String(tagFilter.open), 'aria-controls': 'filter-chips',
+        dataset: { lfocus: 'filter-toggle' }, title: filt.active ? label : '',
+        onclick: () => {
+          tagFilter.open = !tagFilter.open;
+          renderLibrary();
+        },
+      }, [h('span', { className: 'filter-label', text: label }), h('span', { className: 'filter-arrow', text: tagFilter.open ? ' ▴' : ' ▾', 'aria-hidden': 'true' })]),
+      tagFilter.open ? h('div', { className: 'filter-chips', id: 'filter-chips', role: 'group', 'aria-label': 'Štítky ve filtru' }, filt.chips.map((c) => {
+        const off = !c.on && c.n === 0;
+        return h('button', {
+          type: 'button', className: 'filter-chip' + (c.on ? ' on' : ''), 'aria-pressed': String(c.on), 'aria-disabled': off ? 'true' : false,
+          'aria-label': c.tag + ', ' + (c.on ? 'zobrazeno ' : 'zůstane ') + T.count(c.n, ['píseň', 'písně', 'písní']),
+          title: c.tag, dataset: { lfocus: 'chip:' + c.key },
+          onclick: () => {
+            if (off) return;
+            setFilter(c.on ? tagFilter.sel.filter((k) => k !== c.key) : tagFilter.sel.concat(c.key));
+          },
+        }, [
+          c.on ? h('span', { className: 'filter-check', text: '✓ ', 'aria-hidden': 'true' }) : null,
+          h('span', { className: 'filter-name', text: LC.tagui.short(c.tag) }),
+          h('span', { className: 'filter-n', text: ' ' + c.n, 'aria-hidden': 'true' }),
+        ]);
+      })) : null,
+      filt.active ? h('p', { className: 'filter-count' }, [
+        h('span', { text: filt.hits.size + ' z ' + T.count(library.length, ['písně', 'písní', 'písní']) }),
+        h('button', { type: 'button', className: 'filter-cancel linklike', text: 'Zrušit', dataset: { lfocus: 'filter-cancel' }, onclick: () => setFilter([]) }),
+      ]) : null,
+    ]);
+  }
+
+  /** Nastaví filtr a oznámí výsledek čtečce (UX štítků 7). @param {string[]} sel */
+  function setFilter(sel) {
+    tagFilter.sel = sel;
+    renderLibrary();
+    if (!tagFilter.sel.length) announce('Filtr zrušen, zobrazeny všechny písně.');
+    else {
+      const n = $('library').querySelector('.filter-count span');
+      if (n) announce('Zobrazeno ' + n.textContent + '.');
+    }
   }
 
   /** Ukázková píseň (vlastní fiktivní text s variantami a kombinacemi) jako nová píseň v knihovně. */
@@ -1316,13 +1629,14 @@
       ]),
       h('p', { className: 'hint', text: mac ? 'Na Windows a Linuxu Ctrl místo ⌘ a Alt místo ⌥.' : 'Na Macu ⌘ místo Ctrl a ⌥ místo Alt.' }),
       // Slib „nic neposíláme“ s jedinou výjimkou (UX Rýmy kap. 7).
+      h('p', { className: 'hint help-tags', text: 'Štítky: + Štítek nad textem písně v Psaní. Enter nebo čárka štítek přidá, ↑ ↓ vybere návrh, Tab ho převezme do pole, Esc pole zavře. V knihovně je filtr podle štítků (víc štítků = písně se všemi).' }),
       h('p', { className: 'hint help-privacy', text: 'lyricon nic neposílá na žádný server (kromě tvého GitHubu, když ho připojíš). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
     ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
   }
 
   async function refreshLibrary() {
     const lib = await store.library();
-    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o }));
+    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) }));
     renderLibrary();
   }
 
@@ -1330,7 +1644,7 @@
   function noteSaved() {
     const s = song();
     if (!dirty) return;
-    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o };
+    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) };
     const i = library.findIndex((x) => x.id === s.id);
     if (i >= 0) library[i] = entry;
     else library.push(entry);
@@ -1372,6 +1686,9 @@
     noteMine = new Set();
     songPanel = false;
     aiLines = new Map();
+    aiTags = new Set();
+    tagField = null;
+    flashTag = null;
     rhymeSel = null;
     toast.hide();
   }
@@ -1624,6 +1941,7 @@
     dirty = true;
     persistLater();
     const lines = diffLines(before, next);
+    for (const k of LC.tagui.addedKeys(LC.tags.of(before), LC.tags.of(next))) aiTags.add(k);
     const t = Date.now();
     for (const lid of lines) aiLines.set(lid, { at: t, sig: lineSig(next, lid) });
     const d = marks(next);
@@ -1662,7 +1980,7 @@
    */
   function describeAi(type, a, b, open) {
     const same = (/** @type {string} */ t) => ({ bar: t, list: t });
-    if (type === 'tags') return same('AI změnila štítky písně ' + quoted(b.t) + '.');
+    if (type === 'tags') return same(LC.tagui.aiText(LC.tags.of(a), LC.tags.of(b), b.t));
     const lines = diffLines(a, b);
     if (a.t !== b.t && LC.canon.contentKey(a) === LC.canon.contentKey(b)) return same('AI přejmenovala ' + quoted(a.t) + ' na ' + quoted(b.t) + '.');
     const whole = 'AI upravila ' + quoted(b.t) + '.';
@@ -1808,6 +2126,8 @@
     const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + key + '"]'));
     if (!el) return;
     el.focus();
+    // Tlačítka (štítky) kurzor nemají.
+    if (typeof el.setSelectionRange !== 'function') return;
     const p = pos === undefined ? el.value.length : Math.min(pos, el.value.length);
     el.setSelectionRange(p, p);
   }

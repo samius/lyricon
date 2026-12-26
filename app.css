@@ -810,3 +810,64 @@ body.marking .layout { padding-bottom: 96px; }
   .rhyme-link { display: block; min-height: 44px; line-height: 44px; }
   .ai-dialog { max-width: none; }
 }
+
+/* ---------- štítky písně (UX štítků kap. 2–4, 7) ---------- */
+.tags-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; padding-left: 4px; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tag-list:empty { display: none; }
+.tag-chip { display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 0 0 10px; border-radius: 12px; background: var(--mint); color: var(--main); font-size: 13px; line-height: 1; }
+.tag-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-ai { margin-right: 4px; font-size: 12px; }
+.tag-x { position: relative; min-height: 24px; min-width: 26px; padding: 0 6px; border: 0; border-radius: 12px; background: transparent; color: var(--main); font-size: 16px; line-height: 1; }
+.tag-x:hover { background: rgba(24, 92, 83, 0.12); }
+.tag-chip.flash { animation: tag-flash 1s ease-out; }
+@keyframes tag-flash { 0%, 40% { background: var(--focus); color: #fff; } 100% { background: var(--mint); color: var(--main); } }
+@media (prefers-reduced-motion: reduce) { .tag-chip.flash { animation: none; } }
+.tag-add { min-height: 24px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+.tag-add:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tag-max { color: var(--muted); font-size: 12px; }
+.tag-combo { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.tag-input { width: 16em; max-width: 100%; height: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 14px; }
+.tag-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag-options { position: absolute; left: 0; top: calc(100% + 4px); z-index: 12; min-width: 16em; max-height: 268px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
+.tag-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
+.tag-option[aria-selected="true"], .tag-option:hover { background: var(--mint); }
+.tag-option + .tag-option.create { border-top: 1px solid var(--line); }
+.tag-option.create { color: var(--main); }
+.tag-option-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-option-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* knihovna: štítky šedě za datem, filtr pod tlačítky */
+.song-meta { max-width: 100%; min-width: 0; }
+.song-meta > * { flex: none; white-space: nowrap; }
+.song-meta > .song-tags { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 19px; }
+.song-outside { font-size: 12px; font-style: italic; line-height: 19px; }
+.tag-filter { margin: 0 0 8px; }
+.filter-toggle { display: flex; width: 100%; padding: 4px 8px; border: 0; background: transparent; color: var(--main); text-align: left; font-size: 14px; }
+.filter-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-arrow { flex: none; white-space: pre; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 204px; overflow-y: auto; padding: 4px 4px; }
+.filter-chip { min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font-size: 13px; white-space: nowrap; }
+.filter-chip.on { background: var(--main); border-color: var(--main); color: #fff; font-weight: 600; }
+.filter-chip[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.filter-chip[aria-disabled="true"]:hover { border-color: var(--line); }
+.filter-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.filter-chip.on .filter-n { color: #fff; }
+.filter-count { display: flex; align-items: center; gap: 8px; margin: 4px 8px; color: var(--muted); font-size: 13px; }
+.filter-empty { margin: 4px 8px 8px; }
+.filter-empty p { margin: 0 0 6px; }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .tags-row { gap: 8px; padding-left: 0; }
+  .tag-list { gap: 8px; }
+  .tag-chip { height: 32px; padding-left: 12px; border-radius: 16px; font-size: 14px; }
+  .tag-x { min-height: 32px; min-width: 32px; border-radius: 16px; }
+  /* dotyková plocha × 44×44 px přesahuje čip (UX štítků 2.2) */
+  .tag-x::before { content: ""; position: absolute; inset: -6px; }
+  .tag-add, .tag-max { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; }
+  .tag-combo { display: flex; flex-wrap: wrap; flex-basis: 100%; }
+  .tag-input { flex: 1; width: auto; height: 44px; font-size: 16px; }
+  .tag-options { position: static; flex-basis: 100%; min-width: 0; max-height: 228px; box-shadow: none; }
+  .tag-option { min-height: 44px; font-size: 16px; }
+  .filter-toggle, .filter-cancel, .filter-clear { min-height: 44px; }
+  .filter-chip { min-height: 44px; padding: 2px 14px; border-radius: 22px; font-size: 14px; }
+  .filter-chips { max-height: 300px; gap: 8px; }
+}

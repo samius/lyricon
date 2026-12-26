@@ -78,7 +78,7 @@
     const C = env.connector;
     /** @type {Change[]} */
     let changes = [];
-    /** Nedávné změny (pro souhrnnou lištu). @type {{ id: string, at: number }[]} */
+    /** Nedávné změny (pro souhrnnou lištu). @type {{ id: string, at: number, ch: Change }[]} */
     let burst = [];
     /** Běžící zápisy AI (ukazatel „AI upravuje…“ až po 300 ms). */
     let writing = 0;
@@ -101,9 +101,18 @@
       changes.unshift(ch);
       if (changes.length > MAX_CHANGES) changes = changes.slice(0, MAX_CHANGES);
       const t = ch.at;
-      burst = burst.filter((b) => t - b.at < BURST_MS).concat({ id: ch.id, at: t });
+      burst = burst.filter((b) => t - b.at < BURST_MS).concat({ id: ch.id, at: t, ch });
       const songs = new Set(burst.map((b) => b.id));
-      if (songs.size > 1) env.toast('AI upravila ' + T.count(songs.size, ['píseň', 'písně', 'písní']) + '.', [{ label: 'Zobrazit', run: () => openDialog() }]);
+      if (songs.size > 1 && burst.every((b) => b.ch.kind === 'tags')) {
+        // Štítky víc písní najednou (UX štítků kap. 6): souhrn s Vrátit všech těchto změn.
+        const group = burst.map((b) => b.ch);
+        env.toast('AI změnila štítky u ' + T.count(songs.size, ['písně', 'písní', 'písní']) + '.', [
+          { label: 'Zobrazit', run: () => openDialog() },
+          { label: 'Vrátit', run: () => {
+            for (const c of group.slice().reverse()) if (c.revert && (!c.canRevert || c.canRevert())) c.revert();
+          } },
+        ]);
+      } else if (songs.size > 1) env.toast('AI upravila ' + T.count(songs.size, ['píseň', 'písně', 'písní']) + '.', [{ label: 'Zobrazit', run: () => openDialog() }]);
       else env.toast(ch.text, actions);
       if (repaintDialog) repaintDialog();
     }

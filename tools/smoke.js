@@ -44,6 +44,8 @@
 // 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp (tools/smoke-ai.js): párování, úpravy od AI
 //     (pauza psaní, ✦, Zpět, stale, jiná píseň, jiná karta), potvrzení smazání, obnovení stránky, jiná karta,
 //     odpojení, konec klienta, Rýmy (odkaz, výběr, Alt+R), telefon, file://. Jen sekce 20: SMOKE_ONLY=20.
+// 21. Štítky v UI (tools/smoke-tags.js): řádek štítků a našeptávač, odebrání s Vrátit, knihovna a filtr,
+//     Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon, lišty od AI. Jen sekce 21: SMOKE_ONLY=21.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -300,6 +302,10 @@ async function main() {
     }
     if (process.env.SMOKE_ONLY === '20') {
       await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+      return;
+    }
+    if (process.env.SMOKE_ONLY === '21') {
+      await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
       return;
     }
     // ---------- 0. statický server nic mimo repo neobslouží ----------
@@ -1862,7 +1868,7 @@ async function main() {
       await shot(m, 'd22-poznamky-inicialy');
       const oldUrl = await shareUrl(m);
       check('Sdílet: upozornění podle UX (i s iniciálami) a „Odkaz není šifrovaný.“, délka odkazu',
-        /Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace a poznámky \(i s iniciálami\)\. Odkaz není šifrovaný\./.test(await m.textContent('.share-warn')) &&
+        /Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky \(i s iniciálami\) a štítky\. Odkaz není šifrovaný\./.test(await m.textContent('.share-warn')) &&
         (await m.textContent('.share-len')).replace(/\u00a0/g, ' ') === `Odkaz má ${String(oldUrl.length).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} znaků.` &&
         !(await m.$('.share-long')) && (await m.isVisible('.share-file.linklike')) && (await m.isVisible('.share-txt button')));
       await shot(m, 'd23-sdilet');
@@ -2723,6 +2729,8 @@ async function main() {
     await require('./smoke-github.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 20. v1.2 krok 3: připojení AI se skutečným mostem lyricon-mcp, Rýmy ----------
     await require('./smoke-ai.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 21. štítky v UI ----------
+    await require('./smoke-tags.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
   } catch (e) {
     await dumpFailure(e);
     failures++;
