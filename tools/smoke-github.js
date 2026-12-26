@@ -234,9 +234,11 @@ module.exports = async function smokeGithub(t) {
     await closeDialog(a);
     const footA = await a.evaluate(`(() => { const f = document.querySelector('#library .lib-foot'); return { title: f.querySelector('.lib-storage-title').textContent, icon: !!f.querySelector('.lib-storage svg.ico-cloud, .lib-storage svg.ico-cloudok'), sync: f.querySelector('.lib-sync') && f.querySelector('.lib-sync').textContent }; })()`);
     check('patička knihovny: „☁ GitHub · uloženo dnes …“ + Synchronizovat teď', /^GitHub · uloženo dnes \d+:\d\d$/.test(footA.title) && footA.icon && footA.sync === 'Synchronizovat teď', JSON.stringify(footA));
-    const footBox = await a.evaluate(`(() => { const t = document.querySelector('#library .lib-storage-title').getBoundingClientRect(); const b = document.querySelector('#library .lib-sync'); const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { gap: Math.round(r.top - t.bottom), bg: cs.backgroundColor, h: Math.round(r.height) }; })()`);
+    // Mezera nesmí záviset na délce času v titulku: „dnes 0:18“ se vejde na řádek, „dnes 23:58“ se zalomí (dřív 20 vs. 14 px podle hodiny).
+    const footBox = await a.evaluate(`(() => { const el = document.querySelector('#library .lib-storage-title'); const b = document.querySelector('#library .lib-sync'); const orig = el.textContent; const gaps = {}; for (const txt of [orig, 'GitHub · uloženo dnes 0:18', 'GitHub · uloženo dnes 23:58']) { el.textContent = txt; gaps[txt] = { lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), gap: Math.round(b.getBoundingClientRect().top - el.getBoundingClientRect().bottom) }; } el.textContent = orig; const cs = getComputedStyle(b); return { gaps, bg: cs.backgroundColor, h: Math.round(b.getBoundingClientRect().height) }; })()`);
     // Redesign: malé šedé tlačítko (--fill) místo rámečku.
-    check('patička: Synchronizovat teď hned pod řádkem GitHubu (mezera ≤ 16 px) jako malé šedé tlačítko', footBox.gap <= 16 && footBox.bg === 'rgba(20, 27, 61, 0.07)' && footBox.h >= 28, JSON.stringify(footBox));
+    check('patička: Synchronizovat teď hned pod řádkem GitHubu (mezera ≤ 16 px při titulku na 1 i 2 řádky) jako malé šedé tlačítko',
+      Object.values(footBox.gaps).every((g) => g.gap <= 16) && new Set(Object.values(footBox.gaps).map((g) => g.lines)).size === 2 && footBox.bg === 'rgba(20, 27, 61, 0.07)' && footBox.h >= 28, JSON.stringify(footBox));
     await shot(a, 'g07-paticka');
 
     // ---------- B: druhé zařízení – sloučení, úpravy, souběh, smazání ----------
