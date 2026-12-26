@@ -1237,8 +1237,10 @@
       const k = LC.tags.key(t);
       const shownTag = LC.tagui.display(t, lib);
       return h('li', { className: 'tag-chip' + (aiTags.has(k) ? ' ai' : '') + (flashTag === k ? ' flash' : ''), dataset: { tag: k } }, [
-        aiTags.has(k) ? h('span', { className: 'tag-ai', text: '✦', title: 'Přidala AI', 'aria-label': 'přidala AI' }) : null,
+        aiTags.has(k) ? h('span', { className: 'tag-ai', text: '✦', title: 'Přidala AI', 'aria-hidden': 'true' }) : null,
         h('span', { className: 'tag-text', text: shownTag }),
+        // ✦ čtečka nepřečte (aria-label na span ignoruje): skrytý text (UX kontrola štítků 3).
+        aiTags.has(k) ? h('span', { className: 'sr-only', text: ', přidala AI' }) : null,
         h('button', {
           type: 'button', className: 'tag-x', text: '×', 'aria-label': 'Odebrat štítek ' + shownTag, title: 'Odebrat štítek',
           dataset: { focus: 'tagx:' + k }, onclick: () => removeTag(i),
@@ -1468,8 +1470,8 @@
         h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
         h('button', { type: 'button', className: 'filter-clear', text: 'Zrušit filtr', dataset: { lfocus: 'filter-clear' }, onclick: () => setFilter([]) }),
       ])] : []),
-      items.length
-        ? h('ul', { className: 'songs' }, items.map((x) => {
+      ...(items.length
+        ? [h('ul', { className: 'songs' }, items.map((x) => {
           const isCur = x.id === cur.id;
           const t = isCur ? T.songTitle(cur) : x.t.trim() || 'Bez názvu';
           const date = T.libraryDate(isCur ? cur.u : x.u);
@@ -1500,11 +1502,12 @@
               ], 'Píseň'),
             }),
           ]);
-        }))
-        : h('div', { className: 'lib-empty' }, [
+        }))]
+        // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru (UX kontrola štítků 1).
+        : filt.active ? [] : [h('div', { className: 'lib-empty' }, [
           h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
           h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', onclick: () => void openDemo() }),
-        ]),
+        ])]),
       h('div', { className: 'lib-foot' }, [
         h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
           h('span', { className: 'lib-storage-title', text: foot ? foot.title : '☁ Úložiště a záloha' }),
@@ -1528,7 +1531,7 @@
       ]),
     );
     if (keep) {
-      const el = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + keep + '"]'));
+      const el = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape(keep) + '"]'));
       if (el) el.focus();
       else if (keep.startsWith('chip:') || keep === 'filter-clear' || keep === 'filter-cancel') {
         const t = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="filter-toggle"]'));
@@ -2114,7 +2117,7 @@
   /** @param {{ key: string, start: number | null, end: number | null } | null} f */
   function restoreFocus(f) {
     if (!f) return;
-    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + f.key + '"]'));
+    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + CSS.escape(f.key) + '"]'));
     if (!el) return;
     el.focus({ preventScroll: true });
     // Tlačítka (Oblíbené) kurzor nemají: selectionStart je undefined.
@@ -2123,7 +2126,7 @@
 
   /** @param {string} key @param {number} [pos] kurzor (výchozí konec) */
   function focusKey(key, pos) {
-    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + key + '"]'));
+    const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + CSS.escape(key) + '"]'));
     if (!el) return;
     el.focus();
     // Tlačítka (štítky) kurzor nemají.
@@ -2955,7 +2958,11 @@
   function setView(w, lid) {
     if (view() === w && !lid) return;
     closeSheet();
-    if (view() !== w) openCombo = null;
+    if (view() !== w) {
+      openCombo = null;
+      // Rozepsané pole štítku se po návratu do Psaní neotevře znovu (UX kontrola štítků 2).
+      tagField = null;
+    }
     history.seal();
     setUi(lid ? { w, s: lid } : { w });
     render();
@@ -3750,10 +3757,15 @@
     if (aiConnector.hasSaved) void aiConnector.resumeAll();
     // WebMCP (tech v1.2 kap. 1.1): jen když prohlížeč nabízí navigator.modelContext; tytéž akce jako
     // most, volané napřímo v této kartě (lišty, ✦, potvrzení smazání jako u AI přes most).
-    LC.webmcp.register({
-      modelContext: /** @type {any} */ (navigator).modelContext,
-      call: (name, input) => LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => ai.confirmDelete(req) }, name, input),
-    });
+    // Chyba adaptéru (nečekané API prohlížeče) nesmí zastavit start aplikace (review štítků D1).
+    try {
+      LC.webmcp.register({
+        modelContext: /** @type {any} */ (navigator).modelContext,
+        call: (name, input) => LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => ai.confirmDelete(req) }, name, input),
+      });
+    } catch {
+      /* WebMCP v této kartě nebude; most i aplikace fungují dál (do konzole nic – lint) */
+    }
     document.documentElement.dataset.ready = '1';
   }
 

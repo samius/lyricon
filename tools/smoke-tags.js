@@ -155,6 +155,37 @@ module.exports = async function smokeTags(t) {
     check('odebrání posledního čipu: fokus na + Štítek', (await focused(page)) === 'tags:add' && (await tags(page)).length === 9);
     await page.keyboard.press('Control+z');
     check('odebrání = jeden krok Ctrl+Z', (await tags(page)).length === 10);
+    // Štítky s " a \ (review štítků B1): klíč fokusu se v selektoru escapuje, fokus se neztratí.
+    const errsBefore = errors.length;
+    await page.evaluate((g) => lyriconDebug.act({ type: 'setTags', tags: g }), ['před', 'a"b', 'c\\d']);
+    await page.focus('#editor .tag-chip:nth-child(1) .tag-x');
+    await page.keyboard.press('Enter');
+    await waitFor(page, `(lyriconDebug.song().g || []).length === 2`);
+    const q1 = await focused(page);
+    await page.keyboard.press('Enter');
+    await waitFor(page, `(lyriconDebug.song().g || []).length === 1`);
+    const q2 = await focused(page);
+    await page.keyboard.press('Control+z');
+    await waitFor(page, `(lyriconDebug.song().g || []).length === 2`);
+    check('štítky s " a \\: odebrání sousedního čipu dá fokus na další čip, Ctrl+Z vrátí, bez chyby stránky',
+      q1 === 'tagx:a"b' && q2 === 'tagx:c\\d' && JSON.stringify(await tags(page)) === JSON.stringify(['a"b', 'c\\d']) && errors.length === errsBefore, JSON.stringify([q1, q2, errors.slice(errsBefore)]));
+    await page.click('#library .filter-toggle');
+    await page.locator('#library .filter-chip', { hasText: 'a"b' }).click();
+    await waitFor(page, `!!document.querySelector('#library .filter-count')`);
+    const q3 = await focused(page);
+    await page.locator('#library .filter-chip', { hasText: 'c\\d' }).click();
+    await waitFor(page, `document.querySelectorAll('#library .filter-chip.on').length === 2`);
+    const q4 = await focused(page);
+    check('filtr se štítky s " a \\: fokus zůstane na čipu filtru, bez chyby stránky', q3 === 'chip:a"b' && q4 === 'chip:c\\d' && errors.length === errsBefore, JSON.stringify([q3, q4, errors.slice(errsBefore)]));
+    await page.click('#library .filter-count button');
+    await page.click('#library .filter-toggle');
+    // Pole štítku se po přepnutí na Čtení a zpět znovu neotevře (UX kontrola štítků 2).
+    await page.click('#editor .tag-add');
+    await waitFor(page, `document.activeElement && document.activeElement.id === 'tag-input'`);
+    await page.keyboard.type('roz');
+    await page.click('.top [data-view="r"]');
+    await page.click('.top [data-view="e"]');
+    check('přepnutí na Čtení a zpět: pole štítku zavřené, místo něj + Štítek', !(await page.$('#tag-input')) && !!(await page.$('#editor .tag-add')));
     // Zpátky na 2 štítky (Dejavu, rozepsáno-like) pro filtr: nechat nápad, Dejavu, hotovo.
     await page.evaluate(`lyriconDebug.act({ type: 'setTags', tags: ['nápad', 'Dejavu', 'hotovo'] })`);
     await page.evaluate('lyriconDebug.flush()');
@@ -210,6 +241,7 @@ module.exports = async function smokeTags(t) {
     await waitFor(page, `!!document.querySelector('#library .filter-empty')`);
     const none = await page.evaluate(`({ text: document.querySelector('#library .filter-empty').textContent, songs: document.querySelectorAll('#library .song').length })`);
     check('filtr nic nenajde: „Žádná píseň nemá všechny vybrané štítky.“ [Zrušit filtr]', none.text === 'Žádná píseň nemá všechny vybrané štítky.Zrušit filtr' && none.songs === 0, JSON.stringify(none));
+    check('filtr nic nenajde: bez stavu prázdné knihovny (Tady budou tvoje písně / ukázková píseň)', !(await page.$('#library .lib-empty')) && !(await page.$('#library .demo-song')));
     await shot(page, 't07-filtr-prazdny');
     await page.click('#library .filter-clear');
     check('Zrušit filtr: všechny písně, bez „N z M“', (await page.$$('#library .song')).length === 5 && !(await page.$('#library .filter-count')) && (await page.textContent('#library .filter-toggle')) === 'Filtr podle štítků ▾');
@@ -332,9 +364,9 @@ module.exports = async function smokeTags(t) {
     const zid = await a.evaluate('lyriconDebug.song().id');
     const r1 = await tool('lyricon_set_tags', { id: zid, add: ['HOTOVO'] });
     await waitToast(a, /^AI přidala štítek „HOTOVO“ k „Zimní“\.$/);
-    const aiChip = await a.evaluate(`(() => { const c = document.querySelector('#editor .tag-chip.ai'); return c ? { text: c.textContent, mark: c.querySelector('.tag-ai').textContent } : null; })()`);
+    const aiChip = await a.evaluate(`(() => { const c = document.querySelector('#editor .tag-chip.ai'); return c ? { text: c.textContent, mark: c.querySelector('.tag-ai').textContent, hidden: c.querySelector('.tag-ai').getAttribute('aria-hidden'), sr: (c.querySelector('.sr-only') || {}).textContent } : null; })()`);
     check('AI: štítek otevřené písně → lišta „AI přidala štítek „HOTOVO“ k „Zimní“.“ s Vrátit, čip s ✦',
-      !r1.isError && !!aiChip && aiChip.mark === '✦' && /HOTOVO/.test(aiChip.text) && (await a.evaluate(`[...document.querySelectorAll('#toast button')].map((b) => b.textContent).join()`)) === 'Vrátit', JSON.stringify([r1.text.slice(0, 120), aiChip]));
+      !r1.isError && !!aiChip && aiChip.mark === '✦' && aiChip.hidden === 'true' && aiChip.sr === ', přidala AI' && /HOTOVO/.test(aiChip.text) && (await a.evaluate(`[...document.querySelectorAll('#toast button')].map((b) => b.textContent).join()`)) === 'Vrátit', JSON.stringify([r1.text.slice(0, 120), aiChip]));
     await shot(a, 't11-ai-stitek');
     await a.click('#toast button');
     await waitFor(a, `(lyriconDebug.song().g || []).length === 0`);
@@ -378,6 +410,16 @@ module.exports = async function smokeTags(t) {
     await waitToast(w, /^AI vytvořila píseň „Zimní“\.$/);
     check('WebMCP: execute volá akci v kartě (píseň v knihovně se štítkem, lišta jako od AI)', !wr.isError && (await libRows(w)).some((x) => /^Zimní \| .*· setlist$/.test(x)), JSON.stringify(wr).slice(0, 160));
     check('WebMCP: bez chyb konzole', errW.length === 0, errW.join(' | '));
+    // Rozbité navigator.modelContext (registerTool hází): start aplikace doběhne (review štítků D1).
+    const ctxW2 = await newContext();
+    await ctxW2.addInitScript(() => {
+      Object.defineProperty(navigator, 'modelContext', { configurable: true, value: { registerTool: () => { throw new Error('rozbité WebMCP'); }, provideContext: () => { throw new Error('rozbité WebMCP'); } } });
+    });
+    const { page: w2, errors: errW2 } = await open(ctxW2, base);
+    await w2.click('#editor .line .text');
+    await w2.keyboard.type('Pořád to jde');
+    check('WebMCP hází při registraci: aplikace nastartuje (data-ready), jde psát, bez chyby stránky',
+      (await w2.evaluate('lyriconDebug.song().r')) !== undefined && /Pořád to jde/.test(await w2.evaluate('document.querySelector("#editor .line .text").value')) && errW2.length === 0, errW2.join(' | '));
   } finally {
     for (const br of bridges) {
       try {
