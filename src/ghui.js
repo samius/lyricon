@@ -454,6 +454,15 @@
       return null;
     }
 
+    /**
+     * Přihlášení vypršelo / vlastní token nefunguje: Synchronizovat teď projít nemůže, „uloženo“ bez ✓
+     * (kontrola přihlášení D2).
+     */
+    function authBroken() {
+      const code = currentError(true) && last && last.error ? last.error.code : '';
+      return code === 'gh-login-expired' || code === 'gh-auth';
+    }
+
     /** Odpojeno od internetu, nebo GitHub krátce neodpovídá (= jako offline). */
     function isOffline() {
       if (!deps.online()) return true;
@@ -1703,18 +1712,23 @@
         const c = /** @type {GhConfig} */ (cfg);
         const n = deps.songCount();
         const when = c.at ? LC.text.libraryDate(c.at) : '';
-        const head = syncVisible ? (progress ? loadingText() : 'Synchronizuji…')
-          : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
-            : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
         // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
         const err = currentError(true);
+        // Přihlášení vypršelo / token nefunguje: bez ✓ a bez Synchronizovat teď, které projít nemůže
+        // (kontrola přihlášení D2; rámeček s Přihlásit znovu / Vyměnit token nahrazuje „uloženo“).
+        const authBad = authBroken();
+        const head = syncVisible ? (progress ? loadingText() : 'Synchronizuji…')
+          : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
+            : authBad ? (when ? '☁ Naposledy uloženo v GitHubu ' + when : '☁ Zatím nesynchronizováno')
+              : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
         const broken = last && !last.error && last.broken.length ? brokenText(last.broken) : '';
         return [
           h('div', { className: 'gh-state' }, [
             h('p', { className: 'gh-when', text: head }),
             h('button', {
               type: 'button', className: 'gh-sync', text: syncVisible ? 'Synchronizuji…' : 'Synchronizovat teď',
-              disabled: syncVisible || !deps.online(), title: deps.online() ? '' : 'Jsi offline',
+              disabled: syncVisible || !deps.online() || authBad,
+              title: !deps.online() ? 'Jsi offline' : authBad ? (c.via === 'app' ? 'Nejdřív se přihlas znovu' : 'Nejdřív vyměň token') : '',
               onclick: () => void syncNow(),
             }),
           ]),
@@ -1808,7 +1822,8 @@
         return [
           lead,
           loginNotice(),
-          loginButton(),
+          // Služba přihlášení nejde: jen Zkusit znovu v rámečku, ne ještě stejné hlavní tlačítko (D3).
+          flow.notice === 'server' ? null : loginButton(),
           off ? h('p', { className: 'muted gh-offline-note', text: 'Jsi offline. Přihlásit půjde po připojení k internetu.' }) : null,
           h('p', { className: 'gh-create-row' }, [document.createTextNode('Nemáš repo? '), createLink()]),
           h('p', { className: 'muted gh-trust-short' }, [document.createTextNode(SHORT_T1), h('br'), document.createTextNode(SHORT_T2)]),
@@ -1853,7 +1868,8 @@
         else if (view === 'connected' && cfg) body = connectedView();
         else body = startView();
         const lead = !cfg && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
-        const back = sub() && view !== 'result' && view !== 'login' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
+        // Potvrzovací dialog odhlášení / odpojení má jen Zrušit, bez ‹ Zpět (kontrola přihlášení D6).
+        const back = sub() && view !== 'result' && view !== 'login' && view !== 'disconnect' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
         const heading = view === 'connected' || view === 'result' || sub() ? null : h('h3', { text: 'Uložit do GitHubu' });
         sec.replaceChildren(...[back, lead, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
         if (focus) {
@@ -1899,6 +1915,8 @@
             : transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.'
               : waitingN > 0 ? count(waitingN, ['změna čeká', 'změny čekají', 'změn čeká']) + ' na připojení' : 'Offline',
           error: !!(err && err.warn),
+          /** Synchronizovat teď nemá smysl (přihlášení vypršelo / token nefunguje, D2). */
+          authBad: authBroken(),
         };
       },
       /**

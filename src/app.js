@@ -1673,7 +1673,8 @@
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
         foot && cloud ? h('button', {
           type: 'button', className: 'lib-sync', text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
-          disabled: cloud.syncing || navigator.onLine === false, title: navigator.onLine === false ? 'Jsi offline' : '',
+          disabled: cloud.syncing || navigator.onLine === false || foot.authBad,
+          title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení k GitHubu (☁ Úložiště a záloha)' : '',
           onclick: () => void cloud.syncNow(),
         }) : null,
         // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
@@ -3523,7 +3524,9 @@
     const standalone = matchMedia('(display-mode: standalone)').matches;
     // S GitHubem nevadí; bez něj co udělat (UX v1.0 kap. 8, kontrola kroku 1 P1).
     hint.textContent = on ? '' : cloud && cloud.connected() ? 'Nevadí – písně jsou uložené v GitHubu.'
-      : 'Prohlížeč může písně smazat, když dojde místo. ' + (cloud ? 'Připoj GitHub nebo si občas stáhni zálohu knihovny.' : 'Občas si stáhni zálohu knihovny.') +
+      : 'Prohlížeč může písně smazat, když dojde místo. ' + (!cloud ? 'Občas si stáhni zálohu knihovny.'
+        // Kde je přihlášení přes GitHub, vede na něj (kontrola přihlášení D4); file:// a bez konfigurace token.
+        : cloud.loginAvailable() ? 'Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.' : 'Připoj GitHub nebo si občas stáhni zálohu knihovny.') +
         (installable && !standalone ? ' Tip: nainstaluj si lyricon jako aplikaci.' : '');
     hint.classList.toggle('hidden', !!on);
   }
@@ -3597,7 +3600,8 @@
         h('p', { className: 'persist-row' }),
         h('p', { className: 'persist-hint muted hidden' }),
       ]) : null,
-    ], [{ label: 'Zavřít', primary: true }], { className: 'storage-dialog' });
+      // Zavřít sekundární: nesoupeří s Přihlásit přes GitHub (kontrola přihlášení D7).
+    ], [{ label: 'Zavřít' }], { className: 'storage-dialog' });
     // Záloha přetažená do dialogu (UX v1.1 7.2).
     dlg.addEventListener('dragover', (e) => {
       e.preventDefault();

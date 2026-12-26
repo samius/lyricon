@@ -384,9 +384,9 @@ button.danger { background: var(--err); border-color: var(--err); color: #fff; f
 /* Přihlášení přes GitHub (v1.1 kroky 5–6, UX v2.0 kap. 3). */
 button.gh-login { min-height: 40px; padding: 6px 16px; }
 button.gh-login:disabled { opacity: 0.75; cursor: progress; }
-.gh-trust { margin: 8px 0; font-size: 14px; }
-.gh-trust summary { padding: 4px 0; color: var(--main); cursor: pointer; }
-.storage-dialog .gh-trust p { margin: 4px 0; }
+.gh-trust, .gh-pat { margin: 8px 0; font-size: 14px; }
+.gh-trust summary, .gh-pat summary { padding: 4px 0; color: var(--main); cursor: pointer; }
+.storage-dialog .gh-trust p, .storage-dialog .gh-pat p { margin: 4px 0; }
 .gh-spin::before { content: ''; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 8px; vertical-align: -0.1em; border: 2px solid var(--line); border-top-color: var(--main); border-radius: 50%; animation: gh-spin 0.9s linear infinite; }
 @keyframes gh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gh-spin::before { animation: none; } }
@@ -411,10 +411,10 @@ button.gh-login:disabled { opacity: 0.75; cursor: progress; }
   button.gh-login, button.gh-install, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
   .gh-repos { max-height: none; }
   .gh-repos .gh-repo-opt { min-height: 44px; }
-  .gh-guide summary, .gh-adv summary, .gh-trust summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+  .gh-guide summary, .gh-adv summary, .gh-trust summary, .gh-pat summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
   /* display:flex schová značku <details>: šipka ▸/▾ sem (UX kontrola kroku 3, drobnost 1). */
-  .gh-guide summary::before, .gh-adv summary::before, .gh-trust summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
-  .gh-guide[open] > summary::before, .gh-adv[open] > summary::before, .gh-trust[open] > summary::before { content: '▾'; content: '▾' / ''; }
+  .gh-guide summary::before, .gh-adv summary::before, .gh-trust summary::before, .gh-pat summary::before { content: '▸'; content: '▸' / ''; flex: none; width: 1em; text-align: center; }
+  .gh-guide[open] > summary::before, .gh-adv[open] > summary::before, .gh-trust[open] > summary::before, .gh-pat[open] > summary::before { content: '▾'; content: '▾' / ''; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; flex-direction: column; }
   .storage-dialog[open] { display: flex; }
   .storage-dialog .dialog-buttons { margin-top: auto; padding-top: 16px; }
