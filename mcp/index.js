@@ -120,6 +120,7 @@ process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
 await bridge.listen();
+if (fixedCode) bridge.startPairing(); // e2e: testovací aplikace zadá kód sama, jakmile most naběhne
 // Konec stdin = klient skončil → zavřít port a skončit (tech 2.5).
 await serveStdio(mcp, process.stdin, process.stdout);
 await shutdown(0);

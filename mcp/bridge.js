@@ -555,6 +555,10 @@ export function createBridge(opts) {
     listen,
     close,
     callTool,
+    /** Připraví kód předem (jen e2e s pevným kódem: aplikace se spáruje hned po startu mostu). */
+    startPairing() {
+      return ensureCode().value;
+    },
     /** @param {any} info clientInfo z MCP initialize */
     setClient(info) {
       client = clientName(info);

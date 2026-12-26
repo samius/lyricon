@@ -57,11 +57,10 @@ test('proces: celé párování s falešnou aplikací (pevný kód jen s LYRICON
   const p = spawnBridge(['--port', String(port)], { LYRICON_MCP_TEST: '1', LYRICON_MCP_TEST_CODE: '135790' });
   await p.ready();
   await p.request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'claude-ai' } });
-  const nope = await p.callTool('lyricon_list_songs', {});
-  assert.equal(nope.isError, true);
-  assert.equal(codeFrom(nope.content[0].text), '135790');
+  // S pevným kódem je kód platný hned po startu (aplikace v e2e se spáruje dřív, než AI něco zavolá).
   const app = await fakeApp(port, { onCall: (m) => ({ ok: true, data: { name: m.name, songs: [] } }) });
   assert.equal(app.helloReply.client, 'Claude Desktop');
+  assert.equal(app.helloReply.pairing, true);
   const res = await app.pair('135 790');
   assert.equal(res.type, 'paired');
   const r = await p.callTool('lyricon_list_songs', { limit: 5 });
@@ -79,6 +78,8 @@ test('proces: bez LYRICON_MCP_TEST se pevný kód nepoužije', async () => {
   const port = await freePort();
   const p = spawnBridge(['--port', String(port)], { LYRICON_MCP_TEST_CODE: '135790' });
   await p.ready();
+  const app = await fakeApp(port);
+  assert.equal(app.helloReply.pairing, false, 'bez testovacího režimu žádný kód předem');
   const r = await p.callTool('lyricon_pair', {});
   p.child.stdin.end();
   await p.exited;
