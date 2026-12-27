@@ -372,6 +372,7 @@ test('synchronizace přes falešný GitHub: souběžné přídavky se sloučí (
   const n = fake.commits.length;
   for (const d of [a, b, a]) assert.deepEqual((await d.sync.run()).uploaded, []);
   assert.equal(fake.commits.length, n, 'žádné další zápisy');
+});
 
 test('vlastní zápis zahodí ETag výpisu: smazání jinde, které vrátí složku do stavu výpisu (ABA), se promítne', async () => {
   const fake = setup();
