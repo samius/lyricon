@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { slugFromName, SLUG_RE, appUrl, checkApp } = require('../tools/check-app.js');
 
 const root = path.join(__dirname, '..');
@@ -13,22 +14,37 @@ const { github } = require('../config.js');
 /** Falešný slug testů (test/auth.test.js, test/login-ui.test.js) – smí být jen v test/. */
 const FAKE_SLUG = 'lyricon-test';
 
-/** Textové soubory repa (relativní cesty s „/“), bez závislostí, výstupů a gitu. */
+/** Přípony textových souborů, které test prohledává. */
+const TEXT_RE = /\.(m?js|json|html|css|md|webmanifest|ya?ml|txt|toml)$|(^|\/)_headers$|(^|\/)_routes\.json$/;
+
+/**
+ * Textové soubory repa (relativní cesty s „/“): jen soubory v gitu, takže netrackované výstupy
+ * (out/ z tools/dist.js, .wrangler/, smoke-out/) test neruší. Bez gitu (archiv) projde složky
+ * kromě skrytých a závislostí/výstupů.
+ */
 function repoFiles() {
-  const skip = new Set(['node_modules', '.git', 'dist', 'smoke-out', 'git']);
-  const out = [];
-  const walk = (rel) => {
-    for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-      const p = rel ? rel + '/' + e.name : e.name;
-      if (e.isDirectory()) {
-        if (!skip.has(e.name)) walk(p);
-      } else if (e.isFile() && /\.(m?js|json|html|css|md|webmanifest|ya?ml|txt|toml)$|^_headers$|^_routes\.json$/.test(e.name)) {
-        if (!/package-lock\.json$/.test(p)) out.push(p);
+  let files;
+  try {
+    files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\0')
+      .filter((p) => p && fs.existsSync(path.join(root, p)));
+  } catch {
+    files = undefined;
+  }
+  if (!files || files.length === 0) {
+    const skip = new Set(['node_modules', 'dist', 'smoke-out', 'git', 'out']);
+    files = [];
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+        const p = rel ? rel + '/' + e.name : e.name;
+        if (e.isDirectory()) {
+          if (!skip.has(e.name) && !e.name.startsWith('.')) walk(p);
+        } else if (e.isFile()) files.push(p);
       }
-    }
-  };
-  walk('');
-  return out;
+    };
+    walk('');
+  }
+  return files.filter((p) => TEXT_RE.test(p) && !/package-lock\.json$/.test(p));
 }
 
 test('config.js: appSlug je platný slug a odpovídá názvu appName (jak ho odvodí GitHub)', () => {
