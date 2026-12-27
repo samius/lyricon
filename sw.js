@@ -5,15 +5,17 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = 'e31ae9060bb6';
+const VERSION = 'a5ac037c7a41';
 const FILES = [
   './',
   'app.css',
   'config.js',
+  'favicon.ico',
   'icons/apple-touch-icon.png',
+  'icons/brand/logo-h.webp',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'icons/icon.svg',
+  'icons/maskable-192.png',
   'icons/maskable-512.png',
   'index.html',
   'manifest.webmanifest',
