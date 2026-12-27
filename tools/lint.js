@@ -5,6 +5,7 @@
 // v1.2 krok 3: WebSocket (spojení s mostem lyricon-mcp) jen v aiconnect.js.
 // v1.1 kroky 5+6: fetch i v auth.js (jen /auth/github/* na vlastním původu); přihlašovací služba
 // (server/, functions/) bez console.*.
+// ⋯ jen ve vybraném řádku: LINE_MORE v src/app.js musí být doslova media query bloku s `.line .more` v app.css.
 // v1.2 (tech v1.2 kap. 2.1): v mostu mcp/*.js patří stdout jen MCP – žádné console.* ani
 // process.stdout.write (logy přes process.stderr, odpovědi jen serveStdio v mcp.js).
 'use strict';
@@ -55,6 +56,27 @@ const HTML_RULES = [
   [/(src|href)\s*=\s*["']?(https?:)?\/\//i, 'odkaz na cizí zdroj (CDN)'],
 ];
 
+/**
+ * LINE_MORE (kdy app.js vykreslí ⋯) se musí shodovat s media query, ve kterém app.css ⋯ ukáže a drží pro něj místo.
+ * @param {string} js obsah src/app.js @param {string} css obsah app.css
+ * @returns {{ file: string, line: number, rule: string }[]}
+ */
+function lineMoreQuery(js, css) {
+  const m = js.match(/const LINE_MORE = '([^']*)';/);
+  if (!m) return [{ file: 'src/app.js', line: 1, rule: 'LINE_MORE nenalezena' }];
+  const lines = css.split('\n');
+  let media = null;
+  for (let i = 0; i < lines.length; i++) {
+    const head = lines[i].match(/^@media (.*?)\s*\{\s*$/);
+    if (head) media = head[1];
+    else if (/^\}/.test(lines[i])) media = null;
+    else if (media !== null && /^\s+\.line \.more\s*\{/.test(lines[i])) {
+      return media === m[1] ? [] : [{ file: 'app.css', line: i + 1, rule: `media query „${media}“ ≠ LINE_MORE „${m[1]}“ v src/app.js` }];
+    }
+  }
+  return [{ file: 'app.css', line: 1, rule: 'pravidlo .line .more v @media pro LINE_MORE nenalezeno' }];
+}
+
 /** @returns {{ file: string, line: number, rule: string }[]} */
 function check() {
   const problems = [];
@@ -87,14 +109,15 @@ function check() {
     }
   };
   walk(path.join(root, 'functions'));
+  problems.push(...lineMoreQuery(fs.readFileSync(path.join(src, 'app.js'), 'utf8'), fs.readFileSync(path.join(root, 'app.css'), 'utf8')));
   return problems;
 }
 
 if (require.main === module) {
   const problems = check();
-  for (const p of problems) console.error(`${p.file}:${p.line}: zakázané ${p.rule}`);
+  for (const p of problems) console.error(`${p.file}:${p.line}: ${/^(media|LINE_MORE|pravidlo)/.test(p.rule) ? '' : 'zakázané '}${p.rule}`);
   if (problems.length) process.exit(1);
   console.log('lint: zakázaná API nenalezena (src/*.js, mcp/*.js, index.html, config.js, server/, functions/)');
 }
 
-module.exports = { check, JS_RULES, HTML_RULES, MCP_RULES, SERVER_RULES, ONLY_IN };
+module.exports = { check, lineMoreQuery, JS_RULES, HTML_RULES, MCP_RULES, SERVER_RULES, ONLY_IN };
