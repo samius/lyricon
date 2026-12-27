@@ -1626,6 +1626,8 @@
 
   /** Podpis zobrazeného obsahu knihovny: stejný = nepřekreslovat (klik by se ztratil). */
   let librarySig = '';
+  /** Fokus z Synchronizovat čeká na Úložišti, dokud je tlačítko zakázané (renderLibrary). */
+  let parkedSync = false;
 
   function renderLibrary() {
     if (renaming) return;
@@ -1644,6 +1646,13 @@
     // Fokus v knihovně přežije překreslení (uložení, synchronizace, AI): každé tlačítko má stálý klíč data-lfocus.
     const fa = /** @type {HTMLElement | null} */ (document.activeElement);
     const keep = fa && $('library').contains(fa) && fa.dataset.lfocus ? fa.dataset.lfocus : null;
+    // Otevřené menu (⋯, Nová píseň) zůstane otevřené u nového tlačítka, nebo se zavře, když tlačítko zmizí.
+    const ma = LC.dom.menuAnchor();
+    const menuKey = ma && $('library').contains(ma) && ma.dataset.lfocus ? ma.dataset.lfocus : null;
+    // Píseň, která zmizí (smazaná tady, od AI nebo synchronizací): fokus na sousední, jinak na Novou píseň.
+    const near = libNeighbors(keep || menuKey);
+    // Fokus čekající na Úložišti, než Synchronizovat přestane být zakázané (parkedSync).
+    const back = keep === 'lib-storage' && parkedSync;
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
@@ -1732,14 +1741,42 @@
         h('button', { type: 'button', className: 'lib-help', dataset: { lfocus: 'lib-help' }, onclick: () => helpDialog() }, [LC.dom.icon('help'), h('span', { text: 'Klávesové zkratky' })]),
       ]),
     );
-    if (keep) {
-      const el = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape(keep) + '"]'));
+    const byKey = (/** @type {string} */ k) => /** @type {HTMLButtonElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape(k) + '"]'));
+    if (menuKey) {
+      const a = byKey(menuKey);
+      if (a) LC.dom.moveMenu(a);
+      else LC.dom.closeMenu();
+    }
+    // Fokus byl v zavřeném menu, jehož tlačítko zmizelo: po odebrání menu je na body.
+    const want = back ? 'lib-sync' : keep || (menuKey && document.activeElement === document.body ? menuKey : null);
+    parkedSync = false;
+    if (want) {
+      const alt = want.startsWith('chip:') || want === 'filter-clear' || want === 'filter-cancel' ? ['filter-toggle']
+        // Zakázané tlačítko fokus nepřijme (během synchronizace, offline).
+        : want === 'lib-sync' ? ['lib-storage'] : near;
+      const el = [want, ...alt].map(byKey).find((x) => x && !x.disabled);
       if (el) el.focus();
-      else if (keep.startsWith('chip:') || keep === 'filter-clear' || keep === 'filter-cancel') {
-        const t = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="filter-toggle"]'));
-        if (t) t.focus();
+      if (el && want === 'lib-sync' && el.dataset.lfocus === 'lib-storage') {
+        // Po synchronizaci zpět na Synchronizovat, jen když uživatel fokus mezitím nepřesunul.
+        parkedSync = true;
+        el.addEventListener('blur', () => {
+          if (el.isConnected) parkedSync = false;
+        });
       }
     }
+  }
+
+  /**
+   * Klíče data-lfocus sousedních písní (další, pak předchozí) a nakonec Nové písně – pro případ,
+   * že píseň s fokusem po překreslení zmizí. Pro jiné klíče prázdné.
+   * @param {string | null} key
+   */
+  function libNeighbors(key) {
+    const kind = key && /^(open|menu):/.exec(key);
+    if (!key || !kind) return [];
+    const keys = [...$('library').querySelectorAll('[data-lfocus^="' + kind[0] + '"]')].map((e) => /** @type {HTMLElement} */ (e).dataset.lfocus || '');
+    const i = keys.indexOf(key);
+    return [...keys.slice(i + 1), ...keys.slice(0, Math.max(i, 0)).reverse(), 'new-song'];
   }
 
   /**

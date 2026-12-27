@@ -55,6 +55,22 @@
     closeMenu();
   }
 
+  /** Tlačítko, u kterého je otevřené menu (nebo null). */
+  function menuAnchor() {
+    return openMenuState ? openMenuState.anchor : null;
+  }
+
+  /**
+   * Překreslení nahradilo tlačítko otevřeného menu novým: menu zůstane otevřené u nového tlačítka
+   * (aria-expanded, návrat fokusu, opakované klepnutí zavře).
+   * @param {HTMLElement} anchor
+   */
+  function moveMenu(anchor) {
+    if (!openMenuState) return;
+    openMenuState.anchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+  }
+
   /**
    * Rozbalovací menu u tlačítka. Šipky přecházejí mezi položkami, Esc zavře a vrátí fokus.
    * @param {HTMLElement} anchor @param {MenuItem[]} items @param {string} label
@@ -71,7 +87,7 @@
         type: 'button', role: 'menuitem', className: (it.danger ? 'danger' : '') + (it.current ? ' current' : ''),
         onclick: () => {
           closeMenu();
-          anchor.focus();
+          state.anchor.focus();
           it.run();
         },
       }, [it.icon || it.danger ? icon(it.icon || 'trash') : null, h('span', { className: 'menu-label', text: it.label })]));
@@ -88,9 +104,11 @@
         e.preventDefault();
         e.stopPropagation();
         closeMenu();
-        anchor.focus();
+        state.anchor.focus();
       }
     });
+    // Kotvu může překreslení vyměnit (moveMenu), položky a Esc proto vrací fokus na aktuální.
+    const state = { el, anchor };
     document.body.appendChild(el);
     const r = anchor.getBoundingClientRect();
     const w = el.offsetWidth;
@@ -100,7 +118,7 @@
     el.style.left = left + 'px';
     el.style.top = top + 'px';
     anchor.setAttribute('aria-expanded', 'true');
-    openMenuState = { el, anchor };
+    openMenuState = state;
     document.addEventListener('pointerdown', outside, true);
     if (buttons[0]) buttons[0].focus();
   }
@@ -412,7 +430,7 @@
     widthMirror.textContent = '';
   }
 
-  const api = { $, h, openMenu, closeMenu, dialog, createToast, autosize, singleLine, caretEdges, chainIcon, icon, hydrateIcons, fitWidth };
+  const api = { $, h, openMenu, closeMenu, menuAnchor, moveMenu, dialog, createToast, autosize, singleLine, caretEdges, chainIcon, icon, hydrateIcons, fitWidth };
   LC.dom = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
