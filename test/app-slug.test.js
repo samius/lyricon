@@ -94,7 +94,7 @@ test('DEPLOY.md: tabulka GitHub App a ruční kontrola B7 mají slug a název z 
   assert.match(deploy, /npm run check:app/);
 });
 
-test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejmenovaná App, jiný název = oprav appName', async () => {
+test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejmenovaná App, jiný stav = zkus znovu, jiný název = oprav appName', async () => {
   const cfg = { appSlug: 'lyricon-test', appName: 'Lyricon Test & spol.' };
   /** @type {string[]} */
   const asked = [];
@@ -108,7 +108,11 @@ test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejm
   const gone = await checkApp(cfg, { fetch: page(404) });
   assert.equal(gone.ok, false);
   assert.match(gone.problems[0], /slug GitHub App „lyricon-test“ neexistuje – App byla přejmenována\? oprav appSlug v config\.js/);
-  assert.match((await checkApp(cfg, { fetch: page(301) })).problems[0], /neexistuje \(HTTP 301\)/);
+  for (const status of [429, 500, 503, 301]) {
+    const r = await checkApp(cfg, { fetch: page(status) });
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.problems, [`GitHub odpověděl HTTP ${status}, zkus znovu`], 'jen 404 znamená přejmenovanou App');
+  }
 
   const renamed = await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Nový · GitHub') });
   assert.equal(renamed.ok, false);

@@ -49,10 +49,11 @@ async function checkApp(github, deps = {}) {
   } catch (e) {
     return { ok: false, url, problems: [`GitHub nejde zavolat (${e instanceof Error ? e.message : String(e)}) – zkus to znovu, až bude síť`] };
   }
-  if (res.status !== 200) {
-    const why = res.status === 404 ? '' : ` (HTTP ${res.status})`;
-    return { ok: false, url, problems: [`slug GitHub App „${slug}“ neexistuje${why} – App byla přejmenována? oprav appSlug v config.js`] };
+  if (res.status === 404) {
+    return { ok: false, url, problems: [`slug GitHub App „${slug}“ neexistuje – App byla přejmenována? oprav appSlug v config.js`] };
   }
+  // 429, 5xx, přesměrování…: o slugu to nic neříká.
+  if (res.status !== 200) return { ok: false, url, problems: [`GitHub odpověděl HTTP ${res.status}, zkus znovu`] };
   const problems = [];
   const title = ((await res.text()).match(/<title>([^<]*)<\/title>/) || [])[1];
   // Titulek stránky: „GitHub Apps - <název> · GitHub“.
