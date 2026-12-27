@@ -248,15 +248,33 @@ module.exports = async function smokeTags(t) {
     await shot(page, 't07-filtr-prazdny');
     await page.click('#library .filter-clear');
     check('Zrušit filtr: všechny písně, bez „N z M“', (await page.$$('#library .song')).length === 5 && !(await page.$('#library .filter-count')) && (await filterToggle(page)) === 'Filtr podle štítků ▾');
-    // Nová píseň štítky filtru nedostává; filtr se po obnovení stránky nepamatuje.
+    // Filtr přežije obnovení stránky (telefon kartu na pozadí zahodí a načte znovu): pamatuje si ho karta.
+    const filterKey = `sessionStorage.getItem('lyricon:tag-filter')`;
     await page.click('#library .filter-toggle');
     await page.click('#library .filter-chip:has-text("Dejavu")');
     await page.click('#library .song-open >> text=Vítr');
     await waitFor(page, `lyriconDebug.song().t === 'Vítr'`);
+    check('výběr filtru je v sessionStorage karty (ne v localStorage)',
+      (await page.evaluate(filterKey)) === '["dejavu"]' && !(await page.evaluate(`Object.keys(localStorage).some((k) => /filter/.test(k))`)), String(await page.evaluate(filterKey)));
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    await waitFor(page, `!!document.querySelector('#library .filter-count')`, 5000).catch(() => {});
+    const kept = await page.evaluate(`({ label: document.querySelector('#library .filter-label').textContent, count: (document.querySelector('#library .filter-count') || {}).textContent || null, songs: [...document.querySelectorAll('#library .song-title')].map((x) => x.textContent) })`);
+    check('filtr přežije obnovení stránky (Filtr: Dejavu, jen písně s Dejavu)', kept.label === 'Filtr: Dejavu' && /^[1-4] z 5/.test(kept.count || ''), JSON.stringify(kept));
+    // Štítek, který v knihovně už není, se po obnovení tiše vynechá.
+    await page.evaluate(`sessionStorage.setItem('lyricon:tag-filter', JSON.stringify(['dejavu', 'už není']))`);
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    await waitFor(page, `!!document.querySelector('#library .filter-count')`, 5000).catch(() => {});
+    check('obnovení: štítek mimo knihovnu se tiše vynechá, ostatní filtrují',
+      (await page.textContent('#library .filter-label')) === 'Filtr: Dejavu' && (await page.evaluate(filterKey)) === '["dejavu"]', String(await page.evaluate(filterKey)));
+    await page.click('#library .filter-count button');
+    await waitFor(page, `document.querySelectorAll('#library .song').length === 5`);
+    check('Zrušit filtr smaže výběr z úložiště karty', (await page.evaluate(filterKey)) === null);
     await page.reload();
     await page.waitForSelector('html[data-ready="1"]');
     await waitFor(page, `document.querySelectorAll('#library .song').length === 5`);
-    check('filtr se po obnovení stránky nepamatuje', (await filterToggle(page)) === 'Filtr podle štítků ▾' && !(await page.$('#library .filter-count')));
+    check('po zrušení a obnovení stránky filtr nic nevybírá', (await filterToggle(page)) === 'Filtr podle štítků ▾' && !(await page.$('#library .filter-count')));
     // Poslední píseň se štítkem smazána: štítek z filtru vypadne.
     await page.click('#library .filter-toggle');
     await page.click('#library .filter-chip:has-text("Rosa nocturna")');

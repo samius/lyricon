@@ -78,9 +78,10 @@
   /** Štítky otevřené písně přidané AI (klíče, ✦ u čipu, UX štítků kap. 6). @type {Set<string>} */
   let aiTags = new Set();
   /**
-   * Filtr knihovny podle štítků (UX štítků 4.2): rozbalený, vybrané klíče. Nepamatuje se (jen v paměti karty).
+   * Filtr knihovny podle štítků (UX štítků 4.2): rozbalený, vybrané klíče. Výběr si pamatuje jen tato
+   * karta (sessionStorage), aby přežil obnovení stránky; obnoví se po prvním načtení knihovny.
    */
-  const tagFilter = LC.tagui.createFilter();
+  const tagFilter = LC.tagui.createFilter(LC.store.browserSession());
   /** Přejmenování v knihovně: id písně, jejíž název se právě upravuje. */
   /** @type {string | null} */
   let renaming = null;
@@ -4026,6 +4027,7 @@
       }
     }
     await refreshLibrary();
+    tagFilter.restore(libTags());
     render();
     if (!opened) focusLine(firstLine(), 0);
     // Obnovení stránky v připojené kartě: znovu připojit klíčem relace, bez kódu (UX MCP 3.5).

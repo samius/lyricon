@@ -118,13 +118,29 @@
     return { sel: keys, hits, chips, active: keys.length > 0 };
   }
 
+  /** Klíč v sessionStorage karty: vybrané klíče štítků filtru (JSON pole). */
+  const FILTER_KEY = 'lyricon:tag-filter';
+
   /**
-   * Výběr filtru knihovny (UX 4.2, jen v paměti). `sel` = co uživatel vybral; vykreslení ho jen čte
+   * Výběr filtru knihovny (UX 4.2). `sel` = co uživatel vybral; vykreslení ho jen čte
    * (view), takže štítek, který v knihovně na chvíli není (jiná karta, synchronizace, Vrátit), nefiltruje,
    * ale po návratu se filtr zase uplatní. Štítky mimo knihovnu z výběru vypadnou až akcí uživatele
-   * (toggle podle zobrazeného výběru, clear).
+   * (toggle podle zobrazeného výběru, clear) nebo při obnovení po načtení stránky (restore).
+   * S `storage` (sessionStorage karty) si výběr pamatuje přes obnovení stránky (telefon kartu na pozadí
+   * zahodí a po návratu ji načte znovu); prázdný výběr klíč smaže.
+   * @param {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void } | null} [storage]
    */
-  function createFilter() {
+  function createFilter(storage = null) {
+    /** @param {string[]} sel */
+    const save = (sel) => {
+      if (!storage) return;
+      try {
+        if (sel.length) storage.setItem(FILTER_KEY, JSON.stringify(sel));
+        else storage.removeItem(FILTER_KEY);
+      } catch {
+        /* nedostupné úložiště: filtr jen do obnovení stránky */
+      }
+    };
     return {
       open: false,
       /** @type {string[]} */
@@ -136,9 +152,30 @@
       /** Klik na čip: přidá nebo odebere štítek k zobrazenému výběru. @param {ReturnType<typeof filter>} filt @param {string} key */
       toggle(filt, key) {
         this.sel = filt.sel.includes(key) ? filt.sel.filter((k) => k !== key) : filt.sel.concat(key);
+        save(this.sel);
       },
       clear() {
         this.sel = [];
+        save(this.sel);
+      },
+      /**
+       * Po načtení stránky: výběr z úložiště karty, bez štítků, které v knihovně už nejsou (tiše).
+       * @param {TagLib} lib
+       */
+      restore(lib) {
+        if (!storage) return;
+        /** @type {unknown} */
+        let raw = null;
+        try {
+          const v = storage.getItem(FILTER_KEY);
+          raw = v === null ? null : JSON.parse(v);
+        } catch {
+          raw = null;
+        }
+        if (raw === null) return;
+        const keys = Array.isArray(raw) ? raw.filter((k) => typeof k === 'string' && lib.has(k)) : [];
+        this.sel = [...new Set(keys)];
+        save(this.sel);
       },
     };
   }
@@ -174,7 +211,7 @@
     return after.map(G.key).filter((k) => !bk.has(k));
   }
 
-  const api = { MAX_SUGGEST, CHIP_LEN, COUNTER_FROM, display, unify, fieldText, counter, suggest, filter, createFilter, short, aiText, addedKeys };
+  const api = { FILTER_KEY, MAX_SUGGEST, CHIP_LEN, COUNTER_FROM, display, unify, fieldText, counter, suggest, filter, createFilter, short, aiText, addedKeys };
   LC.tagui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
