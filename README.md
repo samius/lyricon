@@ -498,7 +498,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/aiui.js` | připojení AI v rozhraní: patička, dialog s kódem a návodem, ukazatel ✦ AI, lišty a přehled změn, potvrzení smazání |
 | `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička, automatická synchronizace a stav ukazatele v hlavičce |
 | `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
-| `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
+| `src/demo.js` | ukázková píseň (pracovní verze hymny Kde domov můj, volné dílo) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
 | `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`, `smoke-design.js`, `smoke-brand.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`), `check-app.js` (`npm run check:app`) |

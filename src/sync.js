@@ -301,11 +301,16 @@
     /** @param {Song} song */
     const fingerprint = (song) => digest(fingerprintInput(song));
 
-    /** Nedotčená ukázková píseň (UX 4.4: do úložiště se neodesílá). @param {Song} song */
+    /**
+     * Nedotčená ukázková píseň (UX 4.4: do úložiště se neodesílá), dnešní i starší z dřívější verze.
+     * @param {Song} song
+     */
     function isUntouchedDemo(song) {
-      if (song.t !== LC.demo.TITLE) return false;
-      if (demoKey === null) demoKey = C.contentKey(LC.demo.create({ now: 0 }));
-      return C.contentKey(song) === demoKey;
+      if (song.t === LC.demo.TITLE) {
+        if (demoKey === null) demoKey = C.contentKey(LC.demo.create({ now: 0 }));
+        return C.contentKey(song) === demoKey;
+      }
+      return song.t === LC.demo.LEGACY.TITLE && C.contentKey(song) === LC.demo.LEGACY.KEY;
     }
 
     /** @param {string} id */

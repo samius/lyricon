@@ -177,7 +177,7 @@ module.exports = async function smokeDesign(t) {
         conf.own === 'rgb(179, 38, 30)' && conf.fg === 'rgb(255, 255, 255)' && conf.ratio >= 4.5, JSON.stringify(conf));
       await shot(p, 'r1-dialog-smazat');
       await p.keyboard.press('Escape');
-      check('Esc zavře potvrzení a část zůstane', !(await p.$('dialog.confirm-dialog[open]')) && (await p.evaluate(`lyriconDebug.song().p.length`)) === 2);
+      check('Esc zavře potvrzení a část zůstane', !(await p.$('dialog.confirm-dialog[open]')) && (await p.evaluate(`lyriconDebug.song().p.length`)) === 1);
 
       // Fokus klávesnicí na různých plochách: barva #a5761a, 3 px, odsazení 2, kontrast ≥ 3 : 1 k ploše.
       /** @type {any[]} */
@@ -196,7 +196,7 @@ module.exports = async function smokeDesign(t) {
       /** @type {any[]} */
       const kept = [];
       for (const sel of ['#library .new-song', '#library .song-open', '#library .song-menu', '#library .lib-storage']) {
-        await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Ranní tramvaj ' + Date.now() }); })()`);
+        await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Pracovní verze ' + Date.now() }); })()`);
         await p.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const all = [...document.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.disabled && x.offsetParent); (all[all.indexOf(el) - 1] || document.body).focus(); })()`);
         await p.keyboard.press('Tab');
         const was = await p.evaluate(`(() => { window.__old = document.activeElement; const was = window.__old === document.querySelector(${JSON.stringify(sel)}); window.__go(); return was; })()`);
@@ -212,7 +212,7 @@ module.exports = async function smokeDesign(t) {
       // Lepící hlavička fokus nezakryje (scroll-padding-top ≥ výška hlavičky).
       const pad = await p.evaluate(`[parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), document.querySelector('.top').getBoundingClientRect().height]`);
       check('scroll-padding-top ≥ výška hlavičky + 8', pad[0] >= pad[1] + 8 - 1, JSON.stringify(pad));
-      // Kolo 2: Lyricon velkým L (D5), ⌄ hned za názvem části (D8), nadpis panelu „· Sloka 1“ regular tlumeně (D6).
+      // Kolo 2: Lyricon velkým L (D5), ⌄ hned za názvem části (D8), nadpis panelu „· Sloka“ regular tlumeně (D6).
       check('štítek značky „Lyricon“ s velkým L (krok 3: logo s alt)', (await p.getAttribute('.brand img', 'alt')) === 'Lyricon', String(await p.getAttribute('.brand img', 'alt')));
       const caretGap = () => p.evaluate(`(() => {
         const inp = document.querySelector('#editor .part-title'); const cs = getComputedStyle(inp);
@@ -225,7 +225,7 @@ module.exports = async function smokeDesign(t) {
       await p.evaluate(`document.querySelectorAll('#editor .line .count')[1].click()`);
       await waitFor(p, `!!document.querySelector('#panel .panel-sub')`);
       const ph = await p.evaluate(`(() => { const h = document.querySelector('#panel .panel-head h2'); const sub = h.querySelector('.panel-sub'); return { text: h.textContent, w: getComputedStyle(h).fontWeight, subW: getComputedStyle(sub).fontWeight, subC: getComputedStyle(sub).color, muted: getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() }; })()`);
-      check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka 1“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka 1' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
+      check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
       // Názvy kombinací v kartě varianty: dvě dlouhé kombinace u jedné varianty se zalomí, nic se neořízne (B1).
       const lc = await longCombos(p);
       if (lc.both) {
@@ -238,7 +238,7 @@ module.exports = async function smokeDesign(t) {
       await shot(p, 'r2-1440-panel-kombinace');
       check('1440: tokeny kola 2 (--border #7d84a1, --primary-tint-hover #dce0f4)', await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--border').trim() === '#7d84a1' && s.getPropertyValue('--primary-tint-hover').trim() === '#dce0f4'; })()`));
       // Sdílet během ukládání: přístupný název = viditelný popisek „Ukládám…“, pak zpět „Sdílet“ (review kroku 1).
-      await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Ranní tramvaj!' }); })()`);
+      await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Pracovní verze!' }); })()`);
       await p.click('#share');
       await waitFor(p, `document.querySelector('#share .lbl').textContent === 'Ukládám…'`);
       const busy = await p.evaluate(`({ lbl: document.querySelector('#share .lbl').textContent, aria: document.getElementById('share').getAttribute('aria-label') })`);
