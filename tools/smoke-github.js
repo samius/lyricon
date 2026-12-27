@@ -130,7 +130,7 @@ module.exports = async function smokeGithub(t) {
     check('formulář: nadpis Připojit GitHub, ostatní sekce skryté, fokus na Repo, Připojit tokenem neaktivní, token jako heslo bez doplňování',
       formA.h2 === 'Připojit GitHub' && !formA.backup && formA.focus === 'gh-repo' && formA.disabled && formA.type === 'password' && formA.ac === 'off', JSON.stringify(formA));
     check('varování o tokenu (role=note) nad tlačítkem, na file:// s větou navíc',
-      formA.warn === 'note' && /Token je jako klíč od toho repa\./.test(formA.warnText) && /otevřený ze souboru/.test(formA.warnText), formA.warnText);
+      formA.warn === 'note' && /Token je jako klíč ke všemu, k čemu má přístup\./.test(formA.warnText) && /otevřený ze souboru/.test(formA.warnText), formA.warnText);
     await a.click('.gh-guide summary');
     const guide = await a.textContent('.gh-guide');
     check('návod krok za krokem v dialogu (repo lyricon-texty, Only select repositories, Contents: Read and write, vypršení tokenu)',

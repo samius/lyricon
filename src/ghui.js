@@ -47,12 +47,12 @@
   const DIR_PROBE_MAX = 10;
 
   /** Texty o důvěře (UX 1.1, stejné věty všude). */
-  const T1 = 'Lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.';
+  const T1 = 'Lyricon čte a zapisuje jen do repa, které vybereš. K repům, které mu na GitHubu nepovolíš, ani k tvému e-mailu přístup nemá. Z tvého účtu zná jen uživatelské jméno.';
   const T2 = 'Písně jdou z tohoto prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.';
-  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.';
+  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Písně přes ni nejdou, tokeny si neukládá a nic nezapisuje do logů. Kvůli ochraně proti zneužití nanejvýš krátce (do minuty) počítá požadavky z jedné IP adresy.';
   const T4 = 'Přihlášení se pamatuje jen v tomto prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.';
-  const SHORT_T1 = 'Lyricon smí číst a zapisovat jen do repa, které vybereš.';
-  const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se nic neukládá.';
+  const SHORT_T1 = 'Lyricon čte a zapisuje jen do repa, které vybereš.';
+  const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se písně neukládají.';
 
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
   const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
@@ -1429,7 +1429,7 @@
           h('p', { className: 'gh-line', text: 'Písně se ukládají do ' + where(c) + '.' }),
           ...(r ? resultLines(r.res, r.before) : []).map((t) => h('p', { className: 'gh-line', text: t })),
           err ? errorBox(err) : null,
-          h('p', { className: 'muted', text: 'Lyricon smí jen do tohoto repa. ' + SHORT_T2 }),
+          h('p', { className: 'muted', text: 'Lyricon čte a zapisuje jen do tohoto repa. ' + SHORT_T2 }),
           h('p', { className: 'muted', text: 'Na dalším zařízení otevři Lyricon a zvol ☁ Úložiště a záloha → Přihlásit přes GitHub.' }),
           h('p', { className: 'muted' }, [document.createTextNode('Není to tvůj účet? '), h('button', { type: 'button', className: 'linklike gh-not-me', text: 'Odhlásit', onclick: () => {
             resetFlow();
@@ -1481,7 +1481,7 @@
       /** Varování o tokenu (UX v1.0 3.1, tech v1.1 kap. 5: věta navíc na file://). */
       function warning() {
         return h('div', { className: 'token-warn', role: 'note' }, [
-          h('p', {}, [h('span', { 'aria-hidden': 'true', text: '⚠ ' }), h('strong', { text: 'Token je jako klíč od toho repa.' })]),
+          h('p', {}, [h('span', { 'aria-hidden': 'true', text: '⚠ ' }), h('strong', { text: 'Token je jako klíč ke všemu, k čemu má přístup.' })]),
           h('ul', {}, [
             h('li', { text: 'Uloží se jen v tomto prohlížeči. Nikdy ho neposíláme v odkazu ani v souboru s písní.' }),
             h('li', { text: 'Nepřipojuj GitHub na cizím ani sdíleném počítači.' }),
