@@ -1693,7 +1693,7 @@
               onclick: () => void switchTo(x.id),
             }, [
               h('span', { className: 'song-title', text: bk ? bk.base : t, title: bk ? t : false }),
-              h('span', { className: 'song-meta' }, [
+              h('span', { className: 'song-meta' + (bk ? ' has-backup' : '') }, [
                 h('span', { className: 'song-date', text: date + (aiSongs.has(x.id) ? ' · AI' : '') }),
                 x.f ? h('span', { className: 'tag', text: 'z odkazu' }) : null,
                 bk ? h('span', { className: 'tag tag-backup', text: bk.label }) : null,
