@@ -165,12 +165,12 @@ module.exports = async function smokeLineMore(t) {
     const a7 = await active(p);
     check(`26: ${scheme} 390 px: smazání vybraného řádku zvenku s fokusem na ⋯ – fokus na textu řádku na stejné pozici, ne na body`,
       a7.tag === 'TEXTAREA' && a7.line === ls7[11] && (await moreIn(p)) === ls7[11], JSON.stringify(a7));
-    // Ctrl+Z vrací vložení vybraného řádku s fokusem na ⋯: Enter na konci řádku, text, Tab na ⋯, 2× Ctrl+Z.
+    // Ctrl+Z vrací vložení vybraného řádku s fokusem na ⋯: Enter na konci řádku, text (jedním vložením), Tab na ⋯, 2× Ctrl+Z.
     const lsZ = await p.evaluate('LC.model.lineOrder(lyriconDebug.song())');
     await p.evaluate(`document.querySelector('${sel(lsZ[5])} .text').focus()`);
     await p.keyboard.press('End');
     await p.keyboard.press('Enter');
-    await p.keyboard.type('nový');
+    await p.keyboard.insertText('nový');
     const zNew = (await active(p)).line;
     await p.keyboard.press('Tab');
     const z0 = await active(p);
@@ -226,6 +226,21 @@ module.exports = async function smokeLineMore(t) {
     check('26: bez dotyku 700 → 1000 → 700 px s fokusem na ⋯: ⋯ zmizí a fokus přejde na text řádku, pak se ⋯ vrátí',
       q0[0] === 1 && /\bmore\b/.test(q0[1].cls) && q0[1].line === ls[3] && q1[0] === 0 && q1[1].tag === 'TEXTAREA' && q1[1].line === ls[3] &&
       q2[0] === 1 && q2[1] === ls[3] && errors.length === 0, JSON.stringify({ q0, q1, q2, errors }));
+    // Fokus z ⋯ odešel klikem do prázdna (media query pořád platí): pozdější změna šířky ho nevrací, zůstane na body.
+    await p.click(`${sel(ls[3])} .text`);
+    await p.keyboard.press('Tab');
+    const e0 = await active(p);
+    // Prázdné místo: bod, pod kterým není nic, co bere fokus, ani řádek editoru.
+    const blank = await p.evaluate(`(() => { for (let y = 890; y > 0; y -= 10) for (let x = 5; x < 700; x += 15) { const e = document.elementFromPoint(x, y);
+      if (e && !e.closest('button, a, input, textarea, select, summary, label, [tabindex], [contenteditable], .line')) return [x, y]; } return null; })()`);
+    if (blank) await p.mouse.click(blank[0], blank[1]);
+    const e1 = await active(p);
+    await p.setViewportSize({ width: 1000, height: 900 });
+    await waitFor(p, `document.querySelectorAll('.line .more').length === 0`);
+    await p.waitForTimeout(100);
+    const e2 = await active(p);
+    check('26: bez dotyku 700 px, fokus z ⋯ klikem do prázdna, hned 1000 px: fokus zůstane na body',
+      /\bmore\b/.test(e0.cls) && e1.tag === 'BODY' && e2.tag === 'BODY' && errors.length === 0, JSON.stringify({ blank, e0, e1, e2, errors }));
     await c.close();
   }
 };
