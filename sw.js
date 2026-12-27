@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '1e85a74f1a55';
+const VERSION = '6900b0329626';
 const FILES = [
   './',
   'app.css',
@@ -33,6 +33,7 @@ const FILES = [
   'src/ghui.js',
   'src/history.js',
   'src/importer.js',
+  'src/merge.js',
   'src/migrate.js',
   'src/model.js',
   'src/ops.js',
