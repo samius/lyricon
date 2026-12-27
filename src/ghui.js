@@ -49,7 +49,7 @@
   /** Texty o důvěře (UX 1.1, stejné věty všude). */
   const T1 = 'Lyricon čte a zapisuje jen do repa, které vybereš. K repům, které mu na GitHubu nepovolíš, ani k tvému e-mailu přístup nemá. Z tvého účtu zná jen uživatelské jméno.';
   const T2 = 'Písně jdou z tohoto prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.';
-  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Písně přes ni nejdou, tokeny si neukládá a nic nezapisuje do logů. Kvůli ochraně proti zneužití nanejvýš krátce (do minuty) počítá požadavky z jedné IP adresy.';
+  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Písně přes ni nejdou, tokeny si neukládá a nic nezapisuje do logů.';
   const T4 = 'Přihlášení se pamatuje jen v tomto prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.';
   const SHORT_T1 = 'Lyricon čte a zapisuje jen do repa, které vybereš.';
   const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se písně neukládají.';
