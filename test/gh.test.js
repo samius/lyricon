@@ -372,6 +372,46 @@ test('synchronizace přes falešný GitHub: souběžné přídavky se sloučí (
   const n = fake.commits.length;
   for (const d of [a, b, a]) assert.deepEqual((await d.sync.run()).uploaded, []);
   assert.equal(fake.commits.length, n, 'žádné další zápisy');
+
+test('vlastní zápis zahodí ETag výpisu: smazání jinde, které vrátí složku do stavu výpisu (ABA), se promítne', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const b = device(fake, info.rid);
+  b.put({ ...fromText('Ráno je chladné', 'Ráno').song, id: 'bbbbbbbbbb' });
+  assert.deepEqual((await b.sync.run()).uploaded, ['bbbbbbbbbb']);
+  const a = device(fake, info.rid);
+  // Výpis L0 (jen B) uloží ETag, pak průchod nahraje X → složka už stavu L0 neodpovídá.
+  const x = { ...fromText('Na nádraží svítí lampa', 'Noční vlak').song, id: 'aaaaaaaaaa' };
+  a.put(x);
+  const r1 = await a.sync.run();
+  assert.equal(r1.error, null);
+  assert.deepEqual(r1.uploaded, ['aaaaaaaaaa']);
+  assert.deepEqual(r1.downloaded, ['bbbbbbbbbb']);
+  // Někdo X na GitHubu smaže: složka má zase přesně obsah L0 (stejný ETag).
+  fake.del(FULL, 'lyricon/songs/aaaaaaaaaa.lyricon');
+  const r2 = await a.sync.run();
+  assert.equal(r2.error, null);
+  assert.notEqual(r2.unchanged, true, 'po vlastním zápisu ne „beze změny“');
+  assert.deepEqual(r2.deletedLocal, ['aaaaaaaaaa']);
+  assert.equal(await a.get('aaaaaaaaaa'), null, 'X je smazaná i lokálně');
+  assert.ok(await a.get('bbbbbbbbbb'));
+});
+
+test('bez vlastního zápisu se 304 dál využije: žádný výpis navíc', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const b = device(fake, info.rid);
+  b.put({ ...fromText('Ráno je chladné', 'Ráno').song, id: 'bbbbbbbbbb' });
+  assert.deepEqual((await b.sync.run()).uploaded, ['bbbbbbbbbb']);
+  const a = device(fake, info.rid);
+  const r1 = await a.sync.run();
+  assert.deepEqual(r1.downloaded, ['bbbbbbbbbb']);
+  assert.deepEqual(r1.uploaded, []);
+  const before = fake.requests.length;
+  const r2 = await a.sync.run();
+  assert.equal(r2.unchanged, true);
+  assert.equal(fake.requests.length, before + 1, 'jeden podmíněný výpis');
+  assert.ok(fake.requests.at(-1).ifNoneMatch, 'výpis s If-None-Match');
 });
 
 test('token jen pro čtení: s README ve složce připojení projde (permissions.push = práva uživatele), první zápis = gh-forbidden', async () => {

@@ -398,6 +398,9 @@
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (res.status === 404) throw new SyncError(branch ? 'gh-branch' : 'gh-not-found', { status: 404 });
         if (!res.ok) throw await failure(res);
+        // Vlastní zápis změnil složku: ETag výpisu ji už nepopisuje. Kdyby ji někdo vrátil do stavu
+        // výpisu (smazal tento soubor), 304 by smazání schovalo – příští výpis půjde bez podmínky.
+        setEtag(null);
         const j = await json(res);
         const sha = j && j.content && j.content.sha;
         if (typeof sha !== 'string') throw new SyncError('gh-server', { status: res.status });
@@ -412,6 +415,7 @@
         if (res.status === 404) return; // už smazané
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (!res.ok) throw await failure(res);
+        setEtag(null); // jako u write: složka se změnila, ETag výpisu neplatí
       },
       /**
        * Odvozený soubor (čitelný TXT vedle písně): přepíše bez kontroly verze, commit jen když se
