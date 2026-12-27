@@ -442,6 +442,7 @@ module.exports = async function smokeAi(t) {
     const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
     for (const [os, ua, scheme] of [['mac', MAC_UA, 'light'], ['win', WIN_UA, 'dark']]) {
       const c = await newContext({ userAgent: ua, colorScheme: scheme });
+      await c.addInitScript(require('./smoke-design.js').CONTRAST_JS);
       await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://127.0.0.1:${port}` });
       const { page: q, errors: qe } = await open(c, base);
       await q.click('.lib-foot .lib-ai');
@@ -474,6 +475,24 @@ module.exports = async function smokeAi(t) {
         const src = await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-code button[aria-label="${label}"]').previousElementSibling.textContent`);
         check(`AI: ${os} – ${label} → schránka = přesný text příkazu, lišta „Zkopírováno.“`, clip === src && clip.length > 20, JSON.stringify(clip.slice(0, 80)));
       }
+      // Kontrast (audit smoke 24 bere jen text ve viewportu → dialog projet po obrazovkách), světlý i tmavý.
+      const audit = await q.evaluate(`(() => {
+        const d = document.querySelector('dialog.ai-dialog[open]');
+        const out = { texts: 0, low: [], light: [], screens: 0 };
+        for (let top = 0; ; top += d.clientHeight - 40) {
+          d.scrollTop = top;
+          const a = __contrast.audit('dialog.ai-dialog[open]', 4.5);
+          out.texts += a.texts;
+          out.low.push(...a.low);
+          out.screens++;
+          if (${JSON.stringify(scheme)} === 'dark') out.light.push(...a.light);
+          if (top + d.clientHeight >= d.scrollHeight || out.screens > 20) break;
+        }
+        d.scrollTop = 0;
+        return out;
+      })()`);
+      check(`AI: ${os} ${scheme} – rozbalený návod (kroky, příkazy, Desktop, Řešení potíží): text ≥ 4,5 : 1` + (scheme === 'dark' ? ', žádná světlá plocha' : ''),
+        audit.screens > 1 && audit.texts > 30 && audit.low.length === 0 && audit.light.length === 0, JSON.stringify(audit).slice(0, 400));
       await q.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = false))`);
       await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-body').scrollTop = 0; document.querySelector('dialog.ai-dialog').scrollTop = 0`);
       await shot(q, `ai12-navod-A-${os}-${scheme}`);

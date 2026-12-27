@@ -484,10 +484,6 @@ module.exports = async function smokeDesign(t) {
       await p.keyboard.press('Escape');
       await dialog(`document.querySelector('#library .lib-ai').click()`, 'dialog.ai-dialog', 'Připojit AI');
       await shot(p, 'r3-dark-1440-ai');
-      // Návod s rozbalenými sekcemi (kroky, příkazy, Řešení potíží – mcp-instalace).
-      await p.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = true))`);
-      const aiAll = await p.evaluate(`__contrast.audit('dialog.ai-dialog[open]', 4.5)`);
-      check('tmavý: Připojit AI s rozbaleným návodem (kroky, příkazy, Řešení potíží): text ≥ 4,5 : 1, žádná světlá plocha', aiAll.texts > 10 && aiAll.low.length === 0 && aiAll.light.length === 0, JSON.stringify(aiAll));
       await p.keyboard.press('Escape');
       await dialog(`document.getElementById('help').click()`, 'dialog.help-dialog', 'Klávesové zkratky');
       await p.keyboard.press('Escape');
@@ -888,4 +884,5 @@ module.exports = async function smokeDesign(t) {
     for (const c of contexts) await c.close().catch(() => {});
   }
 };
+// Výpočet kontrastu i pro jiné sekce (smoke 20: dialog Připojit AI přes http, tady je file://).
 module.exports.CONTRAST_JS = CONTRAST_JS;
