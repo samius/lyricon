@@ -444,6 +444,51 @@ test('integrace: falešná aplikace se skutečnými LC.actions nad paměťovým 
   assert.equal(list.songs.length, 1);
 });
 
+test('integrace: most propustí přízvuková pole st, lg, sy beze ztráty (create, read, edit)', async (t) => {
+  // Most data písní nečte, takže nová volitelná pole (docs/url-format.md kap. 2b) projdou i bez nové verze mostu.
+  const require = createRequire(import.meta.url);
+  const LC = require('../../test/load.js');
+  const map = new Map();
+  const storage = {
+    get length() {
+      return map.size;
+    },
+    key: (i) => [...map.keys()][i] ?? null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+  const HREF = 'http://127.0.0.1:8000/index.html';
+  const store = LC.store.createStore({ storage, getHref: () => HREF + '#x', replaceUrl: () => {}, debounceMs: 0 });
+  const ctx = { store, confirm: async () => 'no' };
+  const env = await paired({}, { onCall: (msg) => LC.actions.call(ctx, msg.name, msg.input) });
+  t.after(() => env.bridge.close());
+  const load = async (id) => (await LC.codec.decode(storage.getItem('lyricon:song:' + id))).song;
+  // create přes most, pak režim důrazu, jazyk a ruční počet v aplikaci
+  const created = await env.bridge.callTool('lyricon_create_song', { title: 'Kopec', text: 'Na KOpci stojí +Eva\nvítr ho ohýbá' });
+  assert.ok(!created.isError, created.text);
+  const { id } = JSON.parse(created.text);
+  let song = await load(id);
+  const vid = song.r[song.p[0].r[0]].m;
+  for (const op of [{ type: 'setStressMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 6 }]) {
+    song = LC.ops.apply(song, op, { now: 1 }).song;
+  }
+  assert.equal(await store.replace(song, storage.getItem('lyricon:song:' + id)), 'ok');
+  // read přes most: text se značením beze změny, hash ze stejné písně
+  const got = JSON.parse((await env.bridge.callTool('lyricon_get_song', { id, format: 'structure' })).text);
+  assert.equal(got.hash, await LC.sync.contentHash(song));
+  assert.equal(got.parts[0].lines[0].variants[0].text, 'Na KOpci stojí +Eva');
+  // edit přes most: pole zůstanou (i neznámé pole z novější verze)
+  const edited = await env.bridge.callTool('lyricon_edit_song', { id, baseHash: got.hash, ops: [{ type: 'insertLine', part: song.p[0].i, index: 2, text: 'a zpívá' }] });
+  assert.ok(!edited.isError, edited.text);
+  const after = await load(id);
+  assert.equal(after.st, 1);
+  assert.equal(after.lg, 'sk');
+  assert.deepEqual(after.a[vid].sy, song.a[vid].sy);
+  assert.equal(LC.stress.manualCount(after.a[vid], true), 6);
+  assert.equal(after.a[vid].x, 'Na KOpci stojí +Eva');
+});
+
 test('zrušení klientem (notifications/cancelled → signal): aplikace dostane cancel, pozdní odpověď se zahodí', async (t) => {
   const env = await paired();
   t.after(() => env.bridge.close());

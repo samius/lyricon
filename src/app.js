@@ -772,10 +772,15 @@
           clearAiMark(lid);
           const vid = song().r[lid].m;
           act({ type: 'setText', variant: vid, x: el.value }, { merge: 'text:' + lid, render: false });
+          if (!(/** @type {InputEvent} */ (e).isComposing)) syncField(el, song().a[vid].x);
           // Psaní v editoru = oprava používané varianty, hned i v kartě panelu.
           const card = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="variant:' + vid + '"]'));
           if (card) card.value = song().a[vid].x;
           LC.dom.autosize(card ? [el, card] : [el]);
+        },
+        oncompositionend: (/** @type {Event} */ e) => {
+          const cur = song().r[lid];
+          if (cur) syncField(/** @type {HTMLTextAreaElement} */ (e.target), song().a[cur.m].x);
         },
         onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
         onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
@@ -865,11 +870,15 @@
             h('textarea', {
               className: 'vtext', rows: 1, value: v.x, 'aria-label': 'Text varianty ' + (k + 1), spellcheck: 'true',
               dataset: { focus: 'variant:' + vid },
+              oncompositionend: (/** @type {Event} */ e) => {
+                if (song().a[vid]) syncField(/** @type {HTMLTextAreaElement} */ (e.target), song().a[vid].x);
+              },
               oninput: (/** @type {Event} */ e) => {
                 const card = /** @type {HTMLTextAreaElement} */ (e.target);
                 LC.dom.singleLine(card);
                 clearAiMark(lid);
                 act({ type: 'setText', variant: vid, x: card.value }, { merge: 'text:' + vid, render: false });
+                if (!(/** @type {InputEvent} */ (e).isComposing)) syncField(card, song().a[vid].x);
                 // Úprava používané varianty se hned ukáže i v textu písně (bez překreslení panelu).
                 const cur = song();
                 /** @type {HTMLTextAreaElement | null} */
@@ -2374,6 +2383,22 @@
 
   // ---------- fokus ----------
 
+  /**
+   * Pole řádku / varianty srovná s uloženým textem (cleanLine dělá NFC: vložený NFD text by jinak zůstal
+   * v poli rozložený a kurzor by ukazoval jinam než do uloženého textu – Enter by řádek rozdělil jinde).
+   * Výběr i jeho směr se přepočítají na pozice ve vyčištěném textu.
+   * @param {HTMLTextAreaElement} el @param {string} x
+   */
+  function syncField(el, x) {
+    if (el.value === x) return;
+    const v = el.value;
+    const start = Math.min(U.cleanPos(v, el.selectionStart || 0), x.length);
+    const end = Math.min(U.cleanPos(v, el.selectionEnd || 0), x.length);
+    const dir = el.selectionDirection;
+    el.value = x;
+    el.setSelectionRange(start, end, dir);
+  }
+
   /** @param {Event} e */
   function inputValue(e) {
     return /** @type {HTMLInputElement} */ (e.target).value;
@@ -3083,8 +3108,13 @@
       if (solo && x === '' && idx === 0) return;
       const res = act((cur) => {
         let next = cur;
-        if (solo && start !== end) next = LC.ops.apply(next, { type: 'setText', variant: line.m, x: x.slice(0, start) + x.slice(end) }).song;
-        const r = LC.ops.apply(next, { type: 'splitLine', line: lid, at: start });
+        let at = start;
+        if (solo && start !== end) {
+          // setText text vyčistí (NFC), místo rozdělení se přepočítá do vyčištěného textu.
+          next = LC.ops.apply(next, { type: 'setText', variant: line.m, x: x.slice(0, start) + x.slice(end) }).song;
+          at = U.cleanPos(x, start);
+        }
+        const r = LC.ops.apply(next, { type: 'splitLine', line: lid, at });
         newLineId = r.created[0];
         return r.song;
       });
@@ -3097,6 +3127,8 @@
       if (idx > 0) {
         const prev = part.r[idx - 1];
         const prevLen = M.mainText(s, prev).length;
+        // Spojený text projde cleanLine (NFC), konec předchozího řádku je v něm na pozici po vyčištění.
+        const joinedLen = U.cleanPos(M.mainText(s, prev), Infinity);
         e.preventDefault();
         if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
           // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
@@ -3111,7 +3143,7 @@
             if (!act(op, { render: false })) return;
             setUi({ s: prev });
             render();
-            focusLine(prev, prevLen);
+            focusLine(prev, joinedLen);
             if (aff.length) undoToast('Řádky spojeny' + changedCombos(aff.length) + '.');
           });
           return;

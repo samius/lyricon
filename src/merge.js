@@ -30,7 +30,7 @@
    *   lines: string[] }} MergeItem
    *   `needs`: položky, bez kterých tahle nejde (kombinace bez potřebného znění), `lines`: řádky mé
    *   písně, kterých se týká (pro záblesk po sloučení; nové řádky dostanou ID až při apply).
-   * @typedef {{ id: string, kind: 'main' | 'title', legend: string, mine: string, theirs: string,
+   * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables', legend: string, mine: string, theirs: string,
    *   theirsNew: boolean, needs?: string }} MergeConflict
    * @typedef {{ items: MergeItem[], conflicts: MergeConflict[], lineConflicts: number, empty: boolean }} MergePlan
    */
@@ -125,6 +125,34 @@
     }
     if (!out.length) return null;
     return { n: mine + '\n\n' + out.join('\n\n'), nb: mineBy, append: true, add: added.join(' ') };
+  }
+
+  /** Názvy častých jazyků písně (lg, docs/url-format.md kap. 2b); jiné kódy se ukážou jako kód. */
+  const LANGS = { cs: 'čeština', sk: 'slovenština', en: 'angličtina', de: 'němčina', pl: 'polština', fr: 'francouzština', es: 'španělština', it: 'italština' };
+
+  /** Jazyk písně (výchozí cs). @param {Song} s */
+  function langOf(s) {
+    return typeof s.lg === 'string' && s.lg ? s.lg : 'cs';
+  }
+
+  /** @param {string} lg */
+  function langName(lg) {
+    return U.has(LANGS, lg) ? LANGS[/** @type {keyof typeof LANGS} */ (lg)] : lg;
+  }
+
+  /** @param {Song} s */
+  function stressName(s) {
+    return s.st ? 'zapnuté' : 'vypnuté';
+  }
+
+  /** „7 slabik“. @param {number} n */
+  function syllablesName(n) {
+    return count(n, ['slabika', 'slabiky', 'slabik']);
+  }
+
+  /** Platná ruční oprava počtu slabik varianty (otisk sedí s textem), jinak null. @param {Song} s @param {Variant} v */
+  function manualSy(s, v) {
+    return LC.stress.manualCount(v, s.st === 1);
   }
 
   /**
@@ -423,6 +451,17 @@
             const disabled = note.n.length > U.LIMITS.note ? 'Poznámka by byla delší než 10 000 znaků' : undefined;
             lineItem('n:' + tv, 'note', ml, 0.4 + k / 1e4, 'Poznámka' + from(tvar.nb) + at, 'Poznámka' + from(tvar.nb) + atFull, { meta, disabled });
           }
+          // Ruční počet slabik (kap. 2b): u mě žádný (nebo neplatný) → položka, oba jiný → spor.
+          const tsy = manualSy(theirs, tvar);
+          const msy = manualSy(mine, myv);
+          if (tsy !== null && msy === null) {
+            lineItem('sy:' + tv, 'syllables', ml, 0.5 + k / 1e4, 'Počet slabik ' + tsy + at, 'Počet slabik ' + tsy + atFull);
+          } else if (tsy !== null && msy !== null && tsy !== msy) {
+            conflicts.push({
+              id: 'sy:' + tv, kind: 'syllables', legend: partTitle(/** @type {string} */ (myPartOf.get(ml))) + ' · řádek ' + n + ' · počet slabik' + at,
+              mine: syllablesName(msy), theirs: syllablesName(tsy), theirsNew: false,
+            });
+          }
         });
         // Spor hlavní volby: jejich hlavní znění je u mě jiná varianta (nebo nové znění).
         const theirMain = varMap.get(tline.m);
@@ -512,6 +551,14 @@
         meta: sn.append ? ['připojí se pod tvůj'] : [], needs: [], lines: [],
         disabled: sn.n.length > U.LIMITS.note ? 'Poznámka by byla delší než 10 000 znaků' : undefined,
       });
+    }
+
+    // ---- spor režimu důrazných slabik a jazyka písně (kap. 2b), výchozí Moje ----
+    if (!!theirs.st !== !!mine.st) {
+      conflicts.push({ id: 'st', kind: 'stress', legend: 'Důrazné slabiky', mine: stressName(mine), theirs: stressName(theirs), theirsNew: false });
+    }
+    if (langOf(theirs) !== langOf(mine)) {
+      conflicts.push({ id: 'lg', kind: 'lang', legend: 'Jazyk písně', mine: langName(langOf(mine)), theirs: langName(langOf(theirs)), theirsNew: false });
     }
 
     // ---- spor názvu (kopie s příponou „(z odkazu …)“ se za jiný název nepočítá) ----
@@ -734,6 +781,10 @@
               touched.add(ml);
             }
           }
+          if ((sel.has('sy:' + tv) || take.has('sy:' + tv)) && tvar.sy) {
+            v.sy = [tvar.sy[0], tvar.sy[1]];
+            touched.add(ml);
+          }
           // Akordy (krok c) zatím bez UI: moje varianta bez akordů je převezme.
           if (tvar.k && tvar.k.length && !(v.k && v.k.length)) v.k = clone(tvar.k);
         }
@@ -812,6 +863,14 @@
       }
     }
     if (take.has('t')) s.t = theirs.t;
+    if (take.has('st')) {
+      if (theirs.st) s.st = 1;
+      else delete s.st;
+    }
+    if (take.has('lg')) {
+      if (langOf(theirs) !== 'cs') s.lg = theirs.lg;
+      else delete s.lg;
+    }
 
     s.nx = nx;
     s.u = opts.now === undefined ? Date.now() : opts.now;
@@ -876,7 +935,9 @@
    * Je `song` jen doplněná `base` (stejná linie písně, porovnání podle ID)? Všechno z base zůstává
    * se stejným textem, názvem, hlavní volbou, akordy, Rozhodnuto i neznámými poli; části a řádky
    * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, štítky a text na konci
-   * poznámek. Stav prohlížeče (ui, f), čas a čítač se neporovnávají.
+   * poznámek a ruční počet slabik tam, kde base žádný neměl. Stav prohlížeče (ui, f), čas a čítač se
+   * neporovnávají. Režim důrazných slabik `st` a jazyk `lg` taky ne: forSync je dorovná zvlášť
+   * (změna na jedné straně se přijme, dvě různé = spor).
    * @param {Song} base @param {Song} song
    */
   function grows(base, song) {
@@ -900,6 +961,7 @@
           const sv = song.a[vid];
           if (!sv || sv.x !== bv.x || chordsOf(sv.k) !== chordsOf(bv.k) || extrasOf(sv, C.VARIANT_KEYS) !== extrasOf(bv, C.VARIANT_KEYS)) return false;
           if (!heartGrows(bv, sv) || !noteGrows(bv.n, bv.nb, sv.n, sv.nb)) return false;
+          if (bv.sy !== undefined && same(sv.sy) !== same(bv.sy)) return false;
         }
       }
     }
@@ -964,12 +1026,36 @@
   }
 
   /**
+   * Hodnota po souběžné změně: kde se jedna strana od base nezměnila, platí druhá; jinak musí být obě
+   * stejné, jinak null (spor).
+   * @template T @param {T} b @param {T} m @param {T} t @returns {T | null}
+   */
+  function pick(b, m, t) {
+    if (m === t) return m;
+    if (m === b) return t;
+    if (t === b) return m;
+    return null;
+  }
+
+  /** Píseň s režimem důrazu a jazykem (kopie jen při změně). @param {Song} s @param {number} st @param {string} lg */
+  function withFlags(s, st, lg) {
+    if ((s.st ? 1 : 0) === st && langOf(s) === lg) return s;
+    /** @type {Song} */
+    const out = { ...s };
+    if (st) out.st = 1;
+    else delete out.st;
+    if (lg !== 'cs') out.lg = lg;
+    else delete out.lg;
+    return out;
+  }
+
+  /**
    * Sloučení souběžných úprav při synchronizaci. `theirs` (verze v repu, sdílená ostatními
    * zařízeními) zůstává základem i s ID, doplní se všechno, co přidala místní verze (`mine`; její
    * nové entity se nejdřív přečíslují, aby se nespárovaly s jinými novými entitami podle id).
    * Vrací null s důvodem, když to bezpečně nejde:
    *  - 'changed'  některá strana oproti base něco ubrala nebo přepsala (sloučení by muselo odebrat),
-   *  - 'conflict' spor hlavní volby nebo názvu,
+   *  - 'conflict' spor hlavní volby, názvu, jazyka písně nebo ručního počtu slabik,
    *  - 'limit'    něco by se nevešlo do limitů písně (něco by chybělo),
    *  - 'unstable' výsledek nepokrývá obě strany nebo by druhé sloučení ještě něco přidalo (párování
    *               řádků není jednoznačné) – kopie místo opakovaných zápisů.
@@ -978,6 +1064,13 @@
    */
   function forSync(base, mine, theirs, opts = {}) {
     if (!grows(base, mine) || !grows(base, theirs)) return { song: null, reason: 'changed' };
+    // Režim důrazných slabik a jazyk: změna jen na jedné straně oproti base se přijme, obě strany
+    // stejně = taky; dvě různé změny jazyka = spor (u zapnuto/vypnuto nastat nemůže). Obě strany pak
+    // nesou výslednou hodnotu, takže plan ani ověření spor nevidí.
+    const flags = { st: pick(base.st ? 1 : 0, mine.st ? 1 : 0, theirs.st ? 1 : 0), lg: pick(langOf(base), langOf(mine), langOf(theirs)) };
+    if (flags.st === null || flags.lg === null) return { song: null, reason: 'conflict' };
+    mine = withFlags(mine, flags.st, flags.lg);
+    theirs = withFlags(theirs, flags.st, flags.lg);
     const own = renumberNew(base, mine, Math.max(mine.nx, theirs.nx));
     if (!own) return { song: null, reason: 'limit' };
     mine = own;

@@ -15,6 +15,12 @@
   const L = U.LIMITS;
 
   const EXTRA_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
+  /** Jazyk písně `lg` (kód ISO 639, kap. 2b); výchozí čeština se nezapisuje. */
+  const LANG_RE = /^[a-z]{2,3}$/;
+  const DEFAULT_LANG = 'cs';
+  /** Ruční počet slabik `sy` (kap. 2b): nejvyšší počet a tvar otisku. */
+  const SY_MAX = 200;
+  const SY_PRINT_RE = /^[0-9a-z]{1,12}$/;
   /** Jména, která by v JS objektu změnila prototyp nebo zastínila jeho vlastnosti. */
   const EXTRA_FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
 
@@ -75,6 +81,17 @@
       if (!Array.isArray(hb) || hb.length === 0 || hb.length > L.voters || !hb.every(U.isSign) || new Set(hb).size !== hb.length) {
         addWarn('band-dropped');
       } else if (out.h) out.hb = hb.slice();
+    }
+
+    /**
+     * Ruční počet slabik `sy` = [n, otisk] (kap. 2b): n celé 0–200, otisk 1–12 znaků [0-9a-z].
+     * Neplatný se zahodí s varováním. Jestli otisk sedí s textem, se neřeší tady (LC.stress.manualCount).
+     * @param {Record<string, any>} src @param {Record<string, any>} out
+     */
+    function syllablesOf(src, out) {
+      if (src.sy === undefined) return;
+      if (validSy(src.sy)) out.sy = [src.sy[0], src.sy[1]];
+      else addWarn('stress-dropped');
     }
 
     /** Akordy `k` (kap. 2a); neplatné se zahodí celé s varováním. @param {Record<string, any>} src @param {Record<string, any>} out */
@@ -190,6 +207,7 @@
       sign(va, out);
       voters(va, out);
       chordsOf(va, out);
+      syllablesOf(va, out);
       return extras(va, C.VARIANT_KEYS, out);
     }
 
@@ -269,6 +287,16 @@
       if (g.length) song.g = g;
     }
 
+    // --- důrazné slabiky `st` a jazyk `lg` (kap. 2b): neplatné se zahodí s varováním, výchozí se nezapíše ---
+    if (obj.st !== undefined && obj.st !== 0) {
+      if (obj.st === 1) song.st = 1;
+      else addWarn('stress-dropped');
+    }
+    if (obj.lg !== undefined) {
+      if (typeof obj.lg !== 'string' || !LANG_RE.test(obj.lg)) addWarn('stress-dropped');
+      else if (obj.lg !== DEFAULT_LANG) song.lg = obj.lg;
+    }
+
     // --- neznámá pole písně ---
     extras(obj, C.SONG_KEYS, song);
 
@@ -322,6 +350,12 @@
     return true;
   }
 
+  /** Ruční počet slabik `sy` (kap. 2b). @param {unknown} sy */
+  function validSy(sy) {
+    return Array.isArray(sy) && sy.length === 2 && Number.isInteger(sy[0]) && sy[0] >= 0 && sy[0] <= SY_MAX &&
+      typeof sy[1] === 'string' && SY_PRINT_RE.test(sy[1]);
+  }
+
   /** @param {unknown} v @param {string} what */
   function flag(v, what) {
     if (v === undefined || v === 0) return false;
@@ -342,7 +376,7 @@
     return d + 1;
   }
 
-  const api = { validateSong };
+  const api = { validateSong, validSy, LANG_RE, DEFAULT_LANG, SY_MAX };
   LC.validate = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

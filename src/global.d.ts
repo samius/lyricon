@@ -56,12 +56,17 @@ interface Song {
   ui?: UiState;
   /** štítky (docs/url-format.md kap. 2) */
   g?: string[];
+  /** jazyk písně pro počet slabik, výchozí cs se nezapisuje (docs/url-format.md kap. 2b) */
+  lg?: string;
+  /** režim důrazných slabik (kap. 2b) */
+  st?: number;
   [extra: string]: unknown;
 }
 interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }
 /** Akordy nad textem: [pozice v textu (kódové body), akord] (kap. 2a). */
 type Chords = [number, string][];
 interface Line { m: string; v: string[]; d?: number; k?: Chords; [extra: string]: unknown }
-interface Variant { x: string; h?: number; n?: string; nb?: string; hb?: string[]; k?: Chords; [extra: string]: unknown }
+/** `sy` = ruční počet slabik [n, otisk kostry textu] (kap. 2b). */
+interface Variant { x: string; h?: number; n?: string; nb?: string; hb?: string[]; k?: Chords; sy?: [number, string]; [extra: string]: unknown }
 interface Combo { i: string; t: string; h?: number; n?: string; nb?: string; m: Record<string, string>; hb?: string[]; [extra: string]: unknown }
 interface UiState { w?: 'e' | 'f' | 'r'; s?: string; d?: string[] }

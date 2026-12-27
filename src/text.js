@@ -135,12 +135,19 @@
   /**
    * TXT (UX 7, plán 6.3): název, prázdný řádek, části `[Název]` + verše, mezi částmi prázdný
    * řádek. Konce řádků \n, na konci jeden \n. Jen výsledné znění.
-   * @param {Song} song
+   *
+   * V písni s důrazem (`st`, docs/url-format.md kap. 2b) jde výchozí TXT bez značek: důrazné verzálky
+   * malými (první písmeno řádku zůstane), „+“ před písmenem zmizí, *X* → X, \+ \* \\ → znak
+   * (LC.stress.readText). `marks: true` = řádky přesně se značením, jak jsou napsané.
+   * @param {Song} song @param {{ marks?: boolean }} [opts]
    */
-  function toTxt(song) {
+  function toTxt(song, opts = {}) {
+    const clean = song.st === 1 && !opts.marks;
+    const lg = typeof song.lg === 'string' ? song.lg : 'cs';
     const blocks = [songTitle(song)];
     for (const part of assembled(song)) {
-      blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + part.lines.join('\n'));
+      const lines = clean ? part.lines.map((x) => LC.stress.readText(x, true, lg)) : part.lines;
+      blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + lines.join('\n'));
     }
     return blocks.join('\n\n') + '\n';
   }

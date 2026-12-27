@@ -11,10 +11,12 @@
   // Pole přidaná po kroku 6 (štítky `g`, hlasy `hb`, Rozhodnuto `d`, akordy `k`) jsou na konci
   // v abecedním pořadí: kanonický JSON je tak stejný jako u starší aplikace, která je přenáší jako
   // neznámá pole (docs/url-format.md kap. 4) – stejná píseň = stejný otisk na všech verzích.
-  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui', 'g'];
+  // Totéž platí pro důrazné slabiky `st`, jazyk `lg` (píseň) a ruční počet slabik `sy` (varianta),
+  // docs/url-format.md kap. 2b: „g, lg, st“ i „k, sy“ jsou abecedně.
+  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui', 'g', 'lg', 'st'];
   const PART_KEYS = ['i', 't', 'r'];
   const LINE_KEYS = ['m', 'v', 'd', 'k'];
-  const VARIANT_KEYS = ['x', 'h', 'n', 'nb', 'hb', 'k'];
+  const VARIANT_KEYS = ['x', 'h', 'n', 'nb', 'hb', 'k', 'sy'];
   const COMBO_KEYS = ['i', 't', 'h', 'n', 'nb', 'm', 'hb'];
   const UI_KEYS = ['w', 's', 'd'];
 
@@ -115,6 +117,8 @@
       if (Object.keys(ui).length) put('ui', ui);
     }
     if (song.g && song.g.length) put('g', song.g.slice());
+    if (song.lg && song.lg !== 'cs') put('lg', song.lg);
+    if (song.st) put('st', 1);
     return extras(song, SONG_KEYS.concat(omit), out);
   }
 
@@ -127,6 +131,7 @@
     if (v.n && v.nb) o.nb = v.nb;
     if (v.h && v.hb && v.hb.length) o.hb = v.hb.slice();
     if (v.k && v.k.length) o.k = chords(v.k);
+    if (v.sy) o.sy = [v.sy[0], v.sy[1]];
     return extras(v, VARIANT_KEYS, o);
   }
 

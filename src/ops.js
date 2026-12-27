@@ -188,6 +188,13 @@
     setTitle: (s, op) => ({ song: { ...s, t: title(op.t) } }),
     setSongNote: (s, op) => ({ song: withNote(s, op) }),
     /** { tags: string[] } – štítky písně podle pravidel LC.tags (sjednocení s knihovnou dělá volající) */
+    /** { on: boolean } – režim důrazných slabik písně (`st`, docs/url-format.md kap. 2b) */
+    setStressMode: (s, op) => ({ song: withOptional(s, 'st', op.on ? 1 : 0) }),
+    /** { lg: string } – jazyk písně pro počet slabik (kód ISO 639, 2–3 malá písmena); výchozí cs se nezapisuje */
+    setLanguage: (s, op) => {
+      if (typeof op.lg !== 'string' || !LC.validate.LANG_RE.test(op.lg)) throw fail('neplatný jazyk písně');
+      return { song: withOptional(s, 'lg', op.lg === LC.validate.DEFAULT_LANG ? '' : op.lg) };
+    },
     setTags: (s, op) => {
       if (!Array.isArray(op.tags)) throw fail('setTags bez tags');
       const g = LC.tags.normalizeList(op.tags);
@@ -291,7 +298,7 @@
       if (line.v.length > 1) return OPS.insertLine(s, { part: pid, index });
       const x = s.a[line.m].x;
       const at = clampIndex(op.at, x.length);
-      const head = { ...s, a: { ...s.a, [line.m]: { ...s.a[line.m], x: x.slice(0, at) } } };
+      const head = { ...s, a: { ...s.a, [line.m]: withText(s, s.a[line.m], x.slice(0, at)) } };
       return OPS.insertLine(head, { part: pid, index, text: x.slice(at) });
     },
     /**
@@ -310,7 +317,7 @@
       if (!canJoin(s, op.line)) throw fail('spojený řádek by byl delší než limit');
       const joined = U.cleanLine(s.a[prev.m].x + s.a[line.m].x);
       const out = removeLines(s, [op.line]);
-      return { song: { ...out, a: { ...out.a, [prev.m]: { ...out.a[prev.m], x: joined } } } };
+      return { song: { ...out, a: { ...out.a, [prev.m]: withText(s, out.a[prev.m], joined) } } };
     },
     /**
      * Enter na prázdném řádku (UX 3.1): { part, at } – řádky od `at` dál přejdou do nové části
@@ -355,7 +362,22 @@
     },
 
     // --- varianty ---
-    setText: (s, op) => ({ song: updateVariant(s, op.variant, (v) => ({ ...v, x: U.cleanLine(op.x) })) }),
+    setText: (s, op) => ({ song: updateVariant(s, op.variant, (v) => withText(s, v, U.cleanLine(op.x))) }),
+    /**
+     * { variant, n: number | null } – ruční počet slabik varianty (0–200), null ji zruší (docs/url-format.md
+     * kap. 2b). Uloží se s otiskem kostry textu, takže po změně slov přestane platit.
+     */
+    setSyllables: (s, op) => {
+      const v = needVariant(s, op.variant);
+      if (op.n === null || op.n === undefined) {
+        /** @type {Variant} */
+        const nv = { ...v };
+        delete nv.sy;
+        return { song: { ...s, a: { ...s.a, [op.variant]: nv } } };
+      }
+      if (!Number.isInteger(op.n) || op.n < 0 || op.n > LC.validate.SY_MAX) throw fail('neplatný počet slabik');
+      return { song: { ...s, a: { ...s.a, [op.variant]: { ...v, sy: [op.n, LC.stress.syPrint(v.x, s.st === 1)] } } } };
+    },
     /**
      * { variant, at, end? } – přepne důraz slabiky pod kurzorem nebo ve výběru [at, end) (LC.stress.toggle,
      * pozice v kódových bodech). Jen v písni s režimem důrazných slabik (`st`). Vlastní akordy varianty
@@ -376,6 +398,8 @@
       if (v.k) {
         const k = LC.stress.shiftChords(v.k, res.edits, LC.stress.toNfc(v.x));
         if (!k) throw new U.LcError('stress', 'cannot');
+        // Akord posunutý za limit délky řádku by validace zahodila i se všemi ostatními akordy varianty.
+        if (k.length && k[k.length - 1][0] > U.LIMITS.lineText) throw new U.LcError('limit', 'akord by překročil limit délky řádku');
         nv.k = k;
       }
       return { song: { ...s, a: { ...s.a, [op.variant]: nv } }, cursor: [res.at, res.end] };
@@ -475,6 +499,19 @@
   function withNote(obj, op) {
     const n = U.cleanNote(op.n || '');
     return withOptional(withOptional(obj, 'n', n), 'nb', n ? U.cleanSign(op.b) : '');
+  }
+
+  /**
+   * Varianta s novým textem. Ruční počet slabik `sy` zůstane, jen když nový text má stejnou kostru
+   * (stejná slova; velikost písmen a značky důrazu nevadí), jinak zmizí (docs/url-format.md kap. 2b).
+   * @param {Song} song @param {Variant} v @param {string} x
+   * @returns {Variant}
+   */
+  function withText(song, v, x) {
+    /** @type {Variant} */
+    const out = { ...v, x };
+    if (out.sy !== undefined && x !== v.x && (!Array.isArray(out.sy) || out.sy[1] !== LC.stress.syPrint(x, song.st === 1))) delete out.sy;
+    return out;
   }
 
   /**

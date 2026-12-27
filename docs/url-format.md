@@ -129,6 +129,50 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
 Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]]}}`,
 `"r":{"3":{"m":"5","v":["5","6"],"d":1}}`.
 
+## 2b. Důrazné slabiky a počet slabik
+
+Tři volitelná pole, opět **bez změny verze `lc1`** (kap. 4 bod 6): nic v nich neodkazuje na jiné entity,
+`sy` visí na své variantě a zmizí s ní.
+
+| Pole | Kde | Tvar | Význam | Výchozí (nezapisuje se) |
+|---|---|---|---|---|
+| `st` | píseň | `1` | **režim důrazných slabik**: jen s ním se text variant čte jako značení (níže) | vypnuto |
+| `lg` | píseň | `^[a-z]{2,3}$` (kód ISO 639: `cs`, `sk`, `en`…) | jazyk písně pro počítání slabik | `cs` |
+| `sy` | varianta | `[n, otisk]`: `n` celé 0–200, `otisk` 1–12 znaků `[0-9a-z]` | **ruční počet slabik** varianty; platí, jen když `otisk` sedí s aktuálním textem | počet se spočítá |
+
+- **Značení je v textu varianty `x`**, ne v nových polích, takže ho starší aplikace i most MCP přenesou
+  jako obyčejný text. V písni se `st`: velké **jádro** slabiky (samohláska, dvojhláska, slabikotvorné r/l)
+  = důraz (`PRAha`, `NA`); první písmeno slova velké a zbytek slova malými (nebo jednopísmenné slovo) je
+  obyčejné velké písmeno (`Ano`, `Eva`, `A já`); `+` těsně před písmenem důraz vynutí (`+Ano`) a
+  nevykreslí se, jinde je doslovné (`2+1`, `a + b`); `*DJ*` = doslovné verzálky bez hvězdiček;
+  `\+`, `\*`, `\\` = doslovný znak. Bez `st` je text vždy doslovný. Podrobně `src/stress.js`.
+- **Otisk** = FNV-1a 32 bit přes UTF-16 jednotky **kostry** textu v base36. Kostra = text bez značek,
+  malými písmeny, NFC, jen písmena a číslice oddělené jednou mezerou (`LC.stress.skeleton`). Změna velikosti
+  písmen, interpunkce nebo přepnutí důrazu opravu nezruší, jiné slovo ano. Nová aplikace při změně textu
+  s jinou kostrou `sy` zahodí. **Starší aplikace** ho při úpravě textu nechá; otisk pak nesedí a nová
+  aplikace opravu ignoruje (ukáže spočítaný počet), dokud variantu někdo neupraví.
+- **Starší aplikace s písní v režimu důrazu** ukáže surový text (`PRAha`, `+Eva`, `*DJ*`); nic se neztratí
+  a nová aplikace značení zase přečte.
+- **Validace při otevření:** `st` jiné než `0`/`1`, `lg` mimo vzor a `sy` mimo tvar se zahodí s varováním
+  `stress-dropped`, píseň se otevře. `lg: "cs"` a `st: 0` se tiše vynechají. Jazyk se nekontroluje proti
+  seznamu.
+- **Kanonický JSON:** píseň `…, ui, g, lg, st`, varianta `x, h, n, nb, hb, k, sy` – abecedně za
+  dřívějšími poli, takže starší aplikace (kap. 4 bod 3) zapíše stejný JSON a píseň bez nových polí má
+  stejný otisk jako dřív.
+- **Op:** `setStressMode {on}`, `setLanguage {lg}` (`cs` pole odebere), `setSyllables {variant, n | null}`
+  (uloží `[n, otisk]`), `toggleStress {variant, at, end?}` (přepne důraz v textu, viz `src/stress.js`; po
+  posunu akordů za limit délky řádku vrátí chybu `limit`). Všechny jdou vrátit krokem Zpět. Text řádků
+  se při vstupu (`setText`, vložení, nová varianta) ukládá v NFC.
+- **Sloučení vráceného odkazu:** jiný režim nebo jazyk = spor (výchozí Moje). Ruční počet u varianty,
+  kde žádný (platný) nemám, = položka k přidání; dva různé platné počty = spor. Přepnutý důraz je změna
+  textu (nové znění).
+- **Sloučení při synchronizaci:** změna `st` nebo `lg` jen na jedné straně se přijme; dvě různé změny
+  `lg` = kopie. Nový `sy` je přídavek; změněný nebo odebraný `sy`, nebo dva různé nové = kopie.
+- **TXT:** výchozí bez značek (důrazné verzálky malými kromě prvního písmena řádku, `+` pryč, `*X*` → `X`,
+  escape → znak), na požádání se značkami (`LC.text.toTxt(song, { marks: true })`).
+
+Příklad: `{…,"g":["folk"],"lg":"sk","st":1}`, `"a":{"4":{"x":"PRAha je +Eva","sy":[6,"1djd720"]}}`.
+
 ## 3. Kontroly při otevření (nedůvěryhodný vstup)
 
 V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže hlášku:
@@ -150,6 +194,7 @@ V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže
 | 13 | iniciály `nb` | neplatné se zahodí, varování `sign-dropped` |
 | 14 | štítky `g` | vyčistí se a zkrátí podle pravidel (kap. 2), bez varování |
 | 15 | pole pro kapelu `hb`, `d`, `k` (kap. 2a) | neplatné se zahodí, varování `band-dropped` |
+| 16 | důrazné slabiky a počet slabik `st`, `lg`, `sy` (kap. 2b) | neplatné se zahodí, varování `stress-dropped` |
 
 Limity: části ≤ 500, řádky ≤ 5 000, varianty ≤ 20 000, kombinace ≤ 2 000, řádků v kombinaci ≤ 500,
 verš ≤ 2 000 znaků, poznámka ≤ 10 000, název ≤ 300, ID `^[0-9a-z]{1,8}$`. Texty bez řídicích znaků
@@ -175,6 +220,11 @@ Pravidla:
    Cokoli, co mění význam existujících polí, odkazuje na entity, které starší verze může smazat bez
    úklidu (např. nové vazby na varianty), nebo je povinné, vyžaduje novou verzi `lcN+1` s migrací
    v `src/migrate.js` a testem se starým odkazem.
+7. **Jméno nového pole volit abecedně za všemi dosavadními klíči** téže entity (známými i dříve
+   přidanými volitelnými). Starší aplikace nové pole nezná, takže ho podle bodu 3 řadí za své známé klíče;
+   kanonický tvar (a s ním otisk obsahu pro synchronizaci a sloučení) pak vyjde ve starší i novější
+   aplikaci stejně jen tehdy, když nové pole i v novější aplikaci stojí za všemi ostatními. Proto jsou
+   `st` a `lg` u písně až za `g` a `sy` u varianty za `k` (kap. 2b).
 
 Příklady takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2), štítky `g` (v1.2, kap. 2)
 a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podle rozhodnutí zadání nedělá.
