@@ -1626,8 +1626,6 @@
 
   /** Podpis zobrazeného obsahu knihovny: stejný = nepřekreslovat (klik by se ztratil). */
   let librarySig = '';
-  /** Fokus z Synchronizovat čeká na Úložišti, dokud je tlačítko zakázané (renderLibrary). */
-  let parkedSync = false;
 
   function renderLibrary() {
     if (renaming) return;
@@ -1651,8 +1649,6 @@
     const menuKey = ma && $('library').contains(ma) && ma.dataset.lfocus ? ma.dataset.lfocus : null;
     // Píseň, která zmizí (smazaná tady, od AI nebo synchronizací): fokus na sousední, jinak na Novou píseň.
     const near = libNeighbors(keep || menuKey);
-    // Fokus čekající na Úložišti, než Synchronizovat přestane být zakázané (parkedSync).
-    const back = keep === 'lib-storage' && parkedSync;
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
@@ -1727,9 +1723,13 @@
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
         foot && cloud ? h('button', {
           type: 'button', className: 'lib-sync', dataset: { lfocus: 'lib-sync' }, text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
-          disabled: cloud.syncing || navigator.onLine === false || foot.authBad,
+          // Během synchronizace zůstane fokusovatelné (aria-disabled, klik se ignoruje), fokus nikam neskáče (UX kontrola fokusu D2).
+          'aria-disabled': cloud.syncing ? 'true' : false,
+          disabled: navigator.onLine === false || foot.authBad,
           title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení k GitHubu (☁ Úložiště a záloha)' : '',
-          onclick: () => void cloud.syncNow(),
+          onclick: () => {
+            if (!cloud.syncing) void cloud.syncNow();
+          },
         }) : null,
         // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
         h('button', { type: 'button', className: 'lib-song-note', dataset: { lfocus: 'lib-song-note' }, onclick: () => {
@@ -1748,21 +1748,13 @@
       else LC.dom.closeMenu();
     }
     // Fokus byl v zavřeném menu, jehož tlačítko zmizelo: po odebrání menu je na body.
-    const want = back ? 'lib-sync' : keep || (menuKey && document.activeElement === document.body ? menuKey : null);
-    parkedSync = false;
+    const want = keep || (menuKey && document.activeElement === document.body ? menuKey : null);
     if (want) {
       const alt = want.startsWith('chip:') || want === 'filter-clear' || want === 'filter-cancel' ? ['filter-toggle']
-        // Zakázané tlačítko fokus nepřijme (během synchronizace, offline).
+        // Zakázané tlačítko fokus nepřijme (offline, neplatné přihlášení).
         : want === 'lib-sync' ? ['lib-storage'] : near;
       const el = [want, ...alt].map(byKey).find((x) => x && !x.disabled);
       if (el) el.focus();
-      if (el && want === 'lib-sync' && el.dataset.lfocus === 'lib-storage') {
-        // Po synchronizaci zpět na Synchronizovat, jen když uživatel fokus mezitím nepřesunul.
-        parkedSync = true;
-        el.addEventListener('blur', () => {
-          if (el.isConnected) parkedSync = false;
-        });
-      }
     }
   }
 
