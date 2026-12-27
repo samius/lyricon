@@ -329,7 +329,9 @@
     const login = LC.auth.loginConfig(deps.config, { protocol: deps.protocol, origin });
     /** Konfigurace aplikace pro obnovu tokenu (i když se tu přihlášení zrovna nenabízí). */
     const appConfig = login || (deps.config && deps.config.github && typeof deps.config.github.clientId === 'string'
-      ? { clientId: deps.config.github.clientId, appSlug: String(deps.config.github.appSlug || ''), origins: [] } : null);
+      ? { clientId: deps.config.github.clientId, appSlug: String(deps.config.github.appSlug || ''), appName: LC.auth.appName(deps.config.github), origins: [] } : null);
+    /** Cesta ke zrušení instalace na GitHubu s názvem App z config.js (mění se při přejmenování App). */
+    const uninstallPath = () => 'Settings → Applications → ' + ((appConfig && appConfig.appName) || 'Lyricon') + ' → Configure → Uninstall';
     const session = deps.session || null;
     /** Přihlášení pro gh.js (u GitHub App s obnovou tokenu pod zámkem). */
     const authFor = () => LC.auth.createAuth(storage, undefined, { fetch: deps.fetch, locks: deps.locks, now, config: appConfig, origin });
@@ -1259,7 +1261,7 @@
         return h('details', { className: 'gh-trust' }, [
           h('summary', { text: 'Co Lyricon na GitHubu smí?' }),
           h('p', { text: T1 }), h('p', { text: T2 }), h('p', { text: T3 }), h('p', { text: T4 }),
-          h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
+          h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
         ]);
       }
 
@@ -1800,7 +1802,7 @@
               await refreshPending();
             } }),
           ]) : null,
-          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš na GitHubu: Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
+          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš na GitHubu: ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
             : h('p', { className: 'muted' }, [document.createTextNode('Token platí dál, dokud ho nezrušíš na GitHubu: '), ext(TOKENS_URL, 'github.com/settings/personal-access-tokens')]),
           h('div', { className: 'gh-actions' }, [h('button', { type: 'button', text: 'Zrušit', onclick: () => go('connected') }), btn]),
         ];

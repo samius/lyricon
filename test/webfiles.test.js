@@ -96,8 +96,9 @@ test('og:image 1200×630 pro aplikaci i landing: na webu, ale ne v cache service
   for (const f of [OG_IMAGE, 'landing/' + OG_IMAGE]) {
     const p = pngInfo(fs.readFileSync(path.join(root, f)));
     assert.deepEqual([p.png, p.w, p.h], [true, 1200, 630], f);
-    assert.ok(fs.statSync(path.join(root, f)).size < 300 * 1024, f + ' do 300 kB');
+    assert.ok(fs.statSync(path.join(root, f)).size < 200 * 1024, f + ' do 200 kB (tools/png-palette.js)');
   }
+  assert.ok(fs.readFileSync(path.join(root, OG_IMAGE)).equals(fs.readFileSync(path.join(root, 'landing', OG_IMAGE))), 'aplikace i landing mají bajtově stejný og-image.png');
   assert.ok(webFiles().includes(OG_IMAGE));
   assert.ok(!precacheFiles().includes(OG_IMAGE));
 });

@@ -10,7 +10,7 @@ const { FakeGitHub } = require('./fake-github.js');
 
 const A = LC.auth;
 const ORIGIN = 'https://lyricon.example';
-const CONFIG = { clientId: 'Iv1.testlyricon0000', appSlug: 'lyricon-test', origins: [ORIGIN] };
+const CONFIG = { clientId: 'Iv1.testlyricon0000', appSlug: 'lyricon-test', appName: 'Lyricon Test (falešná)', origins: [ORIGIN] };
 const SECRET = 'falesny-secret-' + crypto.randomBytes(8).toString('hex');
 const FULL = 'tomas-pise/lyricon-texty';
 
@@ -87,12 +87,21 @@ test('kdy se přihlášení nabízí: jen s konfigurací, na http(s) a na zaregi
   assert.equal(A.installUrl(CONFIG), 'https://github.com/apps/lyricon-test/installations/new');
 });
 
+test('název GitHub App: z config.js, bez něj slug', () => {
+  const loc = { protocol: 'https:', origin: ORIGIN };
+  assert.equal(A.loginConfig({ github: CONFIG }, loc)?.appName, 'Lyricon Test (falešná)');
+  const { appName: _n, ...noName } = CONFIG;
+  assert.equal(A.loginConfig({ github: noName }, loc)?.appName, 'lyricon-test');
+  assert.equal(A.loginConfig({ github: { ...CONFIG, appName: '  ' } }, loc)?.appName, 'lyricon-test');
+});
+
 test('config.js v repu: Client ID a slug GitHub App, přihlášení jen na app.lyricon.cz, žádné tajemství', () => {
   const c = require('../config.js');
   assert.equal(LC.config, c);
   assert.ok(A.loginConfig(c, { protocol: 'https:', origin: c.github.origins[0] }));
   assert.equal(A.loginConfig(c, { protocol: 'https:', origin: 'https://lyricon.samius.cz' }), null);
-  assert.deepEqual(Object.keys(c.github).sort(), ['appSlug', 'clientId', 'origins']);
+  assert.deepEqual(Object.keys(c.github).sort(), ['appName', 'appSlug', 'clientId', 'origins']);
+  assert.ok(typeof c.github.appName === 'string' && c.github.appName.trim().length > 0);
 });
 
 test('začátek přihlášení: state + verifier v sessionStorage, adresa autorizace s PKCE S256 a callbackem služby', async () => {

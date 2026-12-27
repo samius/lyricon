@@ -24,6 +24,7 @@ const PUBLIC = 'tomas-pise/verejne';
 // Falešné hodnoty jen pro test (skutečné Client ID a slug jsou v config.js, secret jen v Cloudflare).
 const CLIENT_ID = 'Iv1.testlyricon0000';
 const SLUG = 'lyricon-test';
+const APP_NAME = 'Lyricon Test (falešná)';
 const SECRET = 'falesny-secret-jen-pro-smoke';
 const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -53,7 +54,7 @@ module.exports = async function smokeLogin(t) {
   let authorize = 'ok';
 
   let origin = '';
-  const configJs = () => `(function (LC) { 'use strict'; LC.config = { github: { clientId: ${JSON.stringify(CLIENT_ID)}, appSlug: ${JSON.stringify(SLUG)}, origins: [${JSON.stringify(origin)}] } }; })(globalThis.LC || (globalThis.LC = {}));\n`;
+  const configJs = () => `(function (LC) { 'use strict'; LC.config = { github: { clientId: ${JSON.stringify(CLIENT_ID)}, appSlug: ${JSON.stringify(SLUG)}, appName: ${JSON.stringify(APP_NAME)}, origins: [${JSON.stringify(origin)}] } }; })(globalThis.LC || (globalThis.LC = {}));\n`;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -212,7 +213,7 @@ module.exports = async function smokeLogin(t) {
     check('D4: připomínka trvalého úložiště vede na přihlášení (je-li vidět)', !hint || hint.includes('Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.'), hint);
     await a.click('details.gh-trust summary');
     const trust = await dialogText(a);
-    check('přihlášení: Co lyricon smí – jen vybraná repa, nic jiného, jak přístup zrušit', /Uninstall/.test(trust) && /repo/.test(trust), trust.slice(0, 200));
+    check('přihlášení: Co lyricon smí – jen vybraná repa, nic jiného, jak přístup zrušit', trust.includes('Settings → Applications → ' + APP_NAME + ' → Configure → Uninstall') && /repo/.test(trust), trust.slice(0, 200));
     await a.click('details.gh-trust summary');
     await shot(a, 'p01-prihlaseni');
 
@@ -328,8 +329,9 @@ module.exports = async function smokeLogin(t) {
     await a.keyboard.press('Escape');
     await openDialog(a);
     await a.click('.gh-disconnect');
-    const ask = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { title: d.querySelector('h2').textContent, back: !!d.querySelector('.gh-back'), cancel: [...d.querySelectorAll('.gh-actions button')].map((x) => x.textContent) }; })()`);
-    check('D6: dialog Odhlásit z GitHubu? bez ‹ Zpět, jen Zrušit a Odhlásit', ask.title === 'Odhlásit z GitHubu?' && !ask.back && ask.cancel.join(',') === 'Zrušit,Odhlásit', JSON.stringify(ask));
+    const ask = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { title: d.querySelector('h2').textContent, back: !!d.querySelector('.gh-back'), cancel: [...d.querySelectorAll('.gh-actions button')].map((x) => x.textContent), text: d.textContent }; })()`);
+    check('D6: dialog Odhlásit z GitHubu? bez ‹ Zpět, jen Zrušit a Odhlásit', ask.title === 'Odhlásit z GitHubu?' && !ask.back && ask.cancel.join(',') === 'Zrušit,Odhlásit', JSON.stringify({ ...ask, text: undefined }));
+    check('odhlášení: úplné zakázání přístupu jmenuje GitHub App z config.js', ask.text.includes('Settings → Applications → ' + APP_NAME + ' → Configure → Uninstall'), ask.text.slice(0, 300));
     await shot(a, 'p10-odhlaseni-dotaz');
     await a.click('.gh-do-disconnect');
     await waitFor(a, `document.querySelector('#toast .toast-text') && document.querySelector('#toast .toast-text').textContent === 'Odhlášeno z GitHubu.'`, 8000);

@@ -326,6 +326,7 @@ Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je n
 
 | Pole | Hodnota |
 |---|---|
+| Název | **Lyricon (lyricon.cz)** (v `config.js` jako `appName`; aplikace ho ukazuje v „jak přístup zrušit“) |
 | Slug | **`lyricon-lyricon-cz`** (`github.com/apps/lyricon-lyricon-cz`; mění se při přejmenování App – pak upravit `config.js`) |
 | Client ID | **`Iv23lidGZ0biYMlJsvVW`** (veřejné; jediné místo v kódu je `config.js`) |
 | Homepage URL | `https://lyricon.cz` |
@@ -342,6 +343,14 @@ Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je n
 | Where can this GitHub App be installed? | **Any account** |
 
 App ID ani private key nepotřebujeme (private key negenerovat).
+
+**Přejmenování GitHub App** (poučení z PR #4): GitHub z nového názvu odvodí i nový slug (z „Lyricon
+(lyricon.cz)“ vznikl `lyricon-lyricon-cz`, starý `lyriconcz` přestal platit) a starý odkaz
+`github.com/apps/<starý-slug>/installations/new` vrací 404 – instalace i obnova přístupu z aplikace se
+rozbijí. Client ID, App ID, callback ani secret se nemění. Po přejmenování: v `config.js` přepiš `appSlug`
+(slug je vidět v adrese `github.com/settings/apps/<slug>`) a `appName` (přesný název, texty „jak přístup
+zrušit“), uprav tabulku výše a ruční kontrolu B7, spusť `npm run sw`, commitni a nasaď. Hned po nasazení
+na `app.lyricon.cz` vyzkoušej odkaz *Upravit přístup na GitHubu* (nesmí vrátit 404).
 
 ### 6.3 Cloudflare: secret a nasazení
 
@@ -400,7 +409,7 @@ Proti skutečnému GitHubu na `https://app.lyricon.cz` (Chrome, pak telefon):
   *Upravit přístup na GitHubu* → omezit na jedno → zpět (Redirect on update) → jedno repo.
 - **B6** Obnova: v DevTools v `lyricon:gh-auth` přepsat `ae` na čas za 1 minutu → *Synchronizovat teď* →
   projde a `at`/`rt` se změní (v Network jen `POST /auth/github/refresh`, odpověď bez cache).
-- **B7** Vypršení: na GitHubu Settings → Applications → *Authorized GitHub Apps* → lyricon → *Revoke* →
+- **B7** Vypršení: na GitHubu Settings → Applications → *Authorized GitHub Apps* → Lyricon (lyricon.cz) → *Revoke* →
   *Synchronizovat teď* → „Přihlášení k GitHubu vypršelo.“ → *Přihlásit znovu* → „Znovu přihlášeno. Změny
   jsou uložené v GitHubu.“ (bez výběru repa).
 - **B8** Odhlášení → „Odhlášeno z GitHubu.“, `lyricon:gh-auth` zmizel, písně zůstaly.

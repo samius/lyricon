@@ -44,7 +44,7 @@
    * @typedef {{ k: 'pat', at: string }} PatRecord
    * @typedef {{ k: 'app', at: string, ae: number | null, rt: string | null, re: number | null, u: string, x?: 0 }} AppRecord
    * @typedef {{ k: 'app', x: 1, u: string }} ExpiredRecord
-   * @typedef {{ clientId: string, appSlug: string, origins: string[] }} GithubConfig
+   * @typedef {{ clientId: string, appSlug: string, appName?: string, origins: string[] }} GithubConfig
    * @typedef {{ state: string, verifier: string, t: number, back: string }} LoginRecord
    * @typedef {(url: string, init: RequestInit) => Promise<Response>} FetchLike
    */
@@ -175,7 +175,12 @@
     if (typeof g.appSlug !== 'string' || !/^[a-z0-9-]+$/.test(g.appSlug)) return null;
     if (loc.protocol !== 'https:' && loc.protocol !== 'http:') return null;
     if (!Array.isArray(g.origins) || !g.origins.includes(loc.origin)) return null;
-    return { clientId: g.clientId, appSlug: g.appSlug, origins: g.origins };
+    return { clientId: g.clientId, appSlug: g.appSlug, appName: appName(g), origins: g.origins };
+  }
+
+  /** Název GitHub App, jak ho GitHub ukazuje v Settings → Applications (bez něj slug). @param {Partial<GithubConfig>} g */
+  function appName(g) {
+    return typeof g.appName === 'string' && g.appName.trim() ? g.appName.trim() : String(g.appSlug || '');
   }
 
   /** Adresa instalace GitHub App (výběr rep; u hotové instalace její nastavení). @param {GithubConfig} cfg */
@@ -457,7 +462,7 @@
 
   const api = {
     createAuth, clean, validToken, kind, has, via, expired, user, setUser, savePat, saveApp, switchToApp, forget,
-    loginConfig, installUrl, challengeOf, base64url, begin, parseReturn, backUrl, finish, forgetLogin, installTried, readLogin,
+    loginConfig, appName, installUrl, challengeOf, base64url, begin, parseReturn, backUrl, finish, forgetLogin, installTried, readLogin,
     KEY, LOGIN_KEY, INSTALL_KEY, CALLBACK_PATH, LOGIN_MAX_MS, REFRESH_BEFORE_MS,
   };
   LC.auth = api;
