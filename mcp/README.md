@@ -217,9 +217,11 @@ Výpis vlož do `claude_desktop_config.json` místo bloku z kroku 2 (lomítka v 
 
 ## Aktualizace
 
-Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace). `npx` při každém spuštění zjistí
-z GitHubu aktuální verzi a když se změnila, stáhne ji. Když `lyricon_status` nebo aplikace pořád hlásí
-zastaralou verzi, smaž mezipaměť `npx` a Claude spusť znovu:
+Instalace je připnutá na verzi, restart Claude novější lyricon-mcp nestáhne. Přidej lyricon znovu
+příkazem z dialogu ✦ Připojit AI (nový odkaz s novou verzí); v Claude Code nejdřív
+`claude mcp remove --scope user lyricon`, v Claude Desktop nahraď blok `lyricon` v
+`claude_desktop_config.json`. Pak Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace).
+Když `lyricon_status` nebo aplikace pořád hlásí zastaralou verzi, smaž mezipaměť `npx` a Claude spusť znovu:
 
 - Mac a Linux: `rm -rf ~/.npm/_npx`
 - Windows (cmd): `rmdir /s /q "%LocalAppData%\npm-cache\_npx"`

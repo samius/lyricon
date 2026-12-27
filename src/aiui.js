@@ -411,7 +411,7 @@
           ]),
           item([h('strong', { text: 'Poprvé to trvá dlouho nebo Claude hlásí chybu lyricon' }), ' → první spuštění stahuje z GitHubu (do minuty). Spusť Claude znovu.']),
           item([h('strong', { text: 'Chyba s gitem (spawn git ENOENT, An unknown git error occurred)' }), ...gitFix]),
-          item([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace), stáhne aktuální verzi.']),
+          item([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → přidej lyricon znovu příkazem z tohoto dialogu (nový odkaz s novou verzí), v Claude Code nejdřív ', code('claude mcp remove --scope user lyricon'), '. Pak Claude úplně ukonči a spusť znovu.']),
           desktop ? item([h('strong', { text: 'Už mám jiné nástroje v claude_desktop_config.json' }), ' → jak lyricon přidat k nim: ', outLink('README, kap. Už mám jiné nástroje', README_OTHER_TOOLS), '.']) : null,
           item(['Další potíže: ', outLink('Podrobný návod (README)', README_URL), '.']),
         ]),
@@ -577,7 +577,7 @@
             showError('Prohlížeč Lyriconu nedovolil spojení s tímto počítačem.', 'V Chromu klikni na ikonu vlevo v adresním řádku → Nastavení webu → Místní síť (Local network access) → Povolit. Pak stránku obnov a zkus to znovu.', [retry]);
             break;
           case 'outdated':
-            showError('lyricon-mcp je zastaralý.', 'Claude úplně ukonči a spusť znovu – stáhne aktuální verzi. Když to nepomůže, viz Řešení potíží.');
+            showError('lyricon-mcp je zastaralý.', 'Přidej lyricon znovu příkazem z tohoto dialogu (nový odkaz s novou verzí), v Claude Code nejdřív claude mcp remove --scope user lyricon. Pak Claude úplně ukonči a spusť znovu. Když to nepomůže, viz Řešení potíží.');
             if (again) again.open = true;
             helpBox.open = true;
             break;
