@@ -102,8 +102,8 @@ module.exports = async function smokeAi(t) {
     })()`);
     check('AI: rozložení A – kroky Node.js / Přidej lyricon / kód, pole kódu v kroku 3, fokus na nadpis',
       JSON.stringify(layoutA.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude', 'Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem']) && layoutA.input && layoutA.focus && !layoutA.install, JSON.stringify(layoutA.steps));
-    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon s aria-label a tabIndex 0',
-      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon', 0]]), JSON.stringify(layoutA.pres));
+    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon#v0.1.0 s aria-label a tabIndex 0',
+      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0', 0]]), JSON.stringify(layoutA.pres));
     check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“ (UX kontrola D1, D2)',
       /Ke stažení z GitHubu je potřeba i git\. Spusť:git --versionKopírovatMusí vypsat verzi \(git version 2\.…\)\.Jinak nainstaluj balíček git\./.test(layoutA.text) &&
       /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
@@ -464,8 +464,8 @@ module.exports = async function smokeAi(t) {
       } catch {
         /* níže selže kontrola */
       }
-      check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon'] } } }), win && win[1]);
-      check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
+      check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon#v0.1.0 (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } }), win && win[1]);
+      check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon#v0\.1\.0"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
       check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
         /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
       const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
