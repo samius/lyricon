@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Zásady ochrany soukromí – Lyricon</title>
+<meta name="description" content="Co Lyricon kde ukládá, kdo co může vidět a jak všechno smažeš. U nás se písně neukládají.">
+<meta name="theme-color" content="#141b3d">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lyricon">
+<meta property="og:locale" content="cs_CZ">
+<meta property="og:url" content="https://lyricon.cz/soukromi">
+<meta property="og:title" content="Zásady ochrany soukromí – Lyricon">
+<meta property="og:description" content="Co Lyricon kde ukládá, kdo co může vidět a jak všechno smažeš.">
+<meta property="og:image" content="https://lyricon.cz/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Logo Lyricon: zlaté pero s notou na tmavě modrém pozadí, pod ním Texty písní s variantami řádků">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* Tokeny a základ stejné jako v index.html (úvodní stránka). Bez JavaScriptu, bez cizích zdrojů. */
+  :root {
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --brand-navy: #141b3d;
+    --brand-gold: #e0c070;
+    --bg: #f5f6fa;
+    --surface: #ffffff;
+    --surface-2: #eceef6;
+    --text: #141b3d;
+    --text-muted: #555c7c;
+    --separator: #dfe2ec;
+    --primary: #2b3a8f;
+    --primary-hover: #23307a;
+    --primary-tint: #e7eaf8;
+    --focus: #a5761a;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1430;
+      --surface: #161d40;
+      --surface-2: #121936;
+      --text: #eceef8;
+      --text-muted: #a6add0;
+      --separator: #2a3466;
+      --primary: #a3b3ff;
+      --primary-hover: #b8c4ff;
+      --primary-tint: #26306a;
+      --focus: #e0c070;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 400 1rem/1.5rem var(--font-sans); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--primary); text-underline-offset: 3px; overflow-wrap: anywhere; }
+  a:hover { color: var(--primary-hover); }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3, p, ul, ol { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  code { font-family: var(--font-mono); font-size: .9375em; overflow-wrap: anywhere; }
+
+  /* Hlavička: navy plocha z loga jako hero úvodní stránky, jen nízká. */
+  .top { background: radial-gradient(circle at 50% 38%, #1f2b6b 0%, #18225a 45%, #131d38 100%); color: #eceef8; padding: calc(8px + var(--safe-t)) 0 8px; }
+  .top :focus-visible { outline-color: var(--brand-gold); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .home { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; color: #eceef8; text-decoration: none; font: 700 1.25rem/1.75rem var(--font-sans); }
+  .home img { width: 40px; height: 40px; border-radius: 10px; }
+  .home:hover { color: #ffffff; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; color: #c9cfeb; font: 500 .9375rem/1.5rem var(--font-sans); }
+  .back:hover { color: #ffffff; }
+
+  main { padding: 40px 0 64px; }
+  .doc { max-width: 44rem; }
+  .doc h1 { font: 700 2.125rem/2.5rem var(--font-sans); letter-spacing: -.01em; text-wrap: balance; }
+  .doc .valid { margin-top: 8px; font: 400 .9375rem/1.5rem var(--font-sans); color: var(--text-muted); }
+  .doc .intro { margin-top: 16px; font: 400 1.0625rem/1.75rem var(--font-sans); color: var(--text-muted); text-wrap: pretty; }
+  .doc h2 { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--separator); font: 700 1.5rem/2rem var(--font-sans); letter-spacing: -.005em; text-wrap: balance; }
+  .doc h3 { margin-top: 32px; font: 600 1.125rem/1.75rem var(--font-sans); }
+  .doc h2 + *, .doc h3 + * { margin-top: 12px; }
+  .doc p + p, .doc p + ul, .doc ul + p { margin-top: 12px; }
+  .doc ul { display: grid; gap: 10px; }
+  .doc ul li { position: relative; padding-left: 20px; }
+  .doc ul li::before { content: ""; position: absolute; left: 4px; top: .65em; width: 6px; height: 6px; border-radius: 9999px; background: var(--primary); }
+  .doc strong { font-weight: 600; }
+  .services + p { margin-top: 12px; }
+  .doc .note { color: var(--text-muted); font-size: .9375rem; }
+
+  /* Tabulka služeb: na širokém displeji tabulka, na telefonu každý řádek jako karta s popisky. */
+  .services { width: 100%; margin-top: 16px; border-collapse: collapse; font: 400 .9375rem/1.5rem var(--font-sans); background: var(--surface); border: 1px solid var(--separator); border-radius: 10px; }
+  .services th, .services td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--separator); }
+  .services thead th { font-weight: 600; background: var(--surface-2); }
+  .services tbody th { font-weight: 600; }
+  .services tbody tr:last-child > * { border-bottom: 0; }
+  @media (max-width: 759px) {
+    .services, .services tbody, .services tr, .services th, .services td { display: block; }
+    .services { border: 0; background: none; }
+    .services thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .services tbody { display: grid; gap: 12px; }
+    .services tbody tr { background: var(--surface); border: 1px solid var(--separator); border-radius: 10px; padding: 4px 0; }
+    .services tbody th, .services tbody td { border: 0; padding: 4px 12px; }
+    .services td::before { content: attr(data-label) ": "; font-weight: 600; }
+  }
+
+  footer { border-top: 1px solid var(--separator); padding: 24px 0 calc(32px + var(--safe-b)); font: 400 .8125rem/1.25rem var(--font-sans); color: var(--text-muted); }
+  footer ul { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+  footer li { min-height: 44px; display: flex; align-items: center; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  footer p { margin-top: 8px; max-width: 44rem; }
+
+  @media (min-width: 760px) {
+    .wrap { padding-left: 24px; padding-right: 24px; }
+    main { padding: 64px 0 96px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="home" href="/"><img src="apple-touch-icon.png" alt="" width="180" height="180">Lyricon</a>
+    <a class="back" href="/">Zpět na úvodní stránku</a>
+  </div>
+</header>
+
+<main>
+<article class="wrap doc" aria-labelledby="h-zasady">
+  <h1 id="h-zasady">Zásady ochrany soukromí</h1>
+  <p class="valid">Platí od 28. prosince 2026.</p>
+  <p class="intro">Lyricon je zápisník na texty písní. Je postavený tak, aby tvoje písně zůstaly u tebe. Tady je na rovinu popsané, co se kde ukládá, kdo co může vidět a jak všechno smažeš.</p>
+
+  <h2 id="kratce">Krátce</h2>
+  <ul>
+    <li>U nás se písně neukládají. Jsou v tvém prohlížeči a, když chceš, v úložišti, které si sám připojíš (třeba ve tvém GitHubu).</li>
+    <li>Připravujeme možnost ukládat písně i na tvůj Google Disk. Lyricon tam uvidí jen soubory, které sám vytvoří.</li>
+    <li>Tvoje texty nikdy neprojdou našimi servery.</li>
+    <li>Nemáme účty, databázi, analytiku ani cookies.</li>
+    <li>Přes servery Lyriconu jde jen načtení stránek a aplikace a přihlášení. Při tom, jako u každého webu, vznikají technické údaje o připojení, třeba IP adresa.</li>
+  </ul>
+
+  <h2 id="provozovatel">Kdo Lyricon provozuje</h2>
+  <p>Provozovatel: Milan Krupa, OSVČ, IČO 76362736<br>
+  Kontakt ve věcech soukromí: <a href="mailto:samius05@gmail.com">samius05@gmail.com</a></p>
+  <p>Provozovatel odpovídá za zpracování údajů popsané v těchto zásadách.</p>
+
+  <h2 id="co-nedela">Co Lyricon nedělá</h2>
+  <ul>
+    <li><strong>Nemá účty.</strong> Nikde se u nás neregistruješ a nemáme o tobě žádný záznam.</li>
+    <li><strong>Nemá databázi.</strong> Písně, poznámky ani nastavení u nás nikde uložené nejsou.</li>
+    <li><strong>Nemá analytiku ani sledování.</strong> Aplikace ani tahle stránka nenačítají žádné měřicí kódy, cizí skripty ani fonty.</li>
+    <li><strong>Nepoužívá cookies.</strong></li>
+    <li><strong>Nic neprodává a s nikým nesdílí.</strong> Nemáme co. Údaje odcházejí jen tam, kam je pošleš ty: do úložiště, které si sám připojíš, svému spoluautorovi v odkazu, jedno slovo na rymovac.cz, když klikneš na Rýmy, nebo do své konverzace s AI.</li>
+  </ul>
+
+  <h2 id="kde-jsou-pisne">Kde jsou tvoje písně</h2>
+
+  <h3 id="prohlizec">V tvém prohlížeči</h3>
+  <p>Lyricon běží celý v tvém prohlížeči. Písně ukládá do úložiště prohlížeče na tomto zařízení (localStorage, krátkodobě sessionStorage). Tam je i nastavení aplikace, iniciály, které si vyplníš k poznámkám, a přihlášení k úložišti, pokud nějaké připojíš.</p>
+  <p>Soubory aplikace se stahují z app.lyricon.cz a prohlížeč si je uloží, aby Lyricon fungoval i bez připojení. Písně v nich nejsou.</p>
+  <p>Když smažeš data prohlížeče a nemáš písně v připojeném úložišti ani v záloze, obnovit je neumíme. Proto Lyricon nabízí zálohu celé knihovny do jednoho souboru. Ten si ukládáš a hlídáš sám.</p>
+
+  <h3 id="odkaz">V odkazu a v souboru s písní</h3>
+  <p>Píseň můžeš poslat jako odkaz nebo soubor. Je v nich celá píseň: všechna znění, kombinace, srdíčka, poznámky, iniciály, štítky a vzkaz.</p>
+  <ul>
+    <li>Odkaz <strong>není šifrovaný</strong>. Kdo ho má, uvidí celou píseň, i nepoužitá znění a poznámky. Posílej ho jen lidem, kterým text ukázat chceš.</li>
+    <li>Píseň je v části odkazu za znakem #. Tu prohlížeč na server neposílá, ani na app.lyricon.cz. Odkaz ale uvidí každá služba, přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.</li>
+  </ul>
+
+  <h3 id="github">Ve tvém GitHubu (když ho připojíš)</h3>
+  <p>GitHub je volitelný. Když se přihlásíš přes GitHub a vybereš repo, písně se synchronizují mezi tvými zařízeními.</p>
+  <ul>
+    <li>Lyricon smí číst a zapisovat jen do repa, které vybereš. K repům, které mu na GitHubu nepovolíš, ani k tvému e-mailu přístup nemá. Z tvého účtu zná jen uživatelské jméno.</li>
+    <li>Písně jdou z tvého prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.</li>
+    <li>Přihlášení se pamatuje jen v tvém prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.</li>
+    <li>S písněmi v repu pak zachází GitHub podle svých pravidel. Doporučujeme soukromé repo.</li>
+  </ul>
+  <p>Místo přihlášení můžeš použít i vlastní přístupový token z GitHubu. Ten je taky uložený jen v tvém prohlížeči. Co token smí, určuješ při jeho vytvoření ty; stačí přístup k jednomu repu.</p>
+
+  <h3 id="google-disk">Na Google Disku (připravujeme)</h3>
+  <p>Připravujeme možnost ukládat písně na tvůj Google Disk jako druhé úložiště vedle GitHubu. Až bude dostupná, bude fungovat takto:</p>
+  <ul>
+    <li><strong>Lyricon uvidí jen soubory, které sám vytvořil.</strong> Požádá jen o oprávnění Google „drive.file“ (přístup k souborům, které aplikace vytvoří nebo které jí výslovně otevřeš). Tvoje ostatní soubory na Disku neuvidí, nepřečte ani nezmění.</li>
+    <li>Písně uloží jako soubory .lyricon do složky „Lyricon“ na tvém Disku. Uvidíš je tam jako jiné své soubory.</li>
+    <li>S těmi soubory dělá Lyricon jen to, co je potřeba k synchronizaci: vytvoří je, přečte, přepíše a smaže, když píseň smažeš v aplikaci.</li>
+    <li>Písně jdou z tvého prohlížeče přímo na Google Disk. Lyricon je u sebe neukládá a nevidí je.</li>
+    <li>Lyricon nežádá o přístup k tvému e-mailu, kontaktům ani jiným službám Google.</li>
+    <li>Přihlášení ke Googlu zprostředkuje přihlašovací služba Lyricon stejně jako u GitHubu: nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou. Přihlášení se pamatuje jen v tvém prohlížeči.</li>
+    <li>Údaje z Google Disku Lyricon nepoužívá k ničemu jinému než k ukládání a synchronizaci tvých písní, nepředává je nikomu, komu je sám nepošleš, a nepoužívá je k reklamě. Využití a předávání údajů získaných přes Google API se řídí zásadami <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a> včetně požadavků Limited Use.</li>
+    <li>S písněmi na Disku pak zachází Google podle svých pravidel.</li>
+  </ul>
+
+  <h2 id="prihlasovaci-sluzba">Přihlašovací služba Lyricon</h2>
+  <p>Přihlášení přes účet nejde dokončit jen v prohlížeči: k přihlášení patří tajný klíč aplikace, který v prohlížeči být nesmí. Proto přihlášení a jeho obnovu zprostředkuje malá přihlašovací služba Lyricon na stejné adrese jako aplikace.</p>
+  <ul>
+    <li>Písně přes ni nejdou. Dostane jen jednorázový kód a přihlašovací údaje (tokeny), které hned vrátí tvému prohlížeči.</li>
+    <li>Tokeny si neukládá a nic nezapisuje do logů.</li>
+  </ul>
+
+  <h2 id="hosting">Hosting: Cloudflare</h2>
+  <p>Aplikace, tahle stránka i přihlašovací služba běží na Cloudflare Pages. Při každém stažení stránky nebo přihlášení zpracovává Cloudflare technické údaje o připojení, například IP adresu, podle svých zásad ochrany soukromí. Vlastní měření ani sledování návštěvníků nemáme.</p>
+
+  <h2 id="rymy">Rýmy: rymovac.cz</h2>
+  <p>Odkaz Rýmy u řádku otevře v nové kartě web rymovac.cz a pošle tam jen to jedno slovo, a to jen když na odkaz klikneš. rymovac.cz je cizí web s vlastními pravidly.</p>
+
+  <h2 id="ai">AI</h2>
+  <p>Když si k psaní přizveš Claude nebo jiného AI asistenta, může s Lyriconem pracovat dvěma způsoby:</p>
+  <ul>
+    <li><strong>Přes lyricon-mcp:</strong> asistenta spojí s Lyriconem malý program lyricon-mcp, který běží na tvém počítači. Spojení potvrdíš jednorázovým kódem a vede jen přes tvůj počítač. lyricon-mcp nic neposílá do internetu a nic neukládá na disk.</li>
+    <li><strong>AI přímo v prohlížeči (WebMCP):</strong> když tvůj prohlížeč nabízí AI asistenta, který umí WebMCP, Lyricon mu v otevřené kartě zpřístupní stejné akce jako lyricon-mcp, bez dalšího programu.</li>
+    <li>V obou případech: co asistent z písní přečte, je součástí tvé konverzace s ním a zpracovává to jeho poskytovatel podle svých pravidel.</li>
+  </ul>
+
+  <h2 id="sluzby">Služby, přes které údaje mohou jít</h2>
+  <table class="services" role="table">
+    <thead role="rowgroup">
+      <tr role="row"><th scope="col" role="columnheader">Služba</th><th scope="col" role="columnheader">Kdy</th><th scope="col" role="columnheader">Co dostane</th></tr>
+    </thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th scope="row" role="rowheader">Cloudflare (hosting)</th><td role="cell" data-label="Kdy">vždy, když otevřeš stránku nebo aplikaci, a při přihlášení</td><td role="cell" data-label="Co dostane">technické údaje o připojení, např. IP adresu; písně ne</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">GitHub</th><td role="cell" data-label="Kdy">jen když ho připojíš</td><td role="cell" data-label="Co dostane">písně ve tvém repu, přihlášení, technické údaje o připojení</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">Google (Disk) – připravujeme</th><td role="cell" data-label="Kdy">jen když ho připojíš</td><td role="cell" data-label="Co dostane">písně ve složce „Lyricon“ na tvém Disku, přihlášení</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">rymovac.cz</th><td role="cell" data-label="Kdy">jen když klikneš na Rýmy</td><td role="cell" data-label="Co dostane">jedno slovo, technické údaje o připojení</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">Claude nebo jiný AI asistent (přes lyricon-mcp)</th><td role="cell" data-label="Kdy">jen když připojíš AI</td><td role="cell" data-label="Co dostane">co asistent z písní přečte, jako součást tvé konverzace</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">AI asistent v prohlížeči (WebMCP)</th><td role="cell" data-label="Kdy">jen když ho v prohlížeči používáš</td><td role="cell" data-label="Co dostane">co asistent z písní přečte, jako součást tvé konverzace</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Tyto služby mohou údaje zpracovávat i mimo Evropskou unii, podle svých vlastních pravidel.</p>
+
+  <h2 id="smazani">Jak smazat svoje data</h2>
+  <p>Protože o tobě nic neuchováváme, smazání je ve tvých rukou:</p>
+  <ul>
+    <li><strong>V prohlížeči:</strong> smaž písně v knihovně, nebo v nastavení prohlížeče smaž data webu app.lyricon.cz. Tím zmizí i přihlášení. Na cizím počítači použij v Úložiště a záloha volbu Odhlásit z GitHubu (u vlastního tokenu Odpojit) a vyber Smazat písně i z tohoto zařízení.</li>
+    <li><strong>Na GitHubu:</strong> smaž soubory písní nebo celé repo. Přístup Lyriconu zrušíš na GitHubu v Settings → Applications → Lyricon (lyricon.cz) → Configure → Uninstall. Vlastní přístupový token zrušíš v nastavení tokenů na GitHubu.</li>
+    <li><strong>Na Google Disku (až bude dostupný):</strong> smaž složku „Lyricon“ na Disku. Přístup Lyriconu zrušíš ve svém účtu Google v části Aplikace a služby třetích stran (myaccount.google.com/connections).</li>
+    <li><strong>AI:</strong> lyricon-mcp odebereš z Claude příkazem <code>claude mcp remove --scope user lyricon</code>, v Claude Desktop smazáním bloku „lyricon“ v nastavení. Asistent v prohlížeči (WebMCP) má k Lyriconu přístup jen v otevřené kartě; zavřením karty přístup končí. Konverzace s asistentem spravuješ u jeho poskytovatele.</li>
+    <li><strong>Odkazy a soubory, které jsi poslal:</strong> ty už jsou u příjemců a v službách, přes které šly. Smazat je za tebe neumíme.</li>
+  </ul>
+
+  <h2 id="prava">Tvoje práva</h2>
+  <p>Podle obecného nařízení o ochraně osobních údajů (GDPR) máš právo vědět, jaké údaje o tobě zpracováváme, nechat je opravit nebo smazat, omezit jejich zpracování a vznést proti němu námitku. Protože žádné účty ani databázi nemáme, obvykle o tobě nemáme nic, co by šlo vydat nebo smazat. Když se přesto na cokoli chceš zeptat, napiš na <a href="mailto:samius05@gmail.com">samius05@gmail.com</a>.</p>
+  <p>Když nám napíšeš, uvidíme tvou adresu a zprávu. Použijeme je jen k odpovědi.</p>
+  <p>Máš také právo podat stížnost u Úřadu pro ochranu osobních údajů (www.uoou.gov.cz).</p>
+
+  <h2 id="zmeny">Změny těchto zásad</h2>
+  <p>Když se Lyricon změní tak, že se změní i to, co je tady napsané, upravíme tyto zásady dřív, než změna začne platit, a změníme datum nahoře. Kód aplikace i přihlašovací služby je otevřený, takže si můžeš ověřit, co Lyricon opravdu dělá: <a href="https://github.com/samius/lyricon" rel="noopener">github.com/samius/lyricon</a>.</p>
+</article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <ul>
+      <li><a href="https://app.lyricon.cz/">Otevřít aplikaci</a></li>
+      <li><a href="https://github.com/samius/lyricon" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/samius/lyricon/tree/main/mcp" rel="noopener">Návod k MCP</a></li>
+      <li><a href="/soukromi" aria-current="page">Zásady ochrany soukromí</a></li>
+      <li><a href="mailto:samius05@gmail.com">Kontakt: samius05@gmail.com</a></li>
+    </ul>
+    <p>Provozovatel: Milan Krupa, OSVČ, IČO 76362736.</p>
+    <p>Lyricon je open source pod licencí MIT. Tahle stránka nenačítá nic cizího: žádné fonty, skripty ani měřicí kódy.</p>
+  </div>
+</footer>
+</body>
+</html>
