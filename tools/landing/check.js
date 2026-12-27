@@ -1,4 +1,4 @@
-// Kontrola úvodní stránky (landing/) v headless Chromiu (playwright-core), ručně, není součástí npm test:
+// Kontrola stránek lyricon.cz (landing/index.html a soukromi.html) v headless Chromiu (playwright-core), ručně, není součástí npm test:
 //   npm run landing:check [-- <složka pro screenshoty>]
 // Šířky 360 / 768 / 1024 / 1440, světlý i tmavý režim, stránka z file:// (jako by ji nasadil hosting):
 //   - žádný požadavek mimo vlastní soubory, žádná chyba ani varování v konzoli, žádný nenačtený obrázek,
@@ -7,7 +7,7 @@
 //     u přechodu (hero) se počítá s jeho nejhorší barvou,
 //   - žádný <script>, CSP v <meta>, zakázané formulace o soukromí nikde v textu ani v alt,
 //   - velikost jednoho načtení (HTML + obrázky zobrazené v daném režimu a šířce).
-// Se složkou uloží celou stránku jako <šířka>-<režim>.png. Při nálezu skončí s kódem 1.
+// Se složkou uloží celou stránku jako <šířka>-<režim>.png (Zásady jako soukromi-<šířka>-<režim>.png). Při nálezu skončí s kódem 1.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,18 +19,22 @@ const WIDTHS = [[360, 780], [768, 1024], [1024, 768], [1440, 900]];
 const FORBIDDEN = [/nic\s+neprochází\s+našimi\s+servery/i, /nevidíme\s+vůbec\s+nic/i];
 const MAX_BYTES = 300 * 1024;
 
+const PAGES = [['index.html', ''], ['soukromi.html', 'soukromi-']];
+
 (async () => {
-  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   /** @type {string[]} */
   const problems = [];
-  if (/<script\b/i.test(html)) problems.push('stránka obsahuje <script>');
-  if (!/http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html)) problems.push('chybí CSP default-src \'none\' v <meta>');
-  const plain = html.replace(/<[^>]*\salt="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  for (const re of FORBIDDEN) if (re.test(plain)) problems.push('zakázaná formulace: ' + re);
+  for (const [file] of PAGES) {
+    const html = fs.readFileSync(path.join(dir, file), 'utf8');
+    if (/<script\b/i.test(html)) problems.push(file + ': stránka obsahuje <script>');
+    if (!/http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html)) problems.push(file + ': chybí CSP default-src \'none\' v <meta>');
+    const plain = html.replace(/<[^>]*\salt="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    for (const re of FORBIDDEN) if (re.test(plain)) problems.push(file + ': zakázaná formulace: ' + re);
+  }
   if (shots) fs.mkdirSync(shots, { recursive: true });
 
   const browser = await chromium.launch();
-  for (const scheme of ['light', 'dark']) {
+  for (const [file, prefix] of PAGES) for (const scheme of ['light', 'dark']) {
     for (const [w, h] of WIDTHS) {
       const mobile = w < 760;
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: /** @type {'light' | 'dark'} */ (scheme), hasTouch: mobile, isMobile: mobile });
@@ -49,7 +53,7 @@ const MAX_BYTES = 300 * 1024;
         }
       });
       p.on('requestfailed', (r) => issues.push('nenačteno: ' + r.url()));
-      await p.goto('file://' + path.join(dir, 'index.html'));
+      await p.goto('file://' + path.join(dir, file));
       // Líné obrázky: projet stránku, ať se načtou jako u čtenáře, který dojede na konec.
       await p.evaluate(`(async () => {
         for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)); }
@@ -104,9 +108,9 @@ const MAX_BYTES = 300 * 1024;
       for (const x of info.small) issues.push('malý cíl: ' + x);
       for (const x of info.broken) issues.push('nenačtený obrázek: ' + x);
       if (bytes > MAX_BYTES) issues.push('načtení ' + Math.round(bytes / 1024) + ' kB > ' + MAX_BYTES / 1024 + ' kB');
-      if (shots) await p.screenshot({ path: path.join(shots, `${w}-${scheme}.png`), fullPage: true });
-      console.log(`${w} ${scheme}: výška ${info.height} px, načteno ${(bytes / 1024).toFixed(0)} kB` + (issues.length ? '\n  ' + issues.join('\n  ') : ', ok'));
-      problems.push(...issues.map((i) => `${w} ${scheme}: ${i}`));
+      if (shots) await p.screenshot({ path: path.join(shots, `${prefix}${w}-${scheme}.png`), fullPage: true });
+      console.log(`${file} ${w} ${scheme}: výška ${info.height} px, načteno ${(bytes / 1024).toFixed(0)} kB` + (issues.length ? '\n  ' + issues.join('\n  ') : ', ok'));
+      problems.push(...issues.map((i) => `${file} ${w} ${scheme}: ${i}`));
       await ctx.close();
     }
   }

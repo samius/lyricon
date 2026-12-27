@@ -134,7 +134,8 @@ test('landing: titulek, og meta, odkazy jen na soubory v landing/ (nasazuje se s
   assert.equal(meta(land, 'theme-color'), '#141b3d');
   // Odkazy <a> smějí ven jen na aplikaci a zdrojový kód; vše ostatní (obrázky, ikony) jsou soubory v landing/.
   const links = [...land.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
-  for (const l of links) assert.match(l, /^https:\/\/(app\.lyricon\.cz\/$|github\.com\/samius\/lyricon(\/|$))/, 'odkaz ' + l);
+  for (const l of links) assert.match(l, /^(https:\/\/(app\.lyricon\.cz\/$|github\.com\/samius\/lyricon(\/|$))|\/soukromi$|mailto:[^@\s"]+@[^@\s"]+$)/, 'odkaz ' + l);
+  assert.ok(links.includes('/soukromi'), 'patička odkazuje na Zásady ochrany soukromí');
   const refs = [...land.matchAll(/<(?!a\s)[^>]*\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 4);
   for (const r of refs) assert.ok(fs.statSync(path.join(root, 'landing', r)).isFile(), 'landing odkazuje na ' + r);
@@ -144,6 +145,45 @@ test('landing: titulek, og meta, odkazy jen na soubory v landing/ (nasazuje se s
   const noLinks = land.replace(/<a\s[^>]*>/g, '');
   assert.doesNotMatch(noLinks, /https?:\/\/(?!app\.lyricon\.cz\/|lyricon\.cz\/)/, 'žádný cizí web mimo odkazy (písma z CDN apod.)');
   assert.doesNotMatch(land, /<script\b/i, 'úvodní stránka je bez JavaScriptu');
+});
+
+test('landing/soukromi.html: Zásady ochrany soukromí na lyricon.cz/soukromi, bez JavaScriptu a cizích zdrojů, stejná CSP', () => {
+  const page = read('landing/soukromi.html');
+  assert.match(page, /<html lang="cs">/);
+  assert.match(page, /<title>Zásady ochrany soukromí – Lyricon<\/title>/);
+  assert.equal(meta(page, 'og:url'), 'https://lyricon.cz/soukromi');
+  assert.equal(meta(page, 'og:image'), 'https://lyricon.cz/' + OG_IMAGE);
+  assert.equal(meta(page, 'theme-color'), '#141b3d');
+  assert.equal((page.match(/<h1\b/g) || []).length, 1, 'jediný h1');
+  assert.doesNotMatch(page, /<script\b/i, 'stránka je bez JavaScriptu');
+  assert.doesNotMatch(page, /<!--/, 'žádné komentáře v HTML');
+  assert.doesNotMatch(page, /GOOGLE:/, 'značky variant z návrhu textu na stránku nepatří');
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(page)?.[1] || '';
+  assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
+  // Odkazy ven jen na aplikaci, zdrojový kód a zásady Google API; zpět na úvodní stránku a na sebe sama.
+  const links = [...page.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  for (const l of links) assert.match(l, /^(https:\/\/(app\.lyricon\.cz\/$|github\.com\/samius\/lyricon(\/|$)|developers\.google\.com\/terms\/api-services-user-data-policy$)|\/$|\/soukromi$|mailto:[^@\s"]+@[^@\s"]+$)/, 'odkaz ' + l);
+  assert.ok(links.includes('/') && links.includes('https://github.com/samius/lyricon'));
+  const refs = [...page.matchAll(/<(?!a\s)[^>]*\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]);
+  for (const r of refs) assert.ok(fs.statSync(path.join(root, 'landing', r)).isFile(), 'soukromi odkazuje na ' + r);
+  const noLinks = page.replace(/<a\s[^>]*>/g, '');
+  assert.doesNotMatch(noLinks, /https?:\/\/(?!app\.lyricon\.cz\/|lyricon\.cz\/)/, 'žádný cizí web mimo odkazy');
+});
+
+test('landing a Zásady: jedna a táž kontaktní adresa (mailto), stejná patička, bez věty o počítání požadavků z IP', () => {
+  const pages = ['landing/index.html', 'landing/soukromi.html'].map(read);
+  const mails = new Set(pages.flatMap((p) => [...p.matchAll(/href="mailto:([^"]+)"/g)].map((m) => m[1])));
+  assert.equal(mails.size, 1, 'mailto: jen jedna adresa, shodná na obou stránkách');
+  for (const p of pages) assert.match(p, /href="mailto:/, 'obě stránky mají kontakt');
+  const footer = (/** @type {string} */ p) => (/<footer>[\s\S]*<\/footer>/.exec(p) || [''])[0].replace(/ aria-current="page"/, '');
+  assert.equal(footer(pages[0]), footer(pages[1]), 'patička je na obou stránkách stejná');
+  for (const p of pages) assert.doesNotMatch(p, /požadavky z jedné IP/, 'věta o počítání požadavků z IP na web nepatří');
+});
+
+test('dialog Úložiště a záloha odkazuje na Zásady ochrany soukromí (nová karta)', () => {
+  const src = read('src/ghui.js');
+  assert.match(src, /const PRIVACY_URL = 'https:\/\/lyricon\.cz\/soukromi';/);
+  assert.match(src, /ext\(PRIVACY_URL, 'Zásady ochrany soukromí'\)/);
 });
 
 test('pwa.js registruje ./sw.js a přidá ./manifest.webmanifest, které jsou v seznamu pro web', () => {
