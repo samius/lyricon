@@ -59,6 +59,9 @@
 //  25. Redesign krok 3 (tools/smoke-brand.js): logo v hlavičce (alt, oba režimy), manifest a ikony (rozměry, maskable
 //     a apple-touch bez průhlednosti, barvy), favicon / apple-touch / og meta na existující soubory, dist:cloudflare,
 //     landing bez chyb konzole (světlý, tmavý, 1440/390/320), přepínač „používám“. Jen sekce 25: SMOKE_ONLY=25.
+//  26. ⋯ Možnosti řádku jen ve vybraném řádku (tools/smoke-line-more.js): počet .more 0/1, místo 44 px (rozložení 390/320),
+//     přesun klepnutím a šipkou, Tab/Enter/Esc, fokus z mizejícího ⋯, smazání řádku, počítač, strom přístupnosti,
+//     kontrast v tmavém režimu, 360 řádků s jediným ⋯. Jen sekce 26: SMOKE_ONLY=26.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -311,7 +314,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2752,6 +2755,8 @@ async function main() {
     await require('./smoke-design.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 25. redesign krok 3: logo, ikony, manifest, og:image, landing, přepínač „používám“ ----------
     await require('./smoke-brand.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 26. ⋯ Možnosti řádku jen ve vybraném řádku ----------
+    await require('./smoke-line-more.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
