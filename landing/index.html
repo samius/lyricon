@@ -215,12 +215,12 @@
       <ul class="none" aria-label="Co Lyricon nemá">
         <li>žádné účty</li><li>žádná databáze</li><li>žádná analytika</li><li>žádné cookies</li>
       </ul>
-      <blockquote aria-label="Co říká aplikace při přihlášení přes GitHub">
-        <p>Lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.</p>
+      <blockquote aria-label="Lyricon a GitHub">
+        <p>Lyricon čte a zapisuje jen do repa, které vybereš. K repům, které mu na GitHubu nepovolíš, ani k tvému e-mailu přístup nemá. Z tvého účtu zná jen uživatelské jméno.</p>
         <p>Písně jdou z tvého prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.</p>
         <p>Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.</p>
       </blockquote>
-      <p class="t-note">Totéž ti řekne aplikace v dialogu Úložiště a záloha. Kód je otevřený, takže si je můžeš ověřit: <a href="https://github.com/samius/lyricon" rel="noopener">github.com/samius/lyricon</a>.</p>
+      <p class="t-note">Jak Lyricon s GitHubem pracuje, popisuje i aplikace v dialogu Úložiště a záloha. Kód je otevřený, takže si to můžeš ověřit: <a href="https://github.com/samius/lyricon" rel="noopener">github.com/samius/lyricon</a>.</p>
     </div>
     <figure class="shot-m">
       <picture>
@@ -261,7 +261,7 @@
     <div class="cols">
       <div>
         <h3>Synchronizace, když ji chceš</h3>
-        <p>Lyricon funguje i bez GitHubu, jen v prohlížeči. Když se přihlásíš přes GitHub a vybereš nebo založíš repo (nejlíp soukromé), písně se samy synchronizují mezi počítačem, tabletem a telefonem. Každé uložení je commit, takže máš i historii verzí.</p>
+        <p>Lyricon funguje i bez GitHubu, jen v prohlížeči. Když se přihlásíš přes GitHub a vybereš nebo založíš repo (nejlíp soukromé), písně se samy synchronizují mezi počítačem, tabletem a telefonem. Změny se do repa ukládají jako commity, takže máš i historii verzí.</p>
       </div>
       <div>
         <h3>Záloha a psaní offline</h3>
@@ -276,7 +276,7 @@
     <div>
       <p class="kicker">AI přes MCP</p>
       <h2 id="h-ai">Přizvi si k psaní Claude</h2>
-      <p class="lead">Malý pomocný program <code>lyricon-mcp</code> spojí Claude Code nebo Claude Desktop s Lyriconem otevřeným v prohlížeči. Claude pak umí číst tvoje písně a navrhovat další znění. Spojení potvrdíš jednorázovým kódem a vede jen přes tvůj počítač.</p>
+      <p class="lead">Malý pomocný program <code>lyricon-mcp</code> spojí Claude Code nebo Claude Desktop s Lyriconem otevřeným v prohlížeči. Claude pak umí tvoje písně číst, psát nové a upravovat je; smazání písně vždy potvrzuješ ty v aplikaci. Spojení potvrdíš jednorázovým kódem a vede jen přes tvůj počítač.</p>
       <pre><code>claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0</code></pre>
       <p class="soon">Co Claude z písní přečte, je součástí tvé konverzace s Claude. Funguje na počítači v Chromu, Edgi a Firefoxu.</p>
       <p class="more"><a href="https://github.com/samius/lyricon/tree/main/mcp" rel="noopener">Návod k připojení AI na GitHubu</a></p>
