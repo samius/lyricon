@@ -387,8 +387,11 @@ module.exports = async function smokeSync(t) {
     for (let i = 0; i < 100 && coffeeWrites() === writesBefore; i++) await e1.waitForTimeout(100);
     await waitFor(e1, `!lyriconDebug.cloud().syncing`, 10000);
     const linkV2 = await e1.evaluate('lyriconDebug.flush().then(() => location.hash)');
-    // d1 otevře odkaz na novější verzi, d1 ji má ještě starou → kopie „(z odkazu …)“ s o = původní.
+    // d1 otevře odkaz na novější verzi, d1 ji má ještě starou → nabídka sloučení, Otevřít jako kopii
+    // → kopie „(z odkazu …)“ s o = původní.
     await d1.evaluate(`location.hash = ${JSON.stringify(linkV2)}`);
+    await waitFor(d1, `lyriconDebug.merge().pending`, 8000);
+    await d1.click('#notice button:has-text("Otevřít jako kopii")');
     await waitFor(d1, `lyriconDebug.song().o === ${JSON.stringify(coffeeId)} && lyriconDebug.song().f === 1`, 8000);
     const copyT = await d1.evaluate('lyriconDebug.song().t');
     await openDialog(d2);

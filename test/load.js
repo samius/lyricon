@@ -1,6 +1,6 @@
 // Načte moduly src/ ve stejném pořadí jako index.html a vrátí jmenný prostor LC.
 'use strict';
-const ORDER = ['util', 'tags', 'tagui', 'model', 'paste', 'canon', 'ops', 'history', 'migrate', 'validate', 'codec', 'importer', 'store', 'text', 'backup', 'persist', 'demo', 'sync', 'auth', 'gh', 'actions', 'webmcp', 'aiconnect'];
+const ORDER = ['util', 'tags', 'tagui', 'model', 'paste', 'canon', 'ops', 'history', 'migrate', 'validate', 'codec', 'importer', 'merge', 'store', 'text', 'backup', 'persist', 'demo', 'sync', 'auth', 'gh', 'actions', 'webmcp', 'aiconnect'];
 for (const name of ORDER) require('../src/' + name + '.js');
 module.exports = globalThis.LC;
 module.exports.ORDER = ORDER;

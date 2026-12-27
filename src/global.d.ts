@@ -16,6 +16,7 @@ interface LCNamespace {
   validate: typeof import('./validate.js');
   codec: typeof import('./codec.js');
   importer: typeof import('./importer.js');
+  merge: typeof import('./merge.js');
   store: typeof import('./store.js');
   text: typeof import('./text.js');
   backup: typeof import('./backup.js');

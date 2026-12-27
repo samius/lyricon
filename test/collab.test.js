@@ -178,7 +178,7 @@ test('soubor .lyricon: chybové stavy (cizí soubor, novější verze, velký, p
   assert.equal(code(JSON.stringify(ok)), 'ok');
 });
 
-test('openDecoded: soubor otevře stejnou logikou jako odkaz (nová / stejná / kopie)', async () => {
+test('openDecoded: soubor otevře stejnou logikou jako odkaz (nová / stejná / sloučení, jako kopie)', async () => {
   const storage = memStorage();
   const { store } = tab(storage);
   const { song, lines } = fromText('a');
@@ -187,7 +187,10 @@ test('openDecoded: soubor otevře stejnou logikou jako odkaz (nová / stejná / 
   const same = await store.openDecoded(LC.codec.decodeFile(LC.codec.encodeFile(song)));
   assert.equal(same.kind, 'same');
   const theirs = run(song, { type: 'setVariantNote', variant: song.r[lines[0]].m, n: 'od spoluautora', b: 'JN' }).song;
-  const copy = await store.openDecoded(LC.codec.decodeFile(LC.codec.encodeFile(theirs)));
+  const merge = await store.openDecoded(LC.codec.decodeFile(LC.codec.encodeFile(theirs)));
+  assert.equal(merge.kind, 'merge');
+  assert.equal(merge.song.id, song.id);
+  const copy = await store.openCopy(LC.codec.decodeFile(LC.codec.encodeFile(theirs)));
   assert.equal(copy.kind, 'copy');
   assert.match(copy.song.id, UUID_RE);
   assert.equal(copy.song.o, song.id);

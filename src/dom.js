@@ -204,7 +204,12 @@
         );
         el.classList.remove('hidden');
         onHide = opts.onHide || null;
-        timer = setTimeout(hide, opts.ms || (actions.length ? 10000 : 5000));
+        // Lišta s fokusem (Vrátit po smazání nebo sloučení) se nezavře, dokud fokus neodejde.
+        const done = () => {
+          if (typeof document !== 'undefined' && el.contains(document.activeElement)) timer = setTimeout(done, 1000);
+          else hide();
+        };
+        timer = setTimeout(done, opts.ms || (actions.length ? 10000 : 5000));
       },
       hide,
       get visible() {

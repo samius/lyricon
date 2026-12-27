@@ -181,18 +181,27 @@ a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podl
 1. Stejný obsah (bez `id`, `u`, `nx`, `ui`, `f`, `o`; u kopie bez přípony názvu) už v knihovně je →
    otevře se uložená píseň (UI stav z odkazu).
 2. Píseň s tímto `id` v knihovně není → uloží se jako nová se stejným `id` a `f: 1`.
-3. Píseň s tímto `id` je a obsah se liší → **vždy nová kopie**: nové `id`, `o` = původní id, `f: 1`,
-   název „… (z odkazu 26. 12.)“ (prázdný název → „Bez názvu (z odkazu …)“, dlouhý se zkrátí, aby se
-   přípona vešla do 300 znaků). Původní píseň se nemění. Nahrazení je jen výslovná akce.
+3. Píseň s tímto `id` je a obsah se liší → otevře se **moje píseň beze změny** a lišta nabídne
+   *Prohlédnout a sloučit* (dialog *Sloučit do mé verze*) nebo *Otevřít jako kopii*. Totéž, když píseň
+   s tímto `id` není, ale v knihovně je píseň, jejíž `id` je `o` odkazu (vrácená kopie). Párování jen
+   přes `id`/`o`, nikdy přes název; odkaz bez `id` shody i bez `o` shody je cizí píseň (bod 2).
+   Sloučení (`src/merge.js`) jen přidává: nové varianty, řádky, části, kombinace, ♥, hlasy (`hb`),
+   poznámky (připojí se „iniciály: text“), štítky, vzkaz k písni. Hlavní volba řádku a název jsou spor
+   s volbou, výchozí je moje verze. Nové prvky dostanou nová ID z mého `nx` (ID obou verzí se po
+   rozdělení překrývají), proto se řádky a varianty párují podle textu, ne jen podle ID. Sloučení je
+   jeden krok Zpět; nic se nezapíše, dokud ho uživatel nepotvrdí. Formát `lc1` se tím nemění.
+4. *Otevřít jako kopii* → dřívější chování: píseň s tímto `id` je → nová kopie: nové `id`, `o` = původní
+   id, `f: 1`, název „… (z odkazu 26. 12.)“ (prázdný název → „Bez názvu (z odkazu …)“, dlouhý se zkrátí,
+   aby se přípona vešla do 300 znaků); není → uloží se se svým `id` a `f: 1`. Původní píseň se nemění.
    Kopie se v bodu 1 porovnává s názvem, jaký by jí dal tento bod, takže stejný odkaz otevřený
-   podruhé otevře tutéž kopii i u písně bez názvu nebo s dlouhým názvem.
+   podruhé jako kopie otevře tutéž kopii i u písně bez názvu nebo s dlouhým názvem.
 
 Výjimka při startu stránky **jen při obnovení stránky nebo Zpět/Vpřed v prohlížeči** (typ navigace
 `reload` / `back_forward` podle `performance.getEntriesByType('navigation')`): reload může vzít adresu se starším fragmentem, než jaký karta těsně
 před odchodem uložila (adresa pro reload se určí na začátku navigace). Když má fragment stejné `id`
 jako píseň, kterou tato karta naposledy uložila (`sessionStorage` `lyricon:tab`), a uložená verze má
 `u` stejné nebo novější, otevře se uložená verze – žádná kopie. Běžná navigace (stará záložka nebo
-odkaz otevřený ve stejné kartě, vložený do jiné karty) se řídí body 1–3. Totéž platí pro tlačítko Zpět
+odkaz otevřený ve stejné kartě, vložený do jiné karty) se řídí body 1–4. Totéž platí pro tlačítko Zpět
 mezi písněmi uvnitř aplikace (`popstate`): adresa předchozí písně otevře její uloženou verzi.
 
 **Souběh dvou karet (compare-and-swap):** karta si u každé písně pamatuje URL, kterou naposledy přečetla
@@ -232,4 +241,5 @@ Odhad z technického plánu (pestrý český text; opakující se slova se zkomp
 - Prohlížeč bez `DecompressionStream` odkaz `z` neotevře (hláška); bez `CompressionStream` píše `j`.
 - Při odchodu ze stránky (`pagehide`, skrytí karty) aplikace zapíše čekající stav synchronně jako `j`
   (async gzip by nedoběhl); další úprava zapíše zase `z`. Oba tvary jsou rovnocenné.
-- Dvě kopie písně mohou vytvořit stejná nová ID; v1 nic neslučuje, takže to nevadí.
+- Dvě kopie písně mohou vytvořit stejná nová ID; sloučení (kap. 5 bod 3) proto páruje podle textu
+  a nové prvky přečísluje.

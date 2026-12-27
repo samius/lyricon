@@ -882,3 +882,4 @@ module.exports = async function smokeDesign(t) {
     for (const c of contexts) await c.close().catch(() => {});
   }
 };
+module.exports.CONTRAST_JS = CONTRAST_JS;

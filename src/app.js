@@ -69,6 +69,12 @@
   /** Nová varianta z Ctrl+Enter / tlačítka; nezměněná nebo prázdná se po odchodu smaže (UX 4.2). */
   /** @type {{ vid: string, x: string, after: Song } | null} */
   let fresh = null;
+  /**
+   * Otevřený odkaz nebo soubor s mojí písní (UX sloučení 3.1): moje píseň je otevřená beze změny,
+   * lišta nabízí sloučení. Zahodí se zavřením lišty a otevřením jiné písně (loadSong).
+   * @type {{ incoming: Song, file: boolean, decoded: { song: Song, warnings: { code: string, count: number }[] } } | null}
+   */
+  let pendingMerge = null;
   /** Stav po akci, kterou lišta nabízí vrátit (Vrátit funguje jen bez další změny). */
   /** @type {Song | null} */
   let undoable = null;
@@ -1944,6 +1950,7 @@
     tagField = null;
     flashTag = null;
     rhymeSel = null;
+    pendingMerge = null;
     toast.hide();
   }
 
@@ -3427,9 +3434,16 @@
   /**
    * Lišty po otevření písně z odkazu nebo souboru (UX 10.3): kopie / nová, pod tím vzkaz k písni
    * a vynechané kombinace.
-   * @param {{ kind: string, song: Song, warnings: { code: string, count: number }[] }} res
+   * @param {{ kind: string, song: Song, incoming?: Song, warnings: { code: string, count: number }[] }} res
+   * @param {boolean} [file] otevřel se soubor
+   * @param {boolean} [asCopy] tlačítko Otevřít jako kopii místo sloučení
    */
-  function openedNotice(res) {
+  function openedNotice(res, file = false, asCopy = false) {
+    if (res.kind === 'merge' && res.incoming) {
+      pendingMerge = { incoming: res.incoming, file, decoded: { song: res.incoming, warnings: res.warnings } };
+      mergeNotice();
+      return;
+    }
     /** @type {{ text: string, actions?: NoticeAction[], className?: string }[]} */
     const sub = [];
     const dropped = res.warnings.find((w) => w.code === 'combo-dropped');
@@ -3440,9 +3454,9 @@
       const short = [...one].length > 120 ? [...one].slice(0, 119).join('') + '…' : one;
       sub.push({ className: 'song-note', text: (res.song.nb ? 'Vzkaz k písni od ' + res.song.nb + ': ' : 'Vzkaz k písni: ') + short, actions: [{ label: 'Zobrazit', run: () => openSongPanel() }] });
     }
-    if (res.kind === 'copy') {
+    if (res.kind === 'copy' || (asCopy && res.song.o)) {
       const mine = res.song.o;
-      notice('Otevřeno z odkazu jako nová kopie „' + res.song.t + '“. Tvoje původní verze zůstala beze změny.', {
+      notice('Otevřeno z ' + (file ? 'souboru' : 'odkazu') + ' jako nová kopie „' + res.song.t + '“. Tvoje původní verze zůstala beze změny.', {
         actions: mine && store.urlOf(mine) ? [{ label: 'Otevřít moji verzi', run: () => void switchTo(mine) }] : [], sub,
       });
     } else if (res.kind === 'new') notice('Píseň otevřena z odkazu a uložena do knihovny.', { sub });
@@ -3453,16 +3467,17 @@
   /**
    * Otevře píseň (odkaz nebo soubor) podle pravidel kap. 4.3. Chyba = dialog (UX 10.4), nic se
    * nezapíše. Nad 300 ms ukáže „Otevírám píseň…“.
-   * @param {() => Promise<{ kind: string, song: Song, warnings: { code: string, count: number }[] }>} run
+   * @param {() => Promise<{ kind: string, song: Song, incoming?: Song, warnings: { code: string, count: number }[] }>} run
    * @param {boolean} [file]
+   * @param {boolean} [asCopy] tlačítko Otevřít jako kopii (lišta kopie i pro novou píseň s `o`)
    * @returns {Promise<{ kind: string, song: Song } | null>}
    */
-  async function openWith(run, file) {
+  async function openWith(run, file, asCopy = false) {
     const slow = setTimeout(() => ($('status').textContent = 'Otevírám píseň…'), 300);
     try {
       const res = await run();
       loadSong(res.song);
-      openedNotice(res);
+      openedNotice(res, file, asCopy);
       // Vykreslit hned po loadSong, knihovnu až potom (editor v DOM musí patřit song()).
       render();
       await refreshLibrary();
@@ -3500,6 +3515,283 @@
     const res = await openWith(() => store.openDecoded(decoded), file);
     if (res) focusLine(firstLine(), 0);
     return res;
+  }
+
+  // ---------- sloučení vráceného odkazu do mé verze (UX sloučení) ----------
+
+  /**
+   * Lišta nad mou písní po otevření odkazu nebo souboru s ní (UX sloučení 3.1, 8): kolik je v odkazu
+   * věcí navíc a sporů, Prohlédnout a sloučit / Otevřít jako kopii. Nic nového → jen informace.
+   */
+  function mergeNotice() {
+    const pm = pendingMerge;
+    if (!pm) return;
+    const s = song();
+    const plan = LC.merge.plan(s, pm.incoming);
+    // Dlouhý název zkrácený jako v úvodu dialogu (UX D1), celý je v hlavičce.
+    const shown = s.t.trim() ? '„' + LC.merge.short(s.t.trim()) + '“' : 'Bez názvu';
+    if (!plan.items.length && !plan.conflicts.length) {
+      pendingMerge = null;
+      notice((pm.file ? 'Všechno ze souboru už máš v písni ' : 'Všechno z odkazu už máš v písni ') + shown + '.', { kind: 'merge' });
+      return;
+    }
+    const n = plan.items.length + plan.conflicts.length - plan.lineConflicts;
+    const m = plan.lineConflicts;
+    const extra = T.count(n, ['věc navíc', 'věci navíc', 'věcí navíc']);
+    const lines = T.count(m, ['řádku', 'řádků', 'řádků']);
+    const head = (pm.file ? 'Soubor s tvojí písní ' : 'Odkaz na tvoji píseň ') + shown + '. ';
+    const text = head + (n && m ? 'Je v něm ' + extra + ' a u ' + lines + ' jiné používané znění.'
+      : n ? 'Je v něm ' + extra + '.' : 'Má u ' + lines + ' jiné používané znění.');
+    /** @type {{ text: string, actions?: NoticeAction[], className?: string }[]} */
+    const sub = [];
+    const inc = pm.incoming;
+    if (inc.n && inc.n !== s.n) {
+      const one = inc.n.replace(/\s+/g, ' ').trim();
+      const short = [...one].length > 120 ? [...one].slice(0, 119).join('') + '…' : one;
+      sub.push({ className: 'song-note', text: (inc.nb ? 'Vzkaz k písni od ' + inc.nb + ': ' : 'Vzkaz k písni: ') + short });
+    }
+    const dropped = pm.decoded.warnings.find((w) => w.code === 'combo-dropped');
+    if (dropped) sub.push({ text: 'V odkazu ' + T.count(dropped.count, ['kombinace byla poškozená a vynechala', 'kombinace byly poškozené a vynechaly', 'kombinací bylo poškozených a vynechalo']) + ' se.' });
+    notice(text, {
+      kind: 'merge',
+      actions: [
+        { label: 'Prohlédnout a sloučit', primary: true, run: () => mergeDialog() },
+        { label: 'Otevřít jako kopii', run: () => void openAsCopy() },
+      ],
+      sub,
+      onDismiss: () => {
+        pendingMerge = null;
+      },
+    });
+  }
+
+  /** „Otevřít jako kopii“ (UX sloučení 3.1 bod 5): dřívější chování otevření odkazu. */
+  async function openAsCopy() {
+    const pm = pendingMerge;
+    if (!pm) return;
+    const open = /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.merge-dialog[open]'));
+    if (open) open.close();
+    await store.flush();
+    store.detach();
+    const res = await openWith(() => store.openCopy(pm.decoded), pm.file, true);
+    if (res) focusLine(firstLine(), 0);
+  }
+
+  /** Fokus na tlačítko lišty (po zavření dialogu bez sloučení). */
+  function focusMergeButton() {
+    const b = /** @type {HTMLElement | null} */ ($('notice').querySelector('button.primary'));
+    if (b) b.focus();
+  }
+
+  /**
+   * Dialog „Sloučit do mé verze“ (UX sloučení 3.2, 6, 7): spory (výchozí Moje), položky po částech
+   * s checkboxy, Vybrat vše, Sloučit vybrané (n).
+   */
+  function mergeDialog() {
+    const pm = pendingMerge;
+    if (!pm || document.querySelector('dialog[open]')) return;
+    const s = song();
+    const plan = LC.merge.plan(s, pm.incoming);
+    if (!plan.items.length && !plan.conflicts.length) {
+      mergeNotice();
+      return;
+    }
+    const uid = Math.random().toString(36).slice(2, 8);
+    const byId = new Map(plan.items.map((it) => [it.id, it]));
+    /** Zaškrtnuté položky (bez zamčených). */
+    const checked = new Set(plan.items.filter((it) => !it.disabled).map((it) => it.id));
+    /** Spory přepnuté na Z odkazu. @type {Set<string>} */
+    const take = new Set();
+    /** @type {Map<string, { box: HTMLInputElement, row: HTMLElement, reason: HTMLElement }>} */
+    const rows = new Map();
+    const from = pm.file ? 'Ze souboru' : 'Z odkazu';
+    const q = (/** @type {string} */ x) => '„' + LC.merge.short(x) + '“';
+
+    const intro = h('p', { id: 'mi-' + uid, className: 'merge-intro', text: (pm.file ? 'Ze souboru' : 'Z odkazu') + ' se do písně „' + LC.merge.short(s.t.trim() || 'Bez názvu') + '“ přidá jen to, co v ní chybí. Nic se nesmaže ani nepřepíše.' });
+    const fine = h('p', { className: 'merge-fine muted', text: 'Může jít i o věci, které ve tvé verzi mezitím ubyly – ty odškrtni.' });
+    const body = h('div', { className: 'merge-body' }, [intro, fine]);
+
+    // Spory.
+    if (plan.conflicts.length) {
+      body.append(h('h3', { text: 'Které znění používat (' + plan.conflicts.length + ')' }));
+      plan.conflicts.forEach((c, k) => {
+        const name = 'mc-' + uid + '-' + k;
+        const lyric = c.kind === 'main';
+        const choice = (/** @type {'mine' | 'theirs'} */ v, /** @type {string} */ label, /** @type {string} */ text) => h('label', { className: 'merge-choice' }, [
+          h('input', {
+            type: 'radio', name, value: v, checked: v === 'mine', dataset: { focus: 'merge-c:' + c.id + ':' + v },
+            onchange: () => {
+              if (v === 'theirs') take.add(c.id);
+              else take.delete(c.id);
+              sync();
+            },
+          }),
+          h('span', { className: 'merge-choice-body' }, [
+            h('span', { className: 'merge-label', text: label }),
+            h('span', { className: lyric ? 'merge-text' : 'merge-plain', text: q(text), title: text }),
+          ]),
+        ]);
+        body.append(h('fieldset', { className: 'merge-conflict' }, [
+          h('legend', { text: c.legend }),
+          choice('mine', 'Moje', c.mine),
+          choice('theirs', from + (c.theirsNew ? ' · nové znění' : ''), c.theirs),
+        ]));
+      });
+    }
+
+    // Položky.
+    /** @type {HTMLInputElement | null} */
+    let all = null;
+    if (plan.items.length) {
+      all = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', className: 'merge-all-box', dataset: { focus: 'merge-all' }, onchange: () => toggleAll() }));
+      body.append(h('div', { className: 'merge-add-head' }, [
+        h('h3', { text: 'Co přidat (' + plan.items.length + ')' }),
+        h('label', { className: 'merge-all' }, [all, h('span', { text: 'Vybrat vše' })]),
+      ]));
+      let group = '';
+      for (const it of plan.items) {
+        if (it.group !== group) {
+          group = it.group;
+          body.append(h('h4', { className: 'merge-group' + (group.startsWith('p:') || group.startsWith('np:') ? ' part' : ''), text: it.groupTitle }));
+        }
+        const did = 'md-' + uid + '-' + rows.size;
+        const reason = h('span', { className: 'merge-reason' });
+        const box = /** @type {HTMLInputElement} */ (h('input', {
+          type: 'checkbox', checked: checked.has(it.id), 'aria-describedby': did, dataset: { focus: 'merge-i:' + it.id },
+          onchange: () => {
+            if (box.checked) checked.add(it.id);
+            else checked.delete(it.id);
+            sync();
+          },
+        }));
+        const meta = h('span', { className: 'merge-meta', id: did }, [
+          ...it.meta.map((x, i) => h('span', { className: x.startsWith('♥') ? 'merge-heart' : '', text: (i ? ' · ' : '') + x })),
+          reason,
+        ]);
+        const row = h('label', { className: 'merge-item' }, [
+          box,
+          h('span', { className: 'merge-item-body' }, [
+            h('span', { className: 'merge-label', text: it.label, title: it.full }),
+            ...(it.text !== undefined ? [h('span', { className: 'merge-text', text: q(it.text), title: it.text })] : []),
+            meta,
+          ]),
+        ]);
+        rows.set(it.id, { box, row, reason });
+        body.append(row);
+      }
+    }
+    const live = h('p', { className: 'sr-only', 'aria-live': 'polite' });
+    const none = h('p', { className: 'merge-none muted hidden', text: 'Nic není vybrané.' });
+    body.append(live);
+
+    let merged = false;
+    const dlg = LC.dom.dialog('Sloučit do mé verze', [body, none], [
+      { label: 'Otevřít jako kopii', run: () => void openAsCopy() },
+      { label: 'Zrušit' },
+      { label: 'Sloučit vybrané', primary: true, run: () => doMerge() },
+    ], {
+      className: 'merge-dialog',
+      onClose: () => {
+        clearTimeout(liveTimer);
+        if (!merged) focusMergeButton();
+      },
+    });
+    dlg.setAttribute('aria-describedby', intro.id);
+    const h2 = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
+    const head = h('div', { className: 'merge-head' });
+    dlg.insertBefore(head, h2);
+    head.append(h2, h('button', { type: 'button', className: 'close icon', 'aria-label': 'Zavřít', title: 'Zavřít', onclick: () => dlg.close() }, [LC.dom.icon('x')]));
+    const btns = /** @type {HTMLElement[]} */ ([...dlg.querySelectorAll('.dialog-buttons button')]);
+    btns[0].classList.add('plain', 'merge-copy');
+    const go = btns[2];
+    go.classList.add('merge-go');
+
+    let liveTimer = /** @type {any} */ (0);
+    /** Zamčení podle sporů a závislostí kombinací, počet, Vybrat vše. */
+    function sync() {
+      const locked = new Set();
+      for (const c of plan.conflicts) if (take.has(c.id) && c.needs && byId.has(c.needs)) locked.add(c.needs);
+      const on = (/** @type {string} */ id) => checked.has(id) || locked.has(id);
+      for (const it of plan.items) {
+        const r = /** @type {{ box: HTMLInputElement, row: HTMLElement, reason: HTMLElement }} */ (rows.get(it.id));
+        let why = it.disabled || '';
+        if (!why && locked.has(it.id)) why = 'Potřebné pro volbu výš';
+        if (!why) {
+          const miss = it.needs.filter((n) => !on(n)).map((n) => /** @type {{ label: string }} */ (byId.get(n)));
+          if (miss.length) {
+            why = 'Potřebuje: ' + miss.map((x) => x.label).join(', ');
+            checked.delete(it.id);
+          }
+        }
+        r.box.checked = it.disabled ? false : on(it.id);
+        r.box.disabled = !!why;
+        r.row.classList.toggle('disabled', !!why);
+        r.reason.textContent = why ? (it.meta.length ? ' · ' : '') + why : '';
+      }
+      if (all) {
+        const free = plan.items.filter((it) => !rows.get(it.id)?.box.disabled);
+        const n = free.filter((it) => checked.has(it.id)).length;
+        all.checked = free.length > 0 && n === free.length;
+        all.indeterminate = n > 0 && n < free.length;
+        all.setAttribute('aria-checked', all.indeterminate ? 'mixed' : String(all.checked));
+        all.disabled = !free.length;
+      }
+      const n = LC.merge.changes(plan, checked, take);
+      go.textContent = 'Sloučit vybrané (' + n + ')';
+      go.setAttribute('aria-disabled', String(n === 0));
+      none.classList.toggle('hidden', n > 0);
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(() => (live.textContent = 'Vybráno ' + n), 500);
+    }
+
+    /** Vybrat vše: přepne všechny povolené položky (i ty, které se zaškrtnutím odemknou). */
+    function toggleAll() {
+      const free = () => plan.items.filter((it) => !rows.get(it.id)?.box.disabled);
+      const allOn = free().every((it) => checked.has(it.id));
+      if (allOn) for (const it of free()) checked.delete(it.id);
+      else {
+        for (let guard = 0; guard < 4; guard++) {
+          for (const it of free()) checked.add(it.id);
+          sync();
+        }
+      }
+      sync();
+    }
+
+    function doMerge() {
+      if (!pm || LC.merge.changes(plan, checked, take) === 0) return;
+      const cur = song();
+      const res = LC.merge.apply(cur, pm.incoming, { items: checked, take });
+      const before = res.changed;
+      if (!act(() => res.song)) return;
+      merged = true;
+      pendingMerge = null;
+      dlg.close();
+      notice('');
+      undoToast('Sloučeno do tvé verze: ' + T.count(before, ['změna', 'změny', 'změn']) + (pm.file ? ' ze souboru.' : ' z odkazu.'));
+      lastMerge = { lines: res.lines, changed: before };
+      flashLines(res.lines);
+      const undoBtn = /** @type {HTMLElement | null} */ ($('toast').querySelector('button'));
+      if (undoBtn) undoBtn.focus({ preventScroll: true });
+    }
+
+    sync();
+    live.textContent = '';
+    const first = /** @type {HTMLElement | null} */ (dlg.querySelector('.merge-conflict input') || all);
+    if (first) first.focus();
+  }
+
+  /** Výsledek posledního sloučení (háček pro smoke). @type {{ lines: string[], changed: number } | null} */
+  let lastMerge = null;
+
+  /** Záblesk změněných řádků po sloučení (UX sloučení 3.3 bod 5). @param {string[]} lids */
+  function flashLines(lids) {
+    for (const lid of lids) {
+      const row = $('editor').querySelector('[data-line="' + CSS.escape(lid) + '"]');
+      if (!row) continue;
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1500);
+    }
   }
 
   /** Vložit odkaz nebo soubor ručně (UX 10.2): celá URL (i cizí file://), část za #, nebo soubor .lyricon. */
@@ -3685,7 +3977,7 @@
         }
         // Soubor s jednou písní: otevře se jako píseň z odkazu (UX v1.1 7.3).
         const res = await openManual(any.decoded, true);
-        if (!res) return;
+        if (!res || res.kind === 'merge') return;
         const mine = res.song.o;
         if (res.kind === 'copy') {
           notice('Byl to soubor s jednou písní, otevřela se jako nová kopie „' + res.song.t + '“. Tvoje původní verze zůstala beze změny.', {
@@ -4176,6 +4468,8 @@
     sign: () => signState,
     /** Výsledek posledního obnovení ze zálohy (smoke). */
     restored: () => lastRestore,
+    /** Sloučení odkazu (smoke): čeká nabídka? poslední výsledek. */
+    merge: () => ({ pending: !!pendingMerge, last: lastMerge }),
     /** Připojené AI (smoke a e2e). */
     ai: () => ({ connected: aiConnector.connected, clients: aiConnector.clients, lines: [...aiLines.keys()], songs: [...aiSongs] }),
     /** e2e: připojení kódem bez dialogu (tools/e2e-claude.js). @param {string} code */

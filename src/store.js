@@ -503,8 +503,20 @@
           return { kind: /** @type {const} */ ('resume'), song: mine.song, url, warnings: decoded.warnings };
         }
         const res = LC.importer.resolve(lib.songs.map((x) => x.song), inc, opts);
-        const known = res.kind === 'same' ? lib.songs.find((x) => x.song.id === res.song.id) : undefined;
+        const known = res.kind === 'same' || res.kind === 'merge' ? lib.songs.find((x) => x.song.id === res.song.id) : undefined;
+        // Sloučení: otevře se moje píseň beze změny (uloží se stejná URL, jako po otevření z knihovny).
         const url = await this.save(res.song, { adopt: known ? known.url : null });
+        return { ...res, url, warnings: decoded.warnings };
+      },
+      /**
+       * „Otevřít jako kopii“ místo sloučení (UX sloučení 3.1 bod 5): dřívější chování otevření odkazu.
+       * @param {{ song: Song, warnings: { code: string, count: number }[] }} decoded
+       * @param {{ now?: number, rng?: () => number }} [opts]
+       */
+      async openCopy(decoded, opts = {}) {
+        const lib = await this.library();
+        const res = LC.importer.copyFor(lib.songs.map((x) => x.song), decoded.song, opts);
+        const url = await this.save(res.song, { adopt: null });
         return { ...res, url, warnings: decoded.warnings };
       },
     };

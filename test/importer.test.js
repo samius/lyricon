@@ -30,11 +30,41 @@ test('stejný obsah → otevře uloženou, nic nového nevznikne (UI stav z odka
   assert.deepEqual(res.song.ui, { w: 'r', s: lines[0] });
 });
 
-test('jiná verze stejné písně → vždy nová kopie, původní beze změny', () => {
+test('jiná verze stejné písně → nabídka sloučení do mé písně (nic se nemění)', () => {
+  const { song, lines } = fromText('a');
+  const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'návrh spoluautora' }).song;
+  const res = I.resolve([song], theirs, { now: NOW });
+  assert.equal(res.kind, 'merge');
+  assert.equal(res.song, song);
+  assert.equal(res.incoming, theirs);
+  assert.deepEqual(res.plan.items.map((i) => i.label), ['Nové znění řádku 1']);
+});
+
+test('id odkazu v knihovně není, ale o odkazu ano → sloučení do písně o; bez o → nová píseň', () => {
+  const { song, lines } = fromText('a');
+  const theirs = { ...run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song, id: 'cizipisen01', o: song.id };
+  const res = I.resolve([song], theirs, { now: NOW });
+  assert.equal(res.kind, 'merge');
+  assert.equal(res.song.id, song.id);
+  const stranger = { ...theirs, o: undefined };
+  assert.equal(I.resolve([song], stranger, { now: NOW }).kind, 'new');
+  // Stejné id má přednost před o.
+  const other = { ...song, id: 'jinapisen01', t: 'Jiná' };
+  const both = { ...theirs, id: other.id, o: song.id };
+  assert.equal(I.resolve([song, other], both, { now: NOW }).song.id, other.id);
+});
+
+test('párování nikdy přes název: jiné id i o, stejný název → nová píseň', () => {
+  const { song } = fromText('a');
+  const twin = { ...fromText('b').song, id: 'jinapisen02', t: song.t };
+  assert.equal(I.resolve([song], twin, { now: NOW }).kind, 'new');
+});
+
+test('Otevřít jako kopii (copyFor): jiná verze stejné písně → nová kopie, původní beze změny', () => {
   const { song, lines } = fromText('a');
   const mine = song;
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'návrh spoluautora' }).song;
-  const res = I.resolve([mine], theirs, { now: new Date(2026, 11, 26, 12).getTime(), rng: seq() });
+  const res = I.copyFor([mine], theirs, { now: new Date(2026, 11, 26, 12).getTime(), rng: seq() });
   assert.equal(res.kind, 'copy');
   assert.notEqual(res.song.id, mine.id);
   assert.match(res.song.id, UUID_RE);
@@ -50,32 +80,37 @@ test('jiná verze stejné písně → vždy nová kopie, původní beze změny',
 test('stejný vrácený odkaz podruhé → otevře už vytvořenou kopii', () => {
   const { song, lines } = fromText('a');
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const first = I.resolve([song], theirs, { now: NOW });
+  const first = I.copyFor([song], theirs, { now: NOW });
   const again = I.resolve([song, first.song], theirs, { now: NOW + 86400000 });
   assert.equal(again.kind, 'same');
   assert.equal(again.song.id, first.song.id);
 });
 
-test('upravená kopie a nový vrácený odkaz → další kopie', () => {
+test('upravená kopie a nový vrácený odkaz → sloučení do mé písně, jako kopie další kopie', () => {
   const { song, lines } = fromText('a');
   const v1 = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const copy = I.resolve([song], v1, { now: NOW }).song;
+  const copy = I.copyFor([song], v1, { now: NOW }).song;
   const v2 = run(v1, { type: 'addVariant', line: lines[0], x: 'c' }).song;
   const res = I.resolve([song, copy], v2, { now: NOW });
-  assert.equal(res.kind, 'copy');
-  assert.notEqual(res.song.id, copy.id);
+  assert.equal(res.kind, 'merge');
+  assert.equal(res.song.id, song.id);
+  const again = I.copyFor([song, copy], v2, { now: NOW });
+  assert.equal(again.kind, 'copy');
+  assert.notEqual(again.song.id, copy.id);
 });
 
-test('změna jen názvu je jiný obsah → kopie', () => {
+test('změna jen názvu je jiný obsah → sloučení se sporem názvu', () => {
   const { song } = fromText('a');
   const renamed = run(song, { type: 'setTitle', t: 'Nový název' }).song;
-  assert.equal(I.resolve([song], renamed, { now: NOW }).kind, 'copy');
+  const res = I.resolve([song], renamed, { now: NOW });
+  assert.equal(res.kind, 'merge');
+  assert.deepEqual(res.plan.conflicts.map((c) => c.kind), ['title']);
 });
 
 test('Nahradit moji verzi jen výslovně: obsah příchozí, id moje', () => {
   const { song, lines } = fromText('a');
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const copy = I.resolve([song], theirs, { now: NOW }).song;
+  const copy = I.copyFor([song], theirs, { now: NOW }).song;
   const replaced = I.replaceExisting(song, copy);
   assert.equal(replaced.id, song.id);
   assert.equal(replaced.o, undefined);
@@ -230,12 +265,19 @@ test('store.open: nová, stejná a odlišná verze; původní záznam se nepřep
   const r2 = await store.open(link1);
   assert.equal(r2.kind, 'same');
   assert.equal(st.map.size, 2);
-  // Vrácená verze → kopie, původní záznam beze změny.
+  // Vrácená verze → nabídka sloučení: otevře se moje píseň, nic se nezapíše, kopie nevznikne.
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const r3 = await store.open('#' + (await LC.codec.encode(theirs)));
-  assert.equal(r3.kind, 'copy');
+  const encoded = '#' + (await LC.codec.encode(theirs));
+  const r3 = await store.open(encoded);
+  assert.equal(r3.kind, 'merge');
+  assert.equal(r3.song.id, song.id);
   assert.equal(st.getItem('lyricon:song:' + song.id), stored);
-  assert.ok(st.getItem('lyricon:song:' + r3.song.id));
+  assert.equal(st.map.size, 2);
+  // Otevřít jako kopii → kopie, původní záznam beze změny.
+  const r4 = await store.openCopy(await LC.codec.decode(encoded));
+  assert.equal(r4.kind, 'copy');
+  assert.equal(st.getItem('lyricon:song:' + song.id), stored);
+  assert.ok(st.getItem('lyricon:song:' + r4.song.id));
   assert.equal(st.map.size, 3);
   // Poškozený odkaz nic nezapíše.
   await assert.rejects(store.open('#lc1.z.poskozeny!'), { code: 'corrupt' });
@@ -313,19 +355,19 @@ test('reload se starším fragmentem stejné písně z této karty → otevře u
   assert.equal(lib.songs.length, 1);
   assert.equal((await LC.codec.decode(st.getItem('lyricon:last'))).song.a[v].x, 'prvniXYZ');
   assert.ok(newerUrl);
-  // Bez `resume` (jiná karta, vložený starý odkaz) platí dál pravidlo kopie.
+  // Bez `resume` (jiná karta, vložený starý odkaz) platí dál pravidla otevření (sloučení).
   const copy = await store.open(olderUrl, { now: NOW + 3000 });
-  assert.equal(copy.kind, 'copy');
-  // Novější fragment než uložená verze se neobnovuje, ale řeší podle pravidel (kopie).
+  assert.equal(copy.kind, 'merge');
+  // Novější fragment než uložená verze se neobnovuje, ale řeší podle pravidel (sloučení).
   const newest = LC.ops.apply(newer, { type: 'setText', variant: v, x: 'cizi' }, { now: NOW + 9000 }).song;
   const res2 = await store.open(await LC.codec.encode(newest), { resume: song.id, now: NOW + 9500 });
-  assert.equal(res2.kind, 'copy');
+  assert.equal(res2.kind, 'merge');
 });
 
 test('kopie písně bez názvu: stejný odkaz podruhé otevře tu samou kopii', () => {
   const { song, lines } = fromText('a', '');
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const first = I.resolve([song], theirs, { now: NOW });
+  const first = I.copyFor([song], theirs, { now: NOW });
   assert.equal(first.kind, 'copy');
   assert.match(first.song.t, /^Bez názvu \(z odkazu \d+\. \d+\.\)$/);
   const again = I.resolve([song, first.song], theirs, { now: NOW + 86400000 });
@@ -337,7 +379,7 @@ test('kopie písně s dlouhým (zkráceným) názvem: stejný odkaz podruhé ote
   const long = 'Dlouhý název '.repeat(30).slice(0, LC.util.LIMITS.title);
   const { song, lines } = fromText('a', long);
   const theirs = run(song, { type: 'addVariant', line: lines[0], x: 'b' }).song;
-  const first = I.resolve([song], theirs, { now: NOW });
+  const first = I.copyFor([song], theirs, { now: NOW });
   assert.equal(first.kind, 'copy');
   assert.equal(first.song.t.length, LC.util.LIMITS.title);
   const again = I.resolve([song, first.song], theirs, { now: NOW });
@@ -345,7 +387,8 @@ test('kopie písně s dlouhým (zkráceným) názvem: stejný odkaz podruhé ote
   assert.equal(again.song.id, first.song.id);
   // Jiný název (liší se v části, která v kopii zůstala) → nová kopie.
   const other = { ...theirs, t: 'X' + long.slice(1) };
-  assert.equal(I.resolve([song, first.song], other, { now: NOW }).kind, 'copy');
+  assert.equal(I.resolve([song, first.song], other, { now: NOW }).kind, 'merge');
+  assert.equal(I.copyFor([song, first.song], other, { now: NOW }).kind, 'copy');
 });
 
 test('název kopie: shoda přesně podle pravidel copyTitle', () => {

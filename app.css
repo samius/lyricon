@@ -833,6 +833,7 @@ button.part-menu { margin-left: calc(-1 * var(--space-3)); min-width: 24px; padd
 .line .count.check[aria-checked="true"]::before { border-color: var(--primary); background: var(--primary); }
 .line .count { user-select: none; }
 .line.flash { animation: flash 1.5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .line.flash { animation: none; } }
 @keyframes flash { from { background: var(--primary-tint-hover); } to { background: transparent; } }
 .markbar {
   position: fixed;
@@ -1195,6 +1196,49 @@ body.marking .layout { padding-bottom: 96px; }
   }
   .dialog-buttons { flex-direction: column-reverse; align-items: stretch; }
   .dialog-buttons button { width: 100%; min-height: 44px; }
+}
+
+/* ---------- sloučení vráceného odkazu do mé verze (UX sloučení 3.2, 6) ---------- */
+.merge-dialog { padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 2 * var(--space-5)); }
+.merge-dialog[open] { display: flex; flex-direction: column; }
+.merge-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-3) var(--space-6); }
+.merge-head h2 { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.merge-head .close { flex: none; }
+.merge-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--space-6) var(--space-4); }
+.merge-intro { overflow-wrap: anywhere; }
+.merge-dialog .merge-fine { margin: calc(-1 * var(--space-2)) 0 var(--space-2); font: var(--text-caption); }
+.merge-dialog h3 { margin: var(--space-6) 0 var(--space-3); }
+.merge-add-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: var(--space-6) 0 var(--space-2); }
+.merge-add-head h3 { margin: 0; }
+.merge-all { display: inline-flex; align-items: center; gap: var(--space-3); min-height: 44px; cursor: pointer; }
+.merge-group { margin: var(--space-5) 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); overflow-wrap: anywhere; }
+.merge-group.part { color: var(--primary); }
+.merge-conflict { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-4) var(--space-3); border: 1px solid var(--separator); border-radius: var(--radius-m); min-width: 0; }
+.merge-conflict legend { padding: 0 var(--space-2); font: var(--text-caption); font-weight: 600; color: var(--text-muted); max-width: 100%; overflow-wrap: anywhere; }
+.merge-item, .merge-choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 44px; padding: var(--space-2) 0; cursor: pointer; }
+.merge-item.disabled { cursor: default; color: var(--text-muted); }
+.merge-dialog input[type="checkbox"], .merge-dialog input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); color-scheme: light dark; }
+.merge-item-body, .merge-choice-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.merge-label, .merge-text, .merge-plain, .merge-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.merge-text { font: var(--text-lyric-s); color: var(--text); }
+.merge-item.disabled .merge-text { color: var(--text-muted); }
+.merge-meta { font: var(--text-caption); color: var(--text-muted); }
+.merge-meta:empty { display: none; }
+.merge-heart { color: var(--accent); }
+.merge-dialog .dialog-buttons { margin: 0; padding: var(--space-4) var(--space-6) var(--space-5); border-top: 1px solid var(--separator); }
+.merge-dialog button.merge-copy { margin-right: auto; background: transparent; color: var(--primary); }
+.merge-dialog button.merge-copy:hover { background: var(--hover); }
+.merge-dialog button.merge-go[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.merge-dialog .merge-none { margin: 0; padding: 0 var(--space-6) var(--space-4); text-align: right; }
+@media (max-width: 759px) {
+  /* Telefon: celá obrazovka, nadpis nahoře a tlačítka dole přilepená ve sloupci (UX sloučení 6). */
+  .dialog.merge-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; padding: 0; }
+  .merge-head { padding: calc(var(--space-4) + var(--safe-t)) calc(var(--space-4) + var(--safe-r)) var(--space-3) calc(var(--space-5) + var(--safe-l)); }
+  .merge-body { padding: 0 calc(var(--space-5) + var(--safe-r)) var(--space-4) calc(var(--space-5) + var(--safe-l)); }
+  .merge-add-head { flex-direction: column; align-items: flex-start; }
+  .merge-dialog .dialog-buttons { padding: var(--space-4) calc(var(--space-5) + var(--safe-r)) calc(var(--space-4) + var(--safe-b)) calc(var(--space-5) + var(--safe-l)); }
+  .merge-dialog button.merge-copy { margin-right: 0; }
+  .merge-dialog .merge-none { text-align: left; padding: 0 var(--space-5) var(--space-3); }
 }
 
 /* ---------- AI (v1.2 krok 3, UX MCP) ---------- */
