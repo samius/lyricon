@@ -232,10 +232,10 @@ test('rozložená diakritika (NFD): přepnutí i akordy podle původních pozic,
   let song = empty();
   const lid = song.p[0].r[0];
   const vid = song.r[lid].m;
-  song = run(song, { type: 'setText', variant: vid, x: nfd }).song;
-  assert.equal(song.a[vid].x, nfd, 'setText text nenormalizuje');
+  assert.equal(run(song, { type: 'setText', variant: vid, x: nfd }).song.a[vid].x, nfc, 'setText ukládá NFC');
+  // Uložený text v NFD (ze starší verze aplikace) se převede až při přepnutí.
   const k = [[0, 'Am'], [1, 'E'], [cp(nfd, 'r'), 'G'], [cp(nfd, 'd'), 'C']];
-  song = { ...song, st: 1, a: { ...song.a, [vid]: { ...song.a[vid], k } } };
+  song = { ...song, st: 1, a: { ...song.a, [vid]: { ...song.a[vid], x: nfd, k } } };
   const res = run(song, { type: 'toggleStress', variant: vid, at: cp(nfd, 'd') });
   const x = res.song.a[vid].x;
   assert.equal(x, 'žena přišla DOmů');

@@ -123,6 +123,37 @@
     return { x: nfc, same: false, pos, moved };
   }
 
+  /**
+   * Jednotky textu a páry hvězdiček (pravidla 1 a 2): escape (\+ \* \\) = jeden doslovný znak,
+   * jinak znak sám; páry = index první → index druhé hvězdičky v jednotkách. Úpravy, které dělá
+   * přepnutí důrazu (velikost písmen, vložené / smazané „+“ a „\“ před „+“), páry nemění.
+   * @param {string[]} cps kódové body textu
+   * @returns {{ units: { ch: string, at: number, raw: boolean }[], pairs: Map<number, number> }}
+   */
+  function scan(cps) {
+    /** @type {{ ch: string, at: number, raw: boolean }[]} */
+    const units = [];
+    for (let i = 0; i < cps.length; i++) {
+      if (cps[i] === '\\' && (cps[i + 1] === '+' || cps[i + 1] === '*' || cps[i + 1] === '\\')) {
+        units.push({ ch: cps[i + 1], at: i + 1, raw: false });
+        i++;
+      } else units.push({ ch: cps[i], at: i, raw: true });
+    }
+    /** @type {Map<number, number>} */
+    const pairs = new Map();
+    for (let u = 0; u < units.length; u++) {
+      if (!(units[u].raw && units[u].ch === '*')) continue;
+      let v = u + 1;
+      while (v < units.length && !(units[v].raw && units[v].ch === '*')) v++;
+      if (v >= units.length) break;
+      if (v > u + 1 && !/\s/u.test(units[u + 1].ch) && !/\s/u.test(units[v - 1].ch)) {
+        pairs.set(u, v);
+        u = v;
+      }
+    }
+    return { units, pairs };
+  }
+
   /** @param {string} x @param {boolean} st @param {string} lg @returns {Parsed} */
   function compute(x, st, lg) {
     const cps = Array.from(x);
@@ -143,28 +174,7 @@
         lit.push(false);
       });
     } else {
-      // Jednotky: escape (\+ \* \\) = jeden doslovný znak, jinak znak sám.
-      /** @type {{ ch: string, at: number, raw: boolean }[]} */
-      const units = [];
-      for (let i = 0; i < cps.length; i++) {
-        if (cps[i] === '\\' && (cps[i + 1] === '+' || cps[i + 1] === '*' || cps[i + 1] === '\\')) {
-          units.push({ ch: cps[i + 1], at: i + 1, raw: false });
-          i++;
-        } else units.push({ ch: cps[i], at: i, raw: true });
-      }
-      // Páry hvězdiček.
-      /** @type {Map<number, number>} */
-      const pairs = new Map();
-      for (let u = 0; u < units.length; u++) {
-        if (!(units[u].raw && units[u].ch === '*')) continue;
-        let v = u + 1;
-        while (v < units.length && !(units[v].raw && units[v].ch === '*')) v++;
-        if (v >= units.length) break;
-        if (v > u + 1 && !/\s/u.test(units[u + 1].ch) && !/\s/u.test(units[v - 1].ch)) {
-          pairs.set(u, v);
-          u = v;
-        }
-      }
+      const { units, pairs } = scan(cps);
       let litEnd = -1;
       for (let u = 0; u < units.length; u++) {
         const t = units[u];
@@ -268,6 +278,29 @@
   function skeleton(x, st = true) {
     const plain = parse(x, st).plain.toLocaleLowerCase('cs');
     return (plain.match(/[\p{L}\p{M}\p{N}]+/gu) || []).join(' ');
+  }
+
+  /**
+   * Otisk kostry pro ruční počet slabik `sy` = [n, otisk] (docs/url-format.md kap. 2b): FNV-1a 32 bit
+   * přes UTF-16 jednotky kostry, zapsaný v base36 (1–7 znaků).
+   * @param {string} x @param {boolean} [st]
+   */
+  function syPrint(x, st = true) {
+    const k = skeleton(x, st);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193) >>> 0;
+    return h.toString(36);
+  }
+
+  /**
+   * Platná ruční oprava počtu slabik varianty, nebo null: `sy` platí, jen když otisk sedí s kostrou
+   * aktuálního textu (starší aplikace při změně textu `sy` nechá, nová ho pak ignoruje).
+   * @param {{ x: string, sy?: [number, string] }} v @param {boolean} [st]
+   * @returns {number | null}
+   */
+  function manualCount(v, st = true) {
+    const sy = v.sy;
+    return Array.isArray(sy) && sy.length === 2 && Number.isInteger(sy[0]) && sy[1] === syPrint(v.x, st) ? sy[0] : null;
   }
 
   /** Index v plain pro index v x (první znak plain na pozici ≥ at). @param {Parsed} p @param {number} at */
@@ -410,8 +443,9 @@
    * `end` a `edits` jsou v NFC (akordy převede shiftChords s toNfc původního textu).
    *
    * Kandidáty každé slabiky ověřuje jen na úseku mezi mezerami, ve kterém slabika leží (značky
-   * ani escape přes mezeru nesahají); úsek s „*“ se ověřuje celým řádkem. Úseky se zpracují od konce
-   * řádku, aby se pozice dřívějších neposouvaly. Nakonec se jednou ověří celý řádek.
+   * ani escape přes mezeru nesahají); úsek, kterého se dotýká pár hvězdiček *…*, se rozšíří o celý
+   * pár. Úseky se zpracují od konce řádku, aby se pozice dřívějších neposouvaly. Nakonec se jednou
+   * ověří celý řádek.
    * @param {string} x @param {number} at index v x (kódové body) @param {number} [end] @param {string} [lg]
    * @returns {ToggleResult}
    */
@@ -438,33 +472,54 @@
         g.syl.push(s);
         continue;
       }
-      let xs = xi;
-      while (xs > 0 && !/\s/u.test(xc[xs - 1])) xs--;
-      let xe = xi;
-      while (xe < xc.length && !/\s/u.test(xc[xe])) xe++;
+      const [xs, xe] = spaced(xc, xi, xi);
       groups.push({ xs, xe, syl: [s] });
     }
     if (groups.some((g) => g.syl.length > SELECT_WORD_MAX)) return { ok: false, reason: 'too-long' };
+    // Úsek, kterého se dotýká pár hvězdiček, se rozšíří o celý pár (a zase po mezery): páry se počítají
+    // zleva celým řádkem, ale úpravy je nemění (scan), takže úsek začínající i končící mimo pár je
+    // rozebere stejně jako celý řádek. Úseky, které se pak překrývají, se slijí.
+    const { units, pairs } = scan(xc);
+    /** @type {[number, number][]} */
+    const spans = [...pairs].map(([u, v]) => [units[u].at, units[v].at + 1]);
+    /** @type {{ xs: number, xe: number, syl: Syllable[] }[]} */
+    const wins = [];
+    for (const g of groups) {
+      let xs = g.xs;
+      let xe = g.xe;
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const [a, b] of spans) {
+          if (a < xe && b > xs && (a < xs || b > xe)) {
+            [xs, xe] = spaced(xc, Math.min(xs, a), Math.max(xe, b) - 1);
+            grew = true;
+          }
+        }
+      }
+      const last = wins[wins.length - 1];
+      if (last && xs < last.xe) {
+        last.xe = Math.max(last.xe, xe);
+        last.xs = Math.min(last.xs, xs);
+        last.syl.push(...g.syl);
+      } else wins.push({ xs, xe, syl: g.syl.slice() });
+    }
     let cur = xc;
     /** @type {Edit[]} */
     const all = [];
-    for (let gi = groups.length - 1; gi >= 0; gi--) {
-      const g = groups[gi];
-      const full = cur.slice(g.xs, g.xe).includes('*');
-      // Úsek se ověřuje sám (lokální indexy plain = globální − off), s „*“ celým řádkem.
-      const xs = full ? 0 : g.xs;
-      const xe = full ? cur.length : g.xe;
-      const off = full ? 0 : toPlain(p0, g.xs);
+    for (let gi = wins.length - 1; gi >= 0; gi--) {
+      const { xs, xe, syl } = wins[gi];
+      // Úsek se ověřuje sám: lokální indexy plain = globální − off.
+      const off = toPlain(p0, xs);
       let local = cur.slice(xs, xe).join('');
-      const plainLen = full ? Array.from(p0.plain).length : Array.from(parseRaw(local, true, lg).plain).length;
-      const lineFirst = full || (p0.words.length > 0 && p0.words[0].from >= off);
+      const plainLen = Array.from(parseRaw(local, true, lg).plain).length;
+      const lineFirst = p0.words.length > 0 && p0.words[0].from >= off;
       const localLower = Array.from(lowerPlain).slice(off, off + plainLen).join('');
       /** @type {Set<number>} */
       const localWant = new Set();
       for (const k of want) if (k >= off && k < off + plainLen) localWant.add(k - off);
       /** @type {Edit[]} */
       const groupEdits = [];
-      for (const s of g.syl) {
+      for (const s of syl) {
         if (on) localWant.add(s.from - off);
         else localWant.delete(s.from - off);
         const step = one(local, s.from - off, on, localWant, localLower, lg, lineFirst);
@@ -472,7 +527,7 @@
         local = step.x;
         groupEdits.push(...step.edits.map((e) => ({ ...e, at: e.at + xs })));
       }
-      for (const s of g.syl) {
+      for (const s of syl) {
         if (on) want.add(s.from);
         else want.delete(s.from);
       }
@@ -483,6 +538,18 @@
     const q = parseRaw(nx, true, lg);
     if (q.plain.toLocaleLowerCase('cs') !== lowerPlain || !sameSet(stressSet(q), want)) return { ok: false, reason: 'cannot' };
     return { ok: true, x: nx, at: shiftPos(at, all), end: shiftPos(e0, all), edits: all, on };
+  }
+
+  /**
+   * Úsek mezi bílými znaky, který obsahuje znaky x[a] až x[b]: [začátek, konec).
+   * @param {string[]} xc @param {number} a @param {number} b @returns {[number, number]}
+   */
+  function spaced(xc, a, b) {
+    let xs = a;
+    while (xs > 0 && !/\s/u.test(xc[xs - 1])) xs--;
+    let xe = Math.max(a, b);
+    while (xe < xc.length && !/\s/u.test(xc[xe])) xe++;
+    return [xs, xe];
   }
 
   /** @param {Set<number>} a @param {Set<number>} b */
@@ -594,7 +661,7 @@
   /** Velikost cache (počet záznamů, součet délek klíčů) pro testy. */
   const cacheStats = () => ({ size: cache.size, chars: cacheChars });
 
-  const api = { parse, readText, skeleton, toggle, toNfc, shiftChords, shiftPos, applyEdits, stressSet, toPlain, clearCache, cacheStats, CACHE_CHARS, SELECT_WORD_MAX };
+  const api = { parse, readText, skeleton, syPrint, manualCount, toggle, toNfc, shiftChords, shiftPos, applyEdits, stressSet, toPlain, clearCache, cacheStats, CACHE_CHARS, SELECT_WORD_MAX };
   LC.stress = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

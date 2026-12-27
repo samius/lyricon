@@ -107,14 +107,16 @@
   const CTRL_NOTE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 
   /**
-   * Text jednoho řádku: konce řádků na mezeru, ostatní řídicí znaky pryč, zkrátit na limit.
+   * Text jednoho řádku: konce řádků na mezeru, ostatní řídicí znaky pryč, NFC (rozložená diakritika,
+   * např. vložená z macOS, se složí – pozice akordů a důrazu se počítají v NFC), zkrátit na limit.
    * Jinak se nic nemění (diakritika, uvozovky, mezery uvnitř).
    * @param {string} s @param {number} [max]
    */
   function cleanLine(s, max = LIMITS.lineText) {
     const out = String(s)
       .replace(LINE_BREAKS, ' ')
-      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+      .normalize('NFC');
     return cutChars(out, max);
   }
 
