@@ -309,6 +309,12 @@ module.exports = async function smokeLogin(t) {
     check('telefon: po přihlášení má písně z počítače', true);
 
     // ---------- vypršení: přístup zrušený na GitHubu ----------
+    // Trvalé úložiště nepovolené (i po návratu z GitHubu): hint v Toto zařízení podle stavu GitHubu (UX P1–P4, P1).
+    const NO_PERSIST = `Object.defineProperty(navigator.storage, 'persisted', { value: async () => false, configurable: true });
+      Object.defineProperty(navigator.storage, 'persist', { value: async () => false, configurable: true });`;
+    await ctxA.addInitScript(NO_PERSIST);
+    await a.evaluate(NO_PERSIST);
+    const persistHint = () => a.evaluate(`(() => { const e = document.querySelector('.storage-dialog .persist-hint'); return e && !e.classList.contains('hidden') ? e.textContent : null; })()`);
     fake.revoke(USER);
     await openDialog(a);
     await a.click('.gh-sync');
@@ -318,12 +324,17 @@ module.exports = async function smokeLogin(t) {
     const expView = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const b = d.querySelector('.gh-sync'); const l = document.querySelector('#library .lib-sync');
       return { head: d.querySelector('.gh-when').textContent, sync: !!b && b.disabled, lib: !!l && l.disabled }; })()`);
     check('D2: po vypršení bez ☁✓ (jen „Naposledy uloženo“) a Synchronizovat teď vypnuté (dialog i knihovna)', !expView.head.includes('✓') && expView.head.startsWith('☁ Naposledy uloženo v GitHubu') && expView.sync && expView.lib, JSON.stringify(expView));
+    await waitFor(a, `!!document.querySelector('.storage-dialog .persist-hint') && /^Dokud/.test(document.querySelector('.storage-dialog .persist-hint').textContent)`, 5000);
+    check('P1: vypršené přihlášení, úložiště nepovolené → „Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.“', (await persistHint()) === 'Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.', await persistHint());
     await shot(a, 'p09-vyprseni');
     await viaGithub(a, '.gh-relogin');
     await waitFor(a, `document.querySelector('#toast .toast-text') && document.querySelector('#toast .toast-text').textContent.startsWith('Znovu přihlášeno')`, 15000);
     const again = { toast: await toastText(a), rec: await authRec(a), kind: await a.evaluate(`document.querySelector('#cloud').dataset.kind`), url: a.url() };
     check('vypršení: Přihlásit znovu → stejné repo bez výběru, „Znovu přihlášeno. Změny jsou uložené v GitHubu.“', again.toast === 'Znovu přihlášeno. Změny jsou uložené v GitHubu.' && /^ghu_/.test(again.rec.at) && again.url === songUrl, JSON.stringify({ toast: again.toast, url: again.url }));
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    await openDialog(a);
+    await waitFor(a, `!!document.querySelector('.storage-dialog .persist-hint') && /^Nevadí/.test(document.querySelector('.storage-dialog .persist-hint').textContent)`, 5000);
+    check('P1: po Přihlásit znovu hint zpátky „Nevadí – písně jsou uložené v GitHubu.“', (await persistHint()) === 'Nevadí – písně jsou uložené v GitHubu.', await persistHint());
 
     // ---------- odhlášení ----------
     await a.keyboard.press('Escape');
