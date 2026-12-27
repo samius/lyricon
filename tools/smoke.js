@@ -69,10 +69,13 @@
 //  28. Záloha × GitHub P1–P4 (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
+//  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
+//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (Marešův song), ruční oprava,
+//     nápověda z editoru i telefonu, Esc, tip jen jednou, TXT, Čtení; 1280/390 světlý i tmavý. SMOKE_ONLY=29.
 //  30. Google Disk (tools/smoke-drive.js): přihlášení přes Google proti falešnému Google API a skutečné
 //     službě /auth/google/*, prázdný Disk, nové zařízení, obnova tokenu, offline + souběh = kopie, koš,
 //     odvolaný přístup, složka v koši, odhlášení, přechod GitHub → Disk, file://, Origin, 12 screenshotů
-//     dialogu. Jen sekce 30: SMOKE_ONLY=30. (29 je vyhrazené pro rozpracovanou větev přízvuků.)
+//     dialogu. Jen sekce 30: SMOKE_ONLY=30.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -327,7 +330,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 30: './smoke-drive.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2832,6 +2835,8 @@ async function main() {
     await require('./smoke-merge.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 28. záloha × GitHub P1–P4 ----------
     await require('./smoke-backup-share.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 29. důraz a počet slabik (krok C) ----------
+    await require('./smoke-stress.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 30. Google Disk ----------
     await require('./smoke-drive.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
