@@ -16,7 +16,8 @@
     "icons": "node tools/icons.js",
     "mcp:tools": "node tools/mcp-tools.js",
     "mcp:install": "npm ci --prefix mcp",
-    "e2e": "node tools/e2e-claude.js"
+    "e2e": "node tools/e2e-claude.js",
+    "check:app": "node tools/check-app.js"
   },
   "devDependencies": {
     "playwright-core": "1.65.1",
