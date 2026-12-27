@@ -11,7 +11,7 @@
 // (haiku) poprvé úkol nedotáhl (třeba skončil dřív), aplikace i most ale fungují – výpis 1. pokusu je výš;
 // „e2e: selhalo i na 2. pokus“ = zkoumat (kód 1). Chyby stránky (pageerror) a nespárování nejsou chyba
 // modelu: ty se neopakují a hned končí selháním.
-// Na čistém klonu nejdřív npm ci a npm run mcp:install.
+// Na čistém klonu nejdřív npm ci (ws pro most je závislost kořene).
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
