@@ -2,7 +2,8 @@
 
 Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.
 Statická aplikace bez serveru a bez sestavení: stačí otevřít `index.html`. Přes localhost nebo HTTPS
-se dá nainstalovat jako aplikace (PWA) a funguje i offline.
+se dá nainstalovat jako aplikace (PWA) a funguje i offline. Jen volitelné přihlášení přes GitHub potřebuje
+malou přihlašovací službu (viz [Ukládání do GitHubu](#ukládání-do-githubu)); písně přes ni nejdou.
 
 Stav: **první verze (kroky 1–6)** – knihovna písní, psaní jako v textovém editoru, varianty řádků
 (● používám, ♥ líbí se mi), kombinace, pohled Oblíbené, Čtení a TXT, poznámky s iniciálami, sdílení
@@ -37,9 +38,11 @@ Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
 
-Aplikace nic neposílá na žádný server: píseň je v adrese za `#` a v úložišti prohlížeče. Výjimky jen na
-tvůj pokyn: připojený GitHub, připojená AI (jen do tohoto počítače, `ws://127.0.0.1`) a odkaz **Rýmy**, který
-otevře rymovac.cz v nové kartě s tím jedním slovem.
+Aplikace písně neposílá na žádný server: píseň je v adrese za `#` a v úložišti prohlížeče. Výjimky jen na
+tvůj pokyn: připojený GitHub (písně jdou z prohlížeče přímo na `api.github.com`; při **Přihlásit přes GitHub**
+jde přes přihlašovací službu na stejné adrese jen kód a tokeny GitHubu, ne písně), připojená AI (most
+lyricon-mcp jen na tomto počítači, `ws://127.0.0.1`; co AI přečte, je součástí tvé konverzace s ní) a odkaz
+**Rýmy**, který otevře rymovac.cz v nové kartě s tím jedním slovem.
 
 | Jak | Postup | Instalace a offline |
 |---|---|---|
@@ -84,8 +87,11 @@ obnovení stránky; otevřená píseň se tím neztratí.
      soubor** a vložit celý odkaz (i s cizí cestou `file:///C:/…`) nebo jen část za `#`.
 3. Příjemce doplní variantu nebo poznámku (s iniciálami v poli **Podpis**) a pošle **nový** odkaz.
    Původní odkaz dál ukazuje původní stav.
-4. Když se vrácený odkaz otevře u autora, uloží se jako **kopie** „… (z odkazu 26. 12.)“ s lištou
-   [Otevřít moji verzi]; nic se nepřepíše ani neslučuje.
+4. Když autor otevře vrácený odkaz na svou píseň (stejné ID, nebo kopie s `o` = ID jeho písně), otevře se
+   jeho verze beze změny a lišta řekne, co je v odkazu navíc: [Prohlédnout a sloučit] otevře dialog
+   **Sloučit do mé verze** (vybereš, co si vezmeš; u sporů je výchozí tvoje znění, po sloučení jde Vrátit),
+   [Otevřít jako kopii] uloží odkaz jako kopii „… (z odkazu 26. 12.)“. Bez volby se nic nezapíše; když v odkazu
+   nic nového není, lišta jen řekne „Všechno z odkazu už máš…“.
 
 **Soubor `.lyricon`** (v dialogu Sdílet *Stáhnout soubor s písní*) nese stejný stav jako odkaz. Hodí se
 pro dlouhé písně (odkaz nad 8 000 znaků může e-mail nebo chat zkrátit) a otevírá se stejně: Vložit
@@ -195,7 +201,8 @@ Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečněj�
   přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.
 - Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`
   a `ws://127.0.0.1:47815`–`47819` pro most lyricon-mcp); texty odesílá jen do tvého GitHub repa, když ho
-  připojíš, a AI, když ji připojíš (co AI přečte, je součástí tvé konverzace s Claude).
+  připojíš, a AI, když ji připojíš (co AI přečte, je součástí tvé konverzace s Claude). Přihlašovací služba
+  (`/auth/github/*` na stejné adrese) dostane jen kód a tokeny GitHubu, nic neukládá a nic neloguje.
 - **Rýmy** (Alt+R): odkaz otevře `https://rymovac.cz/rymy/<slovo>` v nové kartě (`noopener noreferrer`),
   pošle se jen to jedno slovo a jen po kliknutí. CSP se kvůli tomu nemění (je to obyčejný odkaz).
 
@@ -322,7 +329,8 @@ odkaz. Na telefonu navíc systémové **Sdílet…**, když ho prohlížeč umí
 jako v odkazu, limit 4 MB). Otevře se v knihovně přes **Vložit odkaz nebo soubor** (výběr souboru nebo
 přetažení do dialogu či na stránku). Stejné pole přijme i odkaz: celou adresu (i cizí `file:///C:/…`), nebo jen
 část za `#`. Otevření se řídí stejnými pravidly jako odkaz: stejný stav otevře uloženou píseň, jiná verze
-stejné písně se uloží jako kopie „… (z odkazu 26. 12.)“ s lištou [Otevřít moji verzi]; nic se nepřepíše.
+mé písně nabídne sloučení do mé verze nebo otevření jako kopie (viz Předávání písně, bod 4); bez volby se
+nic nepřepíše.
 
 **Dvě karty se stejnou písní:** karta před zápisem ověří, že píseň v úložišti mezitím nezměnila jiná karta.
 Když ano, nepřepíše ji a své změny uloží jako kopii „… (souběžná úprava 26. 12.)“ s lištou [Otevřít verzi
