@@ -82,6 +82,12 @@
   let flashTag = null;
   /** Štítky otevřené písně přidané AI (klíče, ✦ u čipu, UX štítků kap. 6). @type {Set<string>} */
   let aiTags = new Set();
+  /** Klíč fokusu pro prvek knihovny vytvořený jinde (✦ Připojit AI). @param {HTMLElement | null} el @param {string} key */
+  function libKey(el, key) {
+    if (el) el.dataset.lfocus = key;
+    return el;
+  }
+
   /**
    * Filtr knihovny podle štítků (UX štítků 4.2): rozbalený, vybrané klíče. Výběr si pamatuje jen tato
    * karta (sessionStorage), aby přežil obnovení stránky; obnoví se po prvním načtení knihovny.
@@ -1635,23 +1641,23 @@
     const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
-    // Fokus v knihovně (čip filtru, Zrušit) přežije překreslení.
+    // Fokus v knihovně přežije překreslení (uložení, synchronizace, AI): každé tlačítko má stálý klíč data-lfocus.
     const fa = /** @type {HTMLElement | null} */ (document.activeElement);
     const keep = fa && $('library').contains(fa) && fa.dataset.lfocus ? fa.dataset.lfocus : null;
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
-        h('button', { type: 'button', className: 'icon lib-close', 'aria-label': 'Zavřít knihovnu', onclick: () => setLibrary(false) }, [LC.dom.icon('x')]),
+        h('button', { type: 'button', className: 'icon lib-close', 'aria-label': 'Zavřít knihovnu', dataset: { lfocus: 'lib-close' }, onclick: () => setLibrary(false) }, [LC.dom.icon('x')]),
       ]),
       h('button', {
-        type: 'button', className: 'new-song', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        type: 'button', className: 'new-song', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { lfocus: 'new-song' },
         onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
           { label: 'Prázdná', run: () => void newSong() },
           { label: 'Vložit text…', run: () => pasteDialog() },
           { label: 'Ukázková píseň', run: () => void openDemo() },
         ], 'Nová píseň'),
       }, [LC.dom.icon('plus'), h('span', { text: 'Nová píseň' }), LC.dom.icon('down', 'chev')]),
-      h('button', { type: 'button', className: 'import-song', onclick: () => importDialog() }, [LC.dom.icon('download'), h('span', { text: 'Vložit odkaz nebo soubor' })]),
+      h('button', { type: 'button', className: 'import-song', dataset: { lfocus: 'import-song' }, onclick: () => importDialog() }, [LC.dom.icon('download'), h('span', { text: 'Vložit odkaz nebo soubor' })]),
       ...(lib.size ? [renderTagFilter(filt)] : []),
       ...(filt.active && !filt.hits.size ? [h('div', { className: 'filter-empty' }, [
         h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
@@ -1668,7 +1674,7 @@
           const bk = LC.backup.splitTitle(t);
           return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
             h('button', {
-              type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false,
+              type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false, dataset: { lfocus: 'open:' + x.id },
               // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7).
               'aria-label': tags.length || outside ? t + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
                 (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
@@ -1684,7 +1690,7 @@
               ]),
             ]),
             h('button', {
-              type: 'button', className: 'song-menu icon', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+              type: 'button', className: 'song-menu icon', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { lfocus: 'menu:' + x.id },
               onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
                 { label: 'Přejmenovat', icon: 'rename', run: () => startRename(x.id) },
                 { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
@@ -1700,10 +1706,10 @@
           : loadingLib ? [h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])]
           : [h('div', { className: 'lib-empty' }, [
           h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
-          h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', onclick: () => void openDemo() }),
+          h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', dataset: { lfocus: 'demo-song' }, onclick: () => void openDemo() }),
         ])]),
       h('div', { className: 'lib-foot' }, [
-        h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', onclick: () => storageDialog() }, [
+        h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', dataset: { lfocus: 'lib-storage' }, onclick: () => storageDialog() }, [
           LC.dom.icon(foot && foot.error ? 'warn' : foot && /✓/.test(foot.title + (foot.sub || '')) ? 'cloudok' : 'cloud', 'lib-storage-icon'),
           h('span', { className: 'lib-storage-title', text: iconless(foot ? foot.title : '☁ Úložiště a záloha') }),
           foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: iconless(foot.sub) }) : null)
@@ -1711,19 +1717,19 @@
         ]),
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
         foot && cloud ? h('button', {
-          type: 'button', className: 'lib-sync', text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
+          type: 'button', className: 'lib-sync', dataset: { lfocus: 'lib-sync' }, text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
           disabled: cloud.syncing || navigator.onLine === false || foot.authBad,
           title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení k GitHubu (☁ Úložiště a záloha)' : '',
           onclick: () => void cloud.syncNow(),
         }) : null,
         // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
-        h('button', { type: 'button', className: 'lib-song-note', onclick: () => {
+        h('button', { type: 'button', className: 'lib-song-note', dataset: { lfocus: 'lib-song-note' }, onclick: () => {
           closeLibraryIfOverlay();
           openSongPanel();
         } }, [LC.dom.icon('note'), h('span', { text: 'Vzkaz k písni' })]),
         // ✦ Připojit AI (UX MCP 2.1): jen počítač, na telefonu a dotyku skryté v CSS.
-        ai.footer(),
-        h('button', { type: 'button', className: 'lib-help', onclick: () => helpDialog() }, [LC.dom.icon('help'), h('span', { text: 'Klávesové zkratky' })]),
+        libKey(ai.footer(), 'ai'),
+        h('button', { type: 'button', className: 'lib-help', dataset: { lfocus: 'lib-help' }, onclick: () => helpDialog() }, [LC.dom.icon('help'), h('span', { text: 'Klávesové zkratky' })]),
       ]),
     );
     if (keep) {

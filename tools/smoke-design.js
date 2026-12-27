@@ -187,6 +187,20 @@ module.exports = async function smokeDesign(t) {
       }
       check('fokus: 3 px #a5761a, odsazení 2 px, kontrast vůči ploše ≥ 3 : 1 (hlavička, knihovna, panel, editor)',
         rings.every((r) => r.hit && r.fv && r.o === 'solid 3px rgb(165, 118, 26)' && r.off === '2px' && r.ring >= 3), JSON.stringify(rings));
+      // Fokus v knihovně přežije překreslení po uložení: uložení se zdrží, fokus klávesnicí do knihovny,
+      // pak uložení doběhne a knihovna se překreslí (původní prvek zmizí z DOM), fokus je na stejném tlačítku.
+      /** @type {any[]} */
+      const kept = [];
+      for (const sel of ['#library .new-song', '#library .song-open', '#library .song-menu', '#library .lib-storage']) {
+        await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Ranní tramvaj ' + Date.now() }); })()`);
+        await p.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const all = [...document.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.disabled && x.offsetParent); (all[all.indexOf(el) - 1] || document.body).focus(); })()`);
+        await p.keyboard.press('Tab');
+        const was = await p.evaluate(`(() => { window.__old = document.activeElement; const was = window.__old === document.querySelector(${JSON.stringify(sel)}); window.__go(); return was; })()`);
+        await waitFor(p, `!window.__old.isConnected`);
+        kept.push(await p.evaluate(`(() => { const el = document.activeElement; return { sel: ${JSON.stringify(sel)}, was: ${was}, hit: el === document.querySelector(${JSON.stringify(sel)}), fv: el.matches(':focus-visible') }; })()`));
+      }
+      check('fokus v knihovně (Nová píseň, otevřená píseň, ⋯, Úložiště) přežije překreslení po uložení',
+        kept.every((r) => r.was && r.hit && r.fv), JSON.stringify(kept));
       // Pole: stejný rámeček, odsazení 2 (dřív 0).
       await p.focus('#title');
       const field = await p.evaluate(`(() => { const cs = getComputedStyle(document.activeElement); return cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor + ' ' + cs.outlineOffset; })()`);
