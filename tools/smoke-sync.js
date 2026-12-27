@@ -11,7 +11,8 @@
 //  - po návratu online se změny odešlou samy; průběh „Načítám písně z GitHubu… N z 40“;
 //  - karta s písní, kterou jiná karta smazala (Odpojit a smazat), ji další úpravou neuloží zpět;
 //  - souběžné přídavky na dvou zařízeních se sloučí (bez kopie): otevřená píseň lišta „sloučena se
-//    změnami z jiného zařízení“, neotevřená lišta „Sloučeno: 1 píseň.“ [Zobrazit];
+//    změnami z jiného zařízení“, neotevřená lišta „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit],
+//    při psaní Načíst změny → „sloučena“;
 //  - štítek „ze zálohy“ pod názvem; Firefox: persist() ne při psaní, jen ze zálohy.
 'use strict';
 const { FakeGitHub } = require('../test/fake-github.js');
@@ -495,14 +496,39 @@ module.exports = async function smokeSync(t) {
     for (let k = 0; k < 100 && bandLog() === log2; k++) await g.waitForTimeout(100);
     await waitFor(g, `!lyriconDebug.cloud().syncing`, 8000);
     await ctxH.setOffline(false);
-    await waitFor(hp, `/Sloučeno/.test(document.querySelector('#toast').textContent) && !document.querySelector('#toast').classList.contains('hidden')`, 15000);
-    check('souběžné přídavky u neotevřené písně: lišta „Sloučeno: 1 píseň.“ [Zobrazit], editor zůstal u otevřené písně',
-      (await toastText(hp)) === 'Sloučeno: 1 píseň.' && (await hp.isVisible('#toast button:has-text("Zobrazit")')) && (await hp.evaluate('lyriconDebug.song().t')) === 'Dálnice', await toastText(hp));
+    await waitFor(hp, `/sloučené/.test(document.querySelector('#toast').textContent) && !document.querySelector('#toast').classList.contains('hidden')`, 15000);
+    check('souběžné přídavky u neotevřené písně: lišta „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit], editor zůstal u otevřené písně',
+      (await toastText(hp)) === '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.' && (await hp.isVisible('#toast button:has-text("Zobrazit")')) && (await hp.evaluate('lyriconDebug.song().t')) === 'Dálnice', await toastText(hp));
     await shot(hp, 's18-slouceno-zobrazit');
     await hp.click('#toast button:has-text("Zobrazit")');
     await waitFor(hp, `lyriconDebug.song().t === 'Most'`);
     lt = await lineTexts(hp);
     check('Zobrazit otevře sloučenou píseň s oběma přidanými řádky', lt.includes('Ryby spí') && lt.includes('Lampy blikají') && !/souběžná/.test(await hp.textContent('#library')), lt.join(' / '));
+    // Sloučení otevřené písně, když na H zrovna píšu: lišta nabídne Načíst změny a po klepnutí
+    // řekne „sloučena“, ne „aktualizována“.
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    await waitFor(g, `!lyriconDebug.cloud().syncing && (() => { const s = lyriconDebug.song(); return LC.model.lineOrder(s).some((l) => s.a[s.r[l].m].x === 'Ryby spí'); })()`, 15000);
+    await ctxH.setOffline(true);
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    await addLine(hp, 'Ryby plavou');
+    const log3 = bandLog();
+    await addLine(g, 'Lampy svítí');
+    for (let k = 0; k < 100 && bandLog() === log3; k++) await g.waitForTimeout(100);
+    await waitFor(g, `!lyriconDebug.cloud().syncing`, 8000);
+    await hp.click('.line .text');
+    await hp.keyboard.press('End');
+    await hp.keyboard.type('x');
+    await hp.keyboard.press('Backspace');
+    await ctxH.setOffline(false);
+    await waitFor(hp, `/mezitím změnila/.test(document.querySelector('#notice').textContent) && !document.querySelector('#notice').classList.contains('hidden')`, 15000);
+    check('sloučení otevřené písně během psaní: lišta „Píseň se mezitím změnila na jiném zařízení.“ s Načíst změny',
+      (await noticeText(hp)) === 'Píseň se mezitím změnila na jiném zařízení.' && (await hp.isVisible('#notice button:has-text("Načíst změny")')), await noticeText(hp));
+    await hp.click('#notice button:has-text("Načíst změny")');
+    await waitFor(hp, `/sloučena/.test(document.querySelector('#notice').textContent)`, 8000);
+    lt = await lineTexts(hp);
+    check('Načíst změny po sloučení: lišta „Píseň byla sloučena se změnami z jiného zařízení.“, oba nové řádky, žádná kopie',
+      (await noticeText(hp)) === 'Píseň byla sloučena se změnami z jiného zařízení.' && lt.includes('Ryby plavou') && lt.includes('Lampy svítí') &&
+      !/souběžná/.test(await hp.textContent('#library')), (await noticeText(hp)) + ' | ' + lt.join(' / '));
     check('sloučení v synchronizaci: bez chyb konzole', errorsOf([...errG, ...errH]).length === 0, errorsOf([...errG, ...errH]).join(' | '));
 
     // ---------- štítek ze zálohy, Firefox a persist() ----------

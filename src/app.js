@@ -4092,7 +4092,7 @@
     if (typing) {
       notice('Píseň se mezitím změnila na jiném zařízení.', {
         kind: 'elsewhere',
-        actions: [{ label: 'Načíst změny', primary: true, run: () => void reloadRemote(id) }],
+        actions: [{ label: 'Načíst změny', primary: true, run: () => void reloadRemote(id, joined) }],
       });
       return;
     }
