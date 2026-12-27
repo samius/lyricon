@@ -9,8 +9,8 @@
 // potvrzení, lišta Vrátit, výběr, Oblíbené, Čtení, dialogy Úložiště / GitHub / Sdílet / AI, telefon a iPad),
 // D9 názvy kombinací na vlastním řádku karty varianty, D10 čipy v jednom řádku i na iPadu s myší; plné lišty:
 // hlavička a spodní lišta bez průsvitnosti, pod nimi při scrollu nic neprosvítá (pruh lišty bajt po bajtu);
-// fokus v knihovně, když tlačítko zmizí (smazaná píseň → soused) nebo se zakáže (Synchronizovat → Úložiště a zpět),
-// otevřená nabídka po překreslení u nového tlačítka.
+// fokus v knihovně, když tlačítko zmizí (smazaná píseň → soused, smazání synchronizací oznámené čtečce), Synchronizovat
+// během synchronizace aria-disabled s fokusem, otevřená nabídka po překreslení u nového tlačítka téže písně (i po přeřazení).
 // Jména a texty jsou vymyšlené.
 // Jen sekce 24: SMOKE_ONLY=24.
 'use strict';
@@ -637,7 +637,7 @@ module.exports = async function smokeDesign(t) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       contexts.push(ctx);
       const { page: p, errors } = await open(ctx, fileUrl);
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 9; i++) {
         if (i > 1) {
           const before = await p.evaluate('lyriconDebug.song().id');
           await p.click('#library .new-song');
@@ -647,7 +647,7 @@ module.exports = async function smokeDesign(t) {
         await p.evaluate(`lyriconDebug.act({ type: 'setTitle', t: 'Píseň ${i}' })`);
         await p.evaluate('lyriconDebug.flush()');
       }
-      await waitFor(p, `document.querySelectorAll('#library .song-open').length === 6`);
+      await waitFor(p, `document.querySelectorAll('#library .song-open').length === 9`);
       /** Fokus klávesnicí: na tabovatelný prvek před sel, pak Tab. */
       const kb = async (sel) => {
         await p.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); window.__old = el; const all = [...document.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.disabled && x.offsetParent); (all[all.indexOf(el) - 1] || document.body).focus(); })()`);
@@ -719,9 +719,71 @@ module.exports = async function smokeDesign(t) {
       Object.assign(menuGone, await at(), { closed: await p.evaluate(`!document.querySelector('.menu')`), want: 'menu:' + t.near });
       check('fokus knihovny: nabídka ⋯ smazané písně se zavře, fokus na ⋯ sousední písně (:focus-visible)',
         menuGone.was && menuGone.closed && menuGone.k === menuGone.want && menuGone.fv, JSON.stringify(menuGone));
+
+      // 3c. Překreslení přeřadí řádky (B1): nabídka ⋯ se přesune k tlačítku téže písně a Smazat smaže tu správnou.
+      /** Nabídka u tlačítka sel: kotva, popisek a vzdálenost horního okraje od tlačítka. */
+      const menuAt = (s) => p.evaluate(`(() => { const a = document.querySelector(${JSON.stringify(s)}); const m = document.querySelector('.menu'); if (!a || !m) return null; const r = a.getBoundingClientRect(); const mr = m.getBoundingClientRect();
+        return { exp: a.getAttribute('aria-expanded'), label: m.getAttribute('aria-label'), dTop: Math.round(mr.top - (r.bottom + 4)), above: mr.bottom <= r.top, inMenu: document.activeElement.matches('.menu [role="menuitem"]') }; })()`);
+      /** ⋯ → Smazat klávesnicí v otevřené nabídce, pak co zmizelo. */
+      const delFromMenu = async () => {
+        await p.keyboard.press('ArrowUp');
+        const item = await p.evaluate('document.activeElement.textContent');
+        await p.keyboard.press('Enter');
+        return item;
+      };
+      const stored = (id) => p.evaluate(`localStorage.getItem(LC.store.SONG_PREFIX + ${JSON.stringify(id)}) !== null`);
+      const titleOf = (id) => p.evaluate(`(document.querySelector('#library [data-lfocus="open:${id}"] .song-title') || {}).textContent`);
+      // a) Smazání jinde písně nad tou s otevřenou nabídkou: řádek se posune nahoru.
+      {
+        const all = await ids();
+        const cur = await p.evaluate('lyriconDebug.song().id');
+        const j = all.findIndex((id, k) => k > 0 && id !== cur && all[k - 1] !== cur);
+        const tid = all[j];
+        const above = all[j - 1];
+        const tt = await titleOf(tid);
+        const r = { was: await kb(sel('menu:' + tid)) };
+        await p.keyboard.press('Enter');
+        await waitFor(p, `document.activeElement.matches('.menu [role="menuitem"]')`);
+        r.before = await menuAt(sel('menu:' + tid));
+        await removeElsewhere(above);
+        await waitFor(p, `!window.__old.isConnected`);
+        r.after = await menuAt(sel('menu:' + tid));
+        r.item = await delFromMenu();
+        await waitFor(p, `!document.querySelector(${JSON.stringify(sel('menu:' + tid))})`);
+        r.gone = !(await stored(tid));
+        r.others = (await ids()).length === all.length - 2;
+        check('fokus knihovny (B1): nabídka ⋯ má popisek „Píseň <název>“ (D1)', !!r.before && r.before.label === 'Píseň ' + tt, JSON.stringify(r.before));
+        check('fokus knihovny (B1): smazání písně nad otevřenou nabídkou → nabídka u tlačítka téže písně (|top − (bottom + 4)| < 2), Smazat smaže tu píseň',
+          r.was && !!r.after && r.after.exp === 'true' && r.after.inMenu && (Math.abs(r.after.dTop) < 2 || r.after.above) && /Smazat/.test(r.item) && r.gone && r.others, JSON.stringify(r));
+      }
+      // b) Přejmenování otevřené písně se zdrženým uložením (přesune se nahoru), nabídka ⋯ otevřená u horní písně.
+      {
+        let all = await ids();
+        const cur = await p.evaluate('lyriconDebug.song().id');
+        const oldest = all[all.length - 1] === cur ? all[all.length - 2] : all[all.length - 1];
+        await p.click(sel('open:' + oldest));
+        await waitFor(p, `lyriconDebug.song().id === ${JSON.stringify(oldest)}`);
+        all = await ids();
+        const top = all[0] === oldest ? all[1] : all[0];
+        await p.evaluate(GATE);
+        const r = { oldestAt: all.indexOf(oldest), was: await kb(sel('menu:' + top)) };
+        await p.keyboard.press('Enter');
+        await waitFor(p, `document.activeElement.matches('.menu [role="menuitem"]')`);
+        r.before = await menuAt(sel('menu:' + top));
+        await p.evaluate('window.__go()');
+        await waitFor(p, `!window.__old.isConnected && document.querySelector('#library [data-lfocus^="open:"]').dataset.lfocus === ${JSON.stringify('open:' + oldest)}`);
+        r.after = await menuAt(sel('menu:' + top));
+        r.moved = r.before && r.after ? r.after.dTop === r.before.dTop : false;
+        r.item = await delFromMenu();
+        await waitFor(p, `!document.querySelector(${JSON.stringify(sel('menu:' + top))})`);
+        r.gone = !(await stored(top));
+        r.kept = await stored(oldest);
+        check('fokus knihovny (B1): přeřazení po uložení (přejmenovaná píseň nahoru) → nabídka ⋯ u tlačítka téže písně, Smazat smaže ji, ne přejmenovanou',
+          r.oldestAt > 0 && r.was && !!r.after && r.after.exp === 'true' && r.after.inMenu && (Math.abs(r.after.dTop) < 2 || r.after.above) && /Smazat/.test(r.item) && r.gone && r.kept, JSON.stringify(r));
+      }
       check('fokus knihovny: bez chyb konzole', errors.length === 0, errors.join(' | '));
 
-      // 2. Synchronizovat je během synchronizace zakázané: fokus na Úložiště a po dokončení zpět.
+      // 2. Synchronizovat během synchronizace (D2): aria-disabled, fokus zůstane na něm, další klik nic nespustí.
       const fake = new FakeGitHub();
       const FULL = 'tomas-pise/lyricon-fokus';
       const repo = fake.addRepo(FULL);
@@ -749,14 +811,22 @@ module.exports = async function smokeDesign(t) {
       const gat = () => g.evaluate(`(() => { const el = document.activeElement; return { k: (el && el.dataset.lfocus) || (el ? el.tagName : ''), fv: !!el && el.matches(':focus-visible') }; })()`);
       /** @type {any[]} */
       const syncs = [];
+      const sync = () => g.evaluate(`(() => { const b = document.querySelector('#library .lib-sync'); return { aria: b.getAttribute('aria-disabled'), dis: b.disabled, text: b.textContent }; })()`);
       for (const away of [false, true]) {
         hold = new Promise((r) => (release = r));
         await g.evaluate(`(() => { const el = document.querySelector('#library .lib-sync'); const all = [...document.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.disabled && x.offsetParent); (all[all.indexOf(el) - 1] || document.body).focus(); })()`);
         await g.keyboard.press('Tab');
         const r = { away, start: await gat() };
+        const runs0 = fake.requests.length;
         await g.keyboard.press('Enter');
-        await waitFor(g, `lyriconDebug.cloud().syncing && document.querySelector('#library .lib-sync').disabled`);
-        r.during = await gat();
+        await waitFor(g, `lyriconDebug.cloud().syncing && document.querySelector('#library .lib-sync').getAttribute('aria-disabled') === 'true'`);
+        r.during = { ...(await gat()), ...(await sync()) };
+        if (!away) {
+          // Opakovaný Enter i klik během synchronizace: nic dalšího se nespustí.
+          await g.keyboard.press('Enter');
+          await g.click('#library .lib-sync', { force: true });
+          r.still = await gat();
+        }
         // Uživatel fokus mezitím přesune: po synchronizaci zůstane, kde ho nechal.
         if (away) {
           await g.keyboard.press('Tab');
@@ -764,15 +834,47 @@ module.exports = async function smokeDesign(t) {
         }
         hold = null;
         release();
-        await waitFor(g, `!lyriconDebug.cloud().syncing && !document.querySelector('#library .lib-sync').disabled`, 10000);
-        r.after = await gat();
+        await waitFor(g, `!lyriconDebug.cloud().syncing && !document.querySelector('#library .lib-sync').hasAttribute('aria-disabled')`, 10000);
+        r.after = { ...(await gat()), ...(await sync()) };
+        // Po dokončení žádná druhá synchronizace (požadavky by přibývaly).
+        const n1 = fake.requests.length;
+        await g.waitForTimeout(400);
+        r.second = !(await g.evaluate('lyriconDebug.cloud().syncing')) && fake.requests.length === n1 ? false : fake.requests.length - n1;
+        r.reqs = n1 - runs0;
         syncs.push(r);
       }
       const [s1, s2] = syncs;
-      check('fokus knihovny: Synchronizovat během synchronizace (zakázané) → fokus na Úložiště, po dokončení zpět na Synchronizovat (:focus-visible)',
-        s1.start.k === 'lib-sync' && s1.during.k === 'lib-storage' && s1.during.fv && s1.after.k === 'lib-sync' && s1.after.fv, JSON.stringify(s1));
+      check('fokus knihovny: Synchronizovat během synchronizace aria-disabled „Synchronizuji…“, fokus na něm po celou dobu (:focus-visible), po dokončení zase „Synchronizovat teď“',
+        s1.start.k === 'lib-sync' && s1.during.k === 'lib-sync' && s1.during.fv && s1.during.aria === 'true' && !s1.during.dis && s1.during.text === 'Synchronizuji…' &&
+        s1.still.k === 'lib-sync' && s1.after.k === 'lib-sync' && s1.after.fv && s1.after.aria === null && s1.after.text === 'Synchronizovat teď', JSON.stringify(s1));
+      check('fokus knihovny: opakovaný Enter a klik během synchronizace nespustí druhou synchronizaci',
+        s1.second === false, JSON.stringify(s1));
       check('fokus knihovny: fokus přesunutý během synchronizace zůstane, kde ho uživatel nechal',
-        s2.start.k === 'lib-sync' && s2.during.k === 'lib-storage' && !!s2.moved && s2.moved.k !== 'lib-storage' && s2.after.k === s2.moved.k && s2.after.fv, JSON.stringify(s2));
+        s2.start.k === 'lib-sync' && s2.during.k === 'lib-sync' && !!s2.moved && s2.moved.k !== 'lib-sync' && s2.after.k === s2.moved.k && s2.after.fv, JSON.stringify(s2));
+
+      // 2b. Píseň s fokusem smazaná synchronizací (D3): fokus na sousední, jednou oznámeno do #live.
+      {
+        const first = await g.evaluate('lyriconDebug.song().id');
+        await g.click('#library .new-song');
+        await g.click('.menu [role="menuitem"]:has-text("Prázdná")');
+        await waitFor(g, `lyriconDebug.song().id !== ${JSON.stringify(first)}`);
+        await g.evaluate(`lyriconDebug.act({ type: 'setTitle', t: 'Druhá v GitHubu' })`);
+        await g.evaluate('lyriconDebug.flush()');
+        const second = await g.evaluate('lyriconDebug.song().id');
+        await g.click('#library .lib-sync');
+        await waitFor(g, `!lyriconDebug.cloud().syncing && document.querySelectorAll('#library .song-open').length === 2`, 10000);
+        await waitFor(g, `!lyriconDebug.cloud().syncing`, 10000);
+        // Smaže se starší píseň (ne právě nahraná: výpis by byl stejný jako před jejím nahráním → 304).
+        const path = [...fake.files(FULL).keys()].find((f) => f.includes(first));
+        await g.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel('open:' + first))}); window.__old = el; el.focus(); window.__lives = []; new MutationObserver(() => { const t = document.getElementById('live').textContent; if (t) window.__lives.push(t); }).observe(document.getElementById('live'), { childList: true, characterData: true, subtree: true }); })()`);
+        if (path) fake.del(FULL, path);
+        await g.evaluate(`dispatchEvent(new Event('online'))`);
+        await waitFor(g, `!window.__old.isConnected && !lyriconDebug.cloud().syncing`, 10000);
+        await g.waitForTimeout(300);
+        const r = { path: !!path, ...(await gat()), lives: await g.evaluate('window.__lives'), want: 'open:' + second };
+        check('fokus knihovny (D3): píseň s fokusem smazaná synchronizací → fokus na sousední, jednou „Píseň „Píseň v GitHubu“ smazaná synchronizací.“ do #live',
+          r.path && r.k === r.want && r.lives.filter((x) => x === 'Píseň „Píseň v GitHubu“ smazaná synchronizací.').length === 1, JSON.stringify(r));
+      }
       const errs = errG.filter((e) => !/Failed to load resource: the server responded with a status of (304|404|409|422)/.test(e));
       check('fokus knihovny (GitHub): bez chyb konzole', errs.length === 0, errs.join(' | '));
     }
