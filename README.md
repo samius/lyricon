@@ -8,19 +8,20 @@ malou přihlašovací službu (viz [Ukládání do GitHubu](#ukládání-do-gith
 Stav: **první verze (kroky 1–6)** – knihovna písní, psaní jako v textovém editoru, varianty řádků
 (● používám, ♥ líbí se mi), kombinace, pohled Oblíbené, Čtení a TXT, poznámky s iniciálami, sdílení
 odkazem a souborem, rozložení pro telefon, instalace a offline, ukázková píseň, nápověda zkratek.
-**v1.1 krok 1:** záloha celé knihovny do souboru a obnovení se sloučením, trvalé úložiště prohlížeče
-(GitHub jako úložiště přijde v dalších krocích).
-**v1.1 krok 2:** logika synchronizace knihovny s úložištěm (`src/sync.js`, rozhraní poskytovatele,
-testy nad falešným poskytovatelem `test/fake-provider.js`); aplikace ji zatím nevolá.
-**v1.2 krok 1:** akce knihovny pro AI (`src/actions.js`, nástroje `lyricon_*` pro budoucí most
-`lyricon-mcp` a WebMCP; aplikace je zatím nevystavuje), štítky písně jako data (pole `g`, filtr v nástrojích,
-UI přijde později) a formát pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – jen schéma, viz
+**v1.1:** záloha celé knihovny do souboru a obnovení se sloučením, trvalé úložiště prohlížeče a ukládání
+do vlastního GitHub repa s automatickou synchronizací (`src/sync.js`, `src/ghui.js`): na https://app.lyricon.cz
+**Přihlásit přes GitHub** (GitHub App, výběr repa, obnova tokenu, Přihlásit znovu po vypršení, odhlášení),
+všude vlastní token pod *Pokročilé*. Souběžné přídavky ze dvou zařízení se při synchronizaci sloučí.
+**Sloučení vráceného odkazu:** když autor otevře odkaz na svou píseň s cizími úpravami, lišta nabídne
+**Sloučit do mé verze** nebo Otevřít jako kopii.
+**v1.2:** akce knihovny pro AI (`src/actions.js`, nástroje `lyricon_*`), štítky písně (pole `g`) a formát
+pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – zatím jen v datech, bez UI, viz
 [docs/url-format.md](docs/url-format.md) kap. 2a).
-**v1.2 krok 2:** most `lyricon-mcp` ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
+**Most `lyricon-mcp`** ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
 a Claude Desktop, spojení s otevřenou kartou přes WebSocket jen na 127.0.0.1, párování jednorázovým kódem.
 Instalace jedním příkazem: `claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0`. Instalace je připnutá
 na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým odkazem.
-**v1.2 krok 3:** připojení AI v aplikaci – *✦ Připojit AI* v patičce knihovny (jen počítač; Chrome, Edge,
+**Připojení AI v aplikaci:** *✦ Připojit AI* v patičce knihovny (jen počítač; Chrome, Edge,
 Firefox), kód od AI, ukazatel *✦ AI* v hlavičce, lišta po každé změně od AI s Vrátit, značky ✦ u změněných
 řádků, přehled změn, potvrzení smazání v aplikaci, zápis do otevřené písně až v pauze psaní; přejmenování
 a smazání v knihovně jdou přes stejné akce. **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
@@ -28,12 +29,12 @@ otevře rymovac.cz s posledním slovem řádku nebo výběrem.
 **Štítky v UI:** řádek štítků nad textem písně v Psaní (*+ Štítek* s našeptávačem), štítky u písní v knihovně
 a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. **WebMCP:** když prohlížeč nabízí
 `navigator.modelContext`, aplikace mu sama zaregistruje tytéž nástroje `lyricon_*` (bez mostu a párování).
-**v1.1 kroky 5–6:** na https://app.lyricon.cz **Přihlásit přes GitHub** (GitHub App, výběr repa, obnova
-tokenu, Přihlásit znovu po vypršení, odhlášení); vlastní token zůstává pod *Pokročilé*.
-**Přízvuky krok A (logika bez UI):** důrazné slabiky v textu (`src/stress.js`: VERZÁLKY v jádru = důraz,
+**Přízvuky (logika a formát, zatím bez UI):** důrazné slabiky v textu (`src/stress.js`: VERZÁLKY v jádru = důraz,
 `+` před písmenem vynutí důraz, `\+` `\*` `\\` doslovně, `*DJ*` skutečné verzálky; přepnutí důrazu na slabice)
 a počet slabik (`src/syllables.js`: čeština s výjimkami, angličtina heuristikou, korpus
-`test/data/syllables-cs.txt`). Aplikace je zatím nepoužívá; formát a UI přijdou v dalších krocích.
+`test/data/syllables-cs.txt`). Odkaz, soubor, záloha, synchronizace i sloučení nesou režim důrazu, jazyk
+a ruční počet slabik (pole `st`, `lg`, `sy`, [docs/url-format.md](docs/url-format.md) kap. 2b); TXT písně
+v režimu důrazu je bez značek. V aplikaci se režim zatím zapnout nedá.
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
@@ -54,9 +55,10 @@ lyricon-mcp jen na tomto počítači, `ws://127.0.0.1`; co AI přečte, je souč
 Úložiště prohlížeče je pro každý původ zvlášť: písně z `file://`, z `localhost:8000` a z webu jsou
 tři různé knihovny. Mezi nimi se píseň přenese odkazem nebo souborem (níže).
 
-**Ukázka:** v prázdné knihovně (a vždy v menu **+ Nová píseň**) je **Ukázková píseň** – krátká
-vymyšlená píseň s variantami, srdíčky, dvěma kombinacemi, poznámkou a vzkazem. Každé otevření
-založí novou píseň, kterou jde upravit nebo smazat.
+**Ukázka:** v prázdné knihovně (a vždy v menu **+ Nová píseň**) je **Ukázková píseň** „Marešův song“ –
+rozepsaná pracovní verze hymny Kde domov můj (text J. K. Tyl, hudba F. Škroup, volné dílo) s variantami
+řádků, srdíčky, sedmi kombinacemi, štítky, poznámkami spoluautorů u variant a poznámkou k písni. Každé
+otevření založí novou píseň, kterou jde upravit nebo smazat. Nezměněná ukázka se do GitHubu neodesílá.
 
 ### Instalace (PWA)
 
@@ -395,8 +397,8 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | Telefon | smoke 11–18 (spodní panely, 44 px, 320/360/390 px) |
 | v1.1: záloha knihovny → smazaná data → obnovení, nic nechybí; obnovení do plné knihovny nic nepřepíše | smoke 18 (záloha → nový profil → obnovení, stejný obsah; podruhé nic nového; změněná píseň + záloha → kopie; soubor s písní a cizí soubor v obou vstupech); unit `backup` |
 | v1.1: trvalé úložiště | smoke 18 (http s podvrženým `navigator.storage`: nežádá se při spuštění, žádost při první úpravě a stažení zálohy, řádek Toto zařízení, jednorázová lišta, `file://` bez řádku); unit `persist` |
-| v1.2 krok 1: akce pro AI (čtení, vytvoření, úpravy s `baseHash`, štítky, smazání s potvrzením), štítky v odkazu / souboru / synchronizaci, formát pro kapelu, duplikát se při synchronizaci neslučuje | unit `actions`, `tags`, `band-format`, `sync` (R1); aplikace akce zatím nevystavuje, smoke beze změny |
-| v1.2 krok 2: most lyricon-mcp – MCP přes stdio, Origin/Host, párování kódem (vypršení, 5 pokusů), resume, jedna karta, zavřená aplikace, timeouty, omezení, porty, konec stdin | unit `mcp/test/bridge.test.js` (most v procesu + falešná aplikace), `mcp/test/mcp.test.js` (skutečný proces `mcp/index.js` se stdio klientem), `test/mcp-package` (aplikace bez závislostí); aplikace se zatím nepřipojuje, smoke beze změny |
+| v1.2 krok 1: akce pro AI (čtení, vytvoření, úpravy s `baseHash`, štítky, smazání s potvrzením), štítky v odkazu / souboru / synchronizaci, formát pro kapelu, duplikát se při synchronizaci neslučuje | unit `actions`, `tags`, `band-format`, `sync` (R1) |
+| v1.2 krok 2: most lyricon-mcp – MCP přes stdio, Origin/Host, párování kódem (vypršení, 5 pokusů), resume, jedna karta, zavřená aplikace, timeouty, omezení, porty, konec stdin | unit `mcp/test/bridge.test.js` (most v procesu + falešná aplikace), `mcp/test/mcp.test.js` (skutečný proces `mcp/index.js` se stdio klientem), `test/mcp-package` (aplikace bez závislostí) |
 | v1.2 krok 3: připojení AI – patička, dialog (T-AI1–4, návod s Node.js 22), most neběží, chybný kód, připojení, ukazatel, nová píseň, úprava otevřené písně (pauza psaní, ✦, jeden krok Zpět, kurzor), stale, úprava jiné písně (Otevřít, Vrátit přes CAS), píseň v jiné kartě, potvrzení smazání (Nechat, Esc, zrušení klientem, Smazat + Vrátit), obnovení stránky, jednorázový kód, jiná karta (replaced), Odpojit AI, zavřená karta, konec klienta, telefon, `file://`, Safari | smoke 20 (`tools/smoke-ai.js`: skutečný most `mcp/index.js` jako podproces se stdio klientem, stránka z 127.0.0.1; `SMOKE_ONLY=20`); unit `aiconnect` (falešný WebSocket a mosty: víc mostů, výpadek, replaced, zrušení), `actions` (pauza psaní, události, souběh `store.replace`), `mcp/test` (cancel, id objekt, Origin v logu, timeouty); `npm run e2e` (opravdový Claude Code, mimo `npm test`) |
 | Rýmy: odkaz v panelu Řádek, výběr slova, Alt+R, prázdný řádek, telefon, výjimka v nápovědě | smoke 20; unit `text` (`rhymeWord`, `rhymeUrl`) |
 | Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
