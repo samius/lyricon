@@ -79,7 +79,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 // Název ukázkové písně (src/demo.js, sekce 17).
-const DEMO_TITLE = 'Kde domov můj (pracovní verze)';
+const DEMO_TITLE = 'Marešův song';
 
 const root = path.join(__dirname, '..');
 const shotsDir = process.env.SMOKE_SHOTS || '';

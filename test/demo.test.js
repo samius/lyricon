@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LC } = require('./helpers.js');
 
-const TITLE = 'Kde domov můj (pracovní verze)';
+const TITLE = 'Marešův song';
 /** Text řádku hlavní varianty / všech variant. */
 const mainOf = (s, lid) => s.a[s.r[lid].m].x;
 const textsOf = (s, lid) => s.r[lid].v.map((v) => s.a[v].x);
@@ -30,7 +30,7 @@ test('ukázka: jedna Sloka, 9 řádků (8 s variantami), štítky a kredit v poz
   assert.deepEqual(textsOf(s, lids[0]), ['Kde domov můj,', 'Kde domov mám,']);
   assert.deepEqual(textsOf(s, lids[8]), ['Země česká, domov můj!']);
   assert.deepEqual(s.g, ['hymna', 'rozepsáno']);
-  assert.equal(s.n, 'Původní text J. K. Tyl (1834), hudba F. Škroup – volné dílo');
+  assert.equal(s.n, 'text J. K. Tyl, hudba F. Škroup, volné dílo');
   assert.ok(!s.nb);
 });
 
@@ -39,7 +39,7 @@ test('ukázka: sedm pojmenovaných kombinací, použitá je Pracovní verze, Ori
   const lids = LC.model.lineOrder(s);
   assert.deepEqual(s.c.map((c) => c.t), ['Originál (J. K. Tyl, 1834)', 'Pracovní verze', 'S mapou', 'Kartografická', 'Cestovatelská', 'Filozofická', 'Úřední']);
   assert.deepEqual(LC.model.activeCombos(s), [s.c[1].i]);
-  assert.deepEqual(s.c.filter((c) => c.h).map((c) => c.t), ['Pracovní verze', 'Úřední']);
+  assert.deepEqual(s.c.filter((c) => c.h).map((c) => [c.t, c.hb]), [['Pracovní verze', ['JKT']], ['Úřední', ['FŠ']]]);
   assert.deepEqual(lids.slice(0, 8).map((l) => mainOf(s, l)), [
     'Kde domov mám,', 'to nevím sám.', 'Tam za vodou, za lučinou,', 'sbalím batoh se svačinou,',
     'Vidím známý hlohu květ,', 'tudy už jsem jednou šel!', 'A tu cosi svitlo ve mně,', 'Vždyť je to můj vlastní dům!',
@@ -61,15 +61,17 @@ test('ukázka: sedm pojmenovaných kombinací, použitá je Pracovní verze, Ori
   assert.deepEqual(comboText('Úřední'), ['1 Kde domov mám,', '2 to dobře znám.', '5 Kde však mám své bydliště,', '6 zjistím zítra na poště.']);
 });
 
-test('ukázka: srdíčka a poznámka s iniciálami u varianty „Kde domov mám,“', () => {
+test('ukázka: srdíčka s hlasy FŠ a JKT, poznámky spoluautorů u variant', () => {
   const s = LC.demo.create();
   const vs = Object.values(s.a);
-  assert.deepEqual(vs.filter((v) => v.h).map((v) => v.x).sort(), ['A tu cosi svitlo ve mně,', 'Tam za vodou, za lučinou,', 'to nevím sám.'].sort());
-  const noted = vs.filter((v) => v.n);
-  assert.equal(noted.length, 1);
-  assert.equal(noted[0].x, 'Kde domov mám,');
-  assert.equal(noted[0].n, 'První dva verše bych ponechal shodné. Hudbu už mám.');
-  assert.equal(noted[0].nb, 'FŠ');
+  assert.deepEqual(vs.filter((v) => v.h).map((v) => [v.x, v.hb]).sort(), [
+    ['A tu cosi svitlo ve mně,', ['FŠ', 'JKT']], ['Tam za vodou, za lučinou,', ['JKT']], ['to nevím sám.', ['FŠ']],
+  ].sort());
+  const noted = vs.filter((v) => v.n).map((v) => [v.x, v.n, v.nb]);
+  assert.deepEqual(noted.sort(), [
+    ['Kde domov mám,', 'První dva verše bych ponechal shodné. Hudbu už mám.', 'FŠ'],
+    ['vybaven jsa mapou starou,', 'Mapu mám, jen nevím, kterým koncem nahoru.', 'JKT'],
+  ].sort());
 });
 
 test('každá ukázka má vlastní id (dvě otevření = dvě písně)', () => {
