@@ -9,7 +9,7 @@ psát nové a upravovat je. Smazání písně vždy potvrzuješ ty v aplikaci.
 - Instalace je připnutá na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým odkazem.
 - Spojení vede jen přes **tento počítač** (WebSocket na `127.0.0.1`, porty 47815–47819). lyricon-mcp
   nic neposílá do internetu, nic neukládá na disk a obsah písní nezapisuje ani do logu. Připojit se smí
-  jen stránka Lyriconu (`https://app.lyricon.cz`, `https://lyricon.samius.cz`, `http://localhost:*`,
+  jen stránka Lyriconu (`https://app.lyricon.cz`, `http://localhost:*`,
   `http://127.0.0.1:*`) a jen po zadání jednorázového kódu, který řekne AI.
 - Co AI z písní přečte, je součástí tvé konverzace s Claude a platí pro to stejná pravidla jako pro cokoli
   jiného, co do Claude napíšeš.
@@ -296,7 +296,7 @@ přihlášený `claude`, v `npm test` není).
 
 ### Kontrolní seznam pro ruční ověření (na atlasu nejde)
 
-1. **Claude Code + Chrome (lyricon.samius.cz), čistý počítač / nový uživatel:** `node --version`, příkaz
+1. **Claude Code + Chrome (app.lyricon.cz), čistý počítač / nový uživatel:** `node --version`, příkaz
    z [Claude Code](#claude-code), `claude mcp list` → `✓ Connected`, *„Jaký je stav Lyriconu?“*,
    *„Připoj se k Lyriconu“*, v Chromu ✦ Připojit AI (rozložení s kroky 1–3) → kód. Chrome se poprvé
    zeptá na přístup k místní síti (*Local network access*) – během dotazu dialog ukáže *Čekám na povolení

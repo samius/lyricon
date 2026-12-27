@@ -16,7 +16,7 @@
     t4: 'Připojení platí jen pro tuto kartu: končí tlačítkem Odpojit AI, zavřením karty nebo ukončením Claude. Příště je potřeba nový kód.',
   };
   /** Adresy, ze kterých se most připojí bez voleb (mcp/bridge.js DEFAULT_ORIGINS). */
-  const DEFAULT_ORIGINS = ['https://app.lyricon.cz', 'https://lyricon.samius.cz'];
+  const DEFAULT_ORIGINS = ['https://app.lyricon.cz'];
   /** Balíček mostu pro npx (mcp-instalace a); po vydání na npm jen „lyricon-mcp“. */
   const PKG = 'github:samius/lyricon#v0.1.0';
   const README_URL = 'https://github.com/samius/lyricon/blob/main/mcp/README.md';
@@ -56,7 +56,7 @@
     return null;
   }
 
-  /** Vlastní instalace (jiná adresa než app.lyricon.cz / lyricon.samius.cz / localhost): most ji musí povolit. @param {Env} env */
+  /** Vlastní instalace (jiná adresa než app.lyricon.cz / localhost): most ji musí povolit. @param {Env} env */
   function customOrigin(env) {
     const o = env.location.origin;
     if (env.location.protocol === 'file:' || DEFAULT_ORIGINS.includes(o)) return null;

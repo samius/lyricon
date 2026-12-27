@@ -6,7 +6,7 @@
 //  - appName: název GitHub App, jak ho GitHub ukazuje v Settings → Applications (texty „jak přístup
 //    zrušit“). Přejmenování App mění slug i název – uprav obě hodnoty (DEPLOY.md kap. 6.2).
 //  - origins: adresy, kde přihlášení běží (callback <origin>/auth/github/callback je u GitHub App
-//    zaregistrovaný a /auth/* obsluhují Pages Functions). Jinde (file://, lyricon.samius.cz, vývoj)
+//    zaregistrovaný a /auth/* obsluhují Pages Functions). Jinde (file://, vlastní instalace, vývoj)
 //    se nabízí jen vlastní token.
 //  - github: null = přihlášení přes GitHub vypnuté úplně (jen vlastní token).
 // Client secret sem nikdy nepatří: je jen v Pages secret GITHUB_CLIENT_SECRET (functions/).

@@ -79,7 +79,7 @@ test('kdy se přihlášení nabízí: jen s konfigurací, na http(s) a na zaregi
   const cfg = { github: CONFIG };
   assert.deepEqual(A.loginConfig(cfg, { protocol: 'https:', origin: ORIGIN }), CONFIG);
   assert.equal(A.loginConfig(cfg, { protocol: 'file:', origin: 'null' }), null);
-  assert.equal(A.loginConfig(cfg, { protocol: 'https:', origin: 'https://lyricon.samius.cz' }), null);
+  assert.equal(A.loginConfig(cfg, { protocol: 'https:', origin: 'https://zpevnik.example.cz' }), null);
   assert.equal(A.loginConfig({ github: null }, { protocol: 'https:', origin: ORIGIN }), null);
   assert.equal(A.loginConfig({ github: { ...CONFIG, clientId: 'spatne' } }, { protocol: 'https:', origin: ORIGIN }), null);
   assert.equal(A.loginConfig({ github: { ...CONFIG, appSlug: 'Velka Pismena' } }, { protocol: 'https:', origin: ORIGIN }), null);
@@ -99,7 +99,7 @@ test('config.js v repu: Client ID a slug GitHub App, přihlášení jen na app.l
   const c = require('../config.js');
   assert.equal(LC.config, c);
   assert.ok(A.loginConfig(c, { protocol: 'https:', origin: c.github.origins[0] }));
-  assert.equal(A.loginConfig(c, { protocol: 'https:', origin: 'https://lyricon.samius.cz' }), null);
+  assert.equal(A.loginConfig(c, { protocol: 'https:', origin: 'https://zpevnik.example.cz' }), null);
   assert.deepEqual(Object.keys(c.github).sort(), ['appName', 'appSlug', 'clientId', 'origins']);
   assert.ok(typeof c.github.appName === 'string' && c.github.appName.trim().length > 0);
 });

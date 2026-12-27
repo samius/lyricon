@@ -27,10 +27,10 @@ async function paired(opts = {}, appOpts = {}) {
 // --- Origin a Host -------------------------------------------------------------------------
 
 test('Origin: výchozí seznam, localhost a 127.0.0.1 s portem; null jen s volbou', () => {
-  for (const o of ['https://app.lyricon.cz', 'https://lyricon.samius.cz', 'http://localhost:8000', 'http://127.0.0.1:47000', 'http://localhost']) {
+  for (const o of ['https://app.lyricon.cz', 'http://localhost:8000', 'http://127.0.0.1:47000', 'http://localhost']) {
     assert.ok(originAllowed(o), o);
   }
-  for (const o of [undefined, '', 'null', 'https://evil.example', 'http://lyricon.cz', 'https://app.lyricon.cz.evil.example', 'https://app.lyricon.cz/', 'https://lyricon.cz', 'https://localhost:8000', 'http://127.0.0.2:80', 'http://localhost.evil.example', 'https://www.lyricon.cz']) {
+  for (const o of [undefined, '', 'null', 'https://evil.example', 'http://lyricon.cz', 'https://app.lyricon.cz.evil.example', 'https://app.lyricon.cz/', 'https://lyricon.cz', 'https://lyricon.samius.cz', 'https://localhost:8000', 'http://127.0.0.2:80', 'http://localhost.evil.example', 'https://www.lyricon.cz']) {
     assert.ok(!originAllowed(o), String(o));
   }
   assert.ok(originAllowed('null', ['null']));
