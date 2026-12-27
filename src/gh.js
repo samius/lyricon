@@ -412,7 +412,10 @@
         const body = { message: msg, sha: baseRev };
         if (branch) body.branch = branch;
         const res = await call('DELETE', songPath(name), { body });
-        if (res.status === 404) return; // už smazané
+        if (res.status === 404) {
+          setEtag(null); // už smazané – složka se od výpisu změnila i tak
+          return;
+        }
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (!res.ok) throw await failure(res);
         setEtag(null); // jako u write: složka se změnila, ETag výpisu neplatí

@@ -397,6 +397,47 @@ test('vlastní zápis zahodí ETag výpisu: smazání jinde, které vrátí slo�
   assert.ok(await a.get('bbbbbbbbbb'));
 });
 
+test('vlastní smazání zahodí ETag výpisu: soubor vrácený jinde se stejným obsahem (revert) se znovu stáhne', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const a = device(fake, info.rid);
+  const x = { ...fromText('Na nádraží svítí lampa', 'Noční vlak').song, id: 'aaaaaaaaaa' };
+  a.put(x);
+  assert.deepEqual((await a.sync.run()).uploaded, ['aaaaaaaaaa']);
+  // Plný výpis po zápisu uloží ETag složky s X.
+  assert.equal((await a.sync.run()).error, null);
+  assert.equal((await a.sync.run()).unchanged, true);
+  const path = 'lyricon/songs/aaaaaaaaaa.lyricon';
+  const text = fake.text(FULL, path);
+  a.storage.removeItem(SONG + 'aaaaaaaaaa');
+  a.sync.markDeleted('aaaaaaaaaa', 'Noční vlak');
+  assert.deepEqual((await a.sync.run()).deletedRemote, ['aaaaaaaaaa']);
+  // Někdo smazání na GitHubu vrátí: složka má zase obsah z doby uloženého ETagu.
+  fake.put(FULL, path, text);
+  const r = await a.sync.run();
+  assert.equal(r.error, null);
+  assert.notEqual(r.unchanged, true, 'po vlastním smazání ne „beze změny“');
+  assert.deepEqual(r.downloaded, ['aaaaaaaaaa']);
+  assert.equal((await a.get('aaaaaaaaaa')).t, 'Noční vlak');
+});
+
+test('smazání už smazaného souboru (404) zahodí ETag výpisu: soubor vrácený jinde se ukáže ve výpisu', async () => {
+  const fake = setup();
+  await provider(fake).check();
+  const path = 'lyricon/songs/aaaaaaaaaa.lyricon';
+  const sha = fake.put(FULL, path, 'x');
+  const etags = [];
+  const p = provider(fake, { onEtag: (e) => etags.push(e) });
+  assert.equal((await p.list()).files.length, 1);
+  fake.del(FULL, path);
+  await p.remove('aaaaaaaaaa.lyricon', sha, 'm');
+  assert.equal(etags.at(-1), null, 'ETag zahozen i u 404');
+  fake.put(FULL, path, 'x');
+  const l = await p.list();
+  assert.equal(l.changed, true, 'výpis bez podmínky, ne 304');
+  assert.equal(l.files.length, 1);
+});
+
 test('bez vlastního zápisu se 304 dál využije: žádný výpis navíc', async () => {
   const fake = setup();
   const info = await provider(fake).check();
