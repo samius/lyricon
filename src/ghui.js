@@ -426,17 +426,28 @@
     function provider() {
       const c = /** @type {GhConfig} */ (cfg);
       const g = gen;
+      /** Nastavení v úložišti, pokud pořád patří tomuto připojení (jinak null). */
+      const mine = () => {
+        if (g !== gen || leaving || !LC.auth.has(storage)) return null;
+        const now = G.readConfig(storage);
+        if (!now || now.rid !== c.rid || now.owner !== c.owner || now.repo !== c.repo || now.branch !== c.branch || now.dir !== c.dir) return null;
+        if (storage.getItem(LC.sync.OF_KEY) !== gh.kind + ':' + gh.id()) return null;
+        return now;
+      };
       const gh = G.createGitHub({
         fetch: deps.fetch, auth: authFor(), owner: c.owner, repo: c.repo, branch: c.branch,
-        dir: c.dir, rid: c.rid, etag: c.etag,
+        dir: c.dir, rid: c.rid,
+        // ETag se čte z úložiště při každém výpisu: zápis v jiné kartě ho zahodí (nastavení je
+        // společné), ETag v paměti této karty by smazání na GitHubu schoval za 304. Bez sync-of
+        // tohoto připojení jde výpis stejně bez podmínky (sync.js, první průchod je fresh).
+        etag: () => {
+          const now = mine();
+          return now ? now.etag : null;
+        },
         // ETag patří jen tomuto připojení: po odpojení nebo jiném nastavení (i v jiné kartě, než
         // dorazí událost storage) by se zapsal do nového nastavení a jeho první výpis by dostal 304.
         onEtag: (etag) => {
-          if (g !== gen || leaving || !LC.auth.has(storage)) return;
-          const now = G.readConfig(storage);
-          if (!now || now.rid !== c.rid || now.owner !== c.owner || now.repo !== c.repo || now.branch !== c.branch || now.dir !== c.dir) return;
-          if (storage.getItem(LC.sync.OF_KEY) !== gh.kind + ':' + gh.id()) return;
-          G.patchConfig(storage, { etag });
+          if (mine()) G.patchConfig(storage, { etag });
         },
       });
       return gh;

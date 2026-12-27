@@ -382,3 +382,30 @@ test('sloučené souběžné úpravy: věta o sloučení v souhrnu i v řádcíc
   delete old.joined;
   assert.equal(UI.summary(old, before), 'Synchronizováno.');
 });
+
+test('B1 kolo 2: zápis v jedné kartě zahodí ETag i druhé kartě – smazání na GitHubu se v ní neschová za 304', async () => {
+  for (const event of [false, true]) {
+    const { fake, rid } = await repoWithSong();
+    const storage = memStorage();
+    connect(storage, rid);
+    const a = ui(storage, fake).cloud;
+    // A vypíše L0 (jen aaaaaaaaaa) a uloží jeho ETag; B se otevře s tímto ETagem.
+    assert.deepEqual([...(await a.syncNow({ quiet: true })).res.downloaded], ['aaaaaaaaaa']);
+    const e0 = LC.gh.readConfig(storage).etag;
+    assert.ok(e0);
+    const b = ui(storage, fake).cloud;
+    // A nahraje X → ETag v nastavení zahozen.
+    const x = { ...fromText('Ráno je chladné', 'Ráno').song, id: 'xxxxxxxxxx' };
+    storage.setItem(SONG + x.id, LC.codec.withFragment(HREF, LC.codec.encodeSync(x)));
+    assert.deepEqual([...(await a.syncNow({ quiet: true })).res.uploaded], ['xxxxxxxxxx']);
+    assert.equal(LC.gh.readConfig(storage).etag, null);
+    if (event) b.storageChanged(LC.sync.CONFIG_KEY);
+    // Na GitHubu X smažou: složka má zase obsah L0 (ETag e0).
+    fake.del(FULL, 'lyricon/songs/xxxxxxxxxx.lyricon');
+    const r = (await b.syncNow({ quiet: true })).res;
+    assert.equal(r.error, null);
+    assert.notEqual(r.unchanged, true, 'B nesmí vrátit „beze změny“' + (event ? ' (s událostí)' : ''));
+    assert.deepEqual([...r.deletedLocal], ['xxxxxxxxxx']);
+    assert.equal(storage.getItem(SONG + 'xxxxxxxxxx'), null);
+  }
+});

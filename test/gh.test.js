@@ -438,6 +438,20 @@ test('smazání už smazaného souboru (404) zahodí ETag výpisu: soubor vráce
   assert.equal(l.files.length, 1);
 });
 
+test('env.etag jako funkce: ETag se čte při každém výpisu (jiná karta ho zahodila → bez podmínky)', async () => {
+  const fake = setup();
+  await provider(fake).check();
+  fake.put(FULL, 'lyricon/songs/aaaaaaaaaa.lyricon', 'x');
+  let stored = null;
+  const p = provider(fake, { etag: () => stored, onEtag: (e) => (stored = e) });
+  assert.equal((await p.list()).changed, true);
+  assert.ok(stored);
+  assert.equal((await p.list()).changed, false, 'uložený ETag → 304');
+  stored = null; // jiná karta zapisovala
+  assert.equal((await p.list()).changed, true);
+  assert.equal(fake.requests.at(-1).ifNoneMatch ?? null, null);
+});
+
 test('bez vlastního zápisu se 304 dál využije: žádný výpis navíc', async () => {
   const fake = setup();
   const info = await provider(fake).check();
