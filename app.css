@@ -1402,3 +1402,84 @@ body.marking .layout { padding-bottom: 96px; }
   .gh-state button { background: var(--fill); }
   .gh-state button:hover { background: var(--fill-hover); }
 }
+
+/* ---------- důraz a slabiky (UX přízvuků kap. 4, 7, 11; UX nápovědy kap. 3) ---------- */
+/* Vrstva nad polem řádku / karty varianty: pole má průhledný text a viditelný kurzor, vrstva kreslí stejné
+   písmo se stejným paddingem a zalamováním (mimo editaci text ke čtení s podtržením, v editaci zápis 1:1
+   s „falešným tučným“, které nemění šířky znaků). */
+.stress-wrap { position: relative; min-width: 0; }
+.line .stress-wrap { flex: 1; }
+.stress-wrap > textarea.stressed { width: 100%; color: transparent; caret-color: var(--text); }
+.stress-wrap > textarea.stressed::selection { background: color-mix(in srgb, var(--primary) 28%, transparent); color: transparent; }
+.stress-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text); }
+.stress-layer.hit { pointer-events: auto; }
+.line .stress-layer { font: var(--text-lyric); padding: var(--space-1) var(--space-3); }
+.variant .stress-layer { font: var(--text-lyric-s); padding: var(--space-1) var(--space-2) 0; }
+.stress-u { text-decoration: underline var(--primary); text-decoration-thickness: 2px; text-underline-offset: 0.28em; text-decoration-skip-ink: auto; }
+.variant .stress-u, .help-table .stress-u { text-underline-offset: 0.22em; }
+.stress-b { -webkit-text-stroke: 0.04em currentColor; }
+@supports not (-webkit-text-stroke: 1px) { .stress-b { text-shadow: 0.03em 0 0 currentColor; } }
+/* Počet slabik u řádku: sloupec u pravého okraje, čísla pod sebou; v kartě varianty první v řádku akcí. */
+.line .syl { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 1px; width: 32px; min-height: 32px; color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line .syl .ico, .vsyl .ico { width: 12px; height: 12px; }
+.variant .vsyl { display: inline-flex; align-items: center; gap: 2px; margin-right: auto; color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Hlavička: Zobrazit důraz a ? Nápověda; zapnuté = --primary na --primary-tint (stav nese i lomítko v ikoně). */
+#stress-view.on, #stress-help.on { background: var(--primary-tint); color: var(--primary); }
+/* RYTMUS v panelu Píseň a Řádek */
+.rhythm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-6) 0 var(--space-2); }
+.rhythm-head .note-head { margin: 0; }
+.help-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2); background: transparent; color: var(--primary); font: var(--text-footnote); }
+.help-link:hover { background: var(--hover); }
+.help-link .ico { width: 16px; height: 16px; }
+.rhythm-switch { display: flex; justify-content: space-between; width: 100%; min-height: 44px; color: var(--text); }
+.rhythm-hint { margin: 0 0 var(--space-2); }
+.lang-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; font: var(--text-subhead); color: var(--text); }
+.syl-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-2); }
+.syl-total { font: var(--text-headline); color: var(--text); }
+.syl-edit { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 600; }
+.syl-edit:hover { background: var(--primary-tint-hover); }
+.syl-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.syl-step-label { font: var(--text-subhead); color: var(--text); }
+.syl-minus, .syl-plus { width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--fill); color: var(--text); font: var(--text-headline); }
+.syl-minus:hover, .syl-plus:hover { background: var(--fill-hover); }
+.syl-n { width: 3.5em; min-height: 36px; text-align: center; font: var(--text-headline); }
+.syl-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
+.syl-auto-back { background: transparent; color: var(--primary); padding: 0 var(--space-2); }
+.band-title { margin: var(--space-3) 0 var(--space-2); font: var(--text-footnote); color: var(--text-muted); }
+/* Pás slabik: slovo = skupina segmentů těsně u sebe (vzor segmentového přepínače), slovo se nerozdělí. */
+.band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.band-word { display: inline-flex; }
+.band-syl { min-width: 32px; min-height: 32px; padding: 0 var(--space-2); border-radius: 0; background: var(--fill); color: var(--text); font: var(--text-lyric-s); white-space: nowrap; }
+.band-syl + .band-syl { border-left: 1px solid var(--separator); }
+.band-syl:first-child { border-top-left-radius: var(--radius-m); border-bottom-left-radius: var(--radius-m); }
+.band-syl:last-child { border-top-right-radius: var(--radius-m); border-bottom-right-radius: var(--radius-m); }
+.band-syl:hover { background: var(--fill-hover); }
+.band-syl[aria-pressed="true"] { background: var(--primary-tint); font-weight: 600; text-decoration: underline var(--primary); text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
+.band-syl:focus-visible { position: relative; z-index: 1; }
+.band-text { font: var(--text-lyric-s); color: var(--text-muted); }
+.radio-row { display: flex; align-items: flex-start; gap: var(--space-3); margin: var(--space-2) 0; cursor: pointer; }
+.radio-row input { margin-top: 4px; flex: none; }
+/* Panel nápovědy „Důraz a slabiky“ */
+.help-body { font: var(--text-subhead); color: var(--text); }
+.help-body p, .help-body ul { margin: 0 0 var(--space-3); }
+.help-body ul { padding-left: var(--space-6); }
+.help-body li { margin-bottom: var(--space-1); }
+.help-h { margin: var(--space-6) 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
+.help-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 var(--space-3); }
+.help-table th { text-align: left; padding: var(--space-1) var(--space-3); font: var(--text-caption); color: var(--text-muted); }
+.help-table td { vertical-align: top; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--separator); overflow-wrap: normal; }
+.help-table.lyric td { font: var(--text-lyric-s); }
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  #stress-help { display: none !important; }
+}
+@media (max-width: 759px), (pointer: coarse) {
+  #stress-view { min-width: 44px; min-height: 44px; }
+  .line .stress-layer { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .variant .stress-layer { padding-top: var(--space-3); }
+  .line .syl { min-height: 44px; }
+  .help-link, .rhythm-switch { min-height: 44px; }
+  .syl-edit { min-height: 44px; }
+  .syl-minus, .syl-plus { width: 44px; min-width: 44px; min-height: 44px; }
+  .syl-n { min-height: 44px; }
+  .band-syl { min-width: 44px; min-height: 44px; }
+}
