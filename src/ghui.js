@@ -1644,6 +1644,9 @@
         last = null;
         rebuild();
         if (mode === 'token') {
+          // Chyba je pryč: patička, ukazatel a hint Toto zařízení se překreslí hned, ne až po
+          // synchronizaci (UX P1–P4, P1).
+          changed();
           go('connected');
           deps.toast('Token vyměněn.');
           return;
