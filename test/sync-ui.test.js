@@ -488,3 +488,14 @@ test('ukazatel a patička (UX kontrola kroku 4): D1 čtečka, D2 první synchron
   const at = new Date(2026, 11, 26, 14, 35).getTime();
   assert.equal(UI.runError('gh-rate', { owner: 'a', repo: 'b', branch: '' }, { retryAt: at }).text, 'Zkusím to znovu v 14:35.');
 });
+
+test('autoSummary: sloučené písně se hlásí jednou větou, otevřená píseň se vynechá (hlásí ji lišta), jedna = Zobrazit', () => {
+  const base = {
+    busy: false, unchanged: false, error: null, downloaded: [], uploaded: [], adopted: [], copies: [], deletedLocal: [], deletedRemote: [],
+    kept: [], restored: [], broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [],
+  };
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a'], uploaded: ['a'] }), null), { text: 'Sloučeno: 1 píseň.', show: 'a' });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b'] }), 'a'), { text: 'Sloučeno: 1 píseň.', show: 'b' });
+  assert.equal(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['o'] }), 'o'), null);
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b', 'c'] }), null), { text: 'Sloučeno: 3 písně.', show: null });
+});

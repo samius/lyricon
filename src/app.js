@@ -4073,16 +4073,18 @@
       if (next) await switchTo(next.id, { replace: true });
       else await newSong(undefined, { replace: true });
       notice('Píseň „' + t + '“ byla smazána na jiném zařízení. V historii repa na GitHubu zůstala.', { kind: 'gone' });
-    } else if (res.downloaded.includes(id) || res.restored.includes(id)) await remoteUpdate(id);
+    } else if (res.joined.includes(id)) await remoteUpdate(id, true);
+    else if (res.downloaded.includes(id) || res.restored.includes(id)) await remoteUpdate(id);
   }
 
   /**
    * Synchronizace přinesla novou verzi otevřené písně z jiného zařízení (UX v1.0 4.3, tech 4.2).
    * Nic rozepsaného: editor se přenačte a lišta to řekne. Uživatel právě píše: do textu se nic
    * nevpisuje – lišta nabídne Načíst změny, a když dopíše dřív, uloží se jeho stav jako kopie.
-   * @param {string} id
+   * `joined` = synchronizace souběžné úpravy sloučila (lišta to řekne jinou větou).
+   * @param {string} id @param {boolean} [joined]
    */
-  async function remoteUpdate(id) {
+  async function remoteUpdate(id, joined = false) {
     remoteChanged.add(id);
     // Čekající změna obsahu (i úprava od AI, která lastEdit nenastavuje) se nesmí zahodit: stejně
     // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii (review kroku 4, bod 2).
@@ -4097,15 +4099,15 @@
     // Čeká jen změna pohledu nebo výběru (změna obsahu = typing výše): zahodit, jinak by její zápis
     // udělal z písně kopii.
     if (!store.idle) store.drop();
-    await reloadRemote(id);
+    await reloadRemote(id, joined);
   }
 
-  /** @param {string} id */
-  async function reloadRemote(id) {
+  /** @param {string} id @param {boolean} [joined] */
+  async function reloadRemote(id, joined = false) {
     await reloadFromStorage(id);
     if (song().id === id && !store.changedElsewhere(id)) {
       remoteChanged.delete(id);
-      notice('Píseň byla aktualizována z jiného zařízení.', { kind: 'updated' });
+      notice(joined ? 'Píseň byla sloučena se změnami z jiného zařízení.' : 'Píseň byla aktualizována z jiného zařízení.', { kind: 'updated' });
     }
   }
 

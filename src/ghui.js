@@ -173,8 +173,18 @@
     return {
       added: down.filter((id) => !before.has(id)).length,
       updated: down.filter((id) => before.has(id)).length,
-      uploaded: res.uploaded.filter((id) => !res.copies.some((c) => c.id === id)).length,
+      uploaded: res.uploaded.filter((id) => !res.copies.some((c) => c.id === id) && !joinedOf(res).includes(id)).length,
     };
+  }
+
+  /** Sloučené souběžné úpravy (starší výsledek bez pole = žádné). @param {SyncResult} res @returns {string[]} */
+  function joinedOf(res) {
+    return res.joined || [];
+  }
+
+  /** „Sloučeno: 2 písně.“ (souběžné úpravy sloučené místo kopie). @param {number} n */
+  function joinedText(n) {
+    return 'Sloučeno: ' + songs(n) + '.';
   }
 
   /**
@@ -207,6 +217,7 @@
     const out = [];
     if (s.added + s.updated) out.push('Z GitHubu ' + verb(s.added + s.updated, 'přidán') + ' ' + songs(s.added + s.updated) + '.');
     if (s.uploaded) out.push('Z tohoto zařízení ' + verb(s.uploaded, 'uložen') + ' ' + songs(s.uploaded) + '.');
+    if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
     if (res.copies.length) out.push(songsDid(res.copies.length, 'lišil') + ' – máš obě verze (souběžná úprava).');
     if (res.broken.length) out.push(brokenText(res.broken));
     return out;
@@ -222,6 +233,7 @@
     const out = [];
     if (s.added) out.push('Z GitHubu ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
     if (s.updated) out.push(verb(s.updated, 'Aktualizován') + ' ' + songs(s.updated) + '.');
+    if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
     if (res.copies.length) out.push(songsDid(res.copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
     const gone = res.deletedLocal.length;
     if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
@@ -244,7 +256,7 @@
 
   /**
    * Lišta po automatické synchronizaci (UX v1.0 4.3, 5): stažené změny jsou tiché, hlásí se jen
-   * kopie ze souběhu, smazání jinde a návraty smazaných. Otevřenou píseň (kopie, smazání) hlásí
+   * kopie ze souběhu, sloučené souběžné úpravy, smazání jinde a návraty smazaných. Otevřenou píseň (kopie, smazání) hlásí
    * lišta nahoře v aplikaci, proto se tu vynechá. `show` = píseň pro [Zobrazit].
    * @param {SyncResult} res @param {string | null} openId
    * @returns {{ text: string, show: string | null } | null}
@@ -257,6 +269,11 @@
     if (copies.length) {
       out.push(songsDid(copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
       show = copies[0].id;
+    }
+    const joined = joinedOf(res).filter((id) => id !== openId);
+    if (joined.length) {
+      out.push(joinedText(joined.length));
+      if (!show && joined.length === 1) show = joined[0];
     }
     const gone = res.deletedLocal.filter((id) => id !== openId).length;
     if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
@@ -1999,7 +2016,7 @@
     };
   }
 
-  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
+  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

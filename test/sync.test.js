@@ -37,6 +37,14 @@ function song(id, t = 'Píseň ' + id, text = 'první řádek\ndruhý řádek') 
   return { ...fromText(text, t).song, id };
 }
 
+/**
+ * Píseň se vzkazem „základ“: edit() ho pak přepíše (ne jen doplní), takže souběžné úpravy
+ * nejdou sloučit a vznikne kopie (LC.merge.forSync 'changed').
+ */
+function clashing(s) {
+  return run(s, { type: 'setSongNote', n: 'základ' }).song;
+}
+
 /** Úprava obsahu (vzkaz k písni) s posunutým časem. */
 function edit(s, n) {
   return { ...run(s, { type: 'setSongNote', n }).song, u: s.u + 1000 };
@@ -86,7 +94,7 @@ async function remoteSong(repo, id) {
 /** Bez chyby a beze změn kromě vyjmenovaných polí. */
 function ok(res, expect = {}) {
   assert.equal(res.error, null, res.error && (res.error.code + ' ' + (res.error.cause && res.error.cause.stack)));
-  const lists = ['downloaded', 'uploaded', 'adopted', 'copies', 'deletedLocal', 'deletedRemote', 'kept', 'restored', 'broken', 'skipped', 'held', 'merged', 'badLocal'];
+  const lists = ['downloaded', 'uploaded', 'adopted', 'copies', 'deletedLocal', 'deletedRemote', 'kept', 'restored', 'broken', 'skipped', 'held', 'merged', 'badLocal', 'joined'];
   for (const k of lists) {
     if (k in expect) {
       if (k === 'copies') assert.deepEqual(res.copies.map((c) => c.from), expect.copies, k);
@@ -195,9 +203,9 @@ test('4.1 změna jen pohledu (ui) nic neodešle', async () => {
   assert.equal(d.provider.calls.write, w);
 });
 
-test('4.1 upravená na obou stranách → konflikt: verze z repa pod původním id, místní jako kopie, nic neztraceno', async () => {
+test('4.1 upravená na obou stranách (nejde sloučit) → konflikt: verze z repa pod původním id, místní jako kopie, nic neztraceno', async () => {
   const repo = new FakeRepo();
-  const s = song('aaaaaaaaaa', 'Noční vlak');
+  const s = clashing(song('aaaaaaaaaa', 'Noční vlak'));
   const d = await synced(repo, s);
   d.put({ ...edit(s, 'tady'), ui: { w: 'r' } });
   const theirs = edit(s, 'jinde');
@@ -389,7 +397,7 @@ test('falešný konflikt: obě strany změněné na stejný obsah → převzít 
 
 test('cizí zápis mezi výpisem a zápisem (409) → kopie; stejný obsah → jen převzít rev', async () => {
   const repo = new FakeRepo();
-  const s = song('aaaaaaaaaa');
+  const s = clashing(song('aaaaaaaaaa'));
   const t = song('bbbbbbbbbb');
   const d = await synced(repo, s, t);
   d.put(edit(s, 'tady'));
@@ -828,7 +836,7 @@ test('plné úložiště při stahování → chyba quota', async () => {
 
 test('píseň změněná v jiné kartě během průchodu se nepřepíše: přeskočit, dorovnat příště', async () => {
   const repo = new FakeRepo();
-  const s = song('aaaaaaaaaa');
+  const s = clashing(song('aaaaaaaaaa'));
   const d = await synced(repo, s);
   remotePut(repo, edit(s, 'jinde'));
   // Během stahování uloží editor v jiné kartě úpravu.
@@ -965,4 +973,339 @@ test('markDeleted bez záznamu nic nezapíše; pending počítá i čekající s
   d.sync.markDeleted('aaaaaaaaaa', 'x'.repeat(200));
   assert.equal(d.rec('aaaaaaaaaa').t.length, 80);
   assert.equal(await d.sync.pending(), 2);
+});
+
+// --- sloučení souběžných úprav (kapela a, 2. část) ------------------------------------------
+
+/** Úprava operací s posunutým časem. */
+function op(s, o) {
+  return { ...run(s, o).song, u: s.u + 1000 };
+}
+
+/** Texty všech znění písně (seřazené). */
+function texts(s) {
+  return Object.values(s.a).map((v) => v.x).sort();
+}
+
+test('souběžné přídavky na obou stranách → sloučí se pod původním id, žádná kopie, odešle se jednou', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa', 'Noční vlak');
+  const [l1, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  d.put({ ...op(op(s, { type: 'addVariant', line: l1, x: 'tady' }), { type: 'setTags', tags: ['folk'] }), ui: { w: 'r', s: l2 } });
+  const theirs = op(op(s, { type: 'addVariant', line: l2, x: 'jinde' }), { type: 'setSongNote', n: 'vzkaz', b: 'JN' });
+  const rev = remotePut(repo, theirs);
+  const log = repo.log.length;
+  const res = await d.sync.run();
+  ok(res, { joined: [s.id], uploaded: [s.id] });
+  const out = await d.get(s.id);
+  assert.deepEqual(texts(out), ['druhý řádek', 'jinde', 'první řádek', 'tady']);
+  assert.deepEqual(out.g, ['folk']);
+  assert.equal(out.n, 'vzkaz');
+  assert.equal(out.t, 'Noční vlak');
+  // Verze z repu je základ i s ID, místní stav prohlížeče zůstal (řádek z base má stejné id).
+  for (const [vid, v] of Object.entries(theirs.a)) assert.equal(out.a[vid].x, v.x);
+  assert.deepEqual(out.ui, { w: 'r', s: l2 });
+  assert.equal(repo.log.length, log + 1, 'jeden zápis');
+  assert.notEqual(d.rec(s.id).r, rev);
+  assert.equal(LC.canon.contentKey(await remoteSong(repo, s.id)), LC.canon.contentKey(out));
+  assert.equal(await d.sync.pending(), 0);
+  ok(await d.sync.run());
+  assert.equal(repo.log.length, log + 1);
+});
+
+test('sloučení: výběr na místně přidaném řádku se zahodí (řádek má po sloučení jiné id)', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const d = await synced(repo, s);
+  const mine = op(s, { type: 'insertLine', part: s.p[0].i, index: 2, text: 'tady' });
+  const added = mine.p[0].r[2];
+  d.put({ ...mine, ui: { s: added } });
+  remotePut(repo, op(s, { type: 'insertLine', part: s.p[0].i, index: 0, text: 'jinde' }));
+  ok(await d.sync.run(), { joined: [s.id], uploaded: [s.id] });
+  const out = await d.get(s.id);
+  assert.deepEqual(LC.model.lineOrder(out).map((l) => out.a[out.r[l].m].x), ['jinde', 'první řádek', 'druhý řádek', 'tady']);
+  assert.equal(out.ui, undefined);
+});
+
+test('nejde sloučit → kopie jako dřív: změna hlavní volby, názvu, přepsaný text, smazaný řádek, spor nových řádků', async () => {
+  const cases = {
+    'hlavní volba': (s, [l1]) => op(op(s, { type: 'addVariant', line: l1, x: 'nové' }), { type: 'setMain', line: l1, variant: op(s, { type: 'addVariant', line: l1, x: 'nové' }).r[l1].v[1] }),
+    'název': (s) => op(s, { type: 'setTitle', t: 'Jiný název' }),
+    'přepsaný text': (s, [l1]) => op(s, { type: 'setText', variant: s.r[l1].m, x: 'opraveno' }),
+    'smazaný řádek': (s, [, l2]) => op(s, { type: 'deleteLine', line: l2 }),
+    'přepsaný vzkaz': (s) => op(s, { type: 'setSongNote', n: 'jiný' }),
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    for (const side of ['místně', 'v repu']) {
+      const repo = new FakeRepo();
+      const s = op(song('aaaaaaaaaa', 'Píseň'), { type: 'setSongNote', n: 'vzkaz' });
+      const lines = LC.model.lineOrder(s);
+      const d = await synced(repo, s);
+      const changed = change(s, lines);
+      const added = op(s, { type: 'addVariant', line: lines[1], x: 'přídavek' });
+      d.put(side === 'místně' ? changed : added);
+      remotePut(repo, side === 'místně' ? added : changed);
+      const res = await d.sync.run();
+      const msg = name + ' ' + side;
+      assert.equal(res.error, null, msg);
+      assert.deepEqual(res.joined, [], msg);
+      assert.deepEqual(res.copies.map((c) => c.from), [s.id], msg);
+      // Nic neztraceno: verze z repu pod id, místní v kopii.
+      assert.equal(LC.canon.contentKey(await d.get(s.id)), LC.canon.contentKey(side === 'místně' ? added : changed), msg);
+      assert.equal(LC.canon.contentKey(await d.get(res.copies[0].id)), LC.canon.contentKey(side === 'místně' ? changed : added), msg);
+    }
+  }
+  // Oba přidali stejný nový řádek se dvěma zněními, každý s jiným hlavním = spor hlavní volby → kopie.
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const d = await synced(repo, s);
+  const added = op(s, { type: 'insertLine', part: s.p[0].i, index: 1, text: 'nový' });
+  const nl = added.p[0].r[1];
+  const two = op(added, { type: 'addVariant', line: nl, x: 'jiný' });
+  const mine = op(two, { type: 'setMain', line: nl, variant: two.r[nl].v[1] });
+  d.put(mine);
+  remotePut(repo, two);
+  assert.equal(LC.merge.forSync(s, mine, two).reason, 'conflict');
+  const res = await d.sync.run();
+  ok(res, { copies: [s.id], uploaded: [res.copies[0].id] });
+});
+
+test('sloučení potřebuje starou verzi: bez záznamu, s chybějícím blobem nebo jiným otiskem → kopie', async () => {
+  for (const how of ['bez záznamu', 'blob chybí', 'jiný otisk']) {
+    const repo = new FakeRepo();
+    const s = song('aaaaaaaaaa');
+    const [l1, l2] = LC.model.lineOrder(s);
+    let d;
+    if (how === 'bez záznamu') {
+      remotePut(repo, s);
+      d = device(repo);
+    } else d = await synced(repo, s);
+    const rec = d.rec(s.id);
+    if (how === 'blob chybí') repo.blobs.delete(rec.r);
+    if (how === 'jiný otisk') d.storage.setItem(S.REC_PREFIX + s.id, JSON.stringify({ r: rec.r, h: 'f0000000000000000' }));
+    d.put(op(s, { type: 'addVariant', line: l1, x: 'tady' }));
+    remotePut(repo, op(s, { type: 'addVariant', line: l2, x: 'jinde' }));
+    const res = await d.sync.run();
+    assert.equal(res.error, null, how);
+    assert.deepEqual(res.joined, [], how);
+    assert.equal(res.copies.length, 1, how);
+  }
+});
+
+test('sloučení: výpadek při čtení staré verze ukončí průchod bez zápisu, příště se sloučí', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  const mine = op(s, { type: 'addVariant', line: l1, x: 'tady' });
+  d.put(mine);
+  remotePut(repo, op(s, { type: 'addVariant', line: l2, x: 'jinde' }));
+  repo.before('read', () => {}); // verze z repu
+  repo.before('read', () => {
+    throw new S.SyncError('gh-offline');
+  });
+  const res = await d.sync.run();
+  assert.equal(res.error.code, 'gh-offline');
+  assert.equal(LC.canon.contentKey(await d.get(s.id)), LC.canon.contentKey(mine), 'místní beze změny');
+  ok(await d.sync.run(), { joined: [s.id], uploaded: [s.id] });
+});
+
+test('sloučení: selhání zápisu uprostřed → sloučená verze zůstane místně a odešle se příště; nový souběh se sloučí znovu', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  d.put(op(s, { type: 'addVariant', line: l1, x: 'tady' }));
+  const theirs = op(s, { type: 'addVariant', line: l2, x: 'jinde' });
+  remotePut(repo, theirs);
+  repo.before('write', () => {
+    throw new S.SyncError('gh-offline');
+  });
+  const res = await d.sync.run();
+  assert.equal(res.error.code, 'gh-offline');
+  assert.deepEqual(res.joined, [s.id]);
+  assert.deepEqual(texts(await d.get(s.id)), ['druhý řádek', 'jinde', 'první řádek', 'tady']);
+  assert.equal(await d.sync.pending(), 1);
+  // Mezitím další přídavek v repu (nad verzí z repu): sloučí se znovu, nic se nezdvojí.
+  remotePut(repo, op(theirs, { type: 'addVariant', line: l1, x: 'potřetí' }));
+  ok(await d.sync.run(), { joined: [s.id], uploaded: [s.id] });
+  const out = await d.get(s.id);
+  assert.deepEqual(texts(out), ['druhý řádek', 'jinde', 'potřetí', 'první řádek', 'tady']);
+  assert.equal(LC.canon.contentKey(await remoteSong(repo, s.id)), LC.canon.contentKey(out));
+  ok(await d.sync.run());
+});
+
+test('sloučení: smazání na jedné straně a přídavek na druhé → beze změny (přídavek vyhraje, nic dalšího se nemaže)', async () => {
+  // Smazáno v repu, tady přidáno → odešle se zpět (kept).
+  let repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const [l1] = LC.model.lineOrder(s);
+  let d = await synced(repo, s, song('bbbbbbbbbb'));
+  d.put(op(s, { type: 'addVariant', line: l1, x: 'tady' }));
+  repo.del(S.fileName(s.id));
+  ok(await d.sync.run(), { uploaded: [s.id], kept: [s.id] });
+  // Smazáno tady, v repu přidáno → stáhne se zpět (restored).
+  repo = new FakeRepo();
+  d = await synced(repo, s);
+  d.remove(s.id);
+  d.sync.markDeleted(s.id, s.t);
+  remotePut(repo, op(s, { type: 'addVariant', line: l1, x: 'jinde' }));
+  ok(await d.sync.run(), { downloaded: [s.id], restored: [s.id] });
+  assert.ok(texts(await d.get(s.id)).includes('jinde'));
+});
+
+test('dvě zařízení, 3 kola souběžných přídavků (A, B, A): stejný obsah, nic nezdvojené, pak žádné zápisy', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const A = await synced(repo, s);
+  const B = device(repo);
+  ok(await B.sync.run(), { downloaded: [s.id] });
+  for (let k = 1; k <= 3; k++) {
+    for (const [dev, who] of [[A, 'TK'], [B, 'JN']]) {
+      const cur = await dev.get(s.id);
+      const [l1] = LC.model.lineOrder(cur);
+      let next = op(cur, { type: 'addVariant', line: l1, x: who + ' ' + k });
+      next = op(next, { type: 'setVariantNote', variant: next.r[l1].v.at(-1), n: 'pozn ' + who + k, b: who });
+      next = op(next, { type: 'setSongNote', n: (cur.n ? cur.n + '\n\n' : '') + who + ' ' + k, b: who === 'TK' ? 'TK' : cur.nb });
+      dev.put(next);
+    }
+    ok(await A.sync.run(), { uploaded: [s.id] });
+    ok(await B.sync.run(), { joined: [s.id], uploaded: [s.id] });
+    ok(await A.sync.run(), { downloaded: [s.id] });
+  }
+  const a = await A.get(s.id);
+  const b = await B.get(s.id);
+  assert.equal(LC.canon.contentKey(a), LC.canon.contentKey(b));
+  const t = texts(a);
+  assert.equal(new Set(t).size, t.length, 'žádné zdvojené znění');
+  for (let k = 1; k <= 3; k++) for (const who of ['TK', 'JN']) assert.ok(t.includes(who + ' ' + k));
+  const notes = Object.values(a.a).filter((v) => v.n).map((v) => v.n);
+  assert.equal(notes.length, 6);
+  for (const n of notes) assert.match(n, /^pozn (TK|JN)\d$/);
+  const paras = a.n.split('\n\n').map((p) => p.replace(/^[A-Z]{2}: /, ''));
+  assert.equal(new Set(paras).size, paras.length, 'vzkaz bez zdvojení: ' + a.n);
+  assert.equal(paras.length, 6);
+  const log = repo.log.length;
+  for (const dev of [A, B, A, B]) ok(await dev.sync.run());
+  assert.equal(repo.log.length, log);
+});
+
+// --- vlastnosti: sloučení v synchronizaci na náhodných úpravách dvou zařízení -----------------
+
+function xorshift(seed) {
+  let x = seed >>> 0 || 1;
+  return () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return (x >>> 0) / 4294967296;
+  };
+}
+
+const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
+
+/** Náhodné platné úpravy jednoho zařízení; additive = jen přídavky (ty se mají sloučit). */
+function randomEdits(song, rand, n, who, additive) {
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const word = () => pick(WORDS) + ' ' + pick(WORDS);
+  for (let k = 0; k < n; k++) {
+    const lines = LC.model.lineOrder(song);
+    const lid = pick(lines);
+    const vid = pick(song.r[lid].v);
+    const add = [
+      () => ({ type: 'addVariant', line: lid, x: word() }),
+      () => ({ type: 'insertLine', part: pick(song.p).i, index: Math.floor(rand() * 4), text: word() }),
+      () => ({ type: 'addPart', index: Math.floor(rand() * (song.p.length + 1)), t: pick(['Most', 'Sloka 3', 'Outro']), lines: [word(), word()] }),
+      () => ({ type: 'setHeart', variant: vid, h: true }),
+      () => ({ type: 'setVariantNote', variant: vid, n: (song.a[vid].n ? song.a[vid].n + ' ' : '') + word(), b: song.a[vid].n ? song.a[vid].nb : who }),
+      () => ({ type: 'addCombo', lines: [pick(lines), pick(lines), pick(lines)] }),
+      () => ({ type: 'setTags', tags: (song.g || []).concat([pick(WORDS)]) }),
+      () => ({ type: 'setSongNote', n: (song.n ? song.n + '\n\n' : '') + word(), b: song.n ? song.nb : who }),
+    ];
+    const other = [
+      () => ({ type: 'setText', variant: vid, x: word() }),
+      () => ({ type: 'setMain', line: lid, variant: vid }),
+      () => ({ type: 'setHeart', variant: vid, h: false }),
+      () => ({ type: 'deleteVariant', variant: vid }),
+      () => ({ type: 'deleteLine', line: lid }),
+      () => ({ type: 'setTitle', t: word() }),
+    ];
+    try {
+      song = op(song, pick(additive || rand() < 0.7 ? add : other)());
+    } catch {
+      /* neplatná operace – přeskočit */
+    }
+  }
+  return song;
+}
+
+/** Texty znění, štítky a odstavce poznámek, které musí po synchronizaci někde být. */
+function atoms(s) {
+  const out = new Set();
+  for (const v of Object.values(s.a)) {
+    out.add('x:' + v.x);
+    for (const p of (v.n || '').split(/\s+/)) if (p) out.add('n:' + p);
+  }
+  for (const g of s.g || []) out.add('g:' + g.toLowerCase());
+  for (const p of (s.n || '').split(/\s+/)) if (p) out.add('n:' + p);
+  return out;
+}
+
+test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic nezmizí, konvergence, žádné nekonečné zápisy', async () => {
+  // Víc případů: SYNC_MERGE_SEEDS=1-3000 npm test (výchozí 1-150).
+  const [from, to] = (process.env.SYNC_MERGE_SEEDS || '1-150').split('-').map(Number);
+  let joined = 0;
+  let copies = 0;
+  for (let seed = from; seed <= to; seed++) {
+    const msg = 'seed ' + seed;
+    const rand = xorshift(seed * 7919);
+    const additive = seed % 2 === 0;
+    const repo = new FakeRepo();
+    const base = song('aaaaaaaaaa', 'Nad městem', 'Ulice prázdné jsou\nJeště je tma\n\nAť zůstane tma\nA ráno nás nenajde');
+    const A = await synced(repo, base);
+    const B = device(repo);
+    ok(await B.sync.run(), { downloaded: [base.id] });
+    const a = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'TK', additive);
+    const b = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'JN', additive);
+    A.put(a);
+    B.put(b);
+    // Musí zůstat všechno ze zařízení, které píseň změnilo (nezměněná strana převezme druhou i se smazáním).
+    const changed = (x) => x.t !== base.t || LC.canon.contentKey(x) !== LC.canon.contentKey(base);
+    const want = new Set([...(changed(a) ? atoms(a) : []), ...(changed(b) ? atoms(b) : [])]);
+    for (const dev of [A, B, A, B]) {
+      const r = await dev.sync.run();
+      assert.equal(r.error, null, msg + ' ' + (r.error && r.error.code + ' ' + (r.error.cause && r.error.cause.stack)));
+      joined += r.joined.length;
+      copies += r.copies.length;
+    }
+    // Konvergence: stejné písně se stejným obsahem na obou zařízeních i v repu.
+    const sa = await A.songs();
+    const sb = await B.songs();
+    assert.deepEqual(Object.keys(sa).sort(), Object.keys(sb).sort(), msg);
+    assert.equal(repo.files.size, Object.keys(sa).length, msg);
+    for (const id of Object.keys(sa)) {
+      const key = (x) => JSON.stringify([x.t, LC.canon.contentKey(x)]);
+      assert.equal(key(sa[id]), key(sb[id]), msg + ' ' + id);
+      assert.equal(key(await remoteSong(repo, id)), key(sa[id]), msg + ' repo ' + id);
+    }
+    // Nic nezmizelo: všechno z obou úprav je v některé písni.
+    const have = new Set(Object.values(sa).flatMap((x) => [...atoms(x)]));
+    for (const x of want) assert.ok(have.has(x), msg + ': chybí ' + x);
+    // Sloučená píseň nemá víc znění než obě strany dohromady (nic se nezdvojilo).
+    if (Object.keys(sa).length === 1) {
+      const n = Object.keys(sa.aaaaaaaaaa.a).length;
+      assert.ok(n <= Object.keys(a.a).length + Object.keys(b.a).length - Object.keys(base.a).length, msg + ': zdvojená znění');
+    }
+    // Další průchody nic nezapíšou.
+    const log = repo.log.length;
+    for (const dev of [A, B, A]) ok(await dev.sync.run());
+    assert.equal(repo.log.length, log, msg + ': další zápisy');
+    assert.equal(await A.sync.pending(), 0, msg);
+    assert.equal(await B.sync.pending(), 0, msg);
+  }
+  // Přídavky se většinou sloučí, přepisy dají kopii.
+  if (process.env.SYNC_MERGE_STATS) console.log('sloučeno', joined, 'kopie', copies);
+  assert.ok(joined > (to - from + 1) / 4, 'sloučeno ' + joined);
+  assert.ok(copies > 0, 'kopie ' + copies);
 });

@@ -18,6 +18,11 @@
 //  - Rozhodnutí po písních podle tabulky 4.1; konflikt = kopie „… (souběžná úprava 26. 12.)“, verze
 //    poskytovatele zůstává pod původním id (4.2); úprava vyhrává nad smazáním; pojistka hromadného
 //    mazání (4.3); slučování bez záznamů nic nemaže (4.4).
+//  - Souběžná úprava, kterou jde bezpečně sloučit (LC.merge.forSync: obě strany oproti poslední
+//    dorovnané verzi jen přidávaly, žádný spor hlavní volby ani názvu), se místo kopie sloučí:
+//    verze z repu zůstává základem i s ID, doplní se místní přídavky a výsledek se hned odešle.
+//    Poslední dorovnaná verze se čte od poskytovatele podle `r` záznamu a musí mít otisk `h`.
+//    Kde to nejde (chybí záznam nebo base, něco ubráno, spor, limit, nejednoznačné párování), kopie.
 //  - Každý zápis do localStorage po await znovu ověří, že je tam pořád URL, ze které průchod vyšel
 //    (souběžná karta, editor v této kartě). Když ne, píseň přeskočí (dorovná ji další průchod).
 //  - Dva průchody naráz: v jedné instanci se sdílí běžící průchod; mezi kartami zámek Web Locks
@@ -97,7 +102,7 @@
    *   copies: { id: string, from: string }[],
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
-   *   merged: { id: string, into: string }[], badLocal: string[],
+   *   merged: { id: string, into: string }[], badLocal: string[], joined: string[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -110,7 +115,9 @@
    *  písně; merged = místní kopie „(z odkazu)“ (s příznakem f) bez záznamu, které jsou stejné jako píseň
    *  u poskytovatele (importer.sameSong), takže se neodeslaly a z knihovny zmizely – píseň v ní
    *  zůstává pod původním id (into); badLocal = poškozené místní záznamy (nikdy se neodešlou ani
-   *  nepřepíšou, průchod kvůli nim nezůstane nedokončený).
+   *  nepřepíšou, průchod kvůli nim nezůstane nedokončený); joined = souběžné úpravy sloučené
+   *  (LC.merge.forSync) místo kopie – místní píseň je sloučená verze (a je i v uploaded, pokud se
+   *  odesílala).
    */
 
   /** @param {string} id */
@@ -209,7 +216,7 @@
       busy: false, unchanged: false, error: null,
       downloaded: [], uploaded: [], adopted: [], copies: [],
       deletedLocal: [], deletedRemote: [], kept: [], restored: [],
-      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [],
+      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [],
     };
   }
 
@@ -512,8 +519,47 @@
       }
 
       /**
+       * Sloučení souběžné úpravy (LC.merge.forSync), nebo null = udělat kopii. Potřebuje záznam
+       * s otiskem a poslední dorovnanou verzi od poskytovatele (podle `r`) se stejným otiskem.
+       * @param {string} id @param {Song} local @param {Song} remote @param {string} rev
+       * @returns {Promise<{ song: Song, base: Song } | null>}
+       */
+      async function mergeWith(id, local, remote, rev) {
+        const rec = readRecord(id);
+        if (!rec || !rec.h || rec.r === rev) return null;
+        let base;
+        try {
+          base = decodeRemote(id, await provider.read(fileName(id), rec.r));
+        } catch (e) {
+          // Chybějící nebo poškozená stará verze = kopie jako dřív; výpadek sítě ukončí průchod.
+          if (e instanceof SyncError && e.code !== 'gh-not-found') throw e;
+          return null;
+        }
+        if ((await fingerprint(base)) !== rec.h) return null;
+        const out = LC.merge.forSync(base, strip(local), remote, { now: now() });
+        return out.song ? { song: out.song, base } : null;
+      }
+
+      /**
+       * Místní stav prohlížeče pro sloučenou verzi: ID řádků z base jsou v ní stejné, místní nové
+       * řádky dostaly nová ID – výběr na nich by ukazoval jinam, proto se zahodí.
+       * @param {Song} local @param {Song} base @returns {Song}
+       */
+      function keepState(local, base) {
+        if (!local.ui) return local;
+        /** @type {UiState} */
+        const ui = {};
+        if (local.ui.w) ui.w = local.ui.w;
+        if (local.ui.s && U.has(base.r, local.ui.s)) ui.s = local.ui.s;
+        const d = (local.ui.d || []).filter((l) => U.has(base.r, l));
+        if (d.length) ui.d = d;
+        return { ...local, ui };
+      }
+
+      /**
        * Obě strany mají píseň s tímto id a místní se liší od dorovnané (konflikt 4.2, slučování 4.4).
-       * Stejný obsah → jen převzít rev. Jinak verze poskytovatele pod původním id, místní jako kopie
+       * Stejný obsah → jen převzít rev. Jde-li bezpečně sloučit (mergeWith), sloučená verze nahradí
+       * místní a odešle se. Jinak verze poskytovatele pod původním id, místní jako kopie
        * „(souběžná úprava …)“, která se hned odešle jako nový soubor.
        * @param {string} id @param {Song} song @param {string} h @param {string} url @param {string} rev
        * @param {number} [depth]
@@ -525,6 +571,19 @@
           expect(id, url);
           record(id, { r: rev, h });
           res.adopted.push(id);
+          return;
+        }
+        const joined = await mergeWith(id, song, remote, rev);
+        if (joined) {
+          const hm = await fingerprint(joined.song);
+          const next = await urlFor(withLocalState(joined.song, keepState(song, joined.base)));
+          expect(id, url);
+          replaceSong(id, url, next);
+          // Dorovnaná je teď verze z repu; sloučená místní se od ní liší, takže když odeslání
+          // selže, další průchod ji odešle (nebo znovu sloučí s novější verzí z repu).
+          record(id, { r: rev, h: hr });
+          res.joined.push(id);
+          if (hm !== hr) await upload(id, joined.song, hm, rev, next, depth);
           return;
         }
         const copyId = freeId();

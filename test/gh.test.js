@@ -301,7 +301,8 @@ test('synchronizace přes falešný GitHub: dvě zařízení, 304 bez čtení, s
   const info = await provider(fake).check();
   const a = device(fake, info.rid);
   const b = device(fake, info.rid);
-  const s = { ...fromText('Na nádraží svítí lampa\nvlak už dávno odjel', 'Noční vlak').song, id: 'aaaaaaaaaa' };
+  // Vzkaz „základ“: souběžné úpravy ho přepíšou, takže nejdou sloučit (kopie).
+  const s = { ...LC.ops.apply(fromText('Na nádraží svítí lampa\nvlak už dávno odjel', 'Noční vlak').song, { type: 'setSongNote', n: 'základ' }, { now: NOW }).song, id: 'aaaaaaaaaa' };
   a.put(s);
   const r1 = await a.sync.run();
   assert.equal(r1.error, null);
@@ -337,6 +338,40 @@ test('synchronizace přes falešný GitHub: dvě zařízení, 304 bez čtení, s
   assert.equal((await b.sync.run()).error.code, 'gh-offline');
   fake.offline = false;
   assert.deepEqual((await b.sync.run()).uploaded, ['cccccccccc']);
+});
+
+test('synchronizace přes falešný GitHub: souběžné přídavky se sloučí (stará verze z blobu podle sha), další průchody nic nezapíšou', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const a = device(fake, info.rid);
+  const b = device(fake, info.rid);
+  const { song: s0, lines } = fromText('Na nádraží svítí lampa\nvlak už dávno odjel', 'Noční vlak');
+  const s = { ...s0, id: 'aaaaaaaaaa' };
+  a.put(s);
+  assert.equal((await a.sync.run()).error, null);
+  assert.deepEqual((await b.sync.run()).downloaded, ['aaaaaaaaaa']);
+  const op = (x, o) => ({ ...LC.ops.apply(x, o, { now: NOW }).song, u: x.u + 1000 });
+  a.put(op(s, { type: 'addVariant', line: lines[0], x: 'z A' }));
+  b.put(op(s, { type: 'addVariant', line: lines[1], x: 'z B' }));
+  assert.deepEqual((await a.sync.run()).uploaded, ['aaaaaaaaaa']);
+  const commits = fake.commits.length;
+  const rb = await b.sync.run();
+  assert.equal(rb.error, null);
+  assert.deepEqual(rb.copies, []);
+  assert.deepEqual(rb.joined, ['aaaaaaaaaa']);
+  assert.deepEqual(rb.uploaded, ['aaaaaaaaaa']);
+  assert.equal(fake.commits.length, commits + 1, 'jeden commit se sloučenou verzí');
+  assert.ok(fake.requests.some((r) => r.url.includes('/git/blobs/')), 'stará verze čtená jako blob');
+  const ra = await a.sync.run();
+  assert.deepEqual(ra.downloaded, ['aaaaaaaaaa']);
+  const texts = (x) => Object.values(x.a).map((v) => v.x).sort();
+  const sa = await a.get('aaaaaaaaaa');
+  const sb = await b.get('aaaaaaaaaa');
+  assert.deepEqual(texts(sa), texts(sb));
+  assert.ok(texts(sa).includes('z A') && texts(sa).includes('z B'));
+  const n = fake.commits.length;
+  for (const d of [a, b, a]) assert.deepEqual((await d.sync.run()).uploaded, []);
+  assert.equal(fake.commits.length, n, 'žádné další zápisy');
 });
 
 test('token jen pro čtení: s README ve složce připojení projde (permissions.push = práva uživatele), první zápis = gh-forbidden', async () => {
