@@ -1,6 +1,6 @@
 {
-  "name": "lyricon",
-  "short_name": "lyricon",
+  "name": "Lyricon",
+  "short_name": "Lyricon",
   "description": "Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.",
   "lang": "cs",
   "dir": "ltr",
@@ -8,12 +8,12 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fbfaf5",
-  "theme_color": "#185c53",
+  "background_color": "#141b3d",
+  "theme_color": "#141b3d",
   "icons": [
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

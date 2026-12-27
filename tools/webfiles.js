@@ -9,25 +9,30 @@ const crypto = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 
+/** Náhled pro sdílení (og:image): stahují ho jen crawlery, proto je na webu, ale ne v cache service workeru. */
+const OG_IMAGE = 'og-image.png';
+
 /** Soubory aplikace pro web (relativní cesty s „/“), seřazené. */
 function webFiles() {
-  const out = ['index.html', 'app.css', 'config.js', 'manifest.webmanifest', 'sw.js'];
+  const out = ['index.html', 'app.css', 'config.js', 'manifest.webmanifest', 'sw.js', 'favicon.ico', OG_IMAGE];
   for (const f of fs.readdirSync(path.join(root, 'src'))) if (f.endsWith('.js')) out.push('src/' + f);
-  // icons/maskable.svg je jen zdroj pro PNG (tools/icons.js), na web nepatří.
-  for (const f of fs.readdirSync(path.join(root, 'icons'))) if (f.endsWith('.png') || f === 'icon.svg') out.push('icons/' + f);
+  // Ikony a logo (exporty z tools/icons.js), i v podsložkách (icons/brand/).
+  for (const f of fs.readdirSync(path.join(root, 'icons'), { recursive: true, encoding: 'utf8' })) {
+    if (/\.(png|webp)$/.test(f)) out.push('icons/' + f.split(path.sep).join('/'));
+  }
   return out.sort();
 }
 
-/** Soubory, které service worker uloží do cache: „./“ (= index.html) a vše kromě sw.js. */
+/** Soubory, které service worker uloží do cache: „./“ (= index.html) a vše kromě sw.js a og:image. */
 function precacheFiles() {
-  return ['./', ...webFiles().filter((f) => f !== 'sw.js')];
+  return ['./', ...webFiles().filter((f) => f !== 'sw.js' && f !== OG_IMAGE)];
 }
 
 /** Verze cache = otisk obsahu všech cachovaných souborů: změna kteréhokoli = nová cache. */
 function version() {
   const hash = crypto.createHash('sha256');
   for (const f of webFiles()) {
-    if (f === 'sw.js') continue;
+    if (f === 'sw.js' || f === OG_IMAGE) continue;
     hash.update(f + '\0');
     hash.update(fs.readFileSync(path.join(root, f)));
     hash.update('\0');
@@ -63,4 +68,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { webFiles, precacheFiles, version, withHeader, root };
+module.exports = { webFiles, precacheFiles, version, withHeader, root, OG_IMAGE };

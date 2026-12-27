@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { webFiles, precacheFiles, version, withHeader, root } = require('../tools/webfiles.js');
+const { webFiles, precacheFiles, version, withHeader, root, OG_IMAGE } = require('../tools/webfiles.js');
 const { dist, MARK, CF_HEADERS, CF_ROUTES } = require('../tools/dist.js');
 const LC = require('./load.js');
 const { ORDER } = LC;
@@ -37,7 +37,11 @@ test('test/load.js načítá moduly ve stejném pořadí jako index.html', () =>
 
 test('manifest: česky, relativní start_url a scope, ikony z webu se správnou velikostí', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
-  assert.equal(m.name, 'lyricon');
+  assert.equal(m.name, 'Lyricon');
+  assert.equal(m.short_name, 'Lyricon');
+  // Barvy značky (DESIGN.md: theme_color i background_color navy, splash = zlaté logo na navy).
+  assert.equal(m.theme_color, '#141b3d');
+  assert.equal(m.background_color, '#141b3d');
   assert.equal(m.lang, 'cs');
   assert.equal(m.start_url, './');
   assert.equal(m.scope, './');
@@ -54,9 +58,86 @@ test('manifest: česky, relativní start_url a scope, ikony z webu se správnou 
       assert.equal(`${w}x${hgt}`, ic.sizes, ic.src);
     }
   }
-  for (const need of ['any 192x192', 'any 512x512', 'maskable 512x512', 'any any']) assert.ok(purposes.has(need), need);
+  for (const need of ['any 192x192', 'any 512x512', 'maskable 192x192', 'maskable 512x512']) assert.ok(purposes.has(need), need);
   const apple = fs.readFileSync(path.join(root, 'icons/apple-touch-icon.png'));
   assert.equal(apple.readUInt32BE(16), 180);
+});
+
+/** Rozměr PNG (IHDR) a typ barvy (6 = RGBA, 2 = RGB). @param {Buffer} b */
+const pngInfo = (b) => ({ png: b.toString('latin1', 1, 4) === 'PNG', w: b.readUInt32BE(16), h: b.readUInt32BE(20), type: b.readUInt8(25) });
+
+test('favicon.ico: ICO se dvěma PNG 16 a 32 px (stejný soubor na webu aplikace i landingu)', () => {
+  for (const f of ['favicon.ico', 'landing/favicon.ico']) {
+    const b = fs.readFileSync(path.join(root, f));
+    assert.equal(b.readUInt16LE(2), 1, f + ': typ ICO');
+    assert.equal(b.readUInt16LE(4), 2, f);
+    const sizes = [0, 1].map((i) => {
+      const off = b.readUInt32LE(6 + 16 * i + 12);
+      const len = b.readUInt32LE(6 + 16 * i + 8);
+      const p = pngInfo(b.subarray(off, off + len));
+      assert.ok(p.png && p.w === b.readUInt8(6 + 16 * i), f);
+      return `${p.w}x${p.h}`;
+    });
+    assert.deepEqual(sizes, ['16x16', '32x32']);
+  }
+  assert.ok(fs.readFileSync(path.join(root, 'favicon.ico')).equals(fs.readFileSync(path.join(root, 'landing/favicon.ico'))));
+});
+
+test('ikony PWA a apple-touch-icon: PNG ve správném rozměru a v seznamu pro web (průhlednost rohů hlídá smoke 25)', () => {
+  const files = new Set(webFiles());
+  for (const [f, s] of [['icons/icon-192.png', 192], ['icons/icon-512.png', 512], ['icons/maskable-192.png', 192], ['icons/maskable-512.png', 512], ['icons/apple-touch-icon.png', 180]]) {
+    const p = pngInfo(fs.readFileSync(path.join(root, f)));
+    assert.ok(p.png && p.w === s && p.h === s, f);
+    assert.ok(files.has(f), f + ' není v seznamu pro web');
+  }
+});
+
+test('og:image 1200×630 pro aplikaci i landing: na webu, ale ne v cache service workeru', () => {
+  for (const f of [OG_IMAGE, 'landing/' + OG_IMAGE]) {
+    const p = pngInfo(fs.readFileSync(path.join(root, f)));
+    assert.deepEqual([p.png, p.w, p.h], [true, 1200, 630], f);
+    assert.ok(fs.statSync(path.join(root, f)).size < 300 * 1024, f + ' do 300 kB');
+  }
+  assert.ok(webFiles().includes(OG_IMAGE));
+  assert.ok(!precacheFiles().includes(OG_IMAGE));
+});
+
+/** Hodnota <meta property|name="…" content="…">. @param {string} doc @param {string} key */
+const meta = (doc, key) => {
+  const m = new RegExp(`<meta (?:property|name)="${key.replace(/[.:]/g, '\\$&')}" content="([^"]*)">`).exec(doc);
+  return m ? m[1] : null;
+};
+
+test('index.html: titulek Lyricon, og/twitter meta s absolutní og:image, favicon a apple-touch-icon na webu', () => {
+  assert.match(html, /<title>Lyricon<\/title>/);
+  assert.equal(meta(html, 'og:title'), 'Lyricon');
+  assert.equal(meta(html, 'og:site_name'), 'Lyricon');
+  assert.equal(meta(html, 'og:url'), 'https://app.lyricon.cz/');
+  assert.equal(meta(html, 'og:image'), 'https://app.lyricon.cz/' + OG_IMAGE);
+  assert.equal(meta(html, 'og:image:width'), '1200');
+  assert.equal(meta(html, 'og:image:height'), '630');
+  assert.ok(meta(html, 'og:image:alt'));
+  assert.ok(meta(html, 'og:description'));
+  assert.equal(meta(html, 'twitter:card'), 'summary_large_image');
+  assert.match(html, /<link rel="icon" href="\.\/favicon\.ico"/);
+  assert.match(html, /<link rel="apple-touch-icon" href="\.\/icons\/apple-touch-icon\.png">/);
+  assert.match(html, /<span class="brand"><img src="\.\/icons\/brand\/logo-h\.webp" alt="Lyricon"/);
+});
+
+test('landing: titulek, og meta, odkazy jen na soubory v landing/ (nasazuje se samostatně), CSP bez cizích zdrojů', () => {
+  const land = read('landing/index.html');
+  assert.match(land, /<title>Lyricon – psaní textů písní<\/title>/);
+  assert.equal(meta(land, 'og:url'), 'https://lyricon.cz/');
+  assert.equal(meta(land, 'og:image'), 'https://lyricon.cz/' + OG_IMAGE);
+  assert.equal(meta(land, 'twitter:card'), 'summary_large_image');
+  assert.equal(meta(land, 'theme-color'), '#141b3d');
+  const refs = [...land.matchAll(/\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]).filter((r) => !/^https:\/\/app\.lyricon\.cz\/$/.test(r));
+  assert.ok(refs.length >= 4);
+  for (const r of refs) assert.ok(fs.statSync(path.join(root, 'landing', r)).isFile(), 'landing odkazuje na ' + r);
+  for (const f of [OG_IMAGE]) assert.ok(fs.existsSync(path.join(root, 'landing', f)), f);
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(land)?.[1] || '';
+  assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
+  assert.doesNotMatch(land, /https?:\/\/(?!app\.lyricon\.cz\/|lyricon\.cz\/)/, 'žádný cizí web (písma z CDN apod.)');
 });
 
 test('pwa.js registruje ./sw.js a přidá ./manifest.webmanifest, které jsou v seznamu pro web', () => {
