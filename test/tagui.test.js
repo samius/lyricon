@@ -136,6 +136,67 @@ test('výběr filtru: klik na čip a Zrušit pracují se zobrazeným výběrem (
   assert.equal(f.view(LIB, lib).active, false);
 });
 
+/** sessionStorage karty v paměti. */
+function memStorage() {
+  const m = new Map();
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+
+test('výběr filtru se pamatuje v úložišti karty a po obnovení stránky se vrátí', () => {
+  const lib = G.library(LIB);
+  const st = memStorage();
+  const f = TU.createFilter(st);
+  f.toggle(f.view(LIB, lib), 'dejavu');
+  f.toggle(f.view(LIB, lib), 'hotovo');
+  assert.equal(st.getItem(TU.FILTER_KEY), JSON.stringify(['dejavu', 'hotovo']));
+  assert.equal(TU.FILTER_KEY.startsWith('lyricon:'), true);
+  // Obnovení stránky: nový filtr, stejné úložiště.
+  const g = TU.createFilter(st);
+  assert.deepEqual(g.sel, [], 'před obnovením prázdný');
+  g.restore(lib);
+  assert.deepEqual(g.sel, ['dejavu', 'hotovo']);
+  assert.deepEqual([...g.view(LIB, lib).hits], ['s1']);
+  // Zrušení filtru klíč smaže, stejně jako odebrání posledního štítku.
+  g.clear();
+  assert.equal(st.m.has(TU.FILTER_KEY), false);
+  g.toggle(g.view(LIB, lib), 'nápad');
+  assert.equal(st.m.has(TU.FILTER_KEY), true);
+  g.toggle(g.view(LIB, lib), 'nápad');
+  assert.equal(st.m.has(TU.FILTER_KEY), false);
+});
+
+test('obnovení filtru: štítek, který v knihovně už není, se tiše vynechá; vadný záznam nic nevybere', () => {
+  const lib = G.library(LIB);
+  const st = memStorage();
+  st.setItem(TU.FILTER_KEY, JSON.stringify(['dejavu', 'smazaný', 'dejavu', 7]));
+  const f = TU.createFilter(st);
+  f.restore(lib);
+  assert.deepEqual(f.sel, ['dejavu']);
+  assert.equal(st.getItem(TU.FILTER_KEY), JSON.stringify(['dejavu']), 'úložiště odpovídá výběru');
+  st.setItem(TU.FILTER_KEY, JSON.stringify(['smazaný']));
+  const g = TU.createFilter(st);
+  g.restore(lib);
+  assert.deepEqual(g.sel, []);
+  assert.equal(st.m.has(TU.FILTER_KEY), false, 'nic nezbylo: klíč pryč');
+  for (const bad of ['{', '"x"', '{"a":1}']) {
+    st.setItem(TU.FILTER_KEY, bad);
+    const h = TU.createFilter(st);
+    h.restore(lib);
+    assert.deepEqual(h.sel, [], bad);
+  }
+  // Bez úložiště (nebo s úložištěm, které hází) filtr funguje jen v paměti.
+  const none = TU.createFilter();
+  none.toggle(none.view(LIB, lib), 'nápad');
+  none.restore(lib);
+  assert.deepEqual(none.sel, ['nápad']);
+  const boom = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
+  const b = TU.createFilter(boom);
+  b.toggle(b.view(LIB, lib), 'nápad');
+  b.restore(lib);
+  b.clear();
+  assert.deepEqual(b.sel, []);
+});
+
 test('filtr: velikost písmen se nerozlišuje (smíšené tvary z odkazu)', () => {
   const mixed = songs([[['Hotovo'], 1], [['hotovo'], 2], [['HOTOVO', 'x'], 3]]);
   const lib = G.library(mixed);
