@@ -5,6 +5,8 @@
 interface LCNamespace {
   config: typeof import('../config.js');
   util: typeof import('./util.js');
+  syllables: typeof import('./syllables.js');
+  stress: typeof import('./stress.js');
   tags: typeof import('./tags.js');
   tagui: typeof import('./tagui.js');
   model: typeof import('./model.js');

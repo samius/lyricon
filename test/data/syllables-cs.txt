@@ -1,0 +1,388 @@
+# Korpus českých řádků pro počet slabik (test/syllables.test.js, práh 97 % řádků).
+# Formát: text → očekávaný počet slabik (jak se řádek běžně čte / zpívá). Řádky s # a prázdné se přeskočí.
+# Texty: vlastní vymyšlené věty, lidové písně a volná díla (K. H. Mácha: Máj, K. J. Erben: Kytice,
+# J. K. Tyl). Žádné chráněné texty, žádná jména osob.
+# „neuron“ = 2 (neu-ron; eu/au/ou jedna slabika i v cizích slovech), „sedmnáct“ = 3 (se-dm-náct).
+# Latinská koncovka -eum/-eus = e-u (mu-ze-um = 3, mau-so-le-um = 4).
+# Vzorek k ruční kontrole člověkem: test/data/syllables-cs-vzorek.txt.
+
+# --- vymyšlené řádky ---
+Ráno svítá nad městem → 7
+tma se válí po ulici → 8
+zpívej se mnou ještě chvíli → 8
+řeka teče pod mostem → 7
+v kapse mám jen pár drobných → 7
+a vítr nese starou píseň → 9
+na nádraží je zima → 7
+kdo nespí, ten se dívá → 7
+nad střechou letí ptáci → 7
+a já tu stojím sám → 6
+srdce bije, srdce zebe → 8
+vlak odjíždí do tmy → 6
+smrt si sedla na lavičku → 8
+krk mám plný slov → 5
+vlk vyje k měsíci → 6
+Vltava šumí pod hradem → 8
+zmrzlý prst na skle → 5
+bratr nesl plný džbán → 7
+v trávě leží jablko → 7
+zrnko písku v botě → 6
+rty mám suché od větru → 7
+lhát se nemá, říkáš → 6
+rtuť klesá pod nulu → 6
+neumím říct, co cítím → 7
+nauka o lásce je těžká → 9
+poučil mě starý pán → 7
+pouze ty a já → 5
+na pouť pojedeme spolu → 8
+auto stojí u cesty → 7
+euro jsem nikdy neměl → 7
+rádio hraje celou noc → 8
+v zoo spí lev a slon → 6
+neuvěřitelný den → 7
+zaujal mě tvůj hlas → 6
+doučím se to zítra → 7
+použij moje srdce → 7
+pousměj se na mě → 6
+muzeum zavřeli v pět → 7
+pneumatika praskla → 6
+neustále myslím na tebe → 9
+neutrální tón → 4
+neuron v mé hlavě → 5
+čtvrt hodiny do půlnoci → 8
+vlna se láme o skálu → 8
+hrdlo stažené strachem → 7
+srna běží lesem → 6
+trh je plný lidí → 6
+mrtvý list padá → 5
+do Brna jedu vlakem → 7
+plížím se tmou → 4
+hrst hlíny v dlani → 5
+smrk na kopci zpívá → 6
+kapr v rybníce spí → 6
+myšlenka mi nedá spát → 7
+nesl jsem ti kytici → 7
+mysl mám čistou → 5
+černo-bílý film → 5
+No, tak jo… → 3
+nemoh' jsem jít dál → 5
+piano hraje v kostele → 8
+tvoje oči jsou jak moře → 8
+ouha, to jsem nečekal → 7
+louka voní senem → 6
+koupil jsem si boty → 6
+doupě lišky v lese → 6
+pauza mezi slokami → 7
+kouzlo trvá do rána → 7
+neurčitý pocit → 6
+naučil jsem se plavat → 7
+zauzlená šňůra → 6
+nenaučíš mě lhát → 6
+poutník jde po cestě → 6
+proud řeky je silný → 6
+poukázal na hvězdu → 7
+v poušti není voda → 6
+když přijdeš, budu doma → 7
+nikdy už se nevrátím → 7
+všechno je jinak, než jsem chtěl → 8
+po dešti voní tráva → 7
+světla města hasnou → 6
+ve tmě slyším tvůj dech → 6
+dneska nebudu spát → 6
+člověk míní, život mění → 8
+vždycky ráno piju čaj → 7
+protože tě mám rád → 6
+okno je dokořán → 6
+zrcadlo mi lže → 5
+hvězdy padají do vody → 8
+čtvrtek byl den jako každý → 8
+krev mi tluče ve spáncích → 7
+v hrnku chladne káva → 6
+sníh taje na střeše → 6
+šli jsme spolu k řece → 6
+mlha leží nad polem → 7
+zvon na věži bije → 6
+zahrada je plná květů → 8
+houpačka se houpe → 6
+klíče jsem někde ztratil → 7
+po schodech běží kočka → 7
+z rádia hraje blues → 6
+tichá noc nad krajem → 6
+psal jsem ti dopis → 5
+nevěřím už nikomu → 7
+cesta vede přes les → 6
+každý den je jiný → 6
+stromy šumí v dálce → 6
+oheň hoří v krbu → 6
+chléb a sůl na stole → 6
+déšť bubnuje na okno → 7
+vítr fouká od hor → 6
+přijď ke mně, až bude tma → 7
+nebe je dnes šedé → 6
+kufr stojí u dveří → 7
+kdo ví, kam to vede → 6
+čekám na tvůj hlas → 5
+moře je daleko → 6
+vrabec sedí na plotě → 7
+kytara mi spí v rohu → 7
+písnička o ničem → 6
+a zase je pondělí → 7
+spím a nespím, bdím → 5
+ulice je prázdná → 6
+škola, práce, domov → 6
+pijeme víno do rána → 8
+ptáci zpívají v korunách → 8
+ležím v trávě a koukám → 7
+hodiny tikají dál → 7
+někdo klepe na dveře → 7
+zapomněl jsem tvoje jméno → 8
+déle už to nevydržím → 8
+schovej se mi do dlaní → 7
+nad krajinou letí drak → 7
+voda je studená → 6
+loďka pluje po řece → 7
+čas utíká jako voda → 8
+otevři mi, prosím → 6
+na rohu stojí lampa → 7
+ve vlaku spí unavení lidé → 10
+podzim barví listí → 6
+pod lampou stín se chvěje → 7
+máme ještě pár minut → 7
+ticho je slyšet → 5
+zítra bude zase líp → 7
+ruka v ruce, krok za krokem → 8
+sedím na lavičce v parku → 8
+hrnek čaje, kousek chleba → 8
+sbohem, říkám tiše → 6
+nad městem visí mraky → 7
+do kroku mi hraje buben → 8
+šeptám ti do ucha → 6
+budík zvoní, vstávám → 6
+nechci nic, jen klid → 5
+Na Zelenově se mělo slavit → 10
+Já, já, já jsem tvoje → 6
+Tři jablíčka zralá → 6
+
+# --- slabikotvorné r a l ---
+prst mi krvácí → 5
+vrba se sklání nad vodou → 8
+srp měsíce nad lesem → 7
+krtek ryje v zahradě → 7
+mrkev, cibule a kmín → 7
+čtvrtá hodina ráno → 7
+smrt je jen další dveře → 7
+vlk a liška v lese → 6
+slza mi kane po tváři → 8
+plnou parou vpřed → 5
+zrnka máku na dlani → 7
+hrnec plný polévky → 7
+Plzeň je za kopcem → 6
+srdce mám na dlani → 6
+drn a kámen → 4
+trn v oku → 3
+smrkový les → 4
+mlčím a čekám → 5
+zrcadlo na zdi → 5
+vlhká tráva ráno → 6
+krásná jako vlna → 6
+plný džbán vína → 5
+zvlnila se hladina → 7
+skrz okno vidím strom → 6
+mrkla na mě hvězda → 6
+kvrdlá voda v potoce → 7
+hrnčíř točí na kruhu → 7
+krb je studený → 5
+vlčí mák v obilí → 6
+plstěný klobouk → 5
+chrt běží po louce → 6
+trpělivost se vyplácí → 8
+smršť přišla v noci → 5
+dlaždice na chodníku → 7
+čtvrt chleba a sýr → 5
+srnka pije z tůně → 6
+sklo se tříští → 4
+vrchol hory v mlze → 6
+
+# --- dvojhlásky ou, au, eu a hranice předpon ---
+houby rostou v lese → 6
+mouka, máslo, mléko → 6
+naučit se zpívat → 6
+poučka o lásce → 6
+doučovat se → 5
+nausea? ne, jen strach → 7
+sauna, pauza, kauce → 6
+neumí lhát → 4
+naučená slova → 6
+zauzlit si šátek → 6
+pouliční lampa → 5
+použité boty → 6
+pousmála se → 5
+poutko u bundy → 5
+doutná oheň → 4
+zoufale volám → 5
+proutí v koši → 4
+proukázal se lístkem → 7
+neudělal jsem nic → 6
+neuvidíš mě už → 6
+neusnul jsem celou noc → 7
+pouhý stín → 3
+dousek vody → 4
+mausoleum zavřené → 7
+pauza po refrénu → 6
+klouzat se po ledě → 6
+zauzlené myšlenky → 7
+naučíme se to → 6
+pouze jednou → 4
+
+# --- samohlásky vedle sebe a cizí slova ---
+rádio a video → 7
+radio hraje → 5
+zoologická zahrada → 8
+neexistuje → 5
+idea je dobrá → 6
+diesel a benzín → 5
+koala spí na stromě → 7
+klaun se směje → 4
+kakao s mlékem → 5
+pianista hraje → 6
+hotel u moře → 5
+studio v podkroví → 6
+kafe a croissant → 6
+okay, jdeme dál → 5
+hey, kde jsi → 3
+show musí jít dál → 5
+blues v noci → 3
+jazz a rock → 3
+fotbal a hokej → 5
+interview v rádiu → 7
+pyžamo a deka → 6
+aerobik ráno → 6
+poezie noci → 6
+teorie a praxe → 7
+oceán je modrý → 6
+koleda o půlnoci → 7
+kamion na dálnici → 7
+lyrika a melodie → 8
+nostalgie v duši → 6
+fantazie nemá hranice → 9
+historie se opakuje → 9
+geografie a dějepis → 9
+energie do rána → 7
+
+# --- číslovky (počet se čte slovy, výsledek nejistý) ---
+2 kafe a 1 čaj → 7
+v 5 ráno → 3
+už je to 10 let → 6
+21 dní → 5
+100 let samoty → 5
+rok 1989 → 12
+7 statečných → 5
+3 oříšky → 4
+4 roční doby → 6
+mám 2 ruce → 4
+v 8 se sejdeme → 6
+12 měsíců → 5
+40 dní a 40 nocí → 10
+13. komnata → 6
+15 minut → 4
+1000 mil → 3
+6 dní → 2
+
+# --- zkratky ---
+pustili to v TV → 6
+jedu do ČR → 5
+DJ hraje do rána → 7
+SMS od tebe → 6
+dneska v TV nic není → 7
+WC je vzadu → 5
+MHD stojí → 5
+
+# --- lidové písně a volná díla ---
+Skákal pes přes oves → 6
+přes zelenou louku → 6
+Kočka leze dírou, pes oknem → 9
+Pec nám spadla, pec nám spadla → 8
+kdopak nám ji postaví → 7
+Prší, prší, jen se leje → 8
+kam koníčky pojedeme → 8
+Holka modrooká, nesedávej u potoka → 14
+Já do lesa nepojedu → 8
+Travička zelená → 6
+Teče voda, teče → 6
+Měla babka čtyři jabka → 8
+Ovčáci, čtveráci, kde máte ovce → 11
+Šel zahradník do zahrady → 8
+Když jsem já ty koně pásal → 8
+Ach synku, synku, doma-li jsi → 9
+Šly panenky silnicí → 7
+Černé oči, jděte spát → 7
+Na tom pražském mostě → 6
+Kde domov můj → 4
+voda hučí po lučinách → 8
+bory šumí po skalinách → 8
+Byl pozdní večer – první máj – → 8
+večerní máj – byl lásky čas. → 8
+Hrdliččin zval ku lásce hlas, → 8
+kde borový zaváněl háj. → 8
+O lásce šeptal tichý mech; → 8
+květoucí strom lhal lásky žel, → 8
+svou lásku slavík růži pěl, → 8
+růžinu jevil vonný vzdech. → 8
+Jezero hladké v křovích stinných → 9
+zvučelo temně tajný bol, → 8
+břeh je objímal kol a kol; → 8
+Již jedenáct odbilo, → 7
+a lampa ještě svítí, → 7
+Hory, doly, černý les → 7
+Pásla ovečky v zeleném háječku → 11
+Okolo Frýdku cestička → 8
+Tancuj, tancuj, vykrúcaj → 7
+Kdyby byl Bavorov, co jsou Vodňany → 11
+Halí, belí, koně v trní → 8
+Ej, padá, padá rosička → 8
+Červená se, line záře → 8
+Dobrú noc, má milá → 6
+Já jsem z Kutné Hory → 6
+Vínečko bílé, kdo tě nepije → 10
+Zasadil jsem křoví → 6
+Sedlák, sedlák, kde máš koně → 8
+Hej, hej, koníčku → 5
+Stojí vrba košatá → 7
+U panského dvora → 6
+Za vodou, za vodou → 6
+Cib cib cibulenka → 6
+Kominíček malý → 6
+Pod tou naší okénko → 7
+Pásli ovce Valaši → 7
+Ach, není tu, není → 6
+Pověz mi, má milá → 6
+
+# --- smíšené ---
+když tě vidím, chce se mi zpívat → 9
+v lese stojí smrk a jedle → 8
+na krku nosím křížek → 7
+sedm hor a sedm řek → 7
+osmdesát let a pořád mladý → 10
+sedmdesát sedm schodů → 8
+v hrdle knedlík, v srdci led → 7
+kousek nebe pro nás dva → 7
+neuvěřitelně krásná noc → 9
+pojď, poučíme se spolu → 8
+zauzlovaný provaz → 7
+nauč mě tančit → 5
+proutěný košík → 5
+loupežník se schoval v lese → 8
+rozum a cit → 4
+od rána do noci → 6
+v neděli půjdeme ven → 7
+naposledy, slibuju → 7
+pod oknem roste šípek → 7
+z daleka slyším zvon → 6
+nad hladinou krouží racek → 8
+svíčka hoří do rána → 7
+v krabici leží fotky → 7
+Ó, jak je to krásné → 6
+A je to tady → 5
+Ano, máš pravdu → 5
+Úsměv na tváři → 5
+Rty jsou slané → 4

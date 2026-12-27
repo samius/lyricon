@@ -1,0 +1,48 @@
+# Vzorek ~30 řádků z korpusu test/data/syllables-cs.txt k ruční kontrole člověkem.
+# Formát: text → očekávaný počet  |  dělení na slabiky, jak ho dělá algoritmus (~ = nejistý počet).
+# Kontrolujte hlavně číslo za šipkou (to hlídá test). Dělení je jen pro představu: souhlásky mezi
+# jádry jdou k další slabice (lá-sce místo lás-ce), na počet to nemá vliv.
+# neuron = 2 (eu/au/ou jedna slabika i v cizích slovech), sedmnáct = 3, -eum/-eus = e-u (muzeum = 3).
+# Řádek s „?“ za dělením = nejistý případ (číslo za šipkou je zatím návrh).
+
+# hranice předpon (zůstávají: ne-u-mím, na-u-ka, po-u-čil, ne-na-u-číš)
+neumím říct, co cítím → 7  |  ne-u-mím říct co cí-tím
+nauka o lásce je těžká → 9  |  na-u-ka o lá-sce je tě-žká
+poučil mě starý pán → 7  |  po-u-čil mě sta-rý pán
+použij moje srdce → 7  |  po-u-žij mo-je sr-dce
+pouze ty a já → 5  |  pou-ze ty a já
+na pouť pojedeme spolu → 8  |  na pouť po-je-de-me spo-lu
+nenaučíš mě lhát → 6  |  ne-na-u-číš mě lhát
+pouliční lampa → 5  |  pou-li-ční la-mpa
+
+# slabikotvorné r a l
+Vltava šumí pod hradem → 8  |  Vl-ta-va šu-mí pod hra-dem
+zmrzlý prst na skle → 5  |  zmr-zlý prst na skle
+v trávě leží jablko → 7  |  v trá-vě le-ží ja-bl-ko   (v = 0)
+bratr nesl plný džbán → 7  |  bra-tr ne-sl pl-ný džbán
+čtvrt hodiny do půlnoci → 8  |  čtvrt ho-di-ny do pů-lno-ci
+rty mám suché od větru → 7  |  rty mám su-ché od vě-tru   (r na začátku slova není jádro)
+Hrdliččin zval ku lásce hlas, → 8  |  Hr-dli-ččin zval ku lá-sce hlas   (Máj)
+
+# ou, au, eu (jedna slabika i v cizích slovech)
+neuron v mé hlavě → 5  |  neu-ron v mé hla-vě   (v = 0)
+neutrální tón → 4  |  neu-trá-lní tón
+muzeum zavřeli v pět → 7  |  mu-ze-um za-vře-li v pět
+pneumatika praskla → 6  |  pneu-ma-ti-ka pra-skla
+mausoleum zavřené → 7  |  mau-so-le-um za-vře-né
+Holka modrooká, nesedávej u potoka → 14  |  Ho-lka mo-dro-o-ká ne-se-dá-vej u po-to-ka
+
+# cizí slova
+rádio hraje celou noc → 8  |  rá-di-o hra-je ce-lou noc
+zoologická zahrada → 8  |  zo-o-lo-gi-cká za-hra-da
+okay, jdeme dál → 5  |  o-kay jde-me dál
+diesel a benzín → 5  |  algoritmus di-e-sel = 6 slabik (chyba, „dý-zl“ = 2; ruční oprava)
+blues v noci → 3  |  algoritmus blu-es = 4 slabiky (chyba, „blúz“ = 1; ruční oprava)
+
+# číslovky a zkratky (počet je vždy nejistý ~)
+sedm hor a sedm řek → 7  |  se-dm hor a se-dm řek
+osmdesát let a pořád mladý → 10  |  o-sm-de-sát let a po-řád mla-dý
+rok 1989 → 12  |  rok + 1989 čteno „tisíc devět set osmdesát devět“ (11) ~
+13. komnata → 6  |  algoritmus čte „třináct“ (2) místo „třináctá“ (3) = 5 ~ (řadová číslovka)
+dneska v TV nic není → 7  |  dne-ska v té-vé nic ne-ní ~
+WC je vzadu → 5  |  vé-cé je vza-du ~
