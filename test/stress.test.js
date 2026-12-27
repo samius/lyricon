@@ -385,3 +385,24 @@ test('vlastnosti: rozbor nespadne, mapa roste, bez režimu nic, přepnutí je in
   }
   assert.ok(toggled > 500, 'přepnuto ' + toggled);
 });
+
+test('segments: editovaný řádek 1:1 s tučnými úseky, mimo editaci text ke čtení s podtrženými (UX 7, 12)', () => {
+  const seg = (/** @type {string} */ x, /** @type {'edit' | 'read'} */ how, show = true) =>
+    S.segments(x, how, 'cs', show).map((p) => (p.on ? '[' + p.t + ']' : p.t)).join('');
+  assert.equal(seg('+Ano, VRÁtí se, *DJ* zas hraje', 'edit'), '+[A]no, [VRÁ]tí se, *DJ* zas hraje');
+  assert.equal(seg('+Ano, VRÁtí se, *DJ* zas hraje', 'read'), '[A]no, [vrá]tí se, DJ zas hraje');
+  assert.equal(seg('PRAha spí, +Eva, *DJ*', 'read'), '[Pra]ha spí, [E]va, DJ');
+  assert.equal(seg('Ano, Eva, Rty', 'edit'), 'Ano, Eva, Rty');
+  assert.equal(seg('A+no', 'edit'), 'A+[no]');
+  assert.equal(seg('MOucha', 'edit'), '[MOu]cha');
+  assert.equal(seg('MOucha', 'read'), '[Mou]cha');
+  assert.equal(seg('jdu do PRAhy', 'read'), 'jdu do [pra]hy');
+  assert.equal(seg('++Ano', 'read'), '+[A]no');
+  assert.equal(seg('sám jak VLK', 'read'), 'sám jak [vlk]');
+  // Zobrazit důraz vypnuté: stejný text bez vyznačení.
+  assert.equal(seg('+Ano, TIcho', 'edit', false), '+Ano, TIcho');
+  assert.equal(seg('+Ano, TIcho', 'read', false), 'Ano, ticho');
+  // Rozložená diakritika: editovaný řádek v NFC (jako uložený text).
+  assert.equal(seg('VRÁtí'.normalize('NFD'), 'edit'), '[VRÁ]tí');
+  assert.deepEqual(S.segments('', 'edit'), []);
+});

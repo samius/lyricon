@@ -653,6 +653,38 @@
     return null;
   }
 
+  /**
+   * Úseky textu k vykreslení (UX přízvuků 7): `edit` = zápis 1:1 (NFC) s důraznými úseky (v editovaném
+   * řádku tučně), `read` = text ke čtení bez značek (LC.stress.readText) s důraznými úseky (mimo editaci
+   * podtržené). `show` false = bez vyznačení (Zobrazit důraz vypnuté). Úsek důrazu = `hl` slabiky.
+   * @param {string} x @param {'edit' | 'read'} how @param {string} [lg] @param {boolean} [show]
+   * @returns {{ t: string, on: boolean }[]}
+   */
+  function segments(x, how, lg = 'cs', show = true) {
+    const p = parse(x, true, lg);
+    const cps = Array.from(how === 'edit' ? String(x).normalize('NFC') : p.read);
+    /** @type {boolean[]} */
+    const on = new Array(cps.length).fill(false);
+    if (show) {
+      for (const sy of p.syl) {
+        if (!sy.stress) continue;
+        // U dvojhlásky celá dvojhláska, i když je velké jen první písmeno („MOucha“ → mou).
+        const a = sy.caps ? Math.min(sy.hl[0], sy.n0) : sy.hl[0];
+        const b = sy.caps ? Math.max(sy.hl[1], sy.n1) : sy.hl[1];
+        if (how === 'edit') for (let k = p.map[a]; k <= p.map[b - 1]; k++) on[k] = true;
+        else for (let k = a; k < b; k++) on[k] = true;
+      }
+    }
+    /** @type {{ t: string, on: boolean }[]} */
+    const out = [];
+    cps.forEach((ch, i) => {
+      const last = out[out.length - 1];
+      if (last && last.on === on[i]) last.t += ch;
+      else out.push({ t: ch, on: on[i] });
+    });
+    return out;
+  }
+
   function clearCache() {
     cache.clear();
     cacheChars = 0;
@@ -661,7 +693,7 @@
   /** Velikost cache (počet záznamů, součet délek klíčů) pro testy. */
   const cacheStats = () => ({ size: cache.size, chars: cacheChars });
 
-  const api = { parse, readText, skeleton, syPrint, manualCount, toggle, toNfc, shiftChords, shiftPos, applyEdits, stressSet, toPlain, clearCache, cacheStats, CACHE_CHARS, SELECT_WORD_MAX };
+  const api = { parse, readText, segments, skeleton, syPrint, manualCount, toggle, toNfc, shiftChords, shiftPos, applyEdits, stressSet, toPlain, clearCache, cacheStats, CACHE_CHARS, SELECT_WORD_MAX };
   LC.stress = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
