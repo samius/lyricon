@@ -955,7 +955,20 @@ body.marking .layout { padding-bottom: 96px; }
 }
 .variant.main { background: var(--primary-tint); border-color: var(--primary); }
 .variant .radio { display: flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; cursor: pointer; }
-.variant input[type="radio"] { accent-color: var(--primary); margin: 0; width: 18px; height: 18px; }
+/* Vlastní kroužek místo nativního (v tmavém režimu ho Chromium kreslí šedě mimo paletu): mock.css .variant .radio span. */
+.variant input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: pointer;
+}
+.variant input[type="radio"]:checked { border: 5px solid var(--primary); }
 .variant .vbody { min-width: 0; }
 .variant .vtext { width: 100%; border: 0; border-radius: var(--radius-s); background: transparent; font: var(--text-lyric-s); color: var(--text); padding: var(--space-1) var(--space-2) 0; }
 .variant .vtext:focus { outline-offset: 0; }
