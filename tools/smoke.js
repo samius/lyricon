@@ -2327,7 +2327,7 @@ async function main() {
       await flushedUrl(u);
       check('ukázka: Zpět vrátí kombinaci i pořadí', LC_text(await songOf(u)) === LC_text(demo));
       const repU = await storageReport(u);
-      check('ukázka: uložená do knihovny, v localStorage jen adresy (a přepínač počtu slabik ukázky)', repU.length >= 2 && repU.every((x) => x.k.startsWith('lyricon:') && (x.ok || x.k === 'lyricon:syllables')), JSON.stringify(repU));
+      check('ukázka: uložená do knihovny, v localStorage jen adresy', repU.length >= 2 && repU.every((x) => x.k.startsWith('lyricon:') && x.ok), JSON.stringify(repU));
       await shot(u, 'd33-ukazka');
       await u.click('.brand');
       await u.keyboard.press('?');

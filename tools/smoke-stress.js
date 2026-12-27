@@ -2,7 +2,7 @@
 // Počítač 1280 a telefon 390 (dotyk), světlý i tmavý režim: tlačítko Zobrazit důraz (klik i Alt+Shift+P),
 // podtržení mimo editovaný řádek, tučné v editovaném řádku hned při psaní (ANo, Ano, +a, Eva), Přepnout
 // důraz Alt+P (jeden krok Zpět) i pásem slabik na telefonu, počet slabik u řádku i u každé varianty
-// (Marešův song: 9 / 7, bez podbarvení), ruční oprava počtu, nápověda z editoru (? a Alt+N) i z telefonu
+// (Marešův song: 9 / 7, bez podbarvení; nastavení písně `sy` v odkazu, ne v localStorage), ruční oprava počtu, nápověda z editoru (? a Alt+N) i z telefonu
 // (RYTMUS v listu Řádek i Píseň), Esc, tip jen jednou, kontrast textu nápovědy, nabídka TXT, Čtení.
 // Jen sekce 29: SMOKE_ONLY=29.
 'use strict';
@@ -47,6 +47,8 @@ module.exports = async function smokeStress(t) {
     const head = await p.evaluate(`(() => { const v = document.querySelector('#stress-view'); const q = document.querySelector('#stress-help');
       return { v: !!v.offsetParent, pressed: v.getAttribute('aria-pressed'), q: !!q.offsetParent, kb: !!document.querySelector('#help [data-icon="keyboard"], #help svg') }; })()`);
     check(`29: ${scheme} 1280: ukázka má důraz → v hlavičce Zobrazit důraz (zapnuto) a ? nápověda`, head.v && head.pressed === 'true' && head.q, JSON.stringify(head));
+    check(`29: ${scheme} 1280: ukázka má počet slabik zapnutý v písni (sy), v localStorage žádný seznam písní s počtem`,
+      await p.evaluate(`lyriconDebug.song().sy === 1 && !!document.querySelector('#editor .line .syl') && !Object.keys(localStorage).some((k) => /syllables/.test(k))`));
     const tip = await p.evaluate(`(() => { const n = document.querySelector('#notice'); return { kind: n.dataset.kind, hidden: n.classList.contains('hidden'), text: n.textContent }; })()`);
     check(`29: ${scheme} 1280: tip při prvním setkání s důrazem (lišta, Jak to funguje)`, tip.kind === 'stress-tip' && !tip.hidden && /Jak to funguje/.test(tip.text), JSON.stringify(tip));
     await shot(p, `p29-editor-1280-${scheme}`);
@@ -149,6 +151,17 @@ module.exports = async function smokeStress(t) {
       await p.click('#panel [data-focus="stress-on"]');
       await p.click('#panel [data-focus="syl-on"]');
       await waitFor(p, `lyriconDebug.song().st === 1 && !!document.querySelector('#editor .line .syl')`);
+      // Počet slabik u řádků je nastavení písně: v písni (sy), v odkazu, ne v localStorage zařízení.
+      const sylPref = await p.evaluate(`(async () => { await lyriconDebug.flush(); const d = await LC.codec.decode(location.href);
+        return { song: lyriconDebug.song().sy, link: d.song.sy, href: location.href, keys: Object.keys(localStorage).filter((k) => /syllables/.test(k)) }; })()`);
+      check('29: přepínač Počet slabik u řádků zapíše sy do písně i odkazu, lyricon:syllables nevzniká',
+        sylPref.song === 1 && sylPref.link === 1 && sylPref.keys.length === 0, JSON.stringify({ ...sylPref, href: undefined }));
+      const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const { page: p2, errors: e2 } = await open(c2, sylPref.href);
+      await waitFor(p2, `document.querySelectorAll('#editor .line').length === 1`);
+      check('29: odkaz v čistém prohlížeči (bez localStorage) otevře píseň s počtem slabik u řádků',
+        (await p2.evaluate(`lyriconDebug.song().sy === 1 && !!document.querySelector('#editor .line .syl')`)) && e2.length === 0, e2.join('\n'));
+      await c2.close();
       const nl = (await lines(p))[0];
       await p.click(`${row(nl)} .text`);
       await p.keyboard.type('AN');
