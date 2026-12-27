@@ -202,7 +202,9 @@ Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečněj�
 - Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`
   a `ws://127.0.0.1:47815`–`47819` pro most lyricon-mcp); texty odesílá jen do tvého GitHub repa, když ho
   připojíš, a AI, když ji připojíš (co AI přečte, je součástí tvé konverzace s Claude). Přihlašovací služba
-  (`/auth/github/*` na stejné adrese) dostane jen kód a tokeny GitHubu, nic neukládá a nic neloguje.
+  (`/auth/github/*` na stejné adrese) dostane jen kód a tokeny GitHubu, tokeny ani písně neukládá a nic neloguje; se zapnutým
+  Rate Limiting bindingem `AUTH_RATE_LIMIT` jen krátkodobě počítá požadavky podle IP adresy a cesty (okno Cloudflare
+  Rate Limiting je 10 nebo 60 s).
 - **Rýmy** (Alt+R): odkaz otevře `https://rymovac.cz/rymy/<slovo>` v nové kartě (`noopener noreferrer`),
   pošle se jen to jedno slovo a jen po kliknutí. CSP se kvůli tomu nemění (je to obyčejný odkaz).
 
