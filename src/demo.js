@@ -1,14 +1,15 @@
 // @ts-check
 // Ukázková píseň: rozepsaná „pracovní verze“ české hymny (původní text J. K. Tyl, hudba F. Škroup –
-// volné dílo). Ukazuje varianty, srdíčka, pojmenované kombinace, poznámku k variantě i k písni.
+// volné dílo). Ukazuje varianty, srdíčka s hlasy dvou spoluautorů, pojmenované kombinace, poznámky
+// k variantám i k písni.
 // Skládá se stejnými operacemi jako úpravy v editoru, takže je vždy platná.
 (function (LC) {
   'use strict';
 
-  const TITLE = 'Kde domov můj (pracovní verze)';
+  const TITLE = 'Marešův song';
   const TAGS = ['hymna', 'rozepsáno'];
   const PART = 'Sloka';
-  const NOTE = 'Původní text J. K. Tyl (1834), hudba F. Škroup – volné dílo';
+  const NOTE = 'text J. K. Tyl, hudba F. Škroup, volné dílo';
 
   // Celý text na jednom místě: řádek = [hlavní znění, ...varianty]. Kombinace, srdíčka a poznámka
   // níž odkazují na řádky a varianty jen čísly, takže změna znění je úprava jednoho řetězce.
@@ -24,21 +25,34 @@
     /* 9 */ ['Země česká, domov můj!'],
   ];
 
-  /** Kombinace: m = { číslo řádku (od 1): index varianty (0 = hlavní znění) }. */
+  /**
+   * Kombinace: m = { číslo řádku (od 1): index varianty (0 = hlavní znění) }, hb = hlasy u srdíčka.
+   * @type {{ t: string, m: Record<number, number>, hb?: string[], open?: boolean }[]}
+   */
   const COMBOS = [
     { t: 'Originál (J. K. Tyl, 1834)', m: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 } },
-    { t: 'Pracovní verze', m: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 }, h: true, open: true },
+    { t: 'Pracovní verze', m: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 }, hb: ['JKT'], open: true },
     { t: 'S mapou', m: { 3: 2, 4: 2 } },
     { t: 'Kartografická', m: { 3: 0, 4: 0, 5: 2, 6: 3 } },
     { t: 'Cestovatelská', m: { 1: 1, 2: 1, 3: 3, 4: 3 } },
     { t: 'Filozofická', m: { 1: 1, 2: 1, 3: 4, 4: 4 } },
-    { t: 'Úřední', m: { 1: 1, 2: 4, 5: 3, 6: 4 }, h: true },
+    { t: 'Úřední', m: { 1: 1, 2: 4, 5: 3, 6: 4 }, hb: ['FŠ'] },
   ];
 
-  /** Srdíčka u variant: [číslo řádku, index varianty]. */
-  const HEARTS = [[2, 1], [3, 1], [7, 1]];
+  /**
+   * Srdíčka u variant: [číslo řádku, index varianty, hlasy (iniciály, docs/url-format.md kap. 2a)].
+   * @type {[number, number, string[]][]}
+   */
+  const HEARTS = [[2, 1, ['FŠ']], [3, 1, ['JKT']], [7, 1, ['FŠ', 'JKT']]];
 
-  const VARIANT_NOTE = { at: [1, 1], n: 'První dva verše bych ponechal shodné. Hudbu už mám.', b: 'FŠ' };
+  /**
+   * Poznámky spoluautorů u variant: at = [číslo řádku, index varianty].
+   * @type {{ at: [number, number], n: string, b: string }[]}
+   */
+  const VARIANT_NOTES = [
+    { at: [1, 1], n: 'První dva verše bych ponechal shodné. Hudbu už mám.', b: 'FŠ' },
+    { at: [3, 2], n: 'Mapu mám, jen nevím, kterým koncem nahoru.', b: 'JKT' },
+  ];
 
   /**
    * @param {{ now?: number, id?: string }} [opts]
@@ -67,19 +81,32 @@
     const vid = (line, v) => vids[line - 1][v];
     run({ type: 'setTags', tags: TAGS });
     for (const [line, v] of HEARTS) run({ type: 'setHeart', variant: vid(line, v), h: true });
-    run({ type: 'setVariantNote', variant: vid(VARIANT_NOTE.at[0], VARIANT_NOTE.at[1]), n: VARIANT_NOTE.n, b: VARIANT_NOTE.b });
+    for (const vn of VARIANT_NOTES) run({ type: 'setVariantNote', variant: vid(vn.at[0], vn.at[1]), n: vn.n, b: vn.b });
     let open = '';
+    /** @type {[string, string[]][]} hlasy kombinací: [ID kombinace, iniciály] */
+    const comboVotes = [];
     for (const c of COMBOS) {
       /** @type {Record<string, string>} */
       const m = {};
       for (const [line, v] of Object.entries(c.m)) m[lids[Number(line) - 1]] = vid(Number(line), v);
       const k = run({ type: 'addCombo', m, t: c.t });
-      if (c.h) run({ type: 'setComboHeart', combo: k, h: true });
+      if (c.hb) {
+        run({ type: 'setComboHeart', combo: k, h: true });
+        comboVotes.push([k, c.hb]);
+      }
       if (c.open) open = k;
     }
     if (open) run({ type: 'applyCombo', combo: open });
     run({ type: 'setSongNote', n: NOTE });
-    return song;
+    // Hlasy `hb` zatím nemají vlastní op (kap. 2a), doplní se na hotové srdíčka.
+    const a = { ...song.a };
+    for (const [line, v, hb] of HEARTS) {
+      const id = vid(line, v);
+      a[id] = { ...a[id], hb: hb.slice() };
+    }
+    const votes = new Map(comboVotes);
+    const c = (song.c || []).map((k) => (votes.has(k.i) ? { ...k, hb: /** @type {string[]} */ (votes.get(k.i)).slice() } : k));
+    return { ...song, a, c };
   }
 
   const api = { create, TITLE };
