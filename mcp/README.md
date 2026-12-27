@@ -15,9 +15,12 @@ psát nové a upravovat je. Smazání písně vždy potvrzuješ ty v aplikaci.
 
 AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Firefoxu. Safari zatím ne.
 
+Který Claude máš? Píšeš Claudovi v terminálu → [Claude Code](#claude-code). Máš aplikaci Claude
+s oknem → Claude Desktop ([Mac](#claude-desktop-na-macu) / [Windows](#claude-desktop-ve-windows)).
+
 ## Než začneš
 
-1. V terminálu spusť:
+1. V terminálu (ve Windows v PowerShellu: Start → napiš *PowerShell*) spusť:
 
    ```sh
    node --version
@@ -25,10 +28,16 @@ AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Fi
 
    Musí vypsat `v22` nebo vyšší. Jinak nainstaluj Node.js (verzi LTS) z [nodejs.org](https://nodejs.org)
    a terminál zavři a otevři znovu.
-2. Stažení z GitHubu potřebuje i **git**. Na Macu je součástí nástrojů pro vývojáře (když se Mac při
-   prvním spuštění zeptá na jejich instalaci, potvrď ji, nebo předem spusť `xcode-select --install`).
-   Ve Windows nainstaluj Git z [git-scm.com](https://git-scm.com/download/win), na Linuxu balíček `git`.
-   Kontrola: `git --version` něco vypíše.
+2. Stažení z GitHubu potřebuje i **git**. Spusť:
+
+   ```sh
+   git --version
+   ```
+
+   Musí vypsat verzi (`git version 2.…`). Mac: když se zeptá na instalaci nástrojů pro vývojáře, potvrď
+   ji a počkej na dokončení (nebo předem spusť `xcode-select --install`). Windows: když hlásí, že git
+   nezná, nainstaluj ho z [git-scm.com](https://git-scm.com/download/win) a PowerShell otevři znovu.
+   Linux: jinak nainstaluj balíček `git`.
 3. Volitelně: zkontroluj, že se lyricon-mcp stáhne (bez Claude):
 
    ```sh
@@ -44,6 +53,8 @@ AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Fi
    ```sh
    claude mcp add --scope user lyricon -- npx -y github:samius/lyricon
    ```
+
+   Pak spusť `claude` znovu – konverzace, která už běží, Lyricon neuvidí.
 
 2. Ověř, že ho Claude vidí:
 
@@ -87,7 +98,7 @@ ručně – vypíše ji tento příkaz.
 
    Označ celý výpis od `{` do `}` a zkopíruj ho (⌘C). `env.PATH` je tam proto, že `npx` si sám hledá
    `node` (leží ve stejné složce) a `git` (`/usr/bin`).
-2. V Claude: menu **Claude → Nastavení… → Developer → Edit Config**. Otevře se složka se souborem
+2. V Claude: menu **Claude → Settings… (Nastavení) → Developer → Edit Config**. Otevře se složka se souborem
    `claude_desktop_config.json` (je v `~/Library/Application Support/Claude/`); otevři ho v TextEditu.
 3. Je soubor prázdný nebo v něm je jen `{}`? Nahraď celý obsah výpisem. Je v něm už `"mcpServers"`?
    Viz [Už mám jiné nástroje](#už-mám-jiné-nástroje).
@@ -98,7 +109,7 @@ ručně – vypíše ji tento příkaz.
 
 ## Claude Desktop ve Windows
 
-1. V Claude: **☰ → Soubor → Nastavení → Developer → Edit Config**. Otevře se složka se souborem
+1. V Claude: **☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config**. Otevře se složka se souborem
    `claude_desktop_config.json` (je v `%APPDATA%\Claude\`); otevři ho v Poznámkovém bloku.
 2. Je soubor prázdný nebo v něm je jen `{}`? Nahraď celý obsah:
 
@@ -296,7 +307,7 @@ přihlášený `claude`, v `npm test` není).
    Ukončit `claude` → *AI se odpojila*.
 4. **Claude Desktop na Macu s Homebrew i s nvm:** příkaz z [kroku 1](#claude-desktop-na-macu) vypíše
    JSON s cestou, config, ⌘Q, stejné kroky 1–3; dialog má ukázat *Připojeno: Claude Desktop*. Ověřit
-   názvy menu (Nastavení… → Developer → Edit Config) a nabídky nástrojů. Mac bez nástrojů pro vývojáře
+   názvy menu (Settings… → Developer → Edit Config) a nabídky nástrojů. Mac bez nástrojů pro vývojáře
    (git): co se stane při prvním spuštění.
 5. **Claude Desktop ve Windows:** `cmd /c npx` (krok 2) a záložní nastavení z PowerShellu; Git for Windows
    nainstalovaný i ne.
