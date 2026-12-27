@@ -205,6 +205,7 @@
 
   <h2 id="hosting">Hosting: Cloudflare</h2>
   <p>Aplikace, tahle stránka i přihlašovací služba běží na Cloudflare Pages. Při každém stažení stránky nebo přihlášení zpracovává Cloudflare technické údaje o připojení, například IP adresu, podle svých zásad ochrany soukromí. Vlastní měření ani sledování návštěvníků nemáme.</p>
+  <p>Cloudflare navíc do stránek sám vkládá svůj ověřovací skript (ochrana proti robotům) a posílá prohlížeči pokyn hlásit mu chyby spojení (Network Error Logging). Ten skript naše stránky svou bezpečnostní politikou (CSP) blokují, takže se v prohlížeči nespustí a žádné cookies neuloží. Hlášení chyb spojení může prohlížeč Cloudflaru poslat; obsahují jen technické údaje o připojení, písně ne.</p>
 
   <h2 id="rymy">Rýmy: rymovac.cz</h2>
   <p>Odkaz Rýmy u řádku otevře v nové kartě web rymovac.cz a pošle tam jen to jedno slovo, a to jen když na odkaz klikneš. rymovac.cz je cizí web s vlastními pravidly.</p>
@@ -263,7 +264,7 @@
       <li><a href="mailto:samius05@gmail.com">Kontakt: samius05@gmail.com</a></li>
     </ul>
     <p>Provozovatel: Milan Krupa, OSVČ, IČO 76362736.</p>
-    <p>Lyricon je open source pod licencí MIT. Tahle stránka nenačítá nic cizího: žádné fonty, skripty ani měřicí kódy.</p>
+    <p>Lyricon je open source pod licencí MIT. Tahle stránka nenačítá cizí fonty ani měřicí kódy a cizí skripty blokuje (i ten, který vkládá Cloudflare).</p>
   </div>
 </footer>
 </body>
