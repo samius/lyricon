@@ -22,11 +22,16 @@ test('platform: Mac / Windows / jinak Linux (sekce Claude Desktop skryté)', () 
   assert.equal(A.platform('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), 'linux');
 });
 
+test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží (UX kontrola kola 2)', () => {
+  assert.deepEqual(A.OUTDATED, ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.']);
+});
+
 test('příkazy bez vlastní adresy: P0, P1, P3, P4 přesně podle UX', () => {
   const c = A.commands(null);
   assert.equal(c.node, 'node --version');
   assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0');
   assert.equal(c.list, 'claude mcp list');
+  assert.equal(c.remove, 'claude mcp remove --scope user lyricon');
   assert.deepEqual(JSON.parse(c.win), { mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } });
   for (const t of Object.values(c)) assert.ok(!/\/cesta|tvoje-adresa|nahraď svou|<adresa|\/home\/|C:\\Users/i.test(t), t);
 });
@@ -69,7 +74,7 @@ test('mcp/README.md má příkazy P1–P3 doslova jako dialog a žádné placeho
   const flat = (/** @type {string} */ t) => t.split('\n').map((l) => l.trim()).join('\n');
   const readme = fs.readFileSync(path.join(root, 'mcp/README.md'), 'utf8');
   const c = A.commands(null);
-  for (const t of [c.node, c.code, c.mac, c.win, c.list, 'npx -y github:samius/lyricon#v0.1.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
+  for (const t of [c.node, c.code, c.mac, c.win, c.list, c.remove, 'npx -y github:samius/lyricon#v0.1.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
   assert.ok(!/\/cesta\/k|tvoje-adresa|\/home\/tomas|<adresa repa/.test(readme));
 });
 
@@ -114,13 +119,29 @@ test('P2 (Mac) s nebezpečnou adresou: v sh nic navíc nespustí, vypíše JSON 
   }
 });
 
+// Odkaz je složený, aby se testy při procházení repa samy nenašly.
+const REPO = 'github:' + 'samius/lyricon';
+/**
+ * Verze za každým instalačním odkazem v řádku ('' = bez verze). Bez zpětných lomítek, aby se našly
+ * i odkazy v regulárních výrazech (github:samius\/…). Verze je celé x.y.z, tečka za odkazem do ní nepatří.
+ * @param {string} line
+ */
+const pinsIn = (line) => [...line.replace(/\\/g, '').matchAll(new RegExp(REPO + '(#v\\d+\\.\\d+\\.\\d+)?', 'g'))].map((m) => m[1] || '');
+
+test('pinsIn: odkaz na konci věty s tečkou, regex s lomítkem, bez verze, neúplná verze', () => {
+  assert.deepEqual(pinsIn('Spusť npx -y ' + REPO + '#v0.1.0.'), ['#v0.1.0']);
+  assert.deepEqual(pinsIn('(' + REPO + '#v12.3.45), pak ' + REPO + '#v0.1.0'), ['#v12.3.45', '#v0.1.0']);
+  assert.deepEqual(pinsIn('/' + REPO.replace('/', '\\/') + '#v0\\.1\\.0/'), ['#v0.1.0']);
+  assert.deepEqual(pinsIn('npx -y ' + REPO + '.'), ['']);
+  assert.deepEqual(pinsIn(REPO + '#v0.1 a ' + REPO + '#main'), ['', '']);
+  assert.deepEqual(pinsIn('nic'), []);
+});
+
 test('instalace je připnutá na vydanou verzi: žádný instalační odkaz z GitHubu bez #v<verze>', () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-  // Odkaz je složený, aby se tento test při procházení repa sám nenašel.
-  const repo = 'github:' + 'samius/lyricon';
+  const repo = REPO;
   const pin = repo + '#v' + version;
   const loose = new RegExp(repo + '(?!#v\\d+\\.\\d+\\.\\d+\\b)');
-  const any = new RegExp(repo + '(#v[\\d.]+)?', 'g');
   // Dialog: všechny příkazy (i s vlastní adresou) nesou pin s verzí z package.json.
   for (const origin of [null, 'https://zpevnik.example.cz']) {
     const c = A.commands(origin);
@@ -140,9 +161,8 @@ test('instalace je připnutá na vydanou verzi: žádný instalační odkaz z Gi
       else if (e.isFile() && /\.(js|mjs|md|html|json)$/.test(e.name)) {
         const lines = fs.readFileSync(p, 'utf8').split('\n');
         lines.forEach((l, i) => {
-          // Bez zpětných lomítek, aby se našly i odkazy v regulárních výrazech (github:samius\/…).
-          for (const m of l.replace(/\\/g, '').matchAll(any)) {
-            if (m[1] === '#v' + version) pinned++;
+          for (const v of pinsIn(l)) {
+            if (v === '#v' + version) pinned++;
             else bad.push(path.relative(root, p) + ':' + (i + 1));
           }
         });

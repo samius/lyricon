@@ -16,7 +16,7 @@
     t4: 'Připojení platí jen pro tuto kartu: končí tlačítkem Odpojit AI, zavřením karty nebo ukončením Claude. Příště je potřeba nový kód.',
   };
   /** Adresy, ze kterých se most připojí bez voleb (mcp/bridge.js DEFAULT_ORIGINS). */
-  const DEFAULT_ORIGINS = ['https://app.lyricon.cz', 'https://lyricon.samius.cz'];
+  const DEFAULT_ORIGINS = ['https://app.lyricon.cz'];
   /** Balíček mostu pro npx (mcp-instalace a); po vydání na npm jen „lyricon-mcp“. */
   const PKG = 'github:samius/lyricon#v0.1.0';
   const README_URL = 'https://github.com/samius/lyricon/blob/main/mcp/README.md';
@@ -56,7 +56,7 @@
     return null;
   }
 
-  /** Vlastní instalace (jiná adresa než app.lyricon.cz / lyricon.samius.cz / localhost): most ji musí povolit. @param {Env} env */
+  /** Vlastní instalace (jiná adresa než app.lyricon.cz / localhost): most ji musí povolit. @param {Env} env */
   function customOrigin(env) {
     const o = env.location.origin;
     if (env.location.protocol === 'file:' || DEFAULT_ORIGINS.includes(o)) return null;
@@ -74,6 +74,9 @@
   function safeOrigin(o) {
     return typeof o === 'string' && SAFE_ORIGIN.test(o);
   }
+
+  /** Chyba „zastaralý most“ v dialogu: nadpis a text (UX kontrola kola 2; postup je v Řešení potíží). */
+  const OUTDATED = ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.'];
 
   /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
   function platform(ua) {
@@ -103,6 +106,7 @@
       // Windows: npx je npx.cmd, přímé spuštění z Claude Desktop končí spawn npx ENOENT → přes cmd /c.
       win: '{\n  "mcpServers": {\n    "lyricon": {\n      "command": "cmd",\n      "args": [' + ['/c', 'npx'].concat(args).map((a) => JSON.stringify(a)).join(', ') + ']\n    }\n  }\n}',
       list: 'claude mcp list',
+      remove: 'claude mcp remove --scope user lyricon',
     };
   }
 
@@ -411,7 +415,15 @@
           ]),
           item([h('strong', { text: 'Poprvé to trvá dlouho nebo Claude hlásí chybu lyricon' }), ' → první spuštění stahuje z GitHubu (do minuty). Spusť Claude znovu.']),
           item([h('strong', { text: 'Chyba s gitem (spawn git ENOENT, An unknown git error occurred)' }), ...gitFix]),
-          item([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace), stáhne aktuální verzi.']),
+          h('li', { className: 'ai-help-outdated' }, [
+            para([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → instalace je připnutá na verzi, restart Claude ji neaktualizuje. Claude Code: spusť']),
+            codeBlock('Příkaz pro odebrání lyricon z Claude Code', 'Kopírovat příkaz pro odebrání lyricon z Claude Code', c.remove),
+            para([
+              'a pak znovu příkaz z kroku Přidej lyricon do Claude.',
+              ...(desktop ? [' Claude Desktop: v ', code('claude_desktop_config.json'), ' nahraď celý blok ', code('"lyricon"'), ' tím z nového návodu výše.'] : []),
+              ' Pak Claude úplně ukonči a spusť znovu.',
+            ]),
+          ]),
           desktop ? item([h('strong', { text: 'Už mám jiné nástroje v claude_desktop_config.json' }), ' → jak lyricon přidat k nim: ', outLink('README, kap. Už mám jiné nástroje', README_OTHER_TOOLS), '.']) : null,
           item(['Další potíže: ', outLink('Podrobný návod (README)', README_URL), '.']),
         ]),
@@ -577,7 +589,7 @@
             showError('Prohlížeč Lyriconu nedovolil spojení s tímto počítačem.', 'V Chromu klikni na ikonu vlevo v adresním řádku → Nastavení webu → Místní síť (Local network access) → Povolit. Pak stránku obnov a zkus to znovu.', [retry]);
             break;
           case 'outdated':
-            showError('lyricon-mcp je zastaralý.', 'Claude úplně ukonči a spusť znovu – stáhne aktuální verzi. Když to nepomůže, viz Řešení potíží.');
+            showError(OUTDATED[0], OUTDATED[1]);
             if (again) again.open = true;
             helpBox.open = true;
             break;
@@ -766,7 +778,7 @@
     };
   }
 
-  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, TRUST, PAIRED_KEY };
+  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, OUTDATED, TRUST, PAIRED_KEY };
   LC.aiui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

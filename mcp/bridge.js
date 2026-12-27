@@ -11,7 +11,7 @@ export const PROTOCOL = 1;
 /** Porty, které most zkouší popořadě (CSP aplikace je má napevno, tech 3.2). */
 export const PORTS = [47815, 47816, 47817, 47818, 47819];
 /** Stránky, ze kterých se smí připojit, bez voleb (k tomu http://localhost:* a http://127.0.0.1:*). */
-export const DEFAULT_ORIGINS = ['https://app.lyricon.cz', 'https://lyricon.samius.cz'];
+export const DEFAULT_ORIGINS = ['https://app.lyricon.cz'];
 const HOST = '127.0.0.1';
 
 export const LIMITS = {

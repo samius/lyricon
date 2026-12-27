@@ -1,8 +1,7 @@
 # Nasazení Lyricon (statický web)
 
-Testovací verze: **https://lyricon.samius.cz**, statický nginx z kořene domény (kap. 3). Ostrá verze:
-**https://app.lyricon.cz** na Cloudflare Pages (kap. 5); `lyricon.cz` je samostatná úvodní stránka
-(jiný projekt). Aplikace nemá server,
+Ostrá verze: **https://app.lyricon.cz** na Cloudflare Pages (kap. 5); `lyricon.cz` je samostatná
+úvodní stránka (jiný projekt). Vlastní instalace na statickém nginx: kap. 3. Aplikace nemá server,
 databázi ani sestavení: na web se jen zkopírují soubory. HTTPS je nutné pro service worker
 (offline) a instalaci PWA; bez něj aplikace funguje, jen ne offline.
 
@@ -93,11 +92,13 @@ Návrat ke starší verzi = nasadit její `dist/` (jiný `sw.js` → prohlíže�
 
 ## 3. nginx
 
+Pro vlastní instalaci na vlastní doméně (v příkladu `zpevnik.example.cz`).
+
 ```nginx
 server {
     listen 80;
     listen [::]:80;
-    server_name lyricon.samius.cz;
+    server_name zpevnik.example.cz;
     return 301 https://$host$request_uri;
 }
 
@@ -105,10 +106,10 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;                      # nginx < 1.25.1: "listen 443 ssl http2;"
-    server_name lyricon.samius.cz;
+    server_name zpevnik.example.cz;
 
-    ssl_certificate     /etc/letsencrypt/live/lyricon.samius.cz/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/lyricon.samius.cz/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/zpevnik.example.cz/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/zpevnik.example.cz/privkey.pem;
 
     root  /var/www/lyricon;
     index index.html;
@@ -147,8 +148,8 @@ Poznámky:
   všechny hlavičky v `server` a `location` žádné nepřidávají.
 - Aplikace z jiného podadresáře (např. `/lyricon/`) funguje stejně, jen `location = /lyricon/manifest.webmanifest`.
 - Kontrola po nasazení:
-  `curl -sI https://lyricon.samius.cz/manifest.webmanifest` → `content-type: application/manifest+json`;
-  `curl -sI https://lyricon.samius.cz/sw.js` → `text/javascript` nebo `application/javascript`, `cache-control: no-cache`.
+  `curl -sI https://zpevnik.example.cz/manifest.webmanifest` → `content-type: application/manifest+json`;
+  `curl -sI https://zpevnik.example.cz/sw.js` → `text/javascript` nebo `application/javascript`, `cache-control: no-cache`.
 
 ## 4. Co je ověřené automaticky a co ručně
 
@@ -174,7 +175,7 @@ Poznámky:
 
 **Ručně v prohlížeči** (headless to neumí nebo na atlasu není):
 
-1. https://lyricon.samius.cz se načte bez chyb v konzoli; DevTools → Application: Manifest bez chyb,
+1. https://app.lyricon.cz (nebo vlastní instalace) se načte bez chyb v konzoli; DevTools → Application: Manifest bez chyb,
    Service worker *activated*, Cache Storage jen `lyricon-<verze>`.
 2. Instalace: Chrome/Edge na počítači, Android (Chrome), iPhone (Safari → Přidat na plochu); ikona a název
    „Lyricon“, spuštění z ikony bez adresního řádku otevře poslední píseň.
@@ -192,8 +193,8 @@ Poznámky:
     `lyricon/README.md` → připojení projde (GitHub hlásí práva uživatele, ne tokenu); po úpravě písně
     a Synchronizovat teď musí přijít „Token nemá právo zapisovat.“ s Vyměnit token a nic se neztratí.
     U repa bez README musí hláška přijít už při připojení.
-11. v1.1 GitHub a automatická synchronizace (kontrolní seznam 10.3, A1–A12; na https://lyricon.samius.cz
-    nebo app.lyricon.cz se skutečným GitHubem, vlastním soukromým repem a fine-grained tokenem):
+11. v1.1 GitHub a automatická synchronizace (kontrolní seznam 10.3, A1–A12; na app.lyricon.cz se skutečným GitHubem,
+    vlastním soukromým repem a fine-grained tokenem):
     - **A1** repo a token podle návodu v aplikaci (Only select repositories, Contents: Read and write) –
       návod sedí s tím, co GitHub ukazuje.
     - **A2** Připojit GitHub na webu: písně se odešlou, v repu `lyricon/README.md` a `lyricon/songs/*.lyricon`,
@@ -285,14 +286,14 @@ nejsou potřeba. SSL/TLS režim *Full (strict)*, *Always Use HTTPS* zapnuto.
   `curl -sI https://app.lyricon.cz/manifest.webmanifest` → `content-type: application/manifest+json`;
   `curl -sI https://app.lyricon.cz/sw.js` → `cache-control: no-cache`;
   `curl -sI https://app.lyricon.cz/package.json` → 404. Pak ruční kontrola z kap. 4 na `app.lyricon.cz`.
-- Most lyricon-mcp pouští bez voleb `https://app.lyricon.cz` a `https://lyricon.samius.cz`
+- Most lyricon-mcp pouští bez voleb `https://app.lyricon.cz`
   (`mcp/bridge.js` `DEFAULT_ORIGINS`); `https://lyricon.cz` (úvodní stránka) ne.
 
 ## 6. Přihlášení přes GitHub App (app.lyricon.cz)
 
 Na `https://app.lyricon.cz` se GitHub připojuje tlačítkem **Přihlásit přes GitHub** (GitHub App,
 uživatelské tokeny s vypršením). Vlastní token zůstává jako záloha pod *Pokročilé: vlastní token* a je
-jediná možnost na `file://`, `lyricon.samius.cz` a ve vlastních instalacích bez přihlašovací služby.
+jediná možnost na `file://` a ve vlastních instalacích bez přihlašovací služby.
 
 ### 6.1 Jak to funguje
 

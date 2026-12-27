@@ -42,7 +42,7 @@ otevře rymovac.cz v nové kartě s tím jedním slovem.
 | **ze souboru** | otevři `index.html` dvojklikem nebo přetažením do prohlížeče (`file:///…/lyricon/index.html`) | ne – prohlížeč service worker z `file://` nespustí; aplikace jinak funguje celá |
 | **z podadresáře** | celou složku dej kamkoli na web nebo do jiné složky (`https://example.org/neco/lyricon/`); všechny cesty jsou relativní | ano, je-li to HTTPS |
 | **přes localhost** | ve složce repa (nebo `dist/`) spusť libovolný statický server, např. `python3 -m http.server 8000`, a otevři `http://localhost:8000/` | ano (localhost prohlížeč bere jako zabezpečený) |
-| **web** | https://lyricon.samius.cz (statický nginx, viz [DEPLOY.md](DEPLOY.md)) | ano |
+| **web** | https://app.lyricon.cz (vlastní instalace: [DEPLOY.md](DEPLOY.md)) | ano |
 
 Úložiště prohlížeče je pro každý původ zvlášť: písně z `file://`, z `localhost:8000` a z webu jsou
 tři různé knihovny. Mezi nimi se píseň přenese odkazem nebo souborem (níže).
@@ -123,7 +123,7 @@ proběhne první synchronizace. Lyricon smí jen *Contents* vybraných rep. Při
 obnovuje (až 6 měsíců bez použití); když GitHub obnovu odmítne (přístup zrušený na GitHubu), aplikace
 ukáže „Přihlášení k GitHubu vypršelo.“ a *Přihlásit znovu* naváže na stejné repo. Výměnu kódu za token
 dělá malá služba na stejné adrese (`/auth/github/*`, Pages Function); tokeny jsou jen v `localStorage`
-`lyricon:gh-auth`. Na `file://` a na `lyricon.samius.cz` se přihlášení nenabízí – tam funguje vlastní token.
+`lyricon:gh-auth`. Na `file://` a ve vlastních instalacích bez přihlašovací služby se přihlášení nenabízí – tam funguje vlastní token.
 
 **Vlastní token** (*Pokročilé: vlastní token* → *Připojit tokenem…*, na `file://` rovnou *Připojit GitHub*):
 
@@ -187,7 +187,7 @@ Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečněj�
 
 - Odkaz **není šifrovaný**. Komprese a Base64URL text jen zkrátí. Kdo má odkaz nebo soubor, uvidí
   celou píseň: i nepoužité varianty, srdíčka, kombinace, poznámky a iniciály. Dialog Sdílet to říká.
-- Část za `#` prohlížeč na server neposílá (ani na lyricon.samius.cz), ale odkaz uvidí každá služba,
+- Část za `#` prohlížeč na server neposílá (ani na app.lyricon.cz), ale odkaz uvidí každá služba,
   přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.
 - Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`
   a `ws://127.0.0.1:47815`–`47819` pro most lyricon-mcp); texty odesílá jen do tvého GitHub repa, když ho

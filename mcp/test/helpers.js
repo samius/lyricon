@@ -12,7 +12,7 @@ export const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const TOOLS_TEXT = fs.readFileSync(path.join(DIR, 'tools.json'), 'utf8');
 export const TOOLS = JSON.parse(TOOLS_TEXT).tools;
 export const TOOLS_HASH = hashTools(TOOLS_TEXT);
-export const ORIGIN = 'https://lyricon.samius.cz';
+export const ORIGIN = 'https://app.lyricon.cz';
 
 /** Volný port na 127.0.0.1. @returns {Promise<number>} */
 export function freePort() {
