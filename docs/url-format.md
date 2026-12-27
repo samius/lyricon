@@ -220,6 +220,11 @@ Pravidla:
    Cokoli, co mění význam existujících polí, odkazuje na entity, které starší verze může smazat bez
    úklidu (např. nové vazby na varianty), nebo je povinné, vyžaduje novou verzi `lcN+1` s migrací
    v `src/migrate.js` a testem se starým odkazem.
+7. **Jméno nového pole volit abecedně za všemi dosavadními klíči** téže entity (známými i dříve
+   přidanými volitelnými). Starší aplikace nové pole nezná, takže ho podle bodu 3 řadí za své známé klíče;
+   kanonický tvar (a s ním otisk obsahu pro synchronizaci a sloučení) pak vyjde ve starší i novější
+   aplikaci stejně jen tehdy, když nové pole i v novější aplikaci stojí za všemi ostatními. Proto jsou
+   `st` a `lg` u písně až za `g` a `sy` u varianty za `k` (kap. 2b).
 
 Příklady takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2), štítky `g` (v1.2, kap. 2)
 a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podle rozhodnutí zadání nedělá.
