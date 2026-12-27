@@ -1015,6 +1015,8 @@
   let helpOpen = false;
   /** Tlačítko, které nápovědu otevřelo (Esc a Zavřít na něj vrátí fokus). @type {HTMLElement | null} */
   let helpOpener = null;
+  /** Posunutí panelu před otevřením nápovědy (zavření ho vrátí); nápověda sama začíná nahoře. @type {number | null} */
+  let helpScroll = null;
   /** Rozpracovaná ruční oprava počtu slabik v panelu Řádek. @type {{ vid: string, n: number } | null} */
   let sylEdit = null;
   /** Kurzor podle znaku ve vrstvě, na který se kliklo (řádek bez fokusu, UX přízvuků 7.1). @type {{ el: HTMLTextAreaElement, pos: number } | null} */
@@ -1610,6 +1612,8 @@
    */
   function openHelp(opener = null) {
     if (view() !== 'e') setView('e');
+    const panel = $('panel');
+    if (!helpOpen) helpScroll = panel.scrollTop;
     helpOpen = true;
     helpOpener = opener;
     prefSet(STRESS_TIP_KEY, '1');
@@ -1617,6 +1621,8 @@
     if (isNarrow()) sheetOpen = true;
     paintPanel();
     updateStressTools();
+    // Panel (list) si jinak nechá posunutí Řádku / Písně a nadpis s fokusem i Zavřít jsou mimo obrazovku.
+    panel.scrollTop = 0;
     if (opener) {
       const t = document.getElementById('help-title');
       if (t) t.focus({ preventScroll: true });
@@ -1633,6 +1639,8 @@
     if (isNarrow() && !songPanel && !openCombo && !(s.ui && s.ui.s && U.has(s.r, s.ui.s))) closeSheet();
     paintPanel();
     updateStressTools();
+    const back = helpScroll;
+    helpScroll = null;
     if (!helpOpen && !inHelp && !refocus) announce('Nápověda zavřená.');
     if (refocus || inHelp) {
       const o = helpOpener;
@@ -1641,6 +1649,8 @@
       else if (o && o.dataset.focus && hasFocusKey(o.dataset.focus)) focusKey(o.dataset.focus);
       else if (s.ui && s.ui.s) focusLine(s.ui.s);
     }
+    // Panel, ze kterého nápověda přišla, zpět na jeho posunutí (i po návratu fokusu na ? Nápověda).
+    if (back !== null) $('panel').scrollTop = back;
     return true;
   }
 
