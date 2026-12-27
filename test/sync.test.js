@@ -612,6 +612,52 @@ test('první připojení se slučováním: jen v repu stáhnout, jen místně od
   assert.equal(repo.files.size, 6);
 });
 
+/** Ukázka „Ranní tramvaj“ tak, jak ji skládaly dřívější verze aplikace (src/demo.js do změny ukázky). */
+function legacyDemo(id) {
+  const O = LC.ops;
+  const o = { now: NOW };
+  let s = LC.model.createSong({ id, t: LC.demo.LEGACY.TITLE, now: NOW });
+  const text = ['Ranní tramvaj zvoní v mlze,', 'okna mají dech jak sklo,', 'v kapse lístek, v hlavě píseň,', 'co mi v noci uteklo.', '', 'Refrén:', 'Jedu dál a město zpívá,', 'každá zastávka má svůj hlas.'].join('\n');
+  const first = s.p[0].i;
+  s = O.apply(s, { type: 'insertParts', index: 0, parts: LC.paste.parseText(text) }, o).song;
+  s = O.apply(s, { type: 'deletePart', part: first }, o).song;
+  const [, l2, , l4, r1] = LC.model.lineOrder(s);
+  const B1 = s.r[l2].m;
+  const D1 = s.r[l4].m;
+  const op = (x) => {
+    const res = O.apply(s, x, o);
+    s = res.song;
+    return res.created[0];
+  };
+  const B2 = op({ type: 'addVariant', line: l2, x: 'na skle kreslím prstem kruh,' });
+  const D2 = op({ type: 'addVariant', line: l4, x: 'co si v noci zpíval vzduch.' });
+  const R2 = op({ type: 'addVariant', line: r1, x: 'Jedu dál, i když se stmívá,' });
+  op({ type: 'setHeart', variant: B1, h: true });
+  op({ type: 'setHeart', variant: D2, h: true });
+  op({ type: 'setHeart', variant: R2, h: true });
+  op({ type: 'setVariantNote', variant: B2, n: 'Kruh na skle – možná moc kreslené? Rozhodnu se podle refrénu.' });
+  const K1 = op({ type: 'addCombo', m: { [l2]: B1, [l4]: D1 }, t: 'Rým sklo – uteklo' });
+  op({ type: 'addCombo', m: { [l2]: B2, [l4]: D2 }, t: 'Rým kruh – vzduch' });
+  op({ type: 'setComboHeart', combo: K1, h: true });
+  op({ type: 'setSongNote', n: 'Ukázka: řádky s číslem v okraji mají víc variant. Čipy nad slokou přepnou celou dvojici rýmů naráz.' });
+  return s;
+}
+
+test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená se neodešle, upravená ano', async () => {
+  const old = legacyDemo('gggggggggg');
+  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY.KEY);
+  const repo = new FakeRepo();
+  const d = device(repo);
+  d.put(old);
+  d.put(run(legacyDemo('hhhhhhhhhh'), { type: 'setSongNote', n: 'moje' }).song);
+  d.put(run(legacyDemo('iiiiiiiiii'), { type: 'setHeart', variant: old.r[LC.model.lineOrder(old)[0]].m, h: true }).song);
+  const res = await d.sync.run();
+  ok(res, { uploaded: ['hhhhhhhhhh', 'iiiiiiiiii'] });
+  assert.equal(res.demo, 1);
+  assert.equal(repo.files.has('gggggggggg.lyricon'), false);
+  assert.equal(await d.sync.pending(), 0, 'nedotčená starší ukázka nečeká na odeslání');
+});
+
 test('obnova do prázdného prohlížeče: všechno se stáhne, nic se nesmaže', async () => {
   const repo = new FakeRepo();
   const songs = ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc'].map((id) => song(id));

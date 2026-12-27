@@ -55,6 +55,26 @@
   ];
 
   /**
+   * Starší ukázka „Ranní tramvaj“ z dřívějších verzí: název a otisk obsahu (canon.contentKey) nedotčené
+   * písně. Kdo ji má v knihovně z dřívější verze, té se synchronizace také neodesílá.
+   */
+  const LEGACY = Object.freeze({
+    TITLE: 'Ranní tramvaj (ukázka)',
+    KEY: [
+    '{"n":"Ukázka: řádky s číslem v okraji mají víc variant. Čipy nad slokou přepnou celou dvojici rýmů n',
+    'aráz.","p":[{"i":"4","t":"Sloka 1","r":["5","7","9","b"]},{"i":"d","t":"Refrén","r":["e","g"]}],"r":',
+    '{"5":{"m":"6","v":["6"]},"7":{"m":"8","v":["8","i"]},"9":{"m":"a","v":["a"]},"b":{"m":"c","v":["c","',
+    'j"]},"e":{"m":"f","v":["f","k"]},"g":{"m":"h","v":["h"]}},"a":{"6":{"x":"Ranní tramvaj zvoní v mlze,',
+    '"},"8":{"x":"okna mají dech jak sklo,","h":1},"i":{"x":"na skle kreslím prstem kruh,","n":"Kruh na s',
+    'kle – možná moc kreslené? Rozhodnu se podle refrénu."},"a":{"x":"v kapse lístek, v hlavě píseň,"},"c',
+    '":{"x":"co mi v noci uteklo."},"j":{"x":"co si v noci zpíval vzduch.","h":1},"f":{"x":"Jedu dál a mě',
+    'sto zpívá,"},"k":{"x":"Jedu dál, i když se stmívá,","h":1},"h":{"x":"každá zastávka má svůj hlas."}}',
+    ',"c":[{"i":"l","t":"Rým sklo – uteklo","h":1,"m":{"7":"8","b":"c"}},{"i":"m","t":"Rým kruh – vzduch"',
+    ',"m":{"7":"i","b":"j"}}]}',
+    ].join(''),
+  });
+
+  /**
    * @param {{ now?: number, id?: string }} [opts]
    * @returns {Song}
    */
@@ -109,7 +129,7 @@
     return { ...song, a, c };
   }
 
-  const api = { create, TITLE };
+  const api = { create, TITLE, LEGACY };
   LC.demo = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
