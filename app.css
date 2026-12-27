@@ -1,7 +1,7 @@
 /* lyricon – vzhled podle redesignu (Apple HIG, barvy z loga). Tokeny = DESIGN.md / tokens.css 1:1.
-   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim přijde v kroku 2. */
+   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim „modrá noc“ jen podle systému (bez přepínače). */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* ---------- písmo ---------- */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -107,6 +107,48 @@
 
   /* výška hlavičky včetně safe area (sticky sloupce, scroll-padding) */
   --head: calc(var(--top-h) + var(--safe-t));
+}
+/* ---------- barvy: tmavý režim „modrá noc“ (jen podle systému, přepínač v aplikaci není) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1430;
+    --surface: #161d40;
+    --surface-2: #121936;
+    --surface-raised: #1f2852;
+    --hover: rgba(236, 238, 248, 0.07);
+    --fill: rgba(236, 238, 248, 0.10);
+    --fill-hover: rgba(236, 238, 248, 0.16);
+    --pressed: rgba(236, 238, 248, 0.12);
+    --text: #eceef8;
+    --text-muted: #a6add0;
+    --placeholder: #a6add0;
+    --separator: #2a3466;
+    --border: #6d76a3;
+    --primary: #a3b3ff;
+    --primary-hover: #b8c4ff;
+    --on-primary: #0e1430;
+    --primary-tint: #26306a;
+    --primary-tint-hover: #303b7d;
+    --accent: #e0c070;
+    --accent-fill: #e0c070;
+    --accent-tint: #3a3420;
+    --focus: #e0c070;
+    --danger: #ff8a80;
+    --on-danger: #0e1430;
+    --danger-tint: #3a1f33;
+    --success: #7fd3a0;
+    --success-tint: #173a35;
+    --warning-ink: #f0d68f;
+    --warning-tint: #3a3420;
+    --inverse: #eceef8;
+    --on-inverse: #0e1430;
+    --scrim: rgba(4, 6, 18, 0.6);
+    --bar-bg: rgba(14, 20, 48, 0.82);
+    --bar-solid: #0e1430;
+    --shadow-1: none;
+    --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
 }
 /* Dotyk a úzké okno: cíle ≥ 44 px (DESIGN.md Velikosti komponent). */
 @media (max-width: 759px), (pointer: coarse) {
@@ -271,8 +313,8 @@ button.linklike:hover { background: transparent; }
   box-shadow: var(--shadow-2);
   font: var(--text-subhead);
 }
-.toast button { background: transparent; color: var(--on-inverse); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); font: var(--text-subhead); font-weight: 500; }
-.toast button:hover { background: rgba(255, 255, 255, 0.12); }
+.toast button { background: transparent; color: var(--on-inverse); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-inverse) 45%, transparent); font: var(--text-subhead); font-weight: 500; }
+.toast button:hover { background: color-mix(in srgb, var(--on-inverse) 12%, transparent); }
 .toast-text { flex: 1 1 auto; }
 
 /* ---------- rozložení: počítač ≥ 1100 px = sidebar | obsah | inspektor (HIG split view) ---------- */
@@ -920,11 +962,12 @@ body.marking .layout { padding-bottom: 96px; }
 .variant .vbody { min-width: 0; }
 .variant .vtext { width: 100%; border: 0; border-radius: var(--radius-s); background: transparent; font: var(--text-lyric-s); color: var(--text); padding: var(--space-1) var(--space-2) 0; }
 .variant .vtext:focus { outline-offset: 0; }
-.variant .vfoot { grid-column: 2; display: flex; align-items: center; gap: var(--space-1); min-height: 32px; }
+.variant .vfoot { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1); min-height: 32px; }
 /* Názvy kombinací se zalamují (text je tu to hlavní), ⛓ zarovnaná k prvnímu řádku, ♥ 💬 ✕ zůstávají vpravo. */
-.vtags { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) 0 var(--space-1) var(--space-2); color: var(--text-muted); font: var(--text-caption); }
+.vtags { flex: 1 1 100%; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) 0 var(--space-1) var(--space-2); color: var(--text-muted); font: var(--text-caption); }
 .vtags .chain-icon { flex: none; width: 12px; height: 12px; margin-top: 2px; }
-.vtags-text { min-width: 0; overflow-wrap: anywhere; }
+.vtags-text { min-width: 0; overflow-wrap: break-word; }
+.vtags:empty { display: none; }
 .variant .vfoot button { min-width: 32px; min-height: 32px; padding: 0; background: transparent; color: var(--text-muted); }
 .variant .vfoot button:hover { background: var(--hover); color: var(--text); }
 .variant .vfoot .ico { width: 18px; height: 18px; }
@@ -1022,8 +1065,8 @@ body.marking .layout { padding-bottom: 96px; }
   .part-title { margin-left: 0; }
 }
 /* Čipy v jednom vodorovně posuvném řádku pod názvem části (UX kontrola kroku 3), i na iPadu s dotykem
-   pod 1100 px (UX kontrola redesignu 1, D3); „Vybrat část“ zůstane v řádku s názvem. */
-@media (max-width: 759px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (max-width: 1099px) {
+   pod 1100 px bez ohledu na ukazatel (UX kontrola redesignu 1, D3 a D10); „Vybrat část“ zůstane v řádku s názvem. */
+@media (max-width: 1099px), (pointer: coarse) and (max-height: 500px) {
   .chips { order: 1; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
 }
@@ -1269,4 +1312,13 @@ body.marking .layout { padding-bottom: 96px; }
   .filter-toggle, .filter-cancel, .filter-clear { min-height: 44px; }
   .filter-chip { min-height: 44px; padding: 0 var(--space-5); font: var(--text-subhead); }
   .filter-chips { max-height: 300px; gap: var(--space-3); }
+}
+/* ---------- tmavý režim: komponenty, které se nedají vyjádřit jen tokenem (DESIGN.md, mock.css) ---------- */
+@media (prefers-color-scheme: dark) {
+  /* shadow-1 je v tmavém none: vybraný segment odliší 1px --separator uvnitř */
+  .views button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
+  /* dialog je na --surface-raised, skupiny v něm na --surface: světlejší plocha místo tmavší --surface-2 */
+  .gh-state, .gh-problem.calm, .ai-code pre { background: var(--surface); }
+  .gh-state button { background: var(--fill); }
+  .gh-state button:hover { background: var(--fill-hover); }
 }
