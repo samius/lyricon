@@ -438,8 +438,9 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
   ID se nemění při přejmenování ani úpravách; každá kopie má nové ID a v `o` původní. Písně se párují
   **jen přes `id` / `o`, nikdy přes název** (název je nejvýš doplňkový znak shody obsahu) – nástroje MCP
   berou ID písně. Podrobně [docs/url-format.md](docs/url-format.md), kap. 2.
-- Ikony: zdroje `icons/icon.svg` a `icons/maskable.svg`, PNG vyrobí `npm run icons` (headless Chromium)
-  a commitnou se.
+- Logo, ikony, favicon a og:image: hotové exporty v repu (`icons/`, `favicon.ico`, `og-image.png`, obrázky
+  v `landing/`). Vyrábí je `npm run icons -- <složka s originály loga>` (`tools/icons.js`, headless Chromium,
+  bez další závislosti) a commitnou se. Originály loga v repu nejsou.
 - `npm run dist` → `dist/` (jen soubory pro web, viz [DEPLOY.md](DEPLOY.md)); `dist/` do gitu nepatří.
   Výstupní složku dist celou maže, cizí neprázdnou složku (bez značky `.lyricon-dist`) odmítne.
 
@@ -448,7 +449,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | Soubor | Obsah |
 |---|---|
 | `index.html`, `app.css` | stránka (CSP v `<meta>`, klasické skripty v pevném pořadí), vzhled |
-| `manifest.webmanifest`, `icons/` | PWA: název, barvy, ikony (SVG, PNG 192/512, maskovatelná 512, apple-touch-icon) |
+| `manifest.webmanifest`, `icons/`, `favicon.ico`, `og-image.png` | PWA: název, barvy, ikony (PNG 192/512, maskovatelné 192/512, apple-touch-icon), logo v hlavičce (`icons/brand/`), favicon, náhled pro sdílení |
 | `sw.js` | service worker: cache-first statických souborů, verze z obsahu, stará cache se smaže |
 | `config.js` | Client ID a slug GitHub App a adresy, kde se nabízí přihlášení (jediné místo; vlastní instalace ho přepíše, DEPLOY.md kap. 6.4) |
 | `functions/`, `server/` | přihlašovací služba pro Cloudflare Pages Functions (`/auth/github/*`): `server/github-auth.mjs` = logika (callback, výměna a obnova tokenu), `functions/auth/github/[[path]].js` = vstup Pages |
@@ -480,7 +481,7 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/demo.js` | ukázková píseň (vlastní fiktivní text) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
+| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`, `smoke-design.js`, `smoke-brand.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`) |
 | `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
 | `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |

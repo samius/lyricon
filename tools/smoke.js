@@ -496,7 +496,7 @@ async function main() {
     await a.fill('#title', evil);
     const evilUrl = await flushedUrl(a);
     const { page: g } = await open(ctxF, evilUrl);
-    check('HTML z odkazu se zobrazí jako text', (await g.inputValue('#title')) === evil && (await g.$('img')) === null, `${await g.inputValue('#title')} ${await g.evaluate('document.querySelectorAll("img").length')}`);
+    check('HTML z odkazu se zobrazí jako text', (await g.inputValue('#title')) === evil && (await g.$('img:not(.brand img)')) === null, `${await g.inputValue('#title')} ${await g.evaluate('document.querySelectorAll("img:not(.brand img)").length')}`);
     await ctxF.close();
     await ctxA.close();
 
@@ -1991,13 +1991,13 @@ async function main() {
       await m.fill('.import-link', 'https://example.org/#lc2.z.H4sIAAAA');
       await m.click('.import-dialog button:has-text("Otevřít")');
       await waitFor(m, `/novější verze/.test(document.querySelector('.import-error').textContent)`);
-      check('Vložit odkaz z novější verze: „Tenhle odkaz je z novější verze lyricon. Aktualizuj aplikaci…“', (await m.textContent('.import-error')) === 'Tenhle odkaz je z novější verze lyricon. Aktualizuj aplikaci a zkus to znovu.');
+      check('Vložit odkaz z novější verze: „Tenhle odkaz je z novější verze Lyricon. Aktualizuj aplikaci…“', (await m.textContent('.import-error')) === 'Tenhle odkaz je z novější verze Lyricon. Aktualizuj aplikaci a zkus to znovu.');
       const junk = path.join(tmp, 'nakup.lyricon');
       fs.writeFileSync(junk, 'mléko, rohlíky');
       await m.setInputFiles('.import-file', junk);
       await waitFor(m, `/soubor s písní Lyricon/.test(document.querySelector('.import-error').textContent)`);
-      check('špatný soubor: „Tohle není záloha ani soubor s písní lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.“ (UX v1.1 7.3)',
-        (await m.textContent('.import-error')) === 'Tohle není záloha ani soubor s písní lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.', await m.textContent('.import-error'));
+      check('špatný soubor: „Tohle není záloha ani soubor s písní Lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.“ (UX v1.1 7.3)',
+        (await m.textContent('.import-error')) === 'Tohle není záloha ani soubor s písní Lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.', await m.textContent('.import-error'));
       await shot(m, 'd28-vlozit-spatny-soubor');
       // Hluboce vnořený JSON (RangeError při zpracování): text pro soubor, ne pro odkaz.
       const deep = path.join(tmp, 'hluboky.lyricon');
@@ -2543,8 +2543,8 @@ async function main() {
         await c.keyboard.press('Alt+u');
         await c.setInputFiles('.storage-dialog .restore-file', junkPath);
         await c.waitForSelector('.storage-dialog .restore-error:not(.hidden)');
-        check('cizí soubor v Obnovit ze zálohy: „Tohle není záloha ani soubor s písní lyricon. Vyber soubor…“, dialog zůstane',
-          (await c.textContent('.restore-error')) === 'Tohle není záloha ani soubor s písní lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' &&
+        check('cizí soubor v Obnovit ze zálohy: „Tohle není záloha ani soubor s písní Lyricon. Vyber soubor…“, dialog zůstane',
+          (await c.textContent('.restore-error')) === 'Tohle není záloha ani soubor s písní Lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' &&
           (await c.isVisible('dialog.storage-dialog[open]')), await c.textContent('.restore-error'));
         await shot(c, 'z05-cizi-soubor');
         // Soubor puštěný mimo otevřený dialog: prohlížeč ho nesmí otevřít sám (preventDefault), Vložit se neotevře.
