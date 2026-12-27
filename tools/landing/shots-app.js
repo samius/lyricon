@@ -8,7 +8,7 @@
 //   psani-telefon-*.webp  600×846   Psaní na telefonu (390×780, 2×), horní část
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
-//   uloziste-*.webp       760×780   dialog Úložiště a záloha s rozbaleným „Co Lyricon na GitHubu smí?“
+//   uloziste-*.webp       760×780   dialog Úložiště a záloha (sbalené „Co Lyricon na GitHubu smí?“)
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -103,7 +103,6 @@ async function waitFor(p, expr, ms = 5000) {
         await waitFor(p, `!document.querySelector('dialog[open]')`);
         await p.keyboard.press('Alt+u');
         await waitFor(p, `!!document.querySelector('dialog[open] summary')`);
-        await p.locator('dialog[open] summary').first().click();
         await p.waitForTimeout(400);
         await blur();
         await save(await p.locator('dialog[open]').screenshot(), 760, 780, 'uloziste' + sfx);
