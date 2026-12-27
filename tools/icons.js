@@ -11,13 +11,15 @@
 //   icons/maskable-192.png, -512.png  navy přes celé plátno, motiv 60 % (celý v bezpečném kruhu 80 %)
 //   icons/apple-touch-icon.png        180, bez průhlednosti a zaoblení (iOS zaoblí sám), motiv 68 %
 //   favicon.ico (16 + 32)             navy čtverec 22 %, motiv 84 %; i do landing/
-//   og-image.png                      1200×630 pro aplikaci i landing (landing/og-image.png)
+//   og-image.png                      1200×630 pro aplikaci i landing (landing/og-image.png), s paletou
+//                                     přes tools/png-palette.js (z ~290 kB na ~100 kB bez viditelné změny)
 //   landing/logo-svisle.webp + .png   svislé logo s podtitulem, šířka 560 px (zobrazeno 280 px)
 //   landing/apple-touch-icon.png      kopie ikony pro úvodní stránku
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { toPalette } = require('./png-palette.js');
 
 const root = path.join(__dirname, '..');
 const NAVY = '#141b3d';
@@ -163,9 +165,9 @@ async function main() {
     const fav = ico([await icon(16, 0.84, 22), await icon(32, 0.84, 22)]);
     write('favicon.ico', fav);
     write('landing/favicon.ico', fav);
-    const og = await shot(1200, 630, `<div class="bg" style="flex-direction:column;gap:40px">
+    const og = toPalette(await shot(1200, 630, `<div class="bg" style="flex-direction:column;gap:40px">
       <img src="${crop.h}" style="width:640px;height:auto">
-      <p style="margin:0;font:400 36px/48px system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','DejaVu Sans',sans-serif;color:#c9cfeb">${OG_TEXT}</p></div>`);
+      <p style="margin:0;font:400 36px/48px system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','DejaVu Sans',sans-serif;color:#c9cfeb">${OG_TEXT}</p></div>`));
     write('og-image.png', og);
     write('landing/og-image.png', og);
     const v = await logo(crop.v, { w: 560 });
