@@ -122,6 +122,16 @@ test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejm
   assert.equal(offline.ok, false);
   assert.match(offline.problems[0], /GitHub nejde zavolat \(fetch failed\)/);
 
+  // Časový limit: fetch dostane signal a jeho přerušení skončí stejně jako výpadek sítě.
+  const slow = await checkApp(cfg, {
+    fetch: async (_url, init) => {
+      assert.ok(init && init.signal instanceof AbortSignal, 'fetch má časový limit');
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    },
+  });
+  assert.equal(slow.ok, false);
+  assert.match(slow.problems[0], /GitHub nejde zavolat \(The operation was aborted due to timeout\)/);
+
   asked.length = 0;
   assert.equal((await checkApp({ appSlug: 'Spatny Slug' }, { fetch: page(200, '') })).ok, false);
   assert.deepEqual(asked, [], 'neplatný slug se ani nezkouší');

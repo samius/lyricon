@@ -44,7 +44,8 @@ async function checkApp(github, deps = {}) {
   if (!SLUG_RE.test(slug)) return { ok: false, url, problems: [`appSlug „${slug}“ v config.js není platný slug (malá písmena, číslice, pomlčky)`] };
   let res;
   try {
-    res = await doFetch(url, { redirect: 'manual', cache: 'no-store' });
+    // Bez odpovědi do 15 s fetch skončí chybou (TimeoutError) a spadne do „GitHub nejde zavolat“.
+    res = await doFetch(url, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   } catch (e) {
     return { ok: false, url, problems: [`GitHub nejde zavolat (${e instanceof Error ? e.message : String(e)}) – zkus to znovu, až bude síť`] };
   }
