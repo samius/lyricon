@@ -187,6 +187,24 @@ test('cleanPos: kurzor z rozloženého (NFD) pole do uloženého NFC textu – E
   assert.notEqual(prevNfd.length, 3);
   assert.equal(U.cleanPos(prevNfd, Infinity), 3);
   assert.equal(joined.slice(U.cleanPos(prevNfd, Infinity)), 'b');
+  assert.equal(U.joinPos(prevNfd, 'b'), 3);
+});
+
+test('joinPos: kurzor po spojení řádků, i když se znak na hranici složí (kombinující znak na začátku dalšího)', () => {
+  const U = LC.util;
+  const two = fromText('Kave\nxy', 'Z');
+  const p0 = two.song.r[two.lines[0]].m;
+  const n0 = two.song.r[two.lines[1]].m;
+  // Další řádek začíná samotnou čárkou (U+0301): po spojení vznikne „é“ z posledního písmena předchozího.
+  const s = { ...two.song, a: { ...two.song.a, [n0]: { ...two.song.a[n0], x: '\u0301 domů' } } };
+  const joined = run(s, { type: 'joinLine', line: two.lines[1] }).song.a[p0].x;
+  assert.equal(joined, 'Kavé domů');
+  const at = U.joinPos(s.a[p0].x, s.a[n0].x);
+  assert.equal(at, 4);
+  assert.equal(joined.slice(0, at), 'Kavé');
+  assert.equal(U.joinPos('', 'abc'), 0);
+  assert.equal(U.joinPos('ab', ''), 2);
+  assert.equal(U.joinPos('Kůň'.normalize('NFD'), 'b'), 3);
 });
 
 test('toggleStress: akord posunutý za limit délky řádku → limit (akordy se nezahodí validací)', () => {

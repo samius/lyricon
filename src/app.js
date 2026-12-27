@@ -3137,7 +3137,7 @@
         const prev = part.r[idx - 1];
         const prevLen = M.mainText(s, prev).length;
         // Spojený text projde cleanLine (NFC), konec předchozího řádku je v něm na pozici po vyčištění.
-        const joinedLen = U.cleanPos(M.mainText(s, prev), Infinity);
+        const joinedLen = U.joinPos(M.mainText(s, prev), M.mainText(s, lid));
         e.preventDefault();
         if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
           // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
