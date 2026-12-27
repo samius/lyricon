@@ -132,13 +132,18 @@ test('landing: titulek, og meta, odkazy jen na soubory v landing/ (nasazuje se s
   assert.equal(meta(land, 'og:image'), 'https://lyricon.cz/' + OG_IMAGE);
   assert.equal(meta(land, 'twitter:card'), 'summary_large_image');
   assert.equal(meta(land, 'theme-color'), '#141b3d');
-  const refs = [...land.matchAll(/\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]).filter((r) => !/^https:\/\/app\.lyricon\.cz\/$/.test(r));
+  // Odkazy <a> smějí ven jen na aplikaci a zdrojový kód; vše ostatní (obrázky, ikony) jsou soubory v landing/.
+  const links = [...land.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  for (const l of links) assert.match(l, /^https:\/\/(app\.lyricon\.cz\/$|github\.com\/samius\/lyricon(\/|$))/, 'odkaz ' + l);
+  const refs = [...land.matchAll(/<(?!a\s)[^>]*\s(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 4);
   for (const r of refs) assert.ok(fs.statSync(path.join(root, 'landing', r)).isFile(), 'landing odkazuje na ' + r);
   for (const f of [OG_IMAGE]) assert.ok(fs.existsSync(path.join(root, 'landing', f)), f);
   const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(land)?.[1] || '';
   assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
-  assert.doesNotMatch(land, /https?:\/\/(?!app\.lyricon\.cz\/|lyricon\.cz\/)/, 'žádný cizí web (písma z CDN apod.)');
+  const noLinks = land.replace(/<a\s[^>]*>/g, '');
+  assert.doesNotMatch(noLinks, /https?:\/\/(?!app\.lyricon\.cz\/|lyricon\.cz\/)/, 'žádný cizí web mimo odkazy (písma z CDN apod.)');
+  assert.doesNotMatch(land, /<script\b/i, 'úvodní stránka je bez JavaScriptu');
 });
 
 test('pwa.js registruje ./sw.js a přidá ./manifest.webmanifest, které jsou v seznamu pro web', () => {

@@ -13,7 +13,7 @@
 //   favicon.ico (16 + 32)             navy čtverec 22 %, motiv 84 %; i do landing/
 //   og-image.png                      1200×630 pro aplikaci i landing (landing/og-image.png), s paletou
 //                                     přes tools/png-palette.js (z ~290 kB na ~100 kB bez viditelné změny)
-//   landing/logo-svisle.webp + .png   svislé logo s podtitulem, šířka 560 px (zobrazeno 280 px)
+//   landing/img/logo-svisle-400.webp + .png  svislé logo s podtitulem, šířka 400 px (zobrazeno 200–240 px)
 //   landing/apple-touch-icon.png      kopie ikony pro úvodní stránku
 'use strict';
 const fs = require('node:fs');
@@ -170,9 +170,9 @@ async function main() {
       <p style="margin:0;font:400 36px/48px system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans','DejaVu Sans',sans-serif;color:#c9cfeb">${OG_TEXT}</p></div>`));
     write('og-image.png', og);
     write('landing/og-image.png', og);
-    const v = await logo(crop.v, { w: 560 });
-    write('landing/logo-svisle.png', v);
-    write('landing/logo-svisle.webp', await webp(v, 0.8));
+    const v = await logo(crop.v, { w: 400 });
+    write('landing/img/logo-svisle-400.png', v);
+    write('landing/img/logo-svisle-400.webp', await webp(v, 0.8));
   } finally {
     await browser.close();
   }
