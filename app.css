@@ -98,7 +98,6 @@
   --inverse: #141b3d;
   --on-inverse: #ffffff;
   --scrim: rgba(20, 27, 61, 0.32);
-  --bar-bg: rgba(255, 255, 255, 0.82);
   --bar-solid: #ffffff;
 
   --shadow-1: 0 1px 2px rgba(20, 27, 61, 0.10), 0 1px 3px rgba(20, 27, 61, 0.06);
@@ -143,7 +142,6 @@
     --inverse: #eceef8;
     --on-inverse: #0e1430;
     --scrim: rgba(4, 6, 18, 0.6);
-    --bar-bg: rgba(14, 20, 48, 0.82);
     --bar-solid: #0e1430;
     --shadow-1: none;
     --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
@@ -219,9 +217,6 @@ button.linklike:hover { background: transparent; }
   padding: var(--safe-t) calc(var(--space-5) + var(--safe-r)) 0 calc(var(--space-4) + var(--safe-l));
   background: var(--bar-solid);
   border-bottom: 1px solid var(--separator);
-}
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .top { background: var(--bar-bg); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
 }
 /* Štítek značky: navy, rádius m, 32 px, vodorovné logo 20 px výšky (export 2×, tools/icons.js). Není tlačítko ani odkaz. */
 .brand {
@@ -467,9 +462,6 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
     padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
     background: var(--bar-solid);
     border-top: 1px solid var(--separator);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .bottom-bar { background: var(--bar-bg); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
   }
   .bottom-bar button {
     flex: 1;
