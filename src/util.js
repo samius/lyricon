@@ -156,8 +156,32 @@
     return d.getDate() + '. ' + (d.getMonth() + 1) + '.';
   }
 
+  /**
+   * Souběh načítání: z několika rychle po sobě spuštěných volání se uplatní jen výsledek posledního
+   * (čítač generací). Starší volání, které doběhne později, výsledek zahodí (`apply` se nezavolá) a počká
+   * na nejnovější, takže `await` po něm vidí aktuální stav.
+   * @template T
+   * @param {() => Promise<T>} load @param {(v: T) => void} apply
+   * @returns {() => Promise<void>}
+   */
+  function latestOnly(load, apply) {
+    let gen = 0;
+    /** @type {Promise<void>} */
+    let last = Promise.resolve();
+    return function run() {
+      const my = ++gen;
+      const p = (async () => {
+        const v = await load();
+        if (my === gen) apply(v);
+        else await last;
+      })();
+      last = p;
+      return p;
+    };
+  }
+
   const api = {
-    FORMAT_VERSION, LONG_URL, LIMITS, LcError, has, isObj,
+    latestOnly, FORMAT_VERSION, LONG_URL, LIMITS, LcError, has, isObj,
     ID_RE, SONG_ID_RE, newSongId, MAX_NX, CTRL_LINE, CTRL_NOTE,
     idFromNumber, idToNumber, randomSongId, cleanLine, cleanNote, cleanSign, isSign, cutChars, shortDate,
   };

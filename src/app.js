@@ -1811,11 +1811,14 @@
     ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
   }
 
-  async function refreshLibrary() {
-    const lib = await store.library();
+  /**
+   * Přehled knihovny z úložiště. Víc volání rychle po sobě (synchronizace, uložení, filtr) může doběhnout
+   * v opačném pořadí: uplatní se jen nejnovější, starší výsledek se zahodí.
+   */
+  const refreshLibrary = LC.util.latestOnly(() => store.library(), (lib) => {
     library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) }));
     renderLibrary();
-  }
+  });
 
   /** Po uložení otevřené písně: přehled knihovny z paměti (bez dekódování). */
   function noteSaved() {
