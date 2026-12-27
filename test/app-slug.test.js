@@ -1,0 +1,112 @@
+'use strict';
+// Slug a název GitHub App (DEPLOY.md kap. 6.2): appSlug a appName v config.js k sobě patří a nikde jinde
+// v repu nejsou natvrdo – po přejmenování App stačí změnit config.js (a tabulku v DEPLOY.md, kterou test
+// porovnává). Skutečný GitHub kontroluje jen ručně `npm run check:app` (síť), tady falešný fetch.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { slugFromName, SLUG_RE, appUrl, checkApp } = require('../tools/check-app.js');
+
+const root = path.join(__dirname, '..');
+const { github } = require('../config.js');
+/** Falešný slug testů (test/auth.test.js, test/login-ui.test.js) – smí být jen v test/. */
+const FAKE_SLUG = 'lyricon-test';
+
+/** Textové soubory repa (relativní cesty s „/“), bez závislostí, výstupů a gitu. */
+function repoFiles() {
+  const skip = new Set(['node_modules', '.git', 'dist', 'smoke-out', 'git']);
+  const out = [];
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const p = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) {
+        if (!skip.has(e.name)) walk(p);
+      } else if (e.isFile() && /\.(m?js|json|html|css|md|webmanifest|ya?ml|txt|toml)$|^_headers$|^_routes\.json$/.test(e.name)) {
+        if (!/package-lock\.json$/.test(p)) out.push(p);
+      }
+    }
+  };
+  walk('');
+  return out;
+}
+
+test('config.js: appSlug je platný slug a odpovídá názvu appName (jak ho odvodí GitHub)', () => {
+  assert.ok(github, 'config.js má přihlášení přes GitHub');
+  assert.match(github.appSlug, SLUG_RE);
+  assert.equal(slugFromName(github.appName), github.appSlug, 'po přejmenování App uprav appSlug i appName v config.js (DEPLOY.md kap. 6.2)');
+});
+
+test('slugFromName jako GitHub (ověřeno na skutečných App)', () => {
+  assert.equal(slugFromName('Lyricon (lyricon.cz)'), 'lyricon-lyricon-cz');
+  assert.equal(slugFromName('Azure Pipelines'), 'azure-pipelines');
+  assert.equal(slugFromName('pre-commit ci'), 'pre-commit-ci');
+  assert.equal(slugFromName('SonarQubeCloud'), 'sonarqubecloud');
+  assert.equal(slugFromName('  Písně -- Žluťoučký kůň! '), 'pisne-zlutoucky-kun');
+  assert.ok(!SLUG_RE.test('Velka-Pismena') && !SLUG_RE.test('-a') && !SLUG_RE.test('a--b') && SLUG_RE.test('a-1'));
+});
+
+test('odkazy na App v repu: jen slug z config.js nebo zástupný symbol, ve kódu nikde natvrdo', () => {
+  const files = repoFiles();
+  assert.ok(files.includes('DEPLOY.md') && files.includes('src/auth.js'), 'prohledává repo');
+  const problems = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(root, f), 'utf8');
+    text.split('\n').forEach((line, i) => {
+      // github.com/apps/<slug>, github.com/settings/apps/<slug>: zástupné <slug>, ${…}, ' + … projdou.
+      for (const m of line.matchAll(/github\.com\/(?:settings\/)?apps\/([a-z0-9][a-z0-9-]*)/g)) {
+        if (m[1] !== github.appSlug && !(m[1] === FAKE_SLUG && f.startsWith('test/'))) {
+          problems.push(`${f}:${i + 1}: odkaz na App se slugem „${m[1]}“ (config.js má „${github.appSlug}“)`);
+        }
+      }
+      // Kód, styly, HTML a JSON berou slug i název jen z config.js (LC.config.github).
+      if (f !== 'config.js' && !f.endsWith('.md') && f !== 'test/app-slug.test.js') {
+        for (const v of [github.appSlug, github.appName]) if (line.includes(v)) problems.push(`${f}:${i + 1}: natvrdo „${v}“ – ber hodnotu z config.js`);
+      }
+    });
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('DEPLOY.md: tabulka GitHub App a ruční kontrola B7 mají slug a název z config.js', () => {
+  const deploy = fs.readFileSync(path.join(root, 'DEPLOY.md'), 'utf8');
+  assert.ok(deploy.includes(`| Název | **${github.appName}**`), 'řádek Název v tabulce kap. 6.2 = appName');
+  assert.ok(deploy.includes(`| Slug | **\`${github.appSlug}\`**`), 'řádek Slug v tabulce kap. 6.2 = appSlug');
+  const b7 = deploy.split('\n').filter((l) => l.includes('Authorized GitHub Apps'));
+  assert.ok(b7.length > 0);
+  for (const l of b7) assert.ok(l.includes(`→ ${github.appName} →`), 'B7 jmenuje App podle appName: ' + l);
+  assert.match(deploy, /npm run check:app/);
+});
+
+test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejmenovaná App, jiný název = oprav appName', async () => {
+  const cfg = { appSlug: 'lyricon-test', appName: 'Lyricon Test & spol.' };
+  /** @type {string[]} */
+  const asked = [];
+  const page = (status, title) => async (url) => {
+    asked.push(String(url));
+    return new Response(title === undefined ? 'Not Found' : `<html><head><title>${title}</title></head></html>`, { status });
+  };
+  assert.deepEqual(await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Test &amp; spol. · GitHub') }), { ok: true, url: appUrl('lyricon-test'), problems: [] });
+  assert.deepEqual(asked, ['https://github.com/apps/lyricon-test']);
+
+  const gone = await checkApp(cfg, { fetch: page(404) });
+  assert.equal(gone.ok, false);
+  assert.match(gone.problems[0], /slug GitHub App „lyricon-test“ neexistuje – App byla přejmenována\? oprav appSlug v config\.js/);
+  assert.match((await checkApp(cfg, { fetch: page(301) })).problems[0], /neexistuje \(HTTP 301\)/);
+
+  const renamed = await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Nový · GitHub') });
+  assert.equal(renamed.ok, false);
+  assert.match(renamed.problems[0], /název App „Lyricon Nový“.*oprav appName/);
+
+  const offline = await checkApp(cfg, {
+    fetch: async () => {
+      throw new TypeError('fetch failed');
+    },
+  });
+  assert.equal(offline.ok, false);
+  assert.match(offline.problems[0], /GitHub nejde zavolat \(fetch failed\)/);
+
+  asked.length = 0;
+  assert.equal((await checkApp({ appSlug: 'Spatny Slug' }, { fetch: page(200, '') })).ok, false);
+  assert.deepEqual(asked, [], 'neplatný slug se ani nezkouší');
+});
