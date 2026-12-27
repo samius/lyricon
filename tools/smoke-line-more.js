@@ -2,7 +2,8 @@
 // Telefon 390×844 a 320 px (dotyk), počítač 1440×900, světlý i tmavý režim: počet .more 0/1, místo 44 px
 // drží každý řádek (výběr nezúží text ani neposune ⛓N), přesun ⋯ klepnutím i šipkou, Tab → ⋯ → Enter → Esc,
 // Tab z ⋯ na číslo dalšího řádku, fokus z mizejícího ⋯ nepadá na body, smazání řádku, počítač bez ⋯,
-// strom přístupnosti (jedno „Možnosti řádku“), kontrast ikony v tmavém režimu, překreslení 360 řádků.
+// strom přístupnosti (jedno „Možnosti řádku“), kontrast ikony v tmavém režimu, překreslení 360 řádků,
+// fokus z ⋯ při smazání řádku zvenku i Ctrl+Z, změna media query (700 ↔ 1000 px bez dotyku).
 // Jen sekce 26: SMOKE_ONLY=26.
 'use strict';
 
@@ -144,7 +145,8 @@ module.exports = async function smokeLineMore(t) {
     if (dlg) await dlg.click();
     await waitFor(p, `!document.querySelector('${sel(ls[12])}')`);
     const m7 = [await moreCount(p), await moreIn(p), await p.evaluate('lyriconDebug.song().ui.s')];
-    await p.focus(`${sel(m7[1])} .more`);
+    // Bez fokusu v editoru (fokus na textu jiného řádku by ho vybral).
+    await p.evaluate('document.activeElement.blur()');
     await p.evaluate(`lyriconDebug.act({ type: 'deleteLine', line: ${JSON.stringify(m7[1])} })`);
     const m7b = await moreCount(p);
     // 1. žádný vybraný řádek (vybraný smazán): žádné ⋯, každý řádek drží místo 44 px.
@@ -155,6 +157,29 @@ module.exports = async function smokeLineMore(t) {
       n1.ui === null && n1.sel === 0 && n1.more === 0 && n1.spaces === n1.rows, JSON.stringify(n1));
     check(`26: ${scheme} 390 px: smazání vybraného řádku – ⋯ jen u nově vybraného řádku nebo nikde, bez chyb konzole`,
       m7[0] === 1 && m7[1] === m7[2] && m7b <= 1 && errors.length === 0, JSON.stringify({ m7, m7b, errors }));
+    // Smazání vybraného řádku zvenku (AI/synchronizace) s fokusem na ⋯: fokus na text řádku na stejné pozici, ne na body.
+    const ls7 = await p.evaluate('LC.model.lineOrder(lyriconDebug.song())');
+    await p.evaluate(`document.querySelector('${sel(ls7[10])} .text').focus()`);
+    await p.focus(`${sel(ls7[10])} .more`);
+    await p.evaluate(`lyriconDebug.act({ type: 'deleteLine', line: ${JSON.stringify(ls7[10])} })`);
+    const a7 = await active(p);
+    check(`26: ${scheme} 390 px: smazání vybraného řádku zvenku s fokusem na ⋯ – fokus na textu řádku na stejné pozici, ne na body`,
+      a7.tag === 'TEXTAREA' && a7.line === ls7[11] && (await moreIn(p)) === ls7[11], JSON.stringify(a7));
+    // Ctrl+Z vrací vložení vybraného řádku s fokusem na ⋯: Enter na konci řádku, text, Tab na ⋯, 2× Ctrl+Z.
+    const lsZ = await p.evaluate('LC.model.lineOrder(lyriconDebug.song())');
+    await p.evaluate(`document.querySelector('${sel(lsZ[5])} .text').focus()`);
+    await p.keyboard.press('End');
+    await p.keyboard.press('Enter');
+    await p.keyboard.type('nový');
+    const zNew = (await active(p)).line;
+    await p.keyboard.press('Tab');
+    const z0 = await active(p);
+    await p.keyboard.press('Control+z');
+    await p.keyboard.press('Control+z');
+    await waitFor(p, `!document.querySelector('${sel(zNew)}')`);
+    const z1 = await active(p);
+    check(`26: ${scheme} 390 px: 2× Ctrl+Z vrátí vložení vybraného řádku s fokusem na ⋯ – fokus na textu řádku, ne na body`,
+      /\bmore\b/.test(z0.cls) && z0.line === zNew && zNew !== lsZ[5] && z1.tag === 'TEXTAREA' && !!z1.line && z1.line !== zNew, JSON.stringify({ zNew, z0, z1 }));
     // 11. plné překreslení 360 řádků vytvoří nejvýš jedno ⋯.
     const big = await setup(p, 360);
     await p.evaluate(`document.querySelector('${sel(big[2])} .text').scrollIntoView({ block: 'center' })`);
@@ -181,6 +206,26 @@ module.exports = async function smokeLineMore(t) {
       n0 === 0 && n1 === 0 && n2 === 0 && panel1[0] === ls[2] && panel1[1] >= 1 && panel2[0] === ls[6] && panel2[1] >= 1 && panel2[2] === '0px',
       JSON.stringify({ n0, n1, n2, panel1, panel2 }));
     check('26: počítač: bez chyb konzole', errors.length === 0, errors.join(' | '));
+    await c.close();
+  }
+
+  // 12. změna media query s fokusem na ⋯: bez dotyku 700 px (⋯ je) → 1000 px (⋯ není, fokus na textu) → 700 px.
+  {
+    const c = await browser.newContext({ viewport: { width: 700, height: 900 } });
+    const { page: p, errors } = await open(c, fileUrl);
+    const ls = await setup(p, 10);
+    await p.click(`${sel(ls[3])} .text`);
+    await p.keyboard.press('Tab');
+    const q0 = [await moreCount(p), await active(p)];
+    await p.setViewportSize({ width: 1000, height: 900 });
+    await waitFor(p, `document.querySelectorAll('.line .more').length === 0`);
+    const q1 = [await moreCount(p), await active(p)];
+    await p.setViewportSize({ width: 700, height: 900 });
+    await waitFor(p, `document.querySelectorAll('.line .more').length === 1`);
+    const q2 = [await moreCount(p), await moreIn(p)];
+    check('26: bez dotyku 700 → 1000 → 700 px s fokusem na ⋯: ⋯ zmizí a fokus přejde na text řádku, pak se ⋯ vrátí',
+      q0[0] === 1 && /\bmore\b/.test(q0[1].cls) && q0[1].line === ls[3] && q1[0] === 0 && q1[1].tag === 'TEXTAREA' && q1[1].line === ls[3] &&
+      q2[0] === 1 && q2[1] === ls[3] && errors.length === 0, JSON.stringify({ q0, q1, q2, errors }));
     await c.close();
   }
 };

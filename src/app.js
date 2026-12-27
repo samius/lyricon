@@ -63,6 +63,9 @@
   let dirty = false;
   /** Probíhá překreslení: focusout z odstraněných prvků se ignoruje. */
   let rendering = false;
+  /** ⋯ ztratilo fokus bez nového cíle (prohlížeč ho schoval): co obnovit při změně LINE_MORE. */
+  /** @type {{ f: { key: string, start: number | null, end: number | null, pos: number }, t: number } | null} */
+  let moreLost = null;
   /** Nová varianta z Ctrl+Enter / tlačítka; nezměněná nebo prázdná se po odchodu smaže (UX 4.2). */
   /** @type {{ vid: string, x: string, after: Song } | null} */
   let fresh = null;
@@ -783,6 +786,12 @@
     return h('button', {
       type: 'button', className: 'more icon', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', dataset: { focus: 'more:' + lid },
       onclick: () => openLinePanel(lid),
+      // Prohlížeč může ⋯ schovat (změna media query) a fokus shodit na body dřív, než přijde událost change.
+      onblur: (/** @type {FocusEvent} */ e) => {
+        if (e.relatedTarget) return;
+        const f = rememberFocusOf(/** @type {HTMLElement} */ (e.target));
+        moreLost = f && { f, t: performance.now() };
+      },
     }, [LC.dom.icon('more')]);
   }
 
@@ -2316,18 +2325,39 @@
   }
 
   function rememberFocus() {
-    const el = /** @type {HTMLInputElement | null} */ (document.activeElement);
-    if (!el || !el.dataset || !el.dataset.focus) return null;
-    return { key: el.dataset.focus, start: el.selectionStart, end: el.selectionEnd };
+    return rememberFocusOf(/** @type {HTMLElement | null} */ (document.activeElement));
   }
 
-  /** @param {{ key: string, start: number | null, end: number | null } | null} f */
+  /** @param {HTMLElement | null} active */
+  function rememberFocusOf(active) {
+    const el = /** @type {HTMLInputElement | null} */ (active);
+    if (!el || !el.dataset || !el.dataset.focus) return null;
+    // Pozice řádku s ⋯ v ještě nepřekresleném editoru: kdyby řádek zmizel úplně, fokus jde na řádek na jejím místě.
+    const row = el.dataset.focus.startsWith('more:') ? el.closest('.line') : null;
+    const pos = row ? [...$('editor').querySelectorAll('.line')].indexOf(/** @type {HTMLElement} */ (row)) : -1;
+    return { key: el.dataset.focus, start: el.selectionStart, end: el.selectionEnd, pos };
+  }
+
+  /** @param {string} key */
+  function hasFocusKey(key) {
+    return !!document.querySelector('[data-focus="' + CSS.escape(key) + '"]');
+  }
+
+  /** @param {{ key: string, start: number | null, end: number | null, pos?: number } | null} f */
   function restoreFocus(f) {
     if (!f) return;
     const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + CSS.escape(f.key) + '"]'));
     if (!el) {
-      // ⋯ zmizel s výběrem: fokus na text jeho řádku, ne na body.
-      if (f.key.startsWith('more:')) focusKey('line:' + f.key.slice(5));
+      if (!f.key.startsWith('more:')) return;
+      // ⋯ zmizel s výběrem: fokus na text jeho řádku, ne na body (UX 2.3 bod 6).
+      const lid = f.key.slice(5);
+      if (hasFocusKey('line:' + lid)) return focusKey('line:' + lid);
+      // Řádek zmizel úplně (smazání zvenku, Zpět vložení): vybraný řádek, jinak řádek na stejné pozici, jinak poslední.
+      const ui = song().ui;
+      if (ui && ui.s && hasFocusKey('line:' + ui.s)) return focusLine(ui.s);
+      const rows = $('editor').querySelectorAll('.line .text');
+      const target = /** @type {HTMLInputElement | undefined} */ (rows[Math.min(f.pos === undefined || f.pos < 0 ? Infinity : f.pos, rows.length - 1)]);
+      if (target && target.dataset.focus) focusKey(target.dataset.focus);
       return;
     }
     el.focus({ preventScroll: true });
@@ -4013,7 +4043,13 @@
       sheetOpen = false;
       render();
     });
-    matchMedia(LINE_MORE).addEventListener('change', () => render());
+    matchMedia(LINE_MORE).addEventListener('change', () => {
+      // ⋯ s fokusem schované prohlížečem těsně před touto událostí: fokus na text řádku, ne na body.
+      const lost = moreLost && performance.now() - moreLost.t < 1000 && document.activeElement === document.body ? moreLost.f : null;
+      moreLost = null;
+      render();
+      if (lost && document.activeElement === document.body) restoreFocus(lost);
+    });
     showStatus(store.status);
     setLibrary(matchMedia(WIDE).matches);
 
