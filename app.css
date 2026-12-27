@@ -1286,6 +1286,24 @@ body.marking .layout { padding-bottom: 96px; }
 .ai-code pre { flex: 1 1 auto; min-width: 0; margin: 0; padding: var(--space-3); background: var(--surface-2); border-radius: var(--radius-m); font: 400 0.8125rem/1.25rem var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-code button { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-subhead); font-weight: 500; }
 .ai-confirm { max-width: 480px; }
+/* Návod v dialogu Připojit AI (UX instalace 2.2–2.5): kroky 1–3 s číslem v kroužku u nadpisu <h3>;
+   hláška „neběží“ je v kroku 2 nad nadpisem přes celou šířku. */
+.ai-steps { list-style: none; margin: var(--space-4) 0; padding: 0; counter-reset: ai-step; }
+.ai-step { counter-increment: ai-step; padding: 0 0 var(--space-4) 40px; }
+.ai-step > h3 { position: relative; }
+.ai-step > h3::before { content: counter(ai-step); position: absolute; left: -40px; top: -2px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--primary-tint); color: var(--primary); font: var(--text-headline); font-variant-numeric: tabular-nums; }
+.dialog .ai-step h3 { margin: 2px 0 var(--space-2); font: var(--text-headline); letter-spacing: normal; text-transform: none; color: var(--text); }
+.ai-step p { margin: 0 0 var(--space-2); }
+.ai-step .ai-label { margin-top: 0; }
+.ai-sub { margin: var(--space-2) 0; padding-left: 22px; }
+.ai-sub li { margin: var(--space-2) 0; }
+.ai-sub li p { margin: 0 0 var(--space-2); }
+.ai-help ul { margin: var(--space-2) 0; padding-left: 18px; }
+.ai-help li { margin: var(--space-2) 0; }
+.ai-help li p { margin: 0 0 var(--space-1); }
+.ai-dialog .ai-step code, .ai-dialog .ai-help code, .ai-error code.origin { font: 400 0.8125rem/1.25rem var(--font-mono); background: var(--fill); padding: 0 3px; border-radius: 4px; overflow-wrap: anywhere; }
+.ai-dialog a[target="_blank"] { color: var(--primary); text-underline-offset: 2px; }
+.ai-notrunning { margin: 0 0 var(--space-3) -40px; }
 /* Rýmy v panelu Řádek (UX Rýmy kap. 1, 8). */
 .rhyme { margin-top: var(--space-5); font: var(--text-subhead); }
 .rhyme-link { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; display: inline-block; min-height: 28px; line-height: 28px; border-radius: var(--radius-s); }

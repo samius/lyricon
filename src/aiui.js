@@ -17,6 +17,11 @@
   };
   /** Adresy, ze kterých se most připojí bez voleb (mcp/bridge.js DEFAULT_ORIGINS). */
   const DEFAULT_ORIGINS = ['https://app.lyricon.cz', 'https://lyricon.samius.cz'];
+  /** Balíček mostu pro npx (mcp-instalace a); po vydání na npm jen „lyricon-mcp“. */
+  const PKG = 'github:samius/lyricon';
+  const README_URL = 'https://github.com/samius/lyricon/blob/main/mcp/README.md';
+  /** Příznak „AI se v tomto prohlížeči už připojila“ (UX instalace 2.1): rozložení B místo A. */
+  const PAIRED_KEY = 'lyricon:ai-paired';
   const MAX_CHANGES = 50;
   /** Lišty od AI během 5 s se slučují do jedné (UX 4.1). */
   const BURST_MS = 5000;
@@ -55,6 +60,51 @@
     if (env.location.protocol === 'file:' || DEFAULT_ORIGINS.includes(o)) return null;
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) return null;
     return o;
+  }
+
+  /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
+  function platform(ua) {
+    if (/Mac/.test(ua)) return 'mac';
+    if (/Win/.test(ua)) return 'win';
+    return 'linux';
+  }
+
+  /**
+   * Příkazy návodu (UX instalace kap. 1, totéž v mcp/README.md): každý jde zkopírovat a funguje beze
+   * změny; vlastní adresu stránky doplní aplikace sama.
+   * @param {string | null} origin
+   */
+  function commands(origin) {
+    const args = ['-y', PKG].concat(origin ? ['--allow-origin', origin] : []);
+    const json = args.map((a) => JSON.stringify(a)).join(', ');
+    return {
+      node: 'node --version',
+      code: 'claude mcp add --scope user lyricon -- npx ' + args.join(' '),
+      // Mac: Claude Desktop nevidí PATH z terminálu → příkaz vypíše hotové nastavení s cestou k npx
+      // a PATH se složkou node (npx je skript #!/usr/bin/env node) a /usr/bin (git pro stažení z GitHubu).
+      mac: 'N=$(command -v npx) && printf \'{\\n  "mcpServers": {\\n    "lyricon": {\\n      "command": "%s",\\n      "args": [' + json +
+        '],\\n      "env": { "PATH": "%s:/usr/bin:/bin" }\\n    }\\n  }\\n}\\n\' "$N" "${N%/npx}" || echo \'npx nenalezeno: nainstaluj Node.js z nodejs.org\'',
+      // Windows: npx je npx.cmd, přímé spuštění z Claude Desktop končí spawn npx ENOENT → přes cmd /c.
+      win: '{\n  "mcpServers": {\n    "lyricon": {\n      "command": "cmd",\n      "args": [' + ['/c', 'npx'].concat(args).map((a) => JSON.stringify(a)).join(', ') + ']\n    }\n  }\n}',
+      list: 'claude mcp list',
+    };
+  }
+
+  /** @returns {boolean} */
+  function pairedBefore() {
+    try {
+      return globalThis.localStorage.getItem(PAIRED_KEY) === '1';
+    } catch {
+      return false; // bez úložiště vždy rozložení A
+    }
+  }
+
+  function markPaired() {
+    try {
+      globalThis.localStorage.setItem(PAIRED_KEY, '1');
+    } catch {
+      // bez úložiště se příznak nezapíše, dialog zůstane v rozložení A
+    }
   }
 
   /** „Zbývají 3 pokusy.“ @param {number} n */
@@ -126,6 +176,7 @@
     function onEvent(ev) {
       switch (ev.type) {
         case 'paired':
+          markPaired();
           env.toast('AI připojena.');
           break;
         case 'lost':
@@ -211,32 +262,128 @@
       ]);
     }
 
-    /** Blok příkazu s Kopírovat. @param {string} label @param {string} text */
-    function codeBlock(label, text) {
+    /**
+     * Blok příkazu s Kopírovat (UX instalace 2.9: pre s aria-label a tabIndex, tlačítko s vlastním popiskem).
+     * @param {string} label @param {string} copyLabel @param {string} text
+     */
+    function codeBlock(label, copyLabel, text) {
       return h('div', { className: 'ai-code' }, [
         h('pre', { text, 'aria-label': label, tabIndex: 0 }),
-        h('button', { type: 'button', text: 'Kopírovat', onclick: () => void env.copy(text).then((ok) => env.toast(ok ? 'Zkopírováno.' : 'Kopírování se nepovedlo – označ text a zkopíruj ho ručně.')) }),
+        h('button', {
+          type: 'button', text: 'Kopírovat', 'aria-label': copyLabel,
+          onclick: () => void env.copy(text).then((ok) => env.toast(ok ? 'Zkopírováno.' : 'Kopírování se nepovedlo – označ text a zkopíruj ho ručně.')),
+        }),
       ]);
     }
 
-    /** Návod k instalaci (UX kap. 6, totéž v mcp/README.md). @param {string | null} origin */
-    function installGuide(origin) {
-      const allow = origin ? ' --allow-origin ' + origin : '';
-      const desktop = JSON.stringify({ mcpServers: { lyricon: { command: 'node', args: ['/cesta/k/lyricon/mcp/index.js'].concat(origin ? ['--allow-origin', origin] : []) } } }, null, 2);
-      return h('details', { className: 'ai-install' }, [
-        h('summary', { text: 'Ještě nemáš lyricon-mcp? Návod k instalaci' }),
-        h('p', { text: 'lyricon-mcp je malý program, přes který se Claude spojí s touto kartou. Běží jen na tvém počítači, spouští ho Claude sám. Potřebuješ Node.js 22 nebo novější (nodejs.org) a kopii repa lyricon (git clone, pak ve složce mcp/ příkaz npm ci --omit=dev).' }),
-        h('h3', { text: 'Claude Code' }),
-        h('p', { text: '1. V terminálu spusť (cestu nahraď svou):' }),
-        codeBlock('Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- node /cesta/k/lyricon/mcp/index.js' + allow),
-        h('p', { text: '2. Spusť claude a napiš „Připoj se k Lyriconu“.' }),
-        h('h3', { text: 'Claude Desktop' }),
-        h('p', { text: '1. Nastavení → Developer → Edit Config. 2. Do souboru claude_desktop_config.json přidej (když v něm už něco je, přidej jen část "lyricon" do existujícího "mcpServers"):' }),
-        codeBlock('Konfigurace pro Claude Desktop', desktop),
-        h('p', { text: '3. Claude Desktop úplně ukonči a spusť znovu. 4. Napiš „Připoj se k Lyriconu“. Na Macu dej do "command" plnou cestu k node (příkaz which node).' }),
-        h('h3', { text: 'Vlastní instalace Lyriconu (jiná adresa než app.lyricon.cz)' }),
-        h('p', { text: origin ? 'Tahle stránka má adresu ' + origin + ': příkazy výše už obsahují --allow-origin ' + origin + '.' : 'Přidej k příkazu --allow-origin https://tvoje-adresa.cz' }),
-        h('p', { className: 'hint', text: 'Aktualizace: git pull v repu a znovu npm ci --omit=dev ve složce mcp/, pak restart Claude. Podrobně v mcp/README.md v repu lyricon.' }),
+    /** Odkaz ven do nového okna (↗ + popisek pro čtečku). @param {string} text @param {string} href */
+    function outLink(text, href) {
+      return h('a', { href, target: '_blank', rel: 'noopener' }, [
+        document.createTextNode(text + ' ↗'),
+        h('span', { className: 'sr-only', text: ' (otevře se v novém okně)' }),
+      ]);
+    }
+
+    /** Odstavec z textů a uzlů. @param {(string | Node)[]} parts @param {string} [className] */
+    function para(parts, className) {
+      return h('p', { className }, parts.map((x) => (typeof x === 'string' ? document.createTextNode(x) : x)));
+    }
+
+    /** @param {string} text */
+    function code(text) {
+      return h('code', { text });
+    }
+
+    /** Krok návodu: <li> s nadpisem <h3>. @param {string} title @param {(Node | null)[]} body @param {string} [className] */
+    function step(title, body, className) {
+      return h('li', { className: 'ai-step' + (className ? ' ' + className : '') }, [h('h3', { text: title }), ...body]);
+    }
+
+    /** Krok 1: Node.js (a git pro stažení z GitHubu). @param {'mac' | 'win' | 'linux'} os */
+    function stepNode(os) {
+      const C2 = commands(null);
+      const git = os === 'mac'
+        ? para(['Ke stažení z GitHubu je potřeba i git. Když se Mac při prvním spuštění zeptá na instalaci nástrojů pro vývojáře, potvrď ji.'], 'muted')
+        : os === 'win'
+          ? para(['Ke stažení z GitHubu je potřeba i Git: když příkaz ', code('git --version'), ' nic nevypíše, nainstaluj ho z ', outLink('git-scm.com', 'https://git-scm.com/download/win'), '.'], 'muted')
+          : para(['Ke stažení z GitHubu je potřeba i git (balíček ', code('git'), ').'], 'muted');
+      return step('Zkontroluj Node.js', [
+        h('p', { text: 'V terminálu spusť:' }),
+        codeBlock('Příkaz pro kontrolu Node.js', 'Kopírovat příkaz pro kontrolu Node.js', C2.node),
+        para(['Musí vypsat v22 nebo vyšší. Jinak nainstaluj Node.js (LTS) z ', outLink('nodejs.org', 'https://nodejs.org'), ' a terminál otevři znovu.']),
+        git,
+      ]);
+    }
+
+    /** Claude Desktop na Macu (UX instalace 2.3). @param {ReturnType<typeof commands>} c */
+    function desktopMac(c) {
+      return h('details', { className: 'ai-desktop ai-desktop-mac' }, [
+        h('summary', { text: 'Claude Desktop na Macu' }),
+        h('ol', { className: 'ai-sub' }, [
+          h('li', {}, [
+            h('p', { text: 'Otevři Terminál (⌘ + mezerník, napiš Terminál) a spusť:' }),
+            codeBlock('Příkaz pro Terminál na Macu', 'Kopírovat příkaz pro Terminál na Macu', c.mac),
+            h('p', { text: 'Vypíše nastavení s cestami pro tento Mac. Označ celý výpis od { do } a zkopíruj ho (⌘C).' }),
+          ]),
+          h('li', {}, [para(['V Claude: menu Claude → Nastavení… → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (TextEdit stačí).'])]),
+          h('li', {}, [para(['Je soubor prázdný nebo v něm je jen ', code('{}'), '? Nahraď celý obsah výpisem. Je v něm už ', code('"mcpServers"'), '? Viz Řešení potíží → Už mám jiné nástroje.'])]),
+          h('li', {}, [h('p', { text: 'Ulož (⌘S), Claude úplně ukonči (⌘Q – zavřít okno nestačí) a spusť znovu.' })]),
+        ]),
+      ]);
+    }
+
+    /** Claude Desktop ve Windows (UX instalace 2.4). @param {ReturnType<typeof commands>} c */
+    function desktopWin(c) {
+      return h('details', { className: 'ai-desktop ai-desktop-win' }, [
+        h('summary', { text: 'Claude Desktop ve Windows' }),
+        h('ol', { className: 'ai-sub' }, [
+          h('li', {}, [para(['V Claude: ☰ → Soubor → Nastavení → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (Poznámkový blok).'])]),
+          h('li', {}, [
+            para(['Je soubor prázdný nebo v něm je jen ', code('{}'), '? Nahraď celý obsah:']),
+            codeBlock('Nastavení pro Claude Desktop ve Windows', 'Kopírovat nastavení pro Claude Desktop ve Windows', c.win),
+            para(['Je v něm už ', code('"mcpServers"'), '? Viz Řešení potíží → Už mám jiné nástroje.']),
+          ]),
+          h('li', {}, [h('p', { text: 'Ulož (Ctrl+S). Claude úplně ukonči: pravým na ikonu Claude vpravo dole u hodin → Quit (zavřít okno nestačí). Spusť znovu.' })]),
+        ]),
+      ]);
+    }
+
+    /** Krok 2: přidat lyricon do Claude. @param {'mac' | 'win' | 'linux'} os @param {string | null} origin */
+    function stepAdd(os, origin) {
+      const c = commands(origin);
+      const desktop = os === 'mac' ? [desktopMac(c), desktopWin(c)] : os === 'win' ? [desktopWin(c), desktopMac(c)] : [];
+      return step('Přidej lyricon do Claude', [
+        h('p', { text: 'Claude Code – v terminálu spusť:' }),
+        codeBlock('Příkaz pro Claude Code', 'Kopírovat příkaz pro Claude Code', c.code),
+        ...desktop,
+      ], 'ai-step-add');
+    }
+
+    /** Řešení potíží (UX instalace 2.5; plné znění v mcp/README.md). @param {'mac' | 'win' | 'linux'} os */
+    function help(os) {
+      const c = commands(null);
+      const desktop = os !== 'linux';
+      const item = (/** @type {(string | Node)[]} */ parts) => h('li', {}, [para(parts)]);
+      const gitFix = os === 'win'
+        ? [' → nainstaluj Git z ', outLink('git-scm.com', 'https://git-scm.com/download/win'), ', pak Claude spusť znovu.']
+        : os === 'mac'
+          ? [' → v Terminálu spusť ', code('xcode-select --install'), ', pak Claude spusť znovu.']
+          : [' → nainstaluj balíček ', code('git'), ', pak Claude spusť znovu.'];
+      return h('details', { className: 'ai-help' }, [
+        h('summary', { text: 'Nefunguje to? Řešení potíží' }),
+        h('ul', {}, [
+          item([h('strong', { text: 'node --version hlásí „command not found“ nebo v20 a nižší' }), ' → nainstaluj Node.js LTS z ', outLink('nodejs.org', 'https://nodejs.org'), ', terminál zavři a otevři znovu.']),
+          h('li', {}, [
+            para([h('strong', { text: 'Claude lyricon nezná (nemá nástroje lyricon_*)' }), ' → Claude Code: spusť']),
+            codeBlock('Příkaz pro kontrolu nástrojů v Claude Code', 'Kopírovat příkaz pro kontrolu nástrojů v Claude Code', c.list),
+            para(['u lyricon má být ✓ Connected.' + (desktop ? ' Claude Desktop: zkontroluj claude_desktop_config.json podle návodu výše a Claude úplně ukonči.' : '')]),
+          ]),
+          item([h('strong', { text: 'Poprvé to trvá dlouho nebo Claude hlásí chybu lyricon' }), ' → první spuštění stahuje z GitHubu (do minuty). Spusť Claude znovu.']),
+          item([h('strong', { text: 'Chyba s gitem (spawn git ENOENT, An unknown git error occurred)' }), ...gitFix]),
+          item([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace), stáhne aktuální verzi.']),
+          desktop ? item([h('strong', { text: 'Už mám jiné nástroje v claude_desktop_config.json' }), ' → jak lyricon přidat k nim: ', outLink('README, kap. Už mám jiné nástroje', README_URL + '#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje'), '.']) : null,
+          item(['Další potíže: ', outLink('Podrobný návod (README)', README_URL), '.']),
+        ]),
       ]);
     }
 
@@ -248,12 +395,15 @@
       let dlg;
       const body = h('div', { className: 'ai-body' });
       let lastView = '';
+      const close = () => dlg.close();
+      /** Přepnutí rozložení nepřipojeného dialogu (chyba „neběží“ v B → A). @param {{ layout: 'A' | 'B', code?: string, notRunning?: boolean }} state */
+      const relayout = (state) => body.replaceChildren(.../** @type {Node[]} */ (connectView(close, relayout, state).filter(Boolean)));
       const paint = (/** @type {boolean} */ force = false) => {
         const view = C.connected ? 'on' : 'off';
         if (!force && view === lastView && view === 'off') return; // rozepsaný kód nepřekreslovat
         if (!force && dlg && dlg.dataset.hold) return; // „✓ Připojeno“ zůstane, než se dialog zavře
         lastView = view;
-        const nodes = view === 'on' ? connectedView(() => dlg.close()) : connectView(() => dlg.close());
+        const nodes = view === 'on' ? connectedView(close) : connectView(close, relayout);
         body.replaceChildren(.../** @type {Node[]} */ (nodes.filter(Boolean)));
         if (dlg) dlg.classList.toggle('ai-on', view === 'on');
         const title = dlg && dlg.querySelector('h2');
@@ -270,24 +420,50 @@
       });
       repaintDialog = () => paint();
       paint(true);
+      // Rozložení A (nastavení): fokus na nadpis, uživatel nejdřív instaluje; B: do pole kódu (UX instalace 2.2).
+      const title = /** @type {HTMLElement | null} */ (dlg.querySelector('h2'));
       const input = /** @type {HTMLInputElement | null} */ (dlg.querySelector('input.ai-code-input'));
-      if (input) input.focus();
+      if (dlg.querySelector('.ai-setup') && title) {
+        title.tabIndex = -1;
+        title.focus();
+      } else if (input) input.focus();
     }
 
-    /** Nepřipojeno: pole kódu (UX 3.2), chyby (3.4). @param {() => void} close */
-    function connectView(close) {
+    /**
+     * Nepřipojeno: rozložení A (nastavení: kroky 1–3, příkaz pro Claude Code nahoře) nebo B (jen kód,
+     * návod sbalený) podle toho, jestli se AI v tomto prohlížeči už připojila (UX instalace 2.1).
+     * Chyba „neběží“ přepne B do A (kód v poli zůstane). Chyby kódu: UX MCP 3.4.
+     * @param {() => void} close
+     * @param {(state: { layout: 'A' | 'B', code?: string, notRunning?: boolean }) => void} relayout
+     * @param {{ layout?: 'A' | 'B', code?: string, notRunning?: boolean }} [state]
+     */
+    function connectView(close, relayout, state = {}) {
       const no = unsupported(env);
       if (no) return [h('p', { className: 'ai-unsupported', text: no }), trustDetails()];
       const origin = customOrigin(env);
+      const os = platform(env.userAgent);
+      const layout = state.layout || (pairedBefore() ? 'B' : 'A');
       const errId = 'ai-err-' + Math.random().toString(36).slice(2, 7);
       const input = /** @type {HTMLInputElement} */ (h('input', {
         type: 'text', className: 'ai-code-input', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 7,
-        id: 'ai-code', 'aria-describedby': errId, spellcheck: 'false', placeholder: '123 456',
+        id: 'ai-code', 'aria-describedby': errId, spellcheck: 'false', placeholder: '123 456', value: state.code || '',
       }));
       const btn = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', className: 'primary ai-connect', text: 'Připojit' }));
       const status = h('p', { className: 'ai-status', role: 'status' });
       const err = h('div', { className: 'ai-error hidden', id: errId, role: 'alert' });
-      const install = installGuide(origin);
+      // Hláška „neběží“ v rozložení A nad krokem 2 (fokus na ni, krok 2 hned pod ní).
+      const notRunning = h('div', { className: 'ai-error ai-notrunning hidden', role: 'alert', tabIndex: -1 });
+      const helpBox = /** @type {HTMLDetailsElement} */ (help(os));
+      const steps12 = [stepNode(os), stepAdd(os, origin)];
+      if (layout === 'A') steps12[1].prepend(notRunning);
+      /** Návod v rozložení B (sbalený). */
+      const again = layout === 'B'
+        ? /** @type {HTMLDetailsElement} */ (h('details', { className: 'ai-install' }, [
+          h('summary', { text: 'Nastavit znovu nebo na jiném počítači' }),
+          h('ol', { className: 'ai-steps' }, steps12),
+          helpBox,
+        ]))
+        : null;
       /** @type {any} */
       let slow = null;
       let busyNow = false;
@@ -306,11 +482,24 @@
         }
       });
       btn.addEventListener('click', () => void submit());
-      /** @param {string} title @param {string | Node[]} text @param {{ label: string, run: () => void }[]} [actions] */
-      const showError = (title, text, actions = []) => {
+      /** @param {string} title @param {string | Node[]} text @param {{ label: string, run: () => void }[]} [actions] @param {HTMLElement} [box] */
+      const showError = (title, text, actions = [], box = err) => {
         const body = typeof text === 'string' ? [document.createTextNode(' ' + text)] : [document.createTextNode(' '), ...text];
-        err.replaceChildren(h('strong', { text: title }), ...body, ...actions.map((a) => h('button', { type: 'button', text: a.label, onclick: a.run })));
-        err.classList.remove('hidden');
+        box.replaceChildren(h('strong', { text: title }), ...body, ...actions.map((a) => h('button', { type: 'button', text: a.label, onclick: a.run })));
+        box.classList.remove('hidden');
+      };
+      /** Chyba „neběží“ (UX instalace 2.7): v A nad krokem 2, fokus na hlášku, krok 2 vidět. */
+      const showNotRunning = () => {
+        // Adresu i přepínač ve <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
+        const own = origin
+          ? [document.createTextNode(' Tato stránka má adresu '), h('code', { className: 'origin', text: origin }), document.createTextNode(', příkazy v kroku 2 ji už obsahují.')]
+          : [];
+        showError('lyricon-mcp na tomto počítači neběží.', [
+          document.createTextNode('Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.'),
+          ...own,
+        ], [], notRunning);
+        notRunning.focus({ preventScroll: true });
+        if (typeof notRunning.scrollIntoView === 'function') notRunning.scrollIntoView({ block: 'start' });
       };
       async function submit() {
         const d = digits();
@@ -323,6 +512,7 @@
         }
         busyNow = true;
         err.classList.add('hidden');
+        notRunning.classList.add('hidden');
         btn.disabled = true;
         btn.textContent = 'Připojuji…';
         input.readOnly = true;
@@ -355,38 +545,47 @@
             showError('Prohlížeč Lyriconu nedovolil spojení s tímto počítačem.', 'V Chromu klikni na ikonu vlevo v adresním řádku → Nastavení webu → Místní síť (Local network access) → Povolit. Pak stránku obnov a zkus to znovu.', [retry]);
             break;
           case 'outdated':
-            showError('lyricon-mcp je zastaralý.', 'Aktualizuj ho (návod níže) a restartuj Claude.');
-            /** @type {HTMLDetailsElement} */ (install).open = true;
+            showError('lyricon-mcp je zastaralý.', 'Claude úplně ukonči a spusť znovu – stáhne aktuální verzi. Když to nepomůže, viz Řešení potíží.');
+            if (again) again.open = true;
+            helpBox.open = true;
             break;
           case 'no-answer':
             showError('lyricon-mcp neodpovídá.', 'Restartuj Claude (nebo konverzaci v Claude Code) a zkus to znovu.', [retry]);
             break;
           default:
-            // Přepínač v <code> s white-space: nowrap (nezalomí se za spojovníkem) a bez neviditelných
-            // znaků, aby šel zkopírovat a vložit do příkazu (review v1.2).
-            showError('lyricon-mcp na tomto počítači neběží.', [
-              document.createTextNode('Napiš AI „Připoj se k Lyriconu“ – spustí ho a dá ti kód. Pokud AI Lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
-                ' Na vlastní adrese Lyriconu ho spusť s '),
-              // Přepínač a adresa ve dvou <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
-              h('code', { className: 'nowrap', text: '--allow-origin' }),
-              document.createTextNode(' '),
-              h('code', { className: 'nowrap origin', text: origin || 'https://tvoje-adresa.cz' }),
-              document.createTextNode(' (návod, bod „Vlastní instalace“).'),
-            ]);
-            /** @type {HTMLDetailsElement} */ (install).open = true;
+            if (layout === 'B') {
+              relayout({ layout: 'A', code: input.value, notRunning: true });
+              return;
+            }
+            showNotRunning();
+            return;
         }
         input.focus();
       }
-      return [
-        h('p', { text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k Lyriconu“ a kód, který ti řekne, zadej sem.' }),
+      if (state.notRunning) queueMicrotask(showNotRunning);
+      const codeRow = [
         h('label', { className: 'ai-label', for: 'ai-code', text: 'Kód od AI (6 číslic)' }),
         h('div', { className: 'ai-row' }, [input, btn]),
         status,
         err,
         h('p', { className: 'muted', text: 'Prohlížeč se může zeptat, jestli Lyricon smí k zařízením v místní síti. Povol to – spojení vede jen do tohoto počítače.' }),
-        h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes Lyricon nic nejde. ' + TRUST.t3 }),
+      ];
+      const trust = h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes Lyricon nic nejde. ' + TRUST.t3 });
+      if (layout === 'A') {
+        return [
+          h('p', { className: 'ai-intro', text: 'Claude může číst a upravovat písně v této kartě. Nastavíš to jednou, příště stačí kód.' }),
+          h('ol', { className: 'ai-steps ai-setup' }, [...steps12, step('Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem', codeRow, 'ai-step-code')]),
+          trust,
+          trustDetails(),
+          helpBox,
+        ];
+      }
+      return [
+        h('p', { className: 'ai-intro', text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k Lyriconu“ a kód, který ti řekne, zadej sem.' }),
+        ...codeRow,
+        trust,
         trustDetails(),
-        install,
+        again,
       ];
     }
 
@@ -406,6 +605,7 @@
       const touch = () => (touched = true);
       dlg.addEventListener('mousemove', touch);
       dlg.addEventListener('keydown', touch);
+      markPaired();
       const b = /** @type {HTMLElement | null} */ (dlg.querySelector('.dialog-buttons button'));
       if (b) b.focus();
       setTimeout(() => {
@@ -534,7 +734,7 @@
     };
   }
 
-  const api = { create, unsupported, customOrigin, attemptsLeft, TRUST };
+  const api = { create, unsupported, customOrigin, attemptsLeft, platform, commands, TRUST, PAIRED_KEY };
   LC.aiui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
