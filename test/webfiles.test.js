@@ -186,6 +186,13 @@ test('dialog Úložiště a záloha odkazuje na Zásady ochrany soukromí (nová
   assert.match(src, /ext\(PRIVACY_URL, 'Zásady ochrany soukromí'\)/);
 });
 
+test('dialog Úložiště: text o přihlašovací službě (T3) se shoduje s landingem, bez věty o počítání požadavků z IP', () => {
+  const t3 = (/const T3 = '([^']*)';/.exec(read('src/ghui.js')) || [])[1];
+  assert.ok(t3, 'T3 v src/ghui.js');
+  assert.ok(read('landing/index.html').includes(`<p>${t3}</p>`), 'T3 je na landingu slovo od slova');
+  assert.doesNotMatch(read('src/ghui.js'), /požadavky z jedné IP/);
+});
+
 test('pwa.js registruje ./sw.js a přidá ./manifest.webmanifest, které jsou v seznamu pro web', () => {
   const src = read('src/pwa.js');
   assert.match(src, /register\('\.\/sw\.js'/);
