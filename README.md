@@ -160,8 +160,12 @@ jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložen
 - **TXT vedle písně** (Pokročilé): po každém odeslání písně i `<složka>/txt/<id>.txt` s čitelným textem
   (jako tlačítko TXT); smazání písně smaže i TXT. Nezměněný TXT se neposílá. U písní, které se od zapnutí
   nezměnily, TXT vznikne až s další úpravou.
-- Píseň změněná na dvou zařízeních zároveň: nic se nepřepíše, vznikne kopie „… (souběžná úprava D. M.)“;
-  u otevřené písně to oznámí lišta nahoře s Otevřít verzi z jiného zařízení.
+- Píseň změněná na dvou zařízeních zároveň: když obě zařízení jen **přidávala** (nové řádky, znění, části,
+  kombinace, srdíčka, štítky, text na konci poznámky), synchronizace změny **sloučí** pod původním ID
+  (stejná pravidla jako sloučení vráceného odkazu, `LC.merge`) a ohlásí „Sloučeno: N písní.“, u otevřené
+  písně lišta „Píseň byla sloučena se změnami z jiného zařízení.“ Jinak (přepsaný text, smazaný nebo
+  přesunutý řádek, jiná hlavní volba nebo název, limit) se nic nepřepíše a vznikne kopie
+  „… (souběžná úprava D. M.)“; u otevřené písně to oznámí lišta nahoře s Otevřít verzi z jiného zařízení.
 - Smazání písně se při synchronizaci smaže i v repu a na dalších zařízeních. Když by se mělo naráz smazat
   víc písní (polovina a víc), aplikace se zeptá.
 - Druhé zařízení se stejným repem písně **sloučí** (nic se nesmaže); prázdný prohlížeč po vložení tokenu
@@ -383,6 +387,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | WebMCP (`navigator.modelContext`) | unit `webmcp` (falešný modelContext, oba tvary API); smoke 21 (falešný `navigator.modelContext` v prohlížeči). Skutečný WebMCP ověřený není (headless Chromium ho nemá) |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 | v1.1 kroky 5–6: přihlášení přes GitHub App – úvod, zrušení, 0 instalací (sám na instalaci), žádné repo, výběr repa, veřejné repo, první synchronizace, kód ani token v adrese/historii/Referer, chyba služby (telefon), obnova tokenu, vypršení a Přihlásit znovu, odhlášení, `file://` jen vlastní token, Origin | smoke 23 (`tools/smoke-login.js`: vlastní http server s aplikací, falešným `config.js` a skutečnou `server/github-auth.mjs`, falešný GitHub přes `context.route`; `SMOKE_ONLY=23`); unit `auth-functions` (služba: Origin, PKCE, chyby, hlavičky), `auth` (PKCE, state, obnova pod zámkem, vypršení), `login-ui` (fáze toku, Setup URL, přechod z vlastního tokenu) |
+| kapela a (2. část): sloučení souběžných úprav v synchronizaci – přídavky na dvou zařízeních (otevřená píseň lišta „sloučena“, neotevřená „Sloučeno: 1 píseň.“ [Zobrazit]), v repu jeden soubor, druhé zařízení stáhne stejný obsah, pak žádné zápisy; spor / přepis / smazání = kopie jako dřív | smoke 22 (`tools/smoke-sync.js`); unit `sync` (sloučení, důvody pro kopii, chybějící base, výpadek čtení base i zápisu uprostřed, smazání vs přídavek, dvě zařízení 3 kola, vlastnosti nad dvěma zařízeními `SYNC_MERGE_SEEDS`, výchozí 1–150), `merge` (`grows`, `forSync`), `gh` (base z blobu přes falešný GitHub), `ghui`/`sync-ui` (texty) |
 | v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, otevřená píseň sloučená / smazaná synchronizací jiné karty (správná příčina v liště), Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
@@ -405,6 +410,14 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
   `list({fresh: true})` musí obejít ETag (úplný výpis). Klíče v `localStorage`: `lyricon:sync` (nastavení
   bez tokenu), `lyricon:gh-auth` (token), `lyricon:sync:<id>`, `lyricon:sync-of`, `lyricon:sync-dirty`,
   `lyricon:sync-broken`.
+- **Sloučení souběžné úpravy** (`resolve` v `src/sync.js`, `LC.merge.forSync`): poslední dorovnaná verze
+  (base) se čte od poskytovatele podle `r` záznamu (`read(name, rev)`, u GitHubu blob podle sha) a musí mít
+  otisk `h`. Slučuje se jen, když místní i vzdálená verze base jen doplnily (`LC.merge.grows`: podle ID
+  entit, která v jedné linii písně zůstávají), plán nemá spor ani položku nad limit a výsledek pokrývá obě
+  strany (druhé sloučení s kteroukoli stranou nic nepřidá). Základem je verze z repu i s ID, místní nové
+  entity se nejdřív přečíslují (obě strany berou nová ID ze stejného čítače). Sloučená verze nahradí místní
+  (záznam = verze z repu, takže při výpadku se odešle příště) a hned se odešle. Cokoli jiného = kopie jako
+  dřív; smazání proti úpravě se nemění. Výsledek průchodu: `joined` (id sloučených písní).
 - **TXT vedle písně**: `.txt` není součástí knihovny ani `list()`. Zapisuje ho `sync.js` (volba `txt`
   v `createSync`, text dává `LC.text.toTxt`) po úspěšném zápisu písně přes volitelné metody poskytovatele
   `writeDerived(path, text, message)` / `removeDerived(path, message)` s cestou relativní ke složce

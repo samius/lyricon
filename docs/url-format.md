@@ -69,6 +69,9 @@ z odkazu v čistém prohlížeči, bez serveru a bez localStorage.
 - Synchronizace slučuje s originálem (místo odeslání duplikátu) **jen kopie s příznakem `f`** – vzniklé
   z odkazu nebo souboru. Duplikát (*Duplikovat*) ani kopie ze souběhu `f` nemají, takže nesplynou nikdy,
   ani když mají stejný název i obsah jako originál (oprava R1 ve v1.2).
+- Souběžná úprava téže písně (stejné `id`) se při synchronizaci **sloučí**, když obě strany oproti poslední
+  dorovnané verzi jen přidávaly; jinak vznikne kopie (nové ID, `o`). Formát souboru ani odkazu se tím
+  nemění.
 
 **Štítky `g`** (od v1.2, bez změny verze – volitelné pole, starší odkazy ho nemají a otevřou se beze změny;
 starší aplikace ho podle kap. 4 přenese): pole 1–10 textů. Pravidla (`src/tags.js`, UX štítků kap. 1):
