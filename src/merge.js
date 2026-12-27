@@ -818,7 +818,189 @@
     return { song: s, changed: sel.size + take.size - skipped, lines: M.lineOrder(s).filter((l) => touched.has(l)) };
   }
 
-  const api = { plan, apply, changes, effective, mergeNote, short, SHORT };
+  // ---------- sloučení při synchronizaci (zadání kapely a, 2. část) ----------
+  //
+  // Synchronizace zná poslední dorovnanou verzi (base = soubor v repu podle záznamu), místní verzi
+  // a verzi v repu. Slučuje se, jen když obě strany base jen doplnily (podle ID entit, která v jedné
+  // linii písně zůstávají): nic neubraly, nepřepsaly, nepřesunuly ani nezměnily hlavní volbu nebo
+  // název. Jinak by sloučení (které jen přidává) muselo něco odebrat nebo rozhodnout spor → null
+  // a synchronizace udělá kopii jako dřív.
+
+  /** JSON s abecedními klíči (porovnání hodnot). @param {unknown} v */
+  function same(v) {
+    return JSON.stringify(LC.canon.sortDeep(v === undefined ? null : v));
+  }
+
+  /** Neznámá pole objektu (klíče mimo `known`). @param {Record<string, unknown>} o @param {string[]} known */
+  function extrasOf(o, known) {
+    /** @type {Record<string, unknown>} */
+    const out = {};
+    for (const k of Object.keys(o).sort()) if (!known.includes(k) && o[k] !== undefined) out[k] = o[k];
+    return same(out);
+  }
+
+  /** Akordy pro porovnání (prázdné = žádné). @param {Chords | undefined} k */
+  function chordsOf(k) {
+    return same(k && k.length ? k : null);
+  }
+
+  /** Je `a` podposloupnost `b` (stejné pořadí, mezi smí být další)? @param {string[]} a @param {string[]} b */
+  function subseq(a, b) {
+    let j = 0;
+    for (const x of b) if (j < a.length && x === a[j]) j++;
+    return j === a.length;
+  }
+
+  /**
+   * Poznámka jen doplněná: base prázdná, nebo stejná / prodloužená na konci se stejnými iniciálami.
+   * @param {string | undefined} bn @param {string | undefined} bnb @param {string | undefined} sn @param {string | undefined} snb
+   */
+  function noteGrows(bn, bnb, sn, snb) {
+    if (!bn) return true;
+    if (!sn || (bnb || '') !== (snb || '')) return false;
+    return sn.startsWith(bn);
+  }
+
+  /**
+   * Srdíčko jen přibylo (srdíčko ani hlas nezmizel).
+   * @param {{ h?: number, hb?: string[] }} b @param {{ h?: number, hb?: string[] }} s
+   */
+  function heartGrows(b, s) {
+    if (!b.h) return true;
+    if (!s.h) return false;
+    const have = new Set(s.hb || []);
+    return (b.hb || []).every((x) => have.has(x));
+  }
+
+  /**
+   * Je `song` jen doplněná `base` (stejná linie písně, porovnání podle ID)? Všechno z base zůstává
+   * se stejným textem, názvem, hlavní volbou, akordy, Rozhodnuto i neznámými poli; části a řádky
+   * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, štítky a text na konci
+   * poznámek. Stav prohlížeče (ui, f), čas a čítač se neporovnávají.
+   * @param {Song} base @param {Song} song
+   */
+  function grows(base, song) {
+    const C = LC.canon;
+    if (song.t !== base.t || extrasOf(song, C.SONG_KEYS) !== extrasOf(base, C.SONG_KEYS)) return false;
+    if (!noteGrows(base.n, base.nb, song.n, song.nb)) return false;
+    const tags = new Set((song.g || []).map(G.key));
+    if (!(base.g || []).every((t) => tags.has(G.key(t)))) return false;
+    if (!subseq(base.p.map((p) => p.i), song.p.map((p) => p.i))) return false;
+    const parts = new Map(song.p.map((p) => [p.i, p]));
+    for (const bp of base.p) {
+      const sp = /** @type {Part} */ (parts.get(bp.i));
+      if (sp.t !== bp.t || extrasOf(sp, C.PART_KEYS) !== extrasOf(bp, C.PART_KEYS) || !subseq(bp.r, sp.r)) return false;
+      for (const lid of bp.r) {
+        const bl = base.r[lid];
+        const sl = song.r[lid];
+        if (!sl || sl.m !== bl.m || !!sl.d !== !!bl.d || chordsOf(sl.k) !== chordsOf(bl.k)) return false;
+        if (extrasOf(sl, C.LINE_KEYS) !== extrasOf(bl, C.LINE_KEYS) || !subseq(bl.v, sl.v)) return false;
+        for (const vid of bl.v) {
+          const bv = base.a[vid];
+          const sv = song.a[vid];
+          if (!sv || sv.x !== bv.x || chordsOf(sv.k) !== chordsOf(bv.k) || extrasOf(sv, C.VARIANT_KEYS) !== extrasOf(bv, C.VARIANT_KEYS)) return false;
+          if (!heartGrows(bv, sv) || !noteGrows(bv.n, bv.nb, sv.n, sv.nb)) return false;
+        }
+      }
+    }
+    const combos = new Map((song.c || []).map((c) => [c.i, c]));
+    for (const bc of base.c || []) {
+      const sc = combos.get(bc.i);
+      if (!sc || sc.t !== bc.t || same(sc.m) !== same(bc.m) || extrasOf(sc, C.COMBO_KEYS) !== extrasOf(bc, C.COMBO_KEYS)) return false;
+      if (!heartGrows(bc, sc) || !noteGrows(bc.n, bc.nb, sc.n, sc.nb)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Místní píseň s novými entitami (mimo base) přečíslovanými od `from`: obě strany přidělují nová
+   * ID ze stejného čítače base, takže dva různé nové řádky by měly stejné id a sloučení by je
+   * spárovalo (spor). Obsah se nemění. Null = došla ID.
+   * @param {Song} base @param {Song} song @param {number} from @returns {Song | null}
+   */
+  function renumberNew(base, song, from) {
+    const s = clone(song);
+    let nx = from;
+    /** @type {Map<string, string>} */
+    const map = new Map();
+    const fresh = (/** @type {string} */ id, /** @type {boolean} */ known) => {
+      if (known) return id;
+      if (!map.has(id)) {
+        if (nx >= U.MAX_NX) throw new U.LcError('limit', 'došla ID');
+        map.set(id, U.idFromNumber(nx++));
+      }
+      return /** @type {string} */ (map.get(id));
+    };
+    const parts = new Set(base.p.map((p) => p.i));
+    const combos = new Set((base.c || []).map((c) => c.i));
+    try {
+      const lid = (/** @type {string} */ l) => fresh(l, U.has(base.r, l));
+      const vid = (/** @type {string} */ v) => fresh(v, U.has(base.a, v));
+      for (const p of s.p) {
+        p.i = fresh(p.i, parts.has(p.i));
+        p.r = p.r.map(lid);
+      }
+      /** @type {Record<string, Line>} */
+      const r = {};
+      for (const [l, line] of Object.entries(s.r)) r[lid(l)] = { ...line, m: vid(line.m), v: line.v.map(vid) };
+      /** @type {Record<string, Variant>} */
+      const a = {};
+      for (const [v, variant] of Object.entries(s.a)) a[vid(v)] = variant;
+      s.r = r;
+      s.a = a;
+      if (s.c) {
+        s.c = s.c.map((c) => {
+          /** @type {Record<string, string>} */
+          const m = {};
+          for (const [l, v] of Object.entries(c.m)) m[lid(l)] = vid(v);
+          return { ...c, i: fresh(c.i, combos.has(c.i)), m };
+        });
+      }
+    } catch {
+      return null;
+    }
+    s.nx = nx;
+    return s;
+  }
+
+  /**
+   * Sloučení souběžných úprav při synchronizaci. `theirs` (verze v repu, sdílená ostatními
+   * zařízeními) zůstává základem i s ID, doplní se všechno, co přidala místní verze (`mine`; její
+   * nové entity se nejdřív přečíslují, aby se nespárovaly s jinými novými entitami podle id).
+   * Vrací null s důvodem, když to bezpečně nejde:
+   *  - 'changed'  některá strana oproti base něco ubrala nebo přepsala (sloučení by muselo odebrat),
+   *  - 'conflict' spor hlavní volby nebo názvu,
+   *  - 'limit'    něco by se nevešlo do limitů písně (něco by chybělo),
+   *  - 'unstable' výsledek nepokrývá obě strany nebo by druhé sloučení ještě něco přidalo (párování
+   *               řádků není jednoznačné) – kopie místo opakovaných zápisů.
+   * @param {Song} base @param {Song} mine @param {Song} theirs @param {{ now?: number }} [opts]
+   * @returns {{ song: Song | null, reason: '' | 'changed' | 'conflict' | 'limit' | 'unstable' }}
+   */
+  function forSync(base, mine, theirs, opts = {}) {
+    if (!grows(base, mine) || !grows(base, theirs)) return { song: null, reason: 'changed' };
+    const own = renumberNew(base, mine, Math.max(mine.nx, theirs.nx));
+    if (!own) return { song: null, reason: 'limit' };
+    mine = own;
+    const p = plan(theirs, mine);
+    if (p.conflicts.length) return { song: null, reason: 'conflict' };
+    if (p.items.some((it) => it.disabled)) return { song: null, reason: 'limit' };
+    let song;
+    try {
+      song = apply(theirs, mine, { items: p.items.map((it) => it.id) }, opts).song;
+    } catch {
+      return { song: null, reason: 'limit' };
+    }
+    try {
+      const v = LC.validate.validateSong(JSON.parse(LC.canon.stringify(song)));
+      if (v.warnings.length) return { song: null, reason: 'unstable' };
+    } catch {
+      return { song: null, reason: 'unstable' };
+    }
+    if (!grows(theirs, song) || !plan(song, mine).empty || !plan(song, theirs).empty) return { song: null, reason: 'unstable' };
+    return { song, reason: '' };
+  }
+
+  const api = { plan, apply, changes, effective, mergeNote, short, forSync, grows, SHORT };
   LC.merge = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
