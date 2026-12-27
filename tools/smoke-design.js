@@ -7,7 +7,8 @@
 // ⛓ bez paddingu na telefonu, aria-label Sdílet při ukládání; krok 2: tmavý režim „modrá noc“ podle systému
 // (tokeny, theme-color, kontrast textu všude, kde je vidět, žádná světlá plocha, Smazat v nabídce, fokus,
 // potvrzení, lišta Vrátit, výběr, Oblíbené, Čtení, dialogy Úložiště / GitHub / Sdílet / AI, telefon a iPad),
-// D9 názvy kombinací na vlastním řádku karty varianty, D10 čipy v jednom řádku i na iPadu s myší.
+// D9 názvy kombinací na vlastním řádku karty varianty, D10 čipy v jednom řádku i na iPadu s myší; plné lišty:
+// hlavička a spodní lišta bez průsvitnosti, pod nimi při scrollu nic neprosvítá (pruh lišty bajt po bajtu).
 // Jména a texty jsou vymyšlené.
 // Jen sekce 24: SMOKE_ONLY=24.
 'use strict';
@@ -86,7 +87,7 @@ const THEME_JS = `([...document.querySelectorAll('meta[name="theme-color"]')].fi
 
 /** @param {any} t pomocníci ze smoke.js */
 module.exports = async function smokeDesign(t) {
-  const { browser, fileUrl, check, open, shot, waitFor } = t;
+  const { browser, fileUrl, check, open, shot, waitFor, typeLine } = t;
   /** @type {any[]} */
   const contexts = [];
   async function page(opts) {
@@ -368,7 +369,7 @@ module.exports = async function smokeDesign(t) {
       const ed = await p.evaluate(`__contrast.audit('body', 4.5)`);
       check('tmavý 1440 Psaní (hlavička, knihovna, editor, panel): každý text ≥ 4,5 : 1, žádná světlá plocha', ed.texts > 40 && ed.low.length === 0 && ed.light.length === 0, JSON.stringify(ed));
       const surf = await p.evaluate(`['.top', '#library', '#panel', '#editor .line .text'].map((s) => { const e = document.querySelector(s); return s + ' ' + getComputedStyle(e).backgroundColor; })`);
-      check('tmavý: hlavička průsvitná noc, knihovna --surface-2, panel tmavý (ne bílý)', /rgba\(14, 20, 48, 0\.82\)|rgb\(14, 20, 48\)/.test(surf[0]) && surf[1].endsWith('rgb(18, 25, 54)') && !/255, 255, 255/.test(surf.join()), JSON.stringify(surf));
+      check('tmavý: hlavička plná noc, knihovna --surface-2, panel tmavý (ne bílý)', surf[0].endsWith('rgb(14, 20, 48)') && surf[1].endsWith('rgb(18, 25, 54)') && !/255, 255, 255/.test(surf.join()), JSON.stringify(surf));
       await shot(p, 'r3-dark-1440-psani');
 
       // Nabídka: Smazat červeně (#ff8a80) na průhledném, hover/fokus --danger-tint, vše ≥ 4,5 : 1.
@@ -542,6 +543,76 @@ module.exports = async function smokeDesign(t) {
         head.pointer && head.chips >= 2 && head.oneRow && head.below && head.sel && head.scroll === 'auto', JSON.stringify({ head, lc }));
       await shot(p, 'r3-d10-' + vp.width + '-mys');
       check(vp.width + ' s myší D10: bez chyb konzole', errors.length === 0, errors.join(' | '));
+    }
+
+    // ---------- 24i. plné lišty: pod hlavičkou ani spodní lištou nic neprosvítá (světlý i tmavý) ----------
+    // Lišty jsou na --bar-solid bez backdrop-filter (průsvitný materiál nechal u spodního okraje lišty text pod ní
+    // čitelný). Pruh lišty při scrollY 0 a s obsahem pod lištou musí být bajt po bajtu stejný; ukazatel uložení
+    // (.status, .cloud-ind) je zamaskovaný, mění se sám.
+    for (const scheme of ['light', 'dark']) {
+      for (const vp of [{ width: 390, height: 844, phone: true }, { width: 1280, height: 800, phone: false }]) {
+        const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: vp.phone, hasTouch: vp.phone, colorScheme: scheme });
+        contexts.push(ctx);
+        await ctx.addInitScript(CONTRAST_JS);
+        const { page: p, errors } = await open(ctx, fileUrl);
+        const tag = (scheme === 'dark' ? 'tmavý ' : 'světlý ') + vp.width;
+        await waitFor(p, `document.activeElement && document.activeElement.matches('#editor .line .text')`);
+        for (let i = 1; i <= 25; i++) {
+          await typeLine(p, 'Řádek ' + i + ' jede pod hlavičku a pod spodní lištu');
+          if (i < 25) await p.keyboard.press('Enter');
+        }
+        await waitFor(p, `document.querySelectorAll('#editor .line').length === 25`);
+        await p.evaluate(`document.activeElement.blur()`);
+        await p.waitForTimeout(300);
+        const bars = vp.phone ? ['.top', '.bottom-bar'] : ['.top'];
+        const mat = await p.evaluate(`(() => {
+          const solid = getComputedStyle(document.documentElement).getPropertyValue('--bar-solid').trim();
+          const d = document.createElement('i'); d.style.color = solid; document.body.appendChild(d); const want = getComputedStyle(d).color; d.remove();
+          return { want, bars: ${JSON.stringify(bars)}.map((s) => { const c = getComputedStyle(document.querySelector(s)); return { s, bg: c.backgroundColor, bf: c.backdropFilter, wbf: c.webkitBackdropFilter || 'none' }; }) };
+        })()`);
+        check(tag + ': ' + bars.join(' a ') + ' plné --bar-solid (alfa 1), backdrop-filter none',
+          mat.bars.every((b) => b.bg === mat.want && /^rgb\(/.test(b.bg) && b.bf === 'none' && b.wbf === 'none'), JSON.stringify(mat));
+        const mask = [p.locator('.status'), p.locator('.cloud-ind')];
+        /** Pruh lišty (hlavička u horní hrany, spodní lišta u dolní). */
+        const strip = async (sel) => {
+          const r = await p.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { y: Math.floor(r.top), h: Math.ceil(r.bottom) - Math.floor(r.top) }; })()`);
+          return p.screenshot({ clip: { x: 0, y: r.y, width: vp.width, height: r.h }, mask, animations: 'disabled', caret: 'hide' });
+        };
+        const scrollTo = async (y) => { await p.evaluate(`scrollTo(0, ${y})`); await p.waitForTimeout(80); };
+        await scrollTo(0);
+        const top0 = await strip('.top');
+        const bottom0 = vp.phone ? await strip('.bottom-bar') : null;
+        const diff = [];
+        for (const off of [16, 34]) {
+          await p.evaluate(`scrollTo(0, scrollY + document.querySelector('.tags-row').getBoundingClientRect().top - ${off})`);
+          await p.waitForTimeout(80);
+          const at = await p.evaluate(`Math.round(document.querySelector('.tags-row').getBoundingClientRect().top)`);
+          if (at !== off) diff.push('.tags-row ' + at + ' místo ' + off);
+          if (Buffer.compare(top0, await strip('.top')) !== 0) diff.push('hlavička při .tags-row ' + off + ' px');
+          if (off === 16) await shot(p, 'r4-' + scheme + '-' + vp.width + '-hlavicka-scroll');
+        }
+        if (vp.phone) {
+          await scrollTo(240);
+          if (Buffer.compare(/** @type {Buffer} */ (bottom0), await strip('.bottom-bar')) !== 0) diff.push('spodní lišta při scrollY 240');
+        }
+        check(tag + ' Psaní: pruh ' + (vp.phone ? 'hlavičky i spodní lišty' : 'hlavičky') + ' se při scrollu nemění (obsah neprosvítá, bajt po bajtu)', diff.length === 0, diff.join(' | '));
+        if (!vp.phone) {
+          await scrollTo(0);
+          await p.click('.top .views [data-view="r"]');
+          await waitFor(p, `document.body.dataset.mode === 'r' && document.querySelector('#reader').textContent.includes('Řádek 25')`);
+          await p.waitForTimeout(150);
+          const r0 = await strip('.top');
+          const tall = await p.evaluate(`document.documentElement.scrollHeight - innerHeight`);
+          await scrollTo(Math.min(200, tall));
+          const moved = await p.evaluate(`scrollY`);
+          check(tag + ' Čtení: pruh hlavičky s dlouhou písní pod ní stejný jako bez scrollu', moved > 40 && Buffer.compare(r0, await strip('.top')) === 0, 'scrollY ' + moved);
+        }
+        const k = await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); const c = (n) => { const d = document.createElement('i'); d.style.color = s.getPropertyValue(n).trim(); document.body.appendChild(d); const v = getComputedStyle(d).color.match(/\\d+/g).slice(0, 3).map(Number); d.remove(); return v; };
+          const lum = (v) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
+          const a = lum(c('--text-muted')), b = lum(c('--bar-solid')); return Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100; })()`);
+        if (vp.phone) check(tag + ': kontrast --text-muted na --bar-solid ≥ 4,5 : 1', k >= 4.5, String(k));
+        check(tag + ' plné lišty: bez chyb konzole', errors.length === 0, errors.join(' | '));
+      }
     }
   } finally {
     for (const c of contexts) await c.close().catch(() => {});

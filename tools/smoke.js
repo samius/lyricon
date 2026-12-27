@@ -55,7 +55,8 @@
 //     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
 //  24. Redesign kroky 1–2 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
 //     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
-//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10. Jen sekce 24: SMOKE_ONLY=24.
+//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10,
+//     plné lišty (pod hlavičkou a spodní lištou nic neprosvítá). Jen sekce 24: SMOKE_ONLY=24.
 //  25. Redesign krok 3 (tools/smoke-brand.js): logo v hlavičce (alt, oba režimy), manifest a ikony (rozměry, maskable
 //     a apple-touch bez průhlednosti, barvy), favicon / apple-touch / og meta na existující soubory, dist:cloudflare,
 //     landing bez chyb konzole (světlý, tmavý, 1440/390/320), přepínač „používám“. Jen sekce 25: SMOKE_ONLY=25.
