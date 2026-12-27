@@ -1744,7 +1744,7 @@
     const byKey = (/** @type {string} */ k) => /** @type {HTMLButtonElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape(k) + '"]'));
     if (menuKey) {
       const a = byKey(menuKey);
-      if (a) LC.dom.moveMenu(a);
+      if (a) LC.dom.moveMenu(a, $('library'));
       else LC.dom.closeMenu();
     }
     // Fokus byl v zavřeném menu, jehož tlačítko zmizelo: po odebrání menu je na body.

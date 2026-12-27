@@ -62,13 +62,35 @@
 
   /**
    * Překreslení nahradilo tlačítko otevřeného menu novým: menu zůstane otevřené u nového tlačítka
-   * (aria-expanded, návrat fokusu, opakované klepnutí zavře).
-   * @param {HTMLElement} anchor
+   * (aria-expanded, návrat fokusu, opakované klepnutí zavře, pozice u tlačítka).
+   * @param {HTMLElement} anchor @param {HTMLElement} [clip] posuvný seznam s tlačítkem (mimo jeho viditelnou část = zavřít)
    */
-  function moveMenu(anchor) {
+  function moveMenu(anchor, clip) {
     if (!openMenuState) return;
+    // Tlačítko se po překreslení mohlo posunout (knihovna řazená podle úpravy): menu přesunout k němu.
+    // Když není vidět (skryté, mimo viditelnou část seznamu), menu zavřít a fokus dát na tlačítko.
+    const r = anchor.getBoundingClientRect();
+    const c = clip ? clip.getBoundingClientRect() : null;
+    if (!anchor.offsetParent || (c && (r.bottom <= c.top || r.top >= c.bottom))) {
+      const inMenu = openMenuState.el.contains(document.activeElement);
+      closeMenu();
+      if (inMenu) anchor.focus();
+      return;
+    }
     openMenuState.anchor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
+    place(openMenuState.el, anchor);
+  }
+
+  /** Menu pod tlačítko (u spodního okraje okna nad ně). @param {HTMLElement} el @param {HTMLElement} anchor */
+  function place(el, anchor) {
+    const r = anchor.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const hgt = el.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
+    const top = r.bottom + 4 + hgt > innerHeight - 8 ? Math.max(8, r.top - hgt - 4) : r.bottom + 4;
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
   }
 
   /**
@@ -110,13 +132,7 @@
     // Kotvu může překreslení vyměnit (moveMenu), položky a Esc proto vrací fokus na aktuální.
     const state = { el, anchor };
     document.body.appendChild(el);
-    const r = anchor.getBoundingClientRect();
-    const w = el.offsetWidth;
-    const hgt = el.offsetHeight;
-    const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
-    const top = r.bottom + 4 + hgt > innerHeight - 8 ? Math.max(8, r.top - hgt - 4) : r.bottom + 4;
-    el.style.left = left + 'px';
-    el.style.top = top + 'px';
+    place(el, anchor);
     anchor.setAttribute('aria-expanded', 'true');
     openMenuState = state;
     document.addEventListener('pointerdown', outside, true);
