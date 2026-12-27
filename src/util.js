@@ -159,7 +159,8 @@
   /**
    * Souběh načítání: z několika rychle po sobě spuštěných volání se uplatní jen výsledek posledního
    * (čítač generací). Starší volání, které doběhne později, výsledek zahodí (`apply` se nezavolá) a počká
-   * na nejnovější, takže `await` po něm vidí aktuální stav.
+   * na nejnovější, takže `await` po něm vidí aktuální stav. Chybu svého načtení starší volání spolkne
+   * (počká na nejnovější); chyba nejnovějšího volání se propaguje.
    * @template T
    * @param {() => Promise<T>} load @param {(v: T) => void} apply
    * @returns {() => Promise<void>}
@@ -171,7 +172,15 @@
     return function run() {
       const my = ++gen;
       const p = (async () => {
-        const v = await load();
+        let v;
+        try {
+          v = await load();
+        } catch (e) {
+          // Chyba staršího volání nevadí, když mezitím běží novější: jen počká na něj.
+          if (my === gen) throw e;
+          await last;
+          return;
+        }
         if (my === gen) apply(v);
         else await last;
       })();
