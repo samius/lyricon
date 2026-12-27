@@ -461,6 +461,10 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 - Logo, ikony, favicon a og:image: hotové exporty v repu (`icons/`, `favicon.ico`, `og-image.png`, obrázky
   v `landing/`). Vyrábí je `npm run icons -- <složka s originály loga>` (`tools/icons.js`, headless Chromium,
   bez další závislosti) a commitnou se. Originály loga v repu nejsou.
+- Úvodní stránka (`landing/`, jen HTML a obrázky, bez JavaScriptu): screenshoty aplikace s ukázkovou písní
+  v `landing/img/` vyrábí `npm run landing:shots`, kontrolu (4 šířky × světlý/tmavý režim, kontrast AA,
+  žádné cizí požadavky, velikost) dělá `npm run landing:check [-- <složka pro screenshoty>]`. Obojí jen
+  ručně (headless Chromium), není součástí `npm test`.
 - `npm run dist` → `dist/` (jen soubory pro web, viz [DEPLOY.md](DEPLOY.md)); `dist/` do gitu nepatří.
   Výstupní složku dist celou maže, cizí neprázdnou složku (bez značky `.lyricon-dist`) odmítne.
 

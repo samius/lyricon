@@ -145,22 +145,22 @@ module.exports = async function smokeBrand(t) {
         await p.goto(base + 'landing/index.html');
         await p.waitForLoadState('load');
         const st = await p.evaluate(`(async () => {
-          const img = document.querySelector('h1 img');
+          const img = document.querySelector('.hero img.logo');
           await img.decode().catch(() => {});
           const r = img.getBoundingClientRect();
           const cta = document.querySelector('a.cta'); const cs = getComputedStyle(cta);
           const lum = (s) => { const v = s.match(/\\d+/g).slice(0, 3).map(Number).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
           const ratio = (a, b) => { const x = lum(a), y = lum(b); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
-          const card = document.querySelector('.point'); const cc = getComputedStyle(card);
+          const card = document.querySelector('section.trust'); const cc = getComputedStyle(card);
           return { alt: img.alt, loaded: img.complete && img.naturalWidth > 0, cur: img.currentSrc.split('/').pop(), w: Math.round(r.width), right: r.right,
             overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
             cta: ratio(cs.color, cs.backgroundColor), ctaH: Math.round(cta.getBoundingClientRect().height), card: cc.backgroundColor, cardText: ratio(cc.color, cc.backgroundColor),
             title: document.title, h1: document.querySelector('h1').textContent.trim() };
         })()`);
         const cardBg = scheme === 'dark' ? 'rgb(22, 29, 64)' : 'rgb(255, 255, 255)';
-        check(`25: landing ${scheme} ${w} px: svislé logo (alt „Lyricon“, WebP) v h1, nic nepřetéká, CTA ≥ 4,5 : 1 a 48 px, karty podle režimu`,
-          st.alt === 'Lyricon' && st.loaded && st.cur === 'logo-svisle.webp' && st.w <= 280 && st.w >= Math.min(280, Math.floor(w * 0.64)) - 1 && st.right <= w && !st.overflow &&
-          st.cta >= 4.5 && st.ctaH >= 48 && st.card === cardBg && st.cardText >= 4.5 && st.title === 'Lyricon – psaní textů písní' && st.h1 === '', JSON.stringify(st));
+        check(`25: landing ${scheme} ${w} px: svislé logo (WebP) v hero, nic nepřetéká, CTA ≥ 4,5 : 1 a 48 px, plocha Soukromí podle režimu`,
+          st.alt === 'Lyricon – songwriting app' && st.loaded && st.cur === 'logo-svisle-400.webp' && st.w <= 240 && st.w >= Math.min(200, Math.floor(w * 0.52)) - 1 && st.right <= w && !st.overflow &&
+          st.cta >= 4.5 && st.ctaH >= 48 && st.card === cardBg && st.cardText >= 4.5 && st.title === 'Lyricon – psaní textů písní' && st.h1 === 'Piš texty písní po svém', JSON.stringify(st));
         check(`25: landing ${scheme} ${w} px: bez chyb konzole (CSP) a bez chybějících souborů`, errors.length === 0 && failed.length === 0, errors.concat(failed).join(' | '));
         if (w !== 320) await shot(p, `b2-landing-${w}-${scheme}`);
         await c.close();

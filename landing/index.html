@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Lyricon – psaní textů písní</title>
-<meta name="description" content="Bezplatná aplikace pro psaní textů písní s variantami řádků. Nic neukládáme, vše běží ve tvém prohlížeči.">
+<meta name="description" content="Bezplatná aplikace na psaní textů písní s variantami řádků. U nás se nic neukládá, písně jsou v tvém prohlížeči a ve tvém GitHubu.">
 <meta name="theme-color" content="#141b3d">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
@@ -22,19 +22,28 @@
 <meta property="og:image:alt" content="Logo Lyricon: zlaté pero s notou na tmavě modrém pozadí, pod ním Texty písní s variantami řádků">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-  /* Tokeny z app.css (ux/lyricon/DESIGN.md); CSP dovoluje jen inline styl, proto jsou tady. Jen systémové písmo.
-     Rozměry v px níže odpovídají tokenům z DESIGN.md: 16/24/48/64 px = space-5/6/9/10, 10/14 px = radius-m/l
-     (CSP nedovolí načíst app.css, takže var(--space-…) a var(--radius-…) tu nejsou k dispozici). */
+  /* Tokeny z app.css (stejné názvy). CSP dovoluje jen inline styl, proto jsou tady.
+     Rozměry v px odpovídají škále 4/8 (space-2 … space-12) a rádiusům 6/10/14. Bez JavaScriptu, bez cizích zdrojů.
+     Screenshoty aplikace v img/ vyrábí npm run landing:shots (tools/landing/shots-app.js). */
   :root {
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --font-serif: ui-serif, "New York", Charter, Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --brand-navy: #141b3d;
     --brand-gold: #e0c070;
     --bg: #f5f6fa;
     --surface: #ffffff;
+    --surface-2: #eceef6;
     --text: #141b3d;
     --text-muted: #555c7c;
     --separator: #dfe2ec;
+    --primary: #2b3a8f;
+    --primary-hover: #23307a;
+    --on-primary: #ffffff;
+    --primary-tint: #e7eaf8;
     --accent: #8a6414;
+    --focus: #a5761a;
+    --shadow-2: 0 4px 12px rgba(20,27,61,.12), 0 1px 3px rgba(20,27,61,.08);
     --safe-t: env(safe-area-inset-top, 0px);
     --safe-b: env(safe-area-inset-bottom, 0px);
     color-scheme: light dark;
@@ -43,53 +52,265 @@
     :root {
       --bg: #0e1430;
       --surface: #161d40;
+      --surface-2: #121936;
       --text: #eceef8;
       --text-muted: #a6add0;
       --separator: #2a3466;
+      --primary: #a3b3ff;
+      --primary-hover: #b8c4ff;
+      --on-primary: #0e1430;
+      --primary-tint: #26306a;
       --accent: #e0c070;
+      --focus: #e0c070;
+      --shadow-2: 0 4px 16px rgba(0,0,0,.45);
     }
   }
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; font: 400 1rem/1.5rem var(--font-sans); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
-  :focus-visible { outline: 3px solid var(--brand-gold); outline-offset: 3px; }
-  .hero {
-    background: radial-gradient(circle at 50% 45%, #1f2b6b 0%, #18225a 45%, #131d38 100%);
-    color: #eceef8;
-    text-align: center;
-    padding: calc(64px + var(--safe-t)) 16px 64px;
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--primary); text-underline-offset: 3px; }
+  a:hover { color: var(--primary-hover); }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3, p, ul, ol, figure { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+  /* Hero: navy plocha z loga, stejná ve světlém i tmavém režimu (logo je zlaté a bílé). */
+  .hero { background: radial-gradient(circle at 50% 38%, #1f2b6b 0%, #18225a 45%, #131d38 100%); color: #eceef8; text-align: center; padding: calc(48px + var(--safe-t)) 0 0; }
+  .hero :focus-visible { outline-color: var(--brand-gold); }
+  .hero .logo { width: min(200px, 52vw); margin: 0 auto 24px; }
+  .hero h1 { font: 700 2.125rem/2.5rem var(--font-sans); letter-spacing: -.01em; max-width: 22ch; margin: 0 auto; text-wrap: balance; }
+  .hero .claim { max-width: 34rem; margin: 16px auto 32px; font: 400 1.25rem/1.75rem var(--font-sans); color: #c9cfeb; text-wrap: pretty; }
+  .cta { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 10px; background: var(--brand-gold); color: var(--brand-navy); font: 600 1.0625rem/1.5rem var(--font-sans); text-decoration: none; transition: background-color 120ms cubic-bezier(.2,0,0,1); }
+  .cta:hover { background: #ebcf8a; color: var(--brand-navy); }
+  .hero .sub { margin: 12px 0 0; font: 400 .8125rem/1.25rem var(--font-sans); color: #a6add0; }
+  .hero .shot { margin: 48px auto 0; max-width: 880px; transform: translateY(48px); margin-bottom: 0; }
+  .shot img, .shot-s img, .shot-m img { border-radius: 14px; border: 1px solid var(--separator); box-shadow: var(--shadow-2); background: var(--surface); }
+  .hero .shot img { border-color: #2a3466; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+  .after-hero { height: 48px; }
+  @media (max-width: 759px) { .hero .shot { max-width: 300px; } }
+
+  section { padding: 64px 0; }
+  section + section { border-top: 1px solid var(--separator); }
+  .kicker { font: 600 .8125rem/1rem var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--primary); margin-bottom: 8px; }
+  h2 { font: 700 1.75rem/2.25rem var(--font-sans); letter-spacing: -.005em; text-wrap: balance; }
+  h3 { font: 600 1.0625rem/1.5rem var(--font-sans); }
+  .lead { margin-top: 12px; font: 400 1.0625rem/1.75rem var(--font-sans); color: var(--text-muted); max-width: 38rem; text-wrap: pretty; }
+  .row { display: grid; gap: 32px; align-items: center; }
+  .facts { margin-top: 24px; display: grid; gap: 16px; max-width: 38rem; }
+  .facts h3 + p, .facts dt + dd { color: var(--text-muted); }
+  .facts dt { font: 600 1.0625rem/1.5rem var(--font-sans); }
+  .facts dd { margin: 0 0 0; }
+  dl { margin: 0; }
+  .heart { width: 16px; height: 16px; vertical-align: -2px; color: var(--accent); }
+  .shot-s { max-width: 300px; margin: 0 auto; }
+  .shot-m { max-width: 440px; margin: 0 auto; }
+  figcaption { margin-top: 8px; font: 400 .8125rem/1.25rem var(--font-sans); color: var(--text-muted); text-align: center; }
+
+  /* Soukromí: plocha --surface přes celou šířku, aby se oddělila od zbytku. */
+  .trust { background: var(--surface); }
+  .trust blockquote { margin: 24px 0 0; padding: 0; display: grid; gap: 12px; max-width: 38rem; }
+  .trust blockquote p { font: 400 1rem/1.5rem var(--font-sans); }
+  .trust .t-note { margin-top: 16px; font: 400 .875rem/1.25rem var(--font-sans); color: var(--text-muted); max-width: 38rem; }
+  .none { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .none li { font: 500 .8125rem/1.25rem var(--font-sans); color: var(--primary); background: var(--primary-tint); border-radius: 9999px; padding: 4px 12px; }
+
+  .steps { counter-reset: s; margin-top: 24px; display: grid; gap: 16px; max-width: 38rem; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; }
+  .steps li::before { content: counter(s); width: 32px; height: 32px; border-radius: 9999px; background: var(--primary-tint); color: var(--primary); font: 600 .9375rem/2rem var(--font-sans); text-align: center; }
+  .steps p { color: var(--text-muted); }
+  .steps b { color: var(--text); font-weight: 600; display: block; }
+  .warn { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); max-width: 38rem; font: 400 .9375rem/1.5rem var(--font-sans); color: var(--text-muted); }
+  .warn b { color: var(--text); font-weight: 600; }
+
+  pre { margin: 16px 0 0; padding: 12px 16px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--separator); font: 400 .875rem/1.5rem var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 38rem; }
+  code { font-family: var(--font-mono); font-size: .9375em; }
+  .more { margin-top: 16px; }
+  .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+  .soon { margin-top: 24px; font: 400 .9375rem/1.5rem var(--font-sans); color: var(--text-muted); max-width: 38rem; }
+
+  .cols { display: grid; gap: 32px; }
+  .cols > div > h3 { margin-top: 24px; }
+  .cols > div > h3 + p { margin-top: 4px; color: var(--text-muted); max-width: 38rem; }
+  .end { text-align: center; }
+  .end h2 { max-width: 24ch; margin: 0 auto; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; margin-top: 24px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font: 600 1.0625rem/1.5rem var(--font-sans); text-decoration: none; transition: background-color 120ms cubic-bezier(.2,0,0,1); }
+  .btn:hover { background: var(--primary-hover); color: var(--on-primary); }
+  .end .sub { margin-top: 12px; font: 400 .8125rem/1.25rem var(--font-sans); color: var(--text-muted); }
+
+  footer { border-top: 1px solid var(--separator); padding: 24px 0 calc(32px + var(--safe-b)); font: 400 .8125rem/1.25rem var(--font-sans); color: var(--text-muted); }
+  footer ul { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+  footer li { min-height: 44px; display: flex; align-items: center; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  footer p { margin-top: 8px; max-width: 44rem; }
+
+  @media (min-width: 760px) {
+    .wrap { padding-left: 24px; padding-right: 24px; }
+    .hero { padding-top: 64px; }
+    .hero .logo { width: 240px; }
+    section { padding: 80px 0; }
+    .row { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 48px; }
+    .row.flip > :first-child { order: 2; }
+    .cols { grid-template-columns: 1fr 1fr; gap: 48px; }
   }
-  h1 { margin: 0; }
-  .hero img { width: min(280px, 64vw); height: auto; display: block; margin: 0 auto 32px; }
-  .claim { max-width: 34rem; margin: 0 auto 32px; font: 400 1.25rem/1.75rem var(--font-sans); color: #c9cfeb; }
-  .cta {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-height: 48px; padding: 0 24px; border-radius: 10px;
-    background: var(--brand-gold); color: var(--brand-navy);
-    font: 600 1.0625rem/1.5rem var(--font-sans); text-decoration: none;
+  @media (min-width: 1100px) {
+    section { padding: 96px 0; }
+    .row { gap: 64px; }
   }
-  .cta:hover { background: #ebcf8a; }
-  .sub { margin: 12px 0 0; font: 400 0.8125rem/1.25rem var(--font-sans); color: #a6add0; }
-  .points { max-width: 960px; margin: 0 auto; padding: 48px 16px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-  .point { padding: 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--separator); }
-  .point svg { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .point h2 { margin: 8px 0 4px; font: 600 1.0625rem/1.5rem var(--font-sans); }
-  .point p { margin: 0; font: 400 0.875rem/1.25rem var(--font-sans); color: var(--text-muted); }
-  footer { text-align: center; padding: 0 16px calc(48px + var(--safe-b)); font: 400 0.8125rem/1.25rem var(--font-sans); color: var(--text-muted); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <header class="hero">
-  <h1><picture><source srcset="logo-svisle.webp" type="image/webp"><img src="logo-svisle.png" alt="Lyricon" width="280" height="343"></picture></h1>
-  <p class="claim">Piš texty písní po svém. Více verzí každého řádku, vyber tu nejlepší až nakonec.</p>
-  <a class="cta" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
-  <p class="sub">Zdarma · bez účtu · funguje offline</p>
+  <div class="wrap">
+    <picture><source srcset="img/logo-svisle-400.webp" type="image/webp"><img class="logo" src="img/logo-svisle-400.png" alt="Lyricon – songwriting app" width="400" height="489"></picture>
+    <h1>Piš texty písní po svém</h1>
+    <p class="claim">Každý řádek může mít víc znění. Zkoušej je vedle sebe a to nejlepší vyber až nakonec.</p>
+    <a class="cta" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
+    <p class="sub">Zdarma · bez účtu · funguje offline</p>
+    <figure class="shot">
+      <picture>
+        <source media="(max-width: 759px) and (prefers-color-scheme: dark)" srcset="img/psani-telefon-dark.webp" type="image/webp" width="600" height="846">
+        <source media="(max-width: 759px)" srcset="img/psani-telefon-light.webp" type="image/webp" width="600" height="846">
+        <source media="(prefers-color-scheme: dark)" srcset="img/psani-dark.webp" type="image/webp" width="1400" height="914">
+        <img src="img/psani-light.webp" alt="Lyricon, pohled Psaní: ukázková píseň Marešův song. Řádky s více zněními mají v okraji jejich počet, nad slokou jsou pojmenované kombinace a vedle textu panel se zněními vybraného řádku." width="1400" height="914">
+      </picture>
+    </figure>
+  </div>
 </header>
-<main class="points">
-  <div class="point"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><h2>Tvoje texty zůstanou u tebe</h2><p>Aplikace běží celá ve tvém prohlížeči. Texty nikdy neprojdou našimi servery.</p></div>
-  <div class="point"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><h2>Bez účtů a sledování</h2><p>Žádné účty, žádná analytika, žádné cookies.</p></div>
-  <div class="point"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg><h2>Sdílej jedním odkazem</h2><p>Celá píseň i se všemi variantami a poznámkami v jednom odkazu.</p></div>
-  <div class="point"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><h2>Offline i jako aplikace</h2><p>Funguje bez připojení a jde nainstalovat na plochu.</p></div>
+<div class="after-hero" aria-hidden="true"></div>
+
+<main>
+<section aria-labelledby="h-varianty">
+  <div class="wrap row">
+    <div>
+      <p class="kicker">Varianty řádků</p>
+      <h2 id="h-varianty">Nemusíš mazat, co se ti včera líbilo</h2>
+      <p class="lead">Ke každému řádku si přidáš další znění a necháš je vedle sebe. Jedno používáš, ostatní čekají.</p>
+      <dl class="facts">
+        <div><dt>Srdíčko <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></dt><dd>Označ znění, která se ti líbí. Pohled Oblíbené je ukáže pohromadě.</dd></div>
+        <div><dt>Kombinace</dt><dd>Řádky, které patří k sobě, třeba dvojici rýmů, si pojmenuj a přepínej naráz. Jedno znění může být ve víc kombinacích.</dd></div>
+        <div><dt>Poznámky a štítky</dt><dd>K řádku i k celé písni napíšeš poznámku s iniciálami. Písně v knihovně třídíš štítky.</dd></div>
+        <div><dt>Čtení a TXT</dt><dd>Výsledný text si přečteš načisto a stáhneš jako obyčejný soubor.</dd></div>
+        <div><dt>Rýmy</dt><dd>Odkaz u řádku otevře rymovac.cz a pošle tam jen to jedno slovo.</dd></div>
+      </dl>
+    </div>
+    <figure class="shot-s">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/varianty-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/varianty-light.webp" alt="Lyricon na telefonu: list Řádek 1 se zněními téhož řádku." width="560" height="833">
+      </picture>
+      <figcaption>Na telefonu se znění řádku vysunou zdola.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="trust" aria-labelledby="h-soukromi">
+  <div class="wrap row flip">
+    <div>
+      <p class="kicker">Soukromí</p>
+      <h2 id="h-soukromi">U nás se nic neukládá</h2>
+      <p class="lead">Písně jsou v tvém prohlížeči a, když chceš, ve tvém GitHubu. Tvoje texty nikdy neprojdou našimi servery.</p>
+      <ul class="none" aria-label="Co Lyricon nemá">
+        <li>žádné účty</li><li>žádná databáze</li><li>žádná analytika</li><li>žádné cookies</li>
+      </ul>
+      <blockquote aria-label="Co říká aplikace při přihlášení přes GitHub">
+        <p>Lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.</p>
+        <p>Písně jdou z tvého prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.</p>
+        <p>Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.</p>
+      </blockquote>
+      <p class="t-note">Totéž ti řekne aplikace v dialogu Úložiště a záloha. Kód je otevřený, takže si je můžeš ověřit: <a href="https://github.com/samius/lyricon" rel="noopener">github.com/samius/lyricon</a>.</p>
+    </div>
+    <figure class="shot-m">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/uloziste-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/uloziste-light.webp" alt="Dialog Úložiště a záloha v aplikaci s tlačítkem Přihlásit přes GitHub a rozbaleným textem Co Lyricon na GitHubu smí." width="760" height="780">
+      </picture>
+      <figcaption>Dialog Úložiště a záloha v aplikaci.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-sdileni">
+  <div class="wrap row">
+    <div>
+      <p class="kicker">Spolupráce</p>
+      <h2 id="h-sdileni">Celá píseň v jednom odkazu</h2>
+      <p class="lead">Spoluautor nepotřebuje účet ani instalaci. Stačí mu odkaz.</p>
+      <ol class="steps">
+        <li><p><b>Pošli odkaz</b>Je v něm celá píseň se všemi zněními, kombinacemi a poznámkami.</p></li>
+        <li><p><b>Spoluautor doplní</b>Přidá své znění nebo poznámku s iniciálami a pošle ti nový odkaz.</p></li>
+        <li><p><b>Sloučíš do své verze</b>Lyricon ukáže, co přibylo, a ty vybereš, co si vezmeš.</p></li>
+      </ol>
+      <p class="warn"><b>Odkaz není šifrovaný.</b> Kdo ho má, uvidí celou píseň, i nepoužitá znění a poznámky. Posílej ho jen lidem, kterým text ukázat chceš.</p>
+    </div>
+    <figure class="shot-m">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/sdilet-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/sdilet-light.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-github">
+  <div class="wrap">
+    <p class="kicker">Víc zařízení</p>
+    <h2 id="h-github">Písně ve tvém vlastním GitHubu</h2>
+    <div class="cols">
+      <div>
+        <h3>Synchronizace, když ji chceš</h3>
+        <p>Lyricon funguje i bez GitHubu, jen v prohlížeči. Když se přihlásíš přes GitHub a vybereš nebo založíš repo (nejlíp soukromé), písně se samy synchronizují mezi počítačem, tabletem a telefonem. Každé uložení je commit, takže máš i historii verzí.</p>
+      </div>
+      <div>
+        <h3>Záloha a psaní offline</h3>
+        <p>Celou knihovnu si kdykoli stáhneš jako jeden soubor se zálohou. Aplikaci si můžeš nainstalovat na plochu počítače, tabletu i telefonu a psát bez připojení.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-label="AI a otevřený kód">
+  <div class="wrap cols">
+    <div>
+      <p class="kicker">AI přes MCP</p>
+      <h2 id="h-ai">Přizvi si k psaní Claude</h2>
+      <p class="lead">Malý pomocný program <code>lyricon-mcp</code> spojí Claude Code nebo Claude Desktop s Lyriconem otevřeným v prohlížeči. Claude pak umí číst tvoje písně a navrhovat další znění. Spojení potvrdíš jednorázovým kódem a vede jen přes tvůj počítač.</p>
+      <pre><code>claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0</code></pre>
+      <p class="soon">Co Claude z písní přečte, je součástí tvé konverzace s Claude. Funguje na počítači v Chromu, Edgi a Firefoxu.</p>
+      <p class="more"><a href="https://github.com/samius/lyricon/tree/main/mcp" rel="noopener">Návod k připojení AI na GitHubu</a></p>
+    </div>
+    <div>
+      <p class="kicker">Otevřený kód</p>
+      <h2 id="h-kod">Zdarma a pod licencí MIT</h2>
+      <p class="lead">Celý Lyricon je na GitHubu. Můžeš si přečíst, co dělá, nebo si ho spustit u sebe: jsou to statické soubory, které stačí otevřít v prohlížeči.</p>
+      <p class="more"><a href="https://github.com/samius/lyricon" rel="noopener">Zdrojový kód na GitHubu</a></p>
+      <p class="soon">Připravujeme: počet slabik a důrazné slabiky u řádků, hlasování kapely srdíčky, akordy a společné repo kapely.</p>
+    </div>
+  </div>
+</section>
+
+<section class="end" aria-labelledby="h-end">
+  <div class="wrap">
+    <h2 id="h-end">Otevři Lyricon a zkus ukázkovou píseň</h2>
+    <a class="btn" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
+    <p class="sub">Bez registrace. Písně zůstanou v tvém prohlížeči.</p>
+  </div>
+</section>
 </main>
-<footer>Stránka se připravuje.</footer>
+
+<footer>
+  <div class="wrap">
+    <ul>
+      <li><a href="https://app.lyricon.cz/">Otevřít aplikaci</a></li>
+      <li><a href="https://github.com/samius/lyricon" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/samius/lyricon/tree/main/mcp" rel="noopener">Návod k MCP</a></li>
+      <li><span>Zásady ochrany soukromí (připravujeme)</span></li>
+      <li><span>Kontakt (doplníme)</span></li>
+    </ul>
+    <p>Lyricon je open source pod licencí MIT. Tahle stránka nenačítá nic cizího: žádné fonty, skripty ani měřicí kódy.</p>
+  </div>
+</footer>
 </body>
 </html>
