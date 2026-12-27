@@ -102,8 +102,11 @@ module.exports = async function smokeAi(t) {
     })()`);
     check('AI: rozložení A – kroky Node.js / Přidej lyricon / kód, pole kódu v kroku 3, fokus na nadpis',
       JSON.stringify(layoutA.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude', 'Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem']) && layoutA.input && layoutA.focus && !layoutA.install, JSON.stringify(layoutA.steps));
-    check('AI: A – příkazy node --version a claude mcp add … npx -y github:samius/lyricon s aria-label a tabIndex 0',
-      JSON.stringify(layoutA.pres.slice(0, 2)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon', 0]]), JSON.stringify(layoutA.pres));
+    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon s aria-label a tabIndex 0',
+      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon', 0]]), JSON.stringify(layoutA.pres));
+    check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“ (UX kontrola D1, D2)',
+      /Ke stažení z GitHubu je potřeba i git\. Spusť:git --versionKopírovatMusí vypsat verzi \(git version 2\.…\)\.Jinak nainstaluj balíček git\./.test(layoutA.text) &&
+      /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
     check('AI: A – tlačítka Kopírovat mají vlastní popisky (ne 4× jen „Kopírovat“)', layoutA.copies.length === layoutA.pres.length && new Set(layoutA.copies).size === layoutA.copies.length && layoutA.copies.every((l) => /^Kopírovat \S/.test(l)), JSON.stringify(layoutA.copies));
     check('AI: A na Linuxu – sekce Claude Desktop skryté', layoutA.desktop === 0);
     check('AI: A – odkazy nodejs.org a README v novém okně (noopener, ↗, popisek pro čtečku)', layoutA.links.some((l) => l[0] === 'https://nodejs.org/') && layoutA.links.some((l) => l[0] === 'https://github.com/samius/lyricon/blob/main/mcp/README.md') && layoutA.links.every((l) => l[1] === '_blank' && l[2] === 'noopener' && /↗ \(otevře se v novém okně\)$/.test(l[3])), JSON.stringify(layoutA.links));
@@ -115,7 +118,7 @@ module.exports = async function smokeAi(t) {
     await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-notrunning:not(.hidden)')`, 15000);
     const notRunning = await page.evaluate(`(() => { const e = document.querySelector('dialog.ai-dialog .ai-notrunning'); return { err: e.textContent, role: e.getAttribute('role'), inStep2: e.parentElement.classList.contains('ai-step-add') && e.nextElementSibling.tagName === 'H3', focus: document.activeElement === e, code: document.querySelector('dialog.ai-dialog input.ai-code-input').value, other: document.querySelector('dialog.ai-dialog .ai-error:not(.ai-notrunning)').classList.contains('hidden') }; })()`);
     check('AI: most neběží (A) → „lyricon-mcp na tomto počítači neběží. Je Claude spuštěný? …“ nad krokem 2, role=alert, fokus na hlášku, kód v poli',
-      notRunning.err === 'lyricon-mcp na tomto počítači neběží. Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' &&
+      notRunning.err === 'lyricon-mcp na tomto počítači neběží. Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Blokovat, povol to v nastavení webu.' &&
       !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && notRunning.role === 'alert' && notRunning.inStep2 && notRunning.focus && notRunning.code === '135 790' && notRunning.other, JSON.stringify(notRunning));
     const step2Visible = await page.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); const r = d.getBoundingClientRect(); const pre = d.querySelector('.ai-step-add pre').getBoundingClientRect(); const e = d.querySelector('.ai-notrunning').getBoundingClientRect(); return { ok: e.top >= r.top - 1 && pre.bottom <= r.bottom + 1, e: e.top, pre: pre.bottom, d: [r.top, r.bottom] }; })()`);
     check('AI: po chybě neběží je hláška i příkaz kroku 2 vidět bez posouvání', step2Visible.ok, JSON.stringify(step2Visible));
@@ -465,6 +468,12 @@ module.exports = async function smokeAi(t) {
       check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
       check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
         /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
+      const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
+      const gitOs = os === 'mac' ? 'Když se Mac zeptá na instalaci nástrojů pro vývojáře, potvrď ji a počkej na dokončení.' : 'Když hlásí, že git nezná, nainstaluj ho z git-scm.com ↗ (otevře se v novém okně) a PowerShell otevři znovu.';
+      const other = await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop a')].filter((a) => /Už mám jiné nástroje/.test(a.textContent)).map((a) => a.href)`);
+      check(`AI: ${os} – D1 věta o gitu pro systém, D4 menu Settings…, D3 odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', D5 PowerShell' : ''),
+        all.text.includes(gitOs) && all.text.includes(D4) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
+        (os !== 'win' || all.text.includes('V PowerShellu (Start → napiš PowerShell) spusť:')), JSON.stringify(other));
       check(`AI: ${os} – žádné placeholder cesty`, !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\Users/i.test(all.text), (all.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
       // Kopírovat zkopíruje přesný text bez zalomení (P1, P2, P3).
       for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows']) {
