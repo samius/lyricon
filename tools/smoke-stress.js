@@ -96,6 +96,41 @@ module.exports = async function smokeStress(t) {
     check(`29: ${scheme} 1280: falešné tučné neposouvá text (≤ 0,5 px)`, drift <= 0.5, String(drift));
     await shot(p, `p29-marasuv-song-1280-${scheme}`);
 
+    // Vysoký kontrast (forced-colors): pole s průhledným textem, vrstva čitelná, podtržení i tučné zůstanou – žádné zdvojení textu.
+    await p.emulateMedia({ forcedColors: 'active' });
+    await p.click(`${row(ls[5])} .text`);
+    await waitFor(p, `document.querySelectorAll('#panel .variant .stress-layer').length === 5`);
+    const fc = await p.evaluate(`(() => { const C = ${CONTRAST}; const B = ${BG};
+      const wraps = [...document.querySelectorAll('#editor .line .stress-wrap, #panel .variant .stress-wrap')];
+      const bad = wraps.map((w) => { const ta = w.querySelector('textarea'); const l = w.querySelector('.stress-layer'); const cs = getComputedStyle(ta);
+        const transparent = cs.color.replace(/ /g, '').endsWith(',0)') || cs.color === 'transparent';
+        const hidden = !l || getComputedStyle(l).display === 'none' || getComputedStyle(l).visibility === 'hidden';
+        const ok = (transparent && !hidden && C(getComputedStyle(l).color, B(l)) >= 4.5) || (hidden && C(cs.color, B(ta)) >= 4.5);
+        return ok ? null : { v: ta.value, color: cs.color, hidden }; }).filter(Boolean);
+      const u = document.querySelector('#editor .stress-layer .stress-u'); const b = document.querySelector('${row(ls[5])} .stress-layer .stress-b, #panel .variant .stress-layer .stress-b');
+      return { on: matchMedia('(forced-colors: active)').matches, n: wraps.length, bad, u: !!u && /underline/.test(getComputedStyle(u).textDecorationLine),
+        b: !b || getComputedStyle(b).webkitTextStrokeWidth !== '0px' }; })()`);
+    check(`29: ${scheme} 1280: forced-colors – pole řádků i karet variant průhledné, vrstva čitelná (≥ 4,5), podtržení a tučné vidět, bez zdvojení`,
+      fc.on && fc.n >= 14 && fc.bad.length === 0 && fc.u && fc.b, JSON.stringify(fc));
+    await shot(p, `p29-forced-colors-1280-${scheme}`);
+    await p.emulateMedia({ forcedColors: 'none' });
+
+    // Nápověda z posunutého panelu Řádek začíná nahoře (nadpis s fokusem vidět), zavření vrátí posunutí.
+    await p.setViewportSize({ width: 1280, height: 560 });
+    await p.evaluate(`document.querySelector('#panel .help-link').scrollIntoView({ block: 'end' })`);
+    const st0 = await p.evaluate(`document.querySelector('#panel').scrollTop`);
+    await p.click('#panel .help-link');
+    await waitFor(p, `!!document.querySelector('#panel .help-body')`);
+    const hv = await p.evaluate(`(() => { const r = document.querySelector('#help-title').getBoundingClientRect(); const pr = document.querySelector('#panel').getBoundingClientRect();
+      return { st: document.querySelector('#panel').scrollTop, top: r.top, bottom: r.bottom, ptop: pr.top, focus: document.activeElement.id }; })()`);
+    check(`29: ${scheme} 1280: ? Nápověda z posunutého panelu Řádek → panel nahoře, nadpis s fokusem ve viewportu`,
+      st0 > 100 && hv.st === 0 && hv.top >= hv.ptop && hv.bottom <= 560 && hv.focus === 'help-title', JSON.stringify({ st0, hv }));
+    await p.keyboard.press('Escape');
+    await waitFor(p, `!document.querySelector('#panel .help-body')`);
+    const st1 = await p.evaluate(`document.querySelector('#panel').scrollTop`);
+    check(`29: ${scheme} 1280: zavření nápovědy vrátí panel Řádek na původní posunutí`, Math.abs(st1 - st0) <= 1, JSON.stringify({ st0, st1 }));
+    await p.setViewportSize({ width: 1280, height: 900 });
+
     // Zobrazit důraz: klik i Alt+Shift+P, fokus zůstane v řádku.
     await p.click('#stress-view');
     const hidden = { pressed: await p.getAttribute('#stress-view', 'aria-pressed'), l1: await layer(p, ls[8]) };
@@ -269,13 +304,21 @@ module.exports = async function smokeStress(t) {
     await p.tap('#panel .band-syl >> nth=0');
     await waitFor(p, `lyriconDebug.song().a[lyriconDebug.song().r[${JSON.stringify(ls[0])}].m].x === '+Kde DOmov MÁM,'`);
     check(`29: ${scheme} 390: ťuknutí na „Kde“ (velké první písmeno) → „+Kde“`, true);
-    // RYTMUS → ? Nápověda v listu Řádek, Zavřít vrátí na Řádek.
+    // RYTMUS → ? Nápověda v listu Řádek (posunutém dolů): nápověda začíná nahoře, Zavřít vrátí list Řádek i jeho posunutí.
+    await p.evaluate(`document.querySelector('#panel .help-link').scrollIntoView({ block: 'end' })`);
+    const st0 = await p.evaluate(`document.querySelector('#panel').scrollTop`);
     await p.tap('#panel .help-link');
     await waitFor(p, `!!document.querySelector('#panel .help-body')`);
+    const hv = await p.evaluate(`(() => { const r = document.querySelector('#help-title').getBoundingClientRect(); const c = document.querySelector('#panel .sheet-close').getBoundingClientRect();
+      return { st: document.querySelector('#panel').scrollTop, top: r.top, bottom: r.bottom, ctop: c.top, cbottom: c.bottom, h: innerHeight, focus: document.activeElement.id }; })()`);
+    check(`29: ${scheme} 390: ? Nápověda z posunutého listu Řádek → nadpis s fokusem a Zavřít ve viewportu`,
+      st0 > 0 && hv.st === 0 && hv.top >= 0 && hv.bottom <= hv.h && hv.ctop >= 0 && hv.cbottom <= hv.h && hv.focus === 'help-title', JSON.stringify({ st0, hv }));
+    await shot(p, `p29-napoveda-z-posunuteho-listu-390-${scheme}`);
     await p.tap('#panel .sheet-close');
     await waitFor(p, `!document.querySelector('#panel .help-body')`);
-    check(`29: ${scheme} 390: ⋯ → RYTMUS → ? Nápověda otevře nápovědu, Zavřít vrátí list Řádek`,
-      await p.evaluate(`document.body.classList.contains('sheet-open') && /^Řádek/.test(document.querySelector('#panel h2').textContent)`));
+    const st1 = await p.evaluate(`document.querySelector('#panel').scrollTop`);
+    check(`29: ${scheme} 390: ⋯ → RYTMUS → ? Nápověda otevře nápovědu, Zavřít vrátí list Řádek i jeho posunutí`,
+      await p.evaluate(`document.body.classList.contains('sheet-open') && /^Řádek/.test(document.querySelector('#panel h2').textContent)`) && Math.abs(st1 - st0) <= 1, JSON.stringify({ st0, st1 }));
     await p.tap('#panel .sheet-close');
     // 💬 → Píseň → RYTMUS → ? Nápověda; Esc zavře.
     await p.tap('#song-note');
