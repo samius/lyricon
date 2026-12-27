@@ -1972,7 +1972,11 @@
     songPanel = true;
     if (isNarrow()) sheetOpen = true;
     if (!song().n) {
-      openNote('s');
+      // Editor prázdného vzkazu může zůstat otevřený z dřívějška – openNote by pak panel nepřekreslil.
+      if (noteEdit === 's') {
+        render();
+        focusKey('note:s');
+      } else openNote('s');
       return;
     }
     render();
