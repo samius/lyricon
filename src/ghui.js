@@ -40,6 +40,7 @@
   const NEW_REPO_URL = 'https://github.com/new?name=' + NEW_REPO + '&visibility=private&description=' + encodeURIComponent('Texty písní z Lyricon');
   /** Odinstalace aplikace na GitHubu (UX 7.1; adresa funguje, dokumentace uvádí cestu v nastavení). */
   const INSTALLATIONS_URL = 'https://github.com/settings/installations';
+  const PRIVACY_URL = 'https://lyricon.cz/soukromi';
   /** Nad tolik repy pole Hledat repo (UX 3.3). */
   const SEARCH_OVER = 8;
   /** Složku lyricon hledat jen do tolika rep (tech 5.4). */
@@ -1293,6 +1294,7 @@
           h('summary', { text: 'Co Lyricon na GitHubu smí?' }),
           h('p', { text: T1 }), h('p', { text: T2 }), h('p', { text: T3 }), h('p', { text: T4 }),
           h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
+          h('p', { className: 'muted' }, [ext(PRIVACY_URL, 'Zásady ochrany soukromí')]),
         ]);
       }
 
