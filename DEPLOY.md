@@ -201,8 +201,9 @@ Poznámky:
     - **A3** druhé zařízení (telefon / nainstalovaná PWA): po připojení stejného repa všechny písně; úprava na
       jednom se na druhém objeví nejpozději za 2 min nebo hned po návratu do karty, otevřená píseň se
       přenačte s lištou „Píseň byla aktualizována z jiného zařízení.“
-    - **A4** souběh: obě zařízení offline, upravit stejnou píseň, obě online → nic se neztratí, na jednom
-      vznikne „… (souběžná úprava D. M.)“ s lištou.
+    - **A4** souběh: obě zařízení offline, v téže písni přepsat text stejného řádku, obě online → nic se
+      neztratí, na jednom vznikne „… (souběžná úprava D. M.)“ s lištou. Když na obou jen přidáš nový řádek,
+      píseň se sloučí (oba řádky, žádná kopie, lišta „Píseň byla sloučena…“ / „Sloučeno: 1 píseň.“).
     - **A5** smazání: smazat píseň → „smazána i z GitHubu“, soubor z repa zmizí, na druhém zařízení lišta
       „… byla smazána na jiném zařízení“; v historii repa zůstane.
     - **A6** smazat data webu (Clear site data) → po novém připojení tokenu se všechno stáhne z repa.

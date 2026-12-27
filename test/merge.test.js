@@ -610,3 +610,71 @@ test('čistá funkce: vstupy se nemění', () => {
   assert.equal(JSON.stringify(song), a);
   assert.equal(JSON.stringify(theirs), b);
 });
+
+// ---------- sloučení při synchronizaci (forSync) ----------
+
+test('grows: přídavky ano; přepis, smazání, přesun, hlavní volba, název, odebrané srdíčko ne', () => {
+  const { song, lines } = base();
+  const v0 = song.r[lines[0]].m;
+  const ok = [
+    { type: 'addVariant', line: lines[0], x: 'nové' },
+    { type: 'insertLine', part: song.p[0].i, index: 1, text: 'nový řádek' },
+    { type: 'addPart', index: 2, t: 'Most', lines: ['a'] },
+    { type: 'setHeart', variant: v0, h: true },
+    { type: 'setVariantNote', variant: v0, n: 'pozn', b: 'TK' },
+    { type: 'setTags', tags: ['folk'] },
+    { type: 'setSongNote', n: 'vzkaz', b: 'TK' },
+  ];
+  for (const o of ok) assert.ok(Mg.grows(song, run(song, o).song), o.type);
+  const hearted = run(song, { type: 'setHeart', variant: v0, h: true }).song;
+  const noted = run(song, { type: 'setSongNote', n: 'vzkaz', b: 'TK' }).song;
+  const two = run(song, { type: 'addVariant', line: lines[0], x: 'druhé' }).song;
+  const bad = [
+    [song, { type: 'setText', variant: v0, x: 'jinak' }],
+    [song, { type: 'deleteLine', line: lines[1] }],
+    [song, { type: 'setTitle', t: 'Jiný' }],
+    [two, { type: 'setMain', line: lines[0], variant: two.r[lines[0]].v[1] }],
+    [hearted, { type: 'setHeart', variant: v0, h: false }],
+    [noted, { type: 'setSongNote', n: 'jiný vzkaz', b: 'TK' }],
+    [noted, { type: 'setSongNote', n: 'vzkaz a dál', b: 'JN' }],
+  ];
+  for (const [b, o] of bad) assert.ok(!Mg.grows(b, run(b, o).song), o.type);
+  assert.ok(Mg.grows(noted, run(noted, { type: 'setSongNote', n: 'vzkaz a dál', b: 'TK' }).song), 'poznámka prodloužená na konci');
+  // Přesun řádku do jiné části a prohození pořadí řádků.
+  const moved = JSON.parse(JSON.stringify(song));
+  moved.p[0].r = moved.p[0].r.filter((l) => l !== lines[2]);
+  moved.p[1].r.unshift(lines[2]);
+  assert.ok(!Mg.grows(song, moved), 'přesun řádku do jiné části');
+  const swapped = JSON.parse(JSON.stringify(song));
+  swapped.p[0].r = [swapped.p[0].r[1], swapped.p[0].r[0], ...swapped.p[0].r.slice(2)];
+  assert.ok(!Mg.grows(song, swapped), 'jiné pořadí řádků');
+});
+
+test('forSync: přídavky obou stran se sloučí (verze z repu i s ID zůstává), nové řádky se stejným id se nespárují', () => {
+  const { song } = base();
+  const mine = run(song, { type: 'insertLine', part: song.p[0].i, index: 1, text: 'můj řádek' }).song;
+  const theirs = run(song, { type: 'insertLine', part: song.p[0].i, index: 1, text: 'jejich řádek' }).song;
+  assert.equal(mine.p[0].r[1], theirs.p[0].r[1], 'stejné id nového řádku na obou stranách');
+  const out = Mg.forSync(song, mine, theirs, { now: NOW });
+  assert.equal(out.reason, '');
+  valid(out.song);
+  keepsMine(theirs, out.song);
+  const order = M.lineOrder(out.song).map((l) => out.song.a[out.song.r[l].m].x);
+  assert.deepEqual(order.slice(0, 4), ['Ulice prázdné jsou', 'můj řádek', 'jejich řádek', 'Ještě je tma nad střechami']);
+  // Znovu = nic nového (podruhé se sloučená verze s místní ani s verzí z repu neliší).
+  assert.ok(Mg.plan(out.song, mine).empty);
+  assert.ok(Mg.plan(out.song, theirs).empty);
+});
+
+test('forSync: důvody, proč nesloučit', () => {
+  const { song, lines } = base();
+  const add = run(song, { type: 'addVariant', line: lines[0], x: 'přídavek' }).song;
+  assert.equal(Mg.forSync(song, run(song, { type: 'setTitle', t: 'Jiný' }).song, add).reason, 'changed');
+  assert.equal(Mg.forSync(song, add, run(song, { type: 'deleteLine', line: lines[1] }).song).reason, 'changed');
+  const nl = run(song, { type: 'insertLine', part: song.p[0].i, index: 0, text: 'nový' }).song;
+  const lid = nl.p[0].r[0];
+  const two = run(nl, { type: 'addVariant', line: lid, x: 'jiný' }).song;
+  const other = run(two, { type: 'setMain', line: lid, variant: two.r[lid].v[1] }).song;
+  assert.equal(Mg.forSync(song, other, two).reason, 'conflict');
+  assert.equal(Mg.forSync(song, add, add).reason, '');
+});

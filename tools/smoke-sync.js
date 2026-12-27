@@ -10,6 +10,9 @@
 //    smazání jinde u otevřené písně (lišta), „smazána i z GitHubu“ [Vrátit];
 //  - po návratu online se změny odešlou samy; průběh „Načítám písně z GitHubu… N z 40“;
 //  - karta s písní, kterou jiná karta smazala (Odpojit a smazat), ji další úpravou neuloží zpět;
+//  - souběžné přídavky na dvou zařízeních se sloučí (bez kopie): otevřená píseň lišta „sloučena se
+//    změnami z jiného zařízení“, neotevřená lišta „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit],
+//    při psaní Načíst změny → „sloučena“;
 //  - štítek „ze zálohy“ pod názvem; Firefox: persist() ne při psaní, jen ze zálohy.
 'use strict';
 const { FakeGitHub } = require('../test/fake-github.js');
@@ -20,6 +23,9 @@ const TOKEN_B = 'github_pat_11TOMASSYNCB0000000000000000000';
 const TOKEN_C = 'github_pat_11TOMASSYNCC0000000000000000000';
 const TOKEN_D = 'github_pat_11TOMASSYNCD0000000000000000000';
 const TOKEN_E = 'github_pat_11TOMASSYNCE0000000000000000000';
+const BAND = 'tomas-pise/kapela';
+const TOKEN_G = 'github_pat_11TOMASSYNCG0000000000000000000';
+const TOKEN_H = 'github_pat_11TOMASSYNCH0000000000000000000';
 /** Automatika „skoro nikdy“: synchronizuje jen Synchronizovat teď (karta, která má zůstat pasivní). */
 const NEVER = `lyriconDebug.syncTiming({ idle: 1e7, max: 1e7, pull: 1e7, transient: 1e7 })`;
 const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
@@ -35,6 +41,9 @@ module.exports = async function smokeSync(t) {
   fake.addToken(TOKEN_C, [FULL]);
   fake.addToken(TOKEN_D, [FULL]);
   fake.addToken(TOKEN_E, [FULL]);
+  fake.addRepo(BAND);
+  fake.addToken(TOKEN_G, [BAND]);
+  fake.addToken(TOKEN_H, [BAND]);
   const outside = [];
   const contexts = [];
   /** Zdržení čtení blobů (průběh): Promise, na kterou čeká každé čtení, nebo null. */
@@ -88,7 +97,7 @@ module.exports = async function smokeSync(t) {
     await openDialog(pg);
     await pg.click('.gh-start');
     await pg.waitForSelector('#gh-repo');
-    await pg.fill('#gh-repo', FULL);
+    await pg.fill('#gh-repo', opts.repo || FULL);
     await pg.fill('#gh-token', token);
     if (opts.txt) {
       await pg.click('.gh-adv summary');
@@ -101,6 +110,16 @@ module.exports = async function smokeSync(t) {
     await pg.click('.gh-done');
     await waitFor(pg, "!document.querySelector('dialog[open]')", 3000);
   }
+  /** Nový řádek na konec otevřené písně (přídavek, který jde sloučit). */
+  async function addLine(pg, text) {
+    await pg.click('#editor .line:last-child .text');
+    await pg.keyboard.press('End');
+    await pg.keyboard.press('Enter');
+    await typeLine(pg, text);
+    await pg.evaluate('lyriconDebug.flush()');
+  }
+  /** Hlavní znění řádků otevřené písně. */
+  const lineTexts = (pg) => pg.evaluate(`(() => { const s = lyriconDebug.song(); return LC.model.lineOrder(s).map((l) => s.a[s.r[l].m].x); })()`);
   /** Úprava řádku otevřené písně (na konec prvního řádku). */
   async function edit(pg, text) {
     await pg.click('.line .text');
@@ -417,6 +436,100 @@ module.exports = async function smokeSync(t) {
       (await noticeText(d1)) === 'Píseň „Ranní káva“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.' && (await d1.evaluate('lyriconDebug.song().id')) !== coffeeId, await noticeText(d1));
     await shot(d1, 's16-smazano-na-jinem-zarizeni-jina-karta');
     check('sloučení/smazání v jiné kartě: bez chyb konzole', errorsOf([...errD1, ...errD2, ...errE]).length === 0, errorsOf([...errD1, ...errD2, ...errE]).join(' | '));
+
+    // ---------- souběžné přídavky na dvou zařízeních se sloučí (kapela a, 2. část) ----------
+    const bandFiles = () => [...(fake.files(BAND) || new Map()).keys()].filter((p) => p.startsWith('lyricon/songs/')).sort();
+    const ctxG = await ghContext();
+    const { page: g, errors: errG } = await open(ctxG, fileUrl);
+    await g.evaluate(TIMING);
+    await newSong(g, 'Dálnice', 'Asfalt se leskne', true);
+    await connect(g, TOKEN_G, { repo: BAND });
+    await waitFor(g, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing && !!lyriconDebug.cloud().last`, 8000);
+    const ctxH = await ghContext();
+    const { page: hp, errors: errH } = await open(ctxH, fileUrl);
+    await hp.evaluate(TIMING);
+    await connect(hp, TOKEN_H, { repo: BAND });
+    await waitFor(hp, `!!lyriconDebug.cloud().last && !lyriconDebug.cloud().syncing`, 10000);
+    await hp.click('#library .song:has(.song-title:text-is("Dálnice")) .song-open');
+    await waitFor(hp, `lyriconDebug.song().t === 'Dálnice'`);
+    // H offline přidá řádek, G mezitím přidá jiný řádek a odešle.
+    await ctxH.setOffline(true);
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    await addLine(hp, 'Kola zpívají');
+    const bandLog = () => fake.commits.filter((c) => c.repo === BAND).length;
+    const log0 = bandLog();
+    await addLine(g, 'Svodidla září');
+    for (let k = 0; k < 100 && bandLog() === log0; k++) await g.waitForTimeout(100);
+    await waitFor(g, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    // Psaní na H skončilo (práh „píše“ 3 s), jinak lišta nabídne Načíst změny jako u stažené verze.
+    await hp.waitForTimeout(3200);
+    await ctxH.setOffline(false);
+    await waitFor(hp, `/sloučena/.test(document.querySelector('#notice').textContent) && !document.querySelector('#notice').classList.contains('hidden')`, 15000);
+    let lt = await lineTexts(hp);
+    check('souběžné přídavky u otevřené písně: lišta „Píseň byla sloučena se změnami z jiného zařízení.“, oba nové řádky, žádná kopie',
+      (await noticeText(hp)) === 'Píseň byla sloučena se změnami z jiného zařízení.' && lt.includes('Kola zpívají') && lt.includes('Svodidla září') &&
+      !/souběžná/.test(await hp.textContent('#library')) && (await hp.evaluate('lyriconDebug.song().t')) === 'Dálnice', (await noticeText(hp)) + ' | ' + lt.join(' / '));
+    await shot(hp, 's17-slouceno-otevrena');
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    check('sloučená verze je v repu jednou (žádný soubor kopie)', bandFiles().length === 1, bandFiles().join(', '));
+    await waitFor(g, `(() => { const s = lyriconDebug.song(); return LC.model.lineOrder(s).some((l) => s.a[s.r[l].m].x === 'Kola zpívají'); })()`, 15000);
+    lt = await lineTexts(g);
+    check('druhé zařízení stáhne sloučenou verzi: lišta „aktualizována z jiného zařízení“, stejné řádky',
+      (await noticeText(g)) === 'Píseň byla aktualizována z jiného zařízení.' && JSON.stringify(lt) === JSON.stringify(await lineTexts(hp)), (await noticeText(g)) + ' | ' + lt.join(' / '));
+    const log1 = bandLog();
+    await g.waitForTimeout(3500);
+    check('po sloučení žádné další zápisy (obě zařízení v klidu)', bandLog() === log1, (bandLog() - log1) + ' zápisů');
+
+    // Neotevřená píseň: H má otevřenou Dálnici, souběžné přídavky v „Most“ → lišta Sloučeno [Zobrazit].
+    await newSong(g, 'Most', 'Pod mostem teče řeka');
+    await waitFor(g, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    await waitFor(hp, `!!document.querySelector('#library .song .song-title') && [...document.querySelectorAll('#library .song-title')].some((x) => x.textContent === 'Most')`, 15000);
+    await hp.click('#library .song:has(.song-title:text-is("Most")) .song-open');
+    await waitFor(hp, `lyriconDebug.song().t === 'Most'`);
+    await ctxH.setOffline(true);
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    await addLine(hp, 'Ryby spí');
+    await hp.click('#library .song:has(.song-title:text-is("Dálnice")) .song-open');
+    await waitFor(hp, `lyriconDebug.song().t === 'Dálnice'`);
+    const log2 = bandLog();
+    await addLine(g, 'Lampy blikají');
+    for (let k = 0; k < 100 && bandLog() === log2; k++) await g.waitForTimeout(100);
+    await waitFor(g, `!lyriconDebug.cloud().syncing`, 8000);
+    await ctxH.setOffline(false);
+    await waitFor(hp, `/sloučené/.test(document.querySelector('#toast').textContent) && !document.querySelector('#toast').classList.contains('hidden')`, 15000);
+    check('souběžné přídavky u neotevřené písně: lišta „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit], editor zůstal u otevřené písně',
+      (await toastText(hp)) === '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.' && (await hp.isVisible('#toast button:has-text("Zobrazit")')) && (await hp.evaluate('lyriconDebug.song().t')) === 'Dálnice', await toastText(hp));
+    await shot(hp, 's18-slouceno-zobrazit');
+    await hp.click('#toast button:has-text("Zobrazit")');
+    await waitFor(hp, `lyriconDebug.song().t === 'Most'`);
+    lt = await lineTexts(hp);
+    check('Zobrazit otevře sloučenou píseň s oběma přidanými řádky', lt.includes('Ryby spí') && lt.includes('Lampy blikají') && !/souběžná/.test(await hp.textContent('#library')), lt.join(' / '));
+    // Sloučení otevřené písně, když na H zrovna píšu: lišta nabídne Načíst změny a po klepnutí
+    // řekne „sloučena“, ne „aktualizována“.
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
+    await waitFor(g, `!lyriconDebug.cloud().syncing && (() => { const s = lyriconDebug.song(); return LC.model.lineOrder(s).some((l) => s.a[s.r[l].m].x === 'Ryby spí'); })()`, 15000);
+    await ctxH.setOffline(true);
+    await waitFor(hp, `document.querySelector('#cloud').dataset.kind === 'offline'`);
+    await addLine(hp, 'Ryby plavou');
+    const log3 = bandLog();
+    await addLine(g, 'Lampy svítí');
+    for (let k = 0; k < 100 && bandLog() === log3; k++) await g.waitForTimeout(100);
+    await waitFor(g, `!lyriconDebug.cloud().syncing`, 8000);
+    await hp.click('.line .text');
+    await hp.keyboard.press('End');
+    await hp.keyboard.type('x');
+    await hp.keyboard.press('Backspace');
+    await ctxH.setOffline(false);
+    await waitFor(hp, `/mezitím změnila/.test(document.querySelector('#notice').textContent) && !document.querySelector('#notice').classList.contains('hidden')`, 15000);
+    check('sloučení otevřené písně během psaní: lišta „Píseň se mezitím změnila na jiném zařízení.“ s Načíst změny',
+      (await noticeText(hp)) === 'Píseň se mezitím změnila na jiném zařízení.' && (await hp.isVisible('#notice button:has-text("Načíst změny")')), await noticeText(hp));
+    await hp.click('#notice button:has-text("Načíst změny")');
+    await waitFor(hp, `/sloučena/.test(document.querySelector('#notice').textContent)`, 8000);
+    lt = await lineTexts(hp);
+    check('Načíst změny po sloučení: lišta „Píseň byla sloučena se změnami z jiného zařízení.“, oba nové řádky, žádná kopie',
+      (await noticeText(hp)) === 'Píseň byla sloučena se změnami z jiného zařízení.' && lt.includes('Ryby plavou') && lt.includes('Lampy svítí') &&
+      !/souběžná/.test(await hp.textContent('#library')), (await noticeText(hp)) + ' | ' + lt.join(' / '));
+    check('sloučení v synchronizaci: bez chyb konzole', errorsOf([...errG, ...errH]).length === 0, errorsOf([...errG, ...errH]).join(' | '));
 
     // ---------- štítek ze zálohy, Firefox a persist() ----------
     const ctxF = await ghContext({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
