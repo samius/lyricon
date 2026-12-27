@@ -76,12 +76,18 @@ test('odkazy na App v repu: jen slug z config.js nebo zástupný symbol, ve kód
         }
       }
       // Kód, styly, HTML a JSON berou slug i název jen z config.js (LC.config.github).
-      if (f !== 'config.js' && !f.endsWith('.md') && f !== 'test/app-slug.test.js') {
+      // landing/soukromi.html: statická stránka bez JS, název App kontroluje samostatný test níže.
+      if (f !== 'config.js' && !f.endsWith('.md') && f !== 'test/app-slug.test.js' && f !== 'landing/soukromi.html') {
         for (const v of [github.appSlug, github.appName]) if (line.includes(v)) problems.push(`${f}:${i + 1}: natvrdo „${v}“ – ber hodnotu z config.js`);
       }
     });
   }
   assert.deepEqual(problems, []);
+});
+
+test('landing/soukromi.html: návod na odebrání App jmenuje App podle appName z config.js', () => {
+  const html = fs.readFileSync(path.join(root, 'landing/soukromi.html'), 'utf8');
+  assert.ok(html.includes('→ ' + github.appName + ' →'), 'po přejmenování App uprav i landing/soukromi.html (Settings → Applications → <appName> → …)');
 });
 
 test('DEPLOY.md: tabulka GitHub App a ruční kontrola B7 mají slug a název z config.js', () => {
