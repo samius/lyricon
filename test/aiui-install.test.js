@@ -72,3 +72,44 @@ test('mcp/README.md má příkazy P1–P3 doslova jako dialog a žádné placeho
   for (const t of [c.node, c.code, c.mac, c.win, c.list, 'npx -y github:samius/lyricon --version']) assert.ok(flat(readme).includes(flat(t)), t);
   assert.ok(!/\/cesta\/k|tvoje-adresa|\/home\/tomas|<adresa repa/.test(readme));
 });
+
+test('vlastní adresa se znaky pro shell (\' $( ) ;) se do příkazů nevloží (safeOrigin)', () => {
+  const plain = A.commands(null);
+  const bad = [
+    "https://a.cz'; touch /tmp/x; echo '",
+    'https://a.cz$(touch /tmp/x)',
+    'https://a.cz;touch /tmp/x',
+    'https://a.cz`id`',
+    'https://a.cz&id',
+    'https://a.cz/cesta',
+    'javascript:alert(1)',
+    'null',
+  ];
+  for (const o of bad) {
+    assert.equal(A.safeOrigin(o), false, o);
+    assert.deepEqual(A.commands(o), plain, o);
+  }
+  for (const o of ['https://zpevnik.example.cz', 'http://192.168.1.5:8080', 'https://A-B.cz:443']) {
+    assert.equal(A.safeOrigin(o), true, o);
+    assert.ok(A.commands(o).code.endsWith(' --allow-origin ' + o), o);
+  }
+  assert.equal(A.safeOrigin('https://a.cz:123456'), false);
+});
+
+test('P2 (Mac) s nebezpečnou adresou: v sh nic navíc nespustí, vypíše JSON bez ní', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-p2s-'));
+  try {
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'npx'), '#!/bin/sh\n', { mode: 0o755 });
+    const mark = path.join(dir, 'pwned');
+    for (const o of ["https://a.cz'; touch " + mark + "; echo '", 'https://a.cz$(touch ' + mark + ')', 'https://a.cz;touch ' + mark]) {
+      const r = spawnSync('/bin/sh', ['-c', A.commands(o).mac], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin' } });
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(JSON.parse(r.stdout).mcpServers.lyricon.args, ['-y', 'github:samius/lyricon']);
+      assert.ok(!fs.existsSync(mark), o);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

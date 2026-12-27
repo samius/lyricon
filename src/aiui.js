@@ -20,6 +20,8 @@
   /** Balíček mostu pro npx (mcp-instalace a); po vydání na npm jen „lyricon-mcp“. */
   const PKG = 'github:samius/lyricon';
   const README_URL = 'https://github.com/samius/lyricon/blob/main/mcp/README.md';
+  /** Kotva README „Už mám jiné nástroje“ (nadpis kap. Claude Desktop). */
+  const README_OTHER_TOOLS = README_URL + '#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje';
   /** Příznak „AI se v tomto prohlížeči už připojila“ (UX instalace 2.1): rozložení B místo A. */
   const PAIRED_KEY = 'lyricon:ai-paired';
   const MAX_CHANGES = 50;
@@ -62,6 +64,17 @@
     return o;
   }
 
+  /**
+   * Adresa, kterou smí aplikace vložit do příkazů pro shell a JSON: jen schéma, písmena, číslice, tečky,
+   * pomlčky a port. Cokoli jiného (' $ ( ) ; & ` …) by se ve zkopírovaném příkazu mohlo spustit.
+   */
+  const SAFE_ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
+
+  /** @param {string | null} o */
+  function safeOrigin(o) {
+    return typeof o === 'string' && SAFE_ORIGIN.test(o);
+  }
+
   /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
   function platform(ua) {
     if (/Mac/.test(ua)) return 'mac';
@@ -71,14 +84,17 @@
 
   /**
    * Příkazy návodu (UX instalace kap. 1, totéž v mcp/README.md): každý jde zkopírovat a funguje beze
-   * změny; vlastní adresu stránky doplní aplikace sama.
+   * změny; vlastní adresu stránky doplní aplikace sama, jen když projde safeOrigin (jinak ji vynechá
+   * a dialog místo ní ukáže text, viz stepAdd).
    * @param {string | null} origin
    */
   function commands(origin) {
+    if (!safeOrigin(origin)) origin = null;
     const args = ['-y', PKG].concat(origin ? ['--allow-origin', origin] : []);
     const json = args.map((a) => JSON.stringify(a)).join(', ');
     return {
       node: 'node --version',
+      git: 'git --version',
       code: 'claude mcp add --scope user lyricon -- npx ' + args.join(' '),
       // Mac: Claude Desktop nevidí PATH z terminálu → příkaz vypíše hotové nastavení s cestou k npx
       // a PATH se složkou node (npx je skript #!/usr/bin/env node) a /usr/bin (git pro stažení z GitHubu).
@@ -299,20 +315,29 @@
       return h('li', { className: 'ai-step' + (className ? ' ' + className : '') }, [h('h3', { text: title }), ...body]);
     }
 
-    /** Krok 1: Node.js (a git pro stažení z GitHubu). @param {'mac' | 'win' | 'linux'} os */
+    /** Krok 1: Node.js a git (stažení z GitHubu), UX kontrola instalace D1 a D5. @param {'mac' | 'win' | 'linux'} os */
     function stepNode(os) {
       const C2 = commands(null);
-      const git = os === 'mac'
-        ? para(['Ke stažení z GitHubu je potřeba i git. Když se Mac při prvním spuštění zeptá na instalaci nástrojů pro vývojáře, potvrď ji.'], 'muted')
+      const gitOs = os === 'mac'
+        ? para(['Když se Mac zeptá na instalaci nástrojů pro vývojáře, potvrď ji a počkej na dokončení.'], 'muted')
         : os === 'win'
-          ? para(['Ke stažení z GitHubu je potřeba i Git: když příkaz ', code('git --version'), ' nic nevypíše, nainstaluj ho z ', outLink('git-scm.com', 'https://git-scm.com/download/win'), '.'], 'muted')
-          : para(['Ke stažení z GitHubu je potřeba i git (balíček ', code('git'), ').'], 'muted');
+          ? para(['Když hlásí, že git nezná, nainstaluj ho z ', outLink('git-scm.com', 'https://git-scm.com/download/win'), ' a PowerShell otevři znovu.'], 'muted')
+          : para(['Jinak nainstaluj balíček ', code('git'), '.'], 'muted');
+      const term = os === 'win' ? 'PowerShell' : 'terminál';
       return step('Zkontroluj Node.js', [
-        h('p', { text: 'V terminálu spusť:' }),
+        h('p', { text: os === 'win' ? 'V PowerShellu (Start → napiš PowerShell) spusť:' : 'V terminálu spusť:' }),
         codeBlock('Příkaz pro kontrolu Node.js', 'Kopírovat příkaz pro kontrolu Node.js', C2.node),
-        para(['Musí vypsat v22 nebo vyšší. Jinak nainstaluj Node.js (LTS) z ', outLink('nodejs.org', 'https://nodejs.org'), ' a terminál otevři znovu.']),
-        git,
+        para(['Musí vypsat v22 nebo vyšší. Jinak nainstaluj Node.js (LTS) z ', outLink('nodejs.org', 'https://nodejs.org'), ' a ' + term + ' otevři znovu.']),
+        h('p', { text: 'Ke stažení z GitHubu je potřeba i git. Spusť:' }),
+        codeBlock('Příkaz pro kontrolu gitu', 'Kopírovat příkaz pro kontrolu gitu', C2.git),
+        h('p', { text: 'Musí vypsat verzi (git version 2.…).' }),
+        gitOs,
       ]);
+    }
+
+    /** Odkaz na README „Už mám jiné nástroje“ (D3). */
+    function otherTools() {
+      return para(['Je v něm už ', code('"mcpServers"'), '? Viz ', outLink('Už mám jiné nástroje', README_OTHER_TOOLS), '.']);
     }
 
     /** Claude Desktop na Macu (UX instalace 2.3). @param {ReturnType<typeof commands>} c */
@@ -325,8 +350,8 @@
             codeBlock('Příkaz pro Terminál na Macu', 'Kopírovat příkaz pro Terminál na Macu', c.mac),
             h('p', { text: 'Vypíše nastavení s cestami pro tento Mac. Označ celý výpis od { do } a zkopíruj ho (⌘C).' }),
           ]),
-          h('li', {}, [para(['V Claude: menu Claude → Nastavení… → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (TextEdit stačí).'])]),
-          h('li', {}, [para(['Je soubor prázdný nebo v něm je jen ', code('{}'), '? Nahraď celý obsah výpisem. Je v něm už ', code('"mcpServers"'), '? Viz Řešení potíží → Už mám jiné nástroje.'])]),
+          h('li', {}, [para(['V Claude: menu Claude → Settings… (Nastavení) → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (TextEdit stačí).'])]),
+          h('li', {}, [para(['Je soubor prázdný nebo v něm je jen ', code('{}'), '? Nahraď celý obsah výpisem.']), otherTools()]),
           h('li', {}, [h('p', { text: 'Ulož (⌘S), Claude úplně ukonči (⌘Q – zavřít okno nestačí) a spusť znovu.' })]),
         ]),
       ]);
@@ -337,11 +362,11 @@
       return h('details', { className: 'ai-desktop ai-desktop-win' }, [
         h('summary', { text: 'Claude Desktop ve Windows' }),
         h('ol', { className: 'ai-sub' }, [
-          h('li', {}, [para(['V Claude: ☰ → Soubor → Nastavení → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (Poznámkový blok).'])]),
+          h('li', {}, [para(['V Claude: ☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config. Otevři soubor ', code('claude_desktop_config.json'), ' (Poznámkový blok).'])]),
           h('li', {}, [
             para(['Je soubor prázdný nebo v něm je jen ', code('{}'), '? Nahraď celý obsah:']),
             codeBlock('Nastavení pro Claude Desktop ve Windows', 'Kopírovat nastavení pro Claude Desktop ve Windows', c.win),
-            para(['Je v něm už ', code('"mcpServers"'), '? Viz Řešení potíží → Už mám jiné nástroje.']),
+            otherTools(),
           ]),
           h('li', {}, [h('p', { text: 'Ulož (Ctrl+S). Claude úplně ukonči: pravým na ikonu Claude vpravo dole u hodin → Quit (zavřít okno nestačí). Spusť znovu.' })]),
         ]),
@@ -352,9 +377,15 @@
     function stepAdd(os, origin) {
       const c = commands(origin);
       const desktop = os === 'mac' ? [desktopMac(c), desktopWin(c)] : os === 'win' ? [desktopWin(c), desktopMac(c)] : [];
+      // Adresa, kterou do příkazů vložit nejde (safeOrigin): příkazy bez ní a jen slovní pokyn.
+      const odd = origin && !safeOrigin(origin)
+        ? para(['Tuto adresu stránky aplikace do příkazů nevloží: na konec příkazu (v Claude Desktop na konec ', code('"args"'), ') přidej ', code('--allow-origin'), ' s adresou stránky.'], 'ai-odd-origin')
+        : null;
       return step('Přidej lyricon do Claude', [
+        odd,
         h('p', { text: 'Claude Code – v terminálu spusť:' }),
         codeBlock('Příkaz pro Claude Code', 'Kopírovat příkaz pro Claude Code', c.code),
+        para(['Pak spusť ', code('claude'), ' znovu – konverzace, která už běží, Lyricon neuvidí.'], 'muted'),
         ...desktop,
       ], 'ai-step-add');
     }
@@ -381,7 +412,7 @@
           item([h('strong', { text: 'Poprvé to trvá dlouho nebo Claude hlásí chybu lyricon' }), ' → první spuštění stahuje z GitHubu (do minuty). Spusť Claude znovu.']),
           item([h('strong', { text: 'Chyba s gitem (spawn git ENOENT, An unknown git error occurred)' }), ...gitFix]),
           item([h('strong', { text: 'lyricon-mcp je zastaralý' }), ' → Claude úplně ukonči a spusť znovu (v Claude Code nová konverzace), stáhne aktuální verzi.']),
-          desktop ? item([h('strong', { text: 'Už mám jiné nástroje v claude_desktop_config.json' }), ' → jak lyricon přidat k nim: ', outLink('README, kap. Už mám jiné nástroje', README_URL + '#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje'), '.']) : null,
+          desktop ? item([h('strong', { text: 'Už mám jiné nástroje v claude_desktop_config.json' }), ' → jak lyricon přidat k nim: ', outLink('README, kap. Už mám jiné nástroje', README_OTHER_TOOLS), '.']) : null,
           item(['Další potíže: ', outLink('Podrobný návod (README)', README_URL), '.']),
         ]),
       ]);
@@ -492,10 +523,11 @@
       const showNotRunning = () => {
         // Adresu i přepínač ve <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
         const own = origin
-          ? [document.createTextNode(' Tato stránka má adresu '), h('code', { className: 'origin', text: origin }), document.createTextNode(', příkazy v kroku 2 ji už obsahují.')]
+          ? [document.createTextNode(' Tato stránka má adresu '), h('code', { className: 'origin', text: origin }),
+            document.createTextNode(safeOrigin(origin) ? ', příkazy v kroku 2 ji už obsahují.' : ', přidej ji k příkazu v kroku 2 přes --allow-origin.')]
           : [];
         showError('lyricon-mcp na tomto počítači neběží.', [
-          document.createTextNode('Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.'),
+          document.createTextNode('Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Blokovat, povol to v nastavení webu.'),
           ...own,
         ], [], notRunning);
         notRunning.focus({ preventScroll: true });
@@ -734,7 +766,7 @@
     };
   }
 
-  const api = { create, unsupported, customOrigin, attemptsLeft, platform, commands, TRUST, PAIRED_KEY };
+  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, TRUST, PAIRED_KEY };
   LC.aiui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
