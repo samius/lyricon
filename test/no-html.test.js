@@ -2,7 +2,7 @@
 // Bezpečnost (plán kap. 6.1): v src/ ani index.html nejsou API, která by text spustila jako HTML/kód.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { check, JS_RULES, ONLY_IN } = require('../tools/lint.js');
+const { check, lineMoreQuery, JS_RULES, ONLY_IN } = require('../tools/lint.js');
 
 test('src/ a index.html bez innerHTML, eval & spol.', () => {
   assert.deepEqual(check(), []);
@@ -26,4 +26,13 @@ test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v gh.js a auth.js,
   assert.ok(net[0].test('await fetch(url)') && !net[0].test('// TypeError z fetch'));
   assert.deepEqual(net[2], ['gh.js', 'auth.js']);
   assert.ok(JS_RULES.some(([re]) => re.test('console.log(x)')));
+});
+
+test('lint: LINE_MORE v app.js = media query bloku s .line .more v app.css', () => {
+  const js = "const LINE_MORE = '(max-width: 759px), (pointer: coarse)';";
+  const css = (q) => `.line { gap: 0; }\n@media ${q} {\n  .line { padding-right: 52px; }\n  .line .more { display: inline-flex; }\n}\n`;
+  assert.deepEqual(lineMoreQuery(js, css('(max-width: 759px), (pointer: coarse)')), []);
+  assert.equal(lineMoreQuery(js, css('(max-width: 760px), (pointer: coarse)')).length, 1);
+  assert.equal(lineMoreQuery(js, '.line .more { display: none; }\n').length, 1, 'bez @media');
+  assert.equal(lineMoreQuery('const X = 1;', css('(max-width: 759px), (pointer: coarse)')).length, 1, 'bez LINE_MORE');
 });
