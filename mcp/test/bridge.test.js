@@ -444,7 +444,7 @@ test('integrace: falešná aplikace se skutečnými LC.actions nad paměťovým 
   assert.equal(list.songs.length, 1);
 });
 
-test('integrace: most propustí přízvuková pole st, lg, sy beze ztráty (create, read, edit)', async (t) => {
+test('integrace: most propustí přízvuková pole st, lg, sy (píseň i varianta) beze ztráty (create, read, edit)', async (t) => {
   // Most data písní nečte, takže nová volitelná pole (docs/url-format.md kap. 2b) projdou i bez nové verze mostu.
   const require = createRequire(import.meta.url);
   const LC = require('../../test/load.js');
@@ -470,7 +470,7 @@ test('integrace: most propustí přízvuková pole st, lg, sy beze ztráty (crea
   const { id } = JSON.parse(created.text);
   let song = await load(id);
   const vid = song.r[song.p[0].r[0]].m;
-  for (const op of [{ type: 'setStressMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 6 }]) {
+  for (const op of [{ type: 'setStressMode', on: true }, { type: 'setSyllableMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 6 }]) {
     song = LC.ops.apply(song, op, { now: 1 }).song;
   }
   assert.equal(await store.replace(song, storage.getItem('lyricon:song:' + id)), 'ok');
@@ -483,6 +483,7 @@ test('integrace: most propustí přízvuková pole st, lg, sy beze ztráty (crea
   assert.ok(!edited.isError, edited.text);
   const after = await load(id);
   assert.equal(after.st, 1);
+  assert.equal(after.sy, 1);
   assert.equal(after.lg, 'sk');
   assert.deepEqual(after.a[vid].sy, song.a[vid].sy);
   assert.equal(LC.stress.manualCount(after.a[vid], true), 6);

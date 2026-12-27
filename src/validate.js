@@ -297,6 +297,12 @@
       else if (obj.lg !== DEFAULT_LANG) song.lg = obj.lg;
     }
 
+    // --- počet slabik u řádků `sy` (kap. 2b): jako `st` ---
+    if (obj.sy !== undefined && obj.sy !== 0) {
+      if (obj.sy === 1) song.sy = 1;
+      else addWarn('stress-dropped');
+    }
+
     // --- neznámá pole písně ---
     extras(obj, C.SONG_KEYS, song);
 

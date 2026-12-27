@@ -63,6 +63,8 @@ interface Song {
   lg?: string;
   /** režim důrazných slabik (kap. 2b) */
   st?: number;
+  /** počet slabik u řádků zapnutý (kap. 2b) */
+  sy?: number;
   [extra: string]: unknown;
 }
 interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }
