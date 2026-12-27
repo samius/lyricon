@@ -6,7 +6,7 @@
 // Vrátit (kanonicky stejný JSON), 10 štítků → štítek vypnutý s důvodem, Otevřít jako kopii (lišta i dialog),
 // klávesnice a čtečka (Tab, Enter, Esc, fokus na Vrátit, legend, popis vypnuté položky), 390 a 1280 px ve
 // světlém i tmavém režimu (dlouhý název a verš „…“, nic nepřeteče, tlačítka vidět, kontrast), starší odkaz bez
-// nb/hb/g. Jména a texty jsou vymyšlené (Tomáš TK, Jana JN).
+// nb/hb/g, soubor s mou písní (lišta a toast „ze souboru“). Jména a texty jsou vymyšlené (Tomáš TK, Jana JN).
 // Jen sekce 27: SMOKE_ONLY=27.
 'use strict';
 
@@ -311,6 +311,26 @@ module.exports = async function smokeMerge(t) {
       check('27.11 bez chyb', errors.length === 0, errors.join(' | '));
     }
 
+    // ---------- 27.15 soubor s mou písní: lišta a toast „ze souboru“ (UX D2) ----------
+    {
+      const theirs = chain(my, [{ type: 'addVariant', line: lines[1], x: 'znění ze souboru' }]).song;
+      const { page, errors } = await profile([my]);
+      await page.evaluate((t) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([t], 'od-tomase.lyricon', { type: 'application/json' }));
+        document.querySelector('#editor').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      }, LC.codec.encodeFile(theirs));
+      await waitFor(page, `lyriconDebug.merge().pending`);
+      const nt = await noticeText(page);
+      check('27.15 soubor: lišta „Soubor s tvojí písní …“', /^Soubor s tvojí písní „Nad městem svítá“\. Je v něm 1 věc navíc\.$/.test(nt), nt);
+      await openDialog(page);
+      await page.click('dialog.merge-dialog .merge-go');
+      await waitFor(page, `!document.querySelector('dialog.merge-dialog')`);
+      const toastText = await page.textContent('#toast .toast-text');
+      check('27.15 soubor: toast „Sloučeno do tvé verze: 1 změna ze souboru.“', toastText === 'Sloučeno do tvé verze: 1 změna ze souboru.', toastText);
+      check('27.15 bez chyb', errors.length === 0, errors.join(' | '));
+    }
+
     // ---------- 27.13 390 a 1280 px, světlý i tmavý: dlouhý název a verš, nic nepřeteče, kontrast ----------
     {
       const CONTRAST = require('./smoke-design.js').CONTRAST_JS;
@@ -334,6 +354,12 @@ module.exports = async function smokeMerge(t) {
           await openLink(page, theirs);
           const tag = `${w} ${scheme}`;
           check(`27.13 ${tag}: lišta nepřetéká`, await page.evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+          // UX D1: dlouhý název je v liště zkrácený jako v úvodu dialogu, tlačítka lišty jsou vidět bez rolování.
+          const bar = await page.evaluate(`(() => { const n = document.querySelector('#notice'); const t = n.textContent;
+            const bs = [...n.querySelectorAll('button')].filter((b) => b.textContent !== '×').map((b) => b.getBoundingClientRect());
+            return { t: t.slice(0, 140), short: t.includes('„' + LC.merge.short(${JSON.stringify(LONGT)}) + '“'), full: t.includes(${JSON.stringify(LONGT)}),
+              btns: bs.length >= 2 && bs.every((b) => b.top >= 0 && b.bottom <= innerHeight), h: Math.round(n.getBoundingClientRect().height) }; })()`);
+          check(`27.13 ${tag}: lišta – dlouhý název zkrácený „…“, tlačítka vidět`, bar.short && !bar.full && bar.btns, JSON.stringify(bar));
           await shot(page, `m27-${w}-lista-${scheme}`);
           await openDialog(page);
           const geo = await page.evaluate(`(() => {

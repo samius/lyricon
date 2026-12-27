@@ -3528,8 +3528,8 @@
     if (!pm) return;
     const s = song();
     const plan = LC.merge.plan(s, pm.incoming);
-    const name = '„' + s.t.trim() + '“';
-    const shown = s.t.trim() ? name : 'Bez názvu';
+    // Dlouhý název zkrácený jako v úvodu dialogu (UX D1), celý je v hlavičce.
+    const shown = s.t.trim() ? '„' + LC.merge.short(s.t.trim()) + '“' : 'Bez názvu';
     if (!plan.items.length && !plan.conflicts.length) {
       pendingMerge = null;
       notice((pm.file ? 'Všechno ze souboru už máš v písni ' : 'Všechno z odkazu už máš v písni ') + shown + '.', { kind: 'merge' });
@@ -3768,7 +3768,7 @@
       pendingMerge = null;
       dlg.close();
       notice('');
-      undoToast('Sloučeno do tvé verze: ' + T.count(before, ['změna', 'změny', 'změn']) + ' z odkazu.');
+      undoToast('Sloučeno do tvé verze: ' + T.count(before, ['změna', 'změny', 'změn']) + (pm.file ? ' ze souboru.' : ' z odkazu.'));
       lastMerge = { lines: res.lines, changed: before };
       flashLines(res.lines);
       const undoBtn = /** @type {HTMLElement | null} */ ($('toast').querySelector('button'));
