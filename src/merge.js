@@ -68,20 +68,63 @@
     return JSON.parse(JSON.stringify(v));
   }
 
+  /** Odstavce poznámky (oddělené prázdným řádkem). @param {string} s */
+  function paragraphs(s) {
+    return s.split(/\n[^\S\n]*\n/).map((p) => p.trim()).filter(Boolean);
+  }
+
+  /** Text s jednou mezerou místo bílých znaků (pro porovnání). @param {string} s */
+  function norm(s) {
+    return s.replace(/\s+/g, ' ').trim();
+  }
+
+  /** Odstavec bez úvodních iniciál „TK: “ → { by, raw }. @param {string} p */
+  function splitSign(p) {
+    const m = /^([^\s:]{1,24}): /u.exec(p);
+    return m && U.isSign(m[1]) ? { by: m[1], raw: p.slice(m[0].length).trim() } : { by: undefined, raw: p };
+  }
+
   /**
    * Výsledek sloučení dvou poznámek (UX 4.8), nebo null, když není co přidat.
-   * Moje prázdná → jejich i s iniciálami; jejich už je v mojí → nic; moje je začátkem jejich (jen
-   * doplnili) → jejich text; jinak moje + prázdný řádek + „TK: “ + jejich.
+   * Moje prázdná → jejich i s iniciálami. Jinak se po odstavcích připojí jen to, co u mě ještě není
+   * (porovnává se text bez úvodních iniciál, takže poznámky poslané tam a zpět se nezdvojují):
+   * odstavec s iniciálami zůstane, jak je, odstavec bez nich dostane iniciály jejich poznámky
+   * („TK: “, ne u mých vlastních). Když jen doplnili můj odstavec, připojí se jen doplněná část.
+   * Moje iniciály zůstávají (i prázdné). `add` = připojovaný text bez iniciál (pro náhled).
    * @param {string | undefined} mine @param {string | undefined} mineBy
    * @param {string | undefined} theirs @param {string | undefined} theirsBy
-   * @returns {{ n: string, nb?: string, append: boolean } | null}
+   * @returns {{ n: string, nb?: string, append: boolean, add: string } | null}
    */
   function mergeNote(mine, mineBy, theirs, theirsBy) {
     if (!theirs) return null;
-    if (!mine) return { n: theirs, nb: theirsBy, append: false };
-    if (mine.includes(theirs)) return null;
-    if (theirs.startsWith(mine)) return { n: theirs, nb: mineBy || theirsBy, append: true };
-    return { n: mine + '\n\n' + (theirsBy ? theirsBy + ': ' : '') + theirs, nb: mineBy, append: true };
+    if (!mine) return { n: theirs, nb: theirsBy, append: false, add: theirs };
+    const mineRaw = paragraphs(mine).map((p) => splitSign(p).raw);
+    const mineNorm = mineRaw.map(norm);
+    let have = mineNorm.join(' ');
+    /** @type {string[]} */
+    const out = [];
+    /** @type {string[]} */
+    const added = [];
+    for (const p of paragraphs(theirs)) {
+      const { by, raw } = splitSign(p);
+      const body = norm(raw);
+      if (!body || have.includes(body)) continue;
+      // Jen doplnili můj odstavec → připojit doplněnou část (za nejdelším mým odstavcem, kterým začíná).
+      let rest = raw;
+      let best = 0;
+      mineNorm.forEach((q, k) => {
+        if (!q || q.length <= best || !body.startsWith(q)) return;
+        best = q.length;
+        rest = raw.startsWith(mineRaw[k]) ? raw.slice(mineRaw[k].length).trim() : body.slice(q.length).trim();
+      });
+      if (!rest || have.includes(norm(rest))) continue;
+      const who = by || theirsBy;
+      out.push((who && who !== mineBy ? who + ': ' : '') + rest);
+      added.push(rest);
+      have += ' ' + norm(rest);
+    }
+    if (!out.length) return null;
+    return { n: mine + '\n\n' + out.join('\n\n'), nb: mineBy, append: true, add: added.join(' ') };
   }
 
   /**
@@ -117,27 +160,36 @@
     // nejvíc jejich řádků sdílí znění (a hlavní znění) s mou částí. Pak zbylé části se stejným id. ID částí jsou
     // z čítače písně, takže stejné id může na obou stranách patřit jiné části (a přidaná část dostane
     // při sloučení nové id); shoda obsahu je spolehlivější.
-    /** @type {[number, boolean, Part, Part][]} */
+    /** @type {[number, boolean, boolean, Part, Part][]} skóre, stejný název, stejné id, jejich, moje */
     const cands = [];
     for (const p of theirs.p) {
       const tl = lineTexts(theirs, p);
       const tm = p.r.map((l) => theirs.a[theirs.r[l].m].x);
       for (const mp of mine.p) {
         if (p.i !== mp.i && p.t !== mp.t) continue;
-        const mt = new Set();
-        for (const set of lineTexts(mine, mp)) for (const x of set) mt.add(x);
-        const mm = new Set(mp.r.map((l) => mine.a[mine.r[l].m].x));
-        // Skóre: 2 za každý jejich řádek se společným zněním, +1 když je jeho hlavní znění u mě hlavní.
+        const ml = lineTexts(mine, mp);
+        const mm = mp.r.map((l) => mine.a[mine.r[l].m].x);
+        // Skóre: 2 za každý jejich řádek se společným zněním s dosud nezapočteným mým řádkem, +1 když je
+        // jeho hlavní znění u toho řádku hlavní. Každý můj řádek se počítá jednou (dva jejich stejné
+        // řádky proti jednomu mému nejsou silnější shoda než dva různé).
+        const used = new Set();
         let score = 0;
         tl.forEach((set, k) => {
-          if (shares(set, mt)) score += 2 + (mm.has(tm[k]) ? 1 : 0);
+          let j = mm.findIndex((x, i) => !used.has(i) && x === tm[k] && shares(set, ml[i]));
+          const main = j >= 0;
+          if (!main) j = ml.findIndex((x, i) => !used.has(i) && shares(set, x));
+          if (j < 0) return;
+          used.add(j);
+          score += 2 + (main ? 1 : 0);
         });
-        if (score) cands.push([score, p.i === mp.i, p, mp]);
+        if (score) cands.push([score, p.t === mp.t, p.i === mp.i, p, mp]);
       }
     }
-    cands.sort((x, y) => y[0] - x[0] || Number(y[1]) - Number(x[1]));
+    // Při shodném skóre má přednost stejný název před stejným id: nová id z mého `nx` se mohou krýt
+    // s id jiných částí spoluautora a druhé sloučení téhož odkazu by pak část nabídlo znovu.
+    cands.sort((x, y) => y[0] - x[0] || Number(y[1]) - Number(x[1]) || Number(y[2]) - Number(x[2]));
     const takenParts = new Set();
-    for (const [, , p, mp] of cands) {
+    for (const [, , , p, mp] of cands) {
       if (partMap.has(p.i) || takenParts.has(mp.i)) continue;
       partMap.set(p.i, mp.i);
       takenParts.add(mp.i);
@@ -367,7 +419,7 @@
           }
           const note = mergeNote(myv.n, myv.nb, tvar.n, tvar.nb);
           if (note) {
-            const meta = [q(tvar.n || '') + (note.append ? ' · připojí se pod tvoji' : '')];
+            const meta = [q(note.add) + (note.append ? ' · připojí se pod tvoji' : '')];
             const disabled = note.n.length > U.LIMITS.note ? 'Poznámka by byla delší než 10 000 znaků' : undefined;
             lineItem('n:' + tv, 'note', ml, 0.4 + k / 1e4, 'Poznámka' + from(tvar.nb) + at, 'Poznámka' + from(tvar.nb) + atFull, { meta, disabled });
           }
@@ -432,7 +484,7 @@
       const note = mergeNote(mc.n, mc.nb, tc.n, tc.nb);
       if (note) {
         comboItem('cn:' + tc.i, 'combo-note', ord + 0.4, 'Poznámka' + from(tc.nb) + at, {
-          meta: [q(tc.n || '') + (note.append ? ' · připojí se pod tvoji' : '')],
+          meta: [q(note.add) + (note.append ? ' · připojí se pod tvoji' : '')],
           disabled: note.n.length > U.LIMITS.note ? 'Poznámka by byla delší než 10 000 znaků' : undefined,
         });
       }
@@ -584,6 +636,8 @@
     };
     /** @type {Set<string>} */
     const touched = new Set();
+    /** Vybrané položky, které se nakonec neprovedly (kombinace bez dvou řádků, poznámka bez nového textu). */
+    let skipped = 0;
     /** @type {Map<string, string>} jejich nová varianta → nové ID */
     const newVar = new Map();
     /** @type {Map<string, string>} jejich nový řádek → nové ID */
@@ -709,7 +763,10 @@
           const v = A.varMap.get(tc.m[tl]) || newVar.get(tc.m[tl]);
           if (l && v) m[l] = v;
         }
-        if (Object.keys(m).length < 2) continue;
+        if (Object.keys(m).length < 2) {
+          skipped++;
+          continue;
+        }
         s.c = (s.c || []).concat([{ ...clone(tc), i: alloc(), m }]);
         for (const l of Object.keys(m)) touched.add(l);
         continue;
@@ -758,7 +815,7 @@
 
     s.nx = nx;
     s.u = opts.now === undefined ? Date.now() : opts.now;
-    return { song: s, changed: sel.size + take.size, lines: M.lineOrder(s).filter((l) => touched.has(l)) };
+    return { song: s, changed: sel.size + take.size - skipped, lines: M.lineOrder(s).filter((l) => touched.has(l)) };
   }
 
   const api = { plan, apply, changes, effective, mergeNote, short, SHORT };

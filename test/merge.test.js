@@ -228,19 +228,70 @@ test('hb sjednocení: moje jména zůstávají první, nová za nimi, nejvýš 2
   valid(out);
 });
 
-test('poznámka: jejich už je v mojí → nic; jen doplnili moji → jejich text; nad 10 000 znaků → vypnutá', () => {
+test('poznámka: jejich už je v mojí → nic; jen doplnili moji → doplněk s jejich iniciálami; nad 10 000 znaků → vypnutá', () => {
   const { song, lines } = base();
   const v = song.r[lines[0]].m;
   const withNote = (s, n, b) => run(s, { type: 'setVariantNote', variant: v, n, b }).song;
   assert.equal(Mg.plan(withNote(song, 'A\n\nTK: B', 'MK'), withNote(song, 'B', 'TK')).empty, true);
   const p = Mg.plan(withNote(song, 'A', 'MK'), withNote(song, 'A a ještě B', 'TK'));
   const out = Mg.apply(withNote(song, 'A', 'MK'), withNote(song, 'A a ještě B', 'TK'), all(p), { now: NOW }).song;
-  assert.equal(out.a[v].n, 'A a ještě B');
+  assert.equal(out.a[v].n, 'A\n\nTK: a ještě B');
   assert.equal(out.a[v].nb, 'MK');
+  assert.deepEqual(p.items[0].meta, ['„a ještě B“ · připojí se pod tvoji']);
+  assert.equal(Mg.plan(out, withNote(song, 'A a ještě B', 'TK')).empty, true, 'podruhé nic');
+  // Moje nepodepsaná poznámka zůstane nepodepsaná, doplněk dostane jejich iniciály.
+  const unsigned = { ...song, a: { ...song.a, [v]: { ...song.a[v], n: 'A' } } };
+  const out2 = Mg.apply(unsigned, withNote(song, 'A a ještě B', 'TK'), all(Mg.plan(unsigned, withNote(song, 'A a ještě B', 'TK'))), { now: NOW }).song;
+  assert.equal(out2.a[v].n, 'A\n\nTK: a ještě B');
+  assert.equal(out2.a[v].nb, undefined);
   const big = Mg.plan(withNote(song, 'x'.repeat(6000), 'MK'), withNote(song, 'y'.repeat(6000), 'TK'));
   assert.equal(big.items[0].disabled, 'Poznámka by byla delší než 10 000 znaků');
   const none = Mg.apply(withNote(song, 'x'.repeat(6000), 'MK'), withNote(song, 'y'.repeat(6000), 'TK'), all(big), { now: NOW });
   assert.equal(none.changed, 0);
+});
+
+test('poznámky poslané tam a zpět se nezdvojují (ping-pong 3 kola)', () => {
+  const { song, lines } = fromText('Ať zůstane tma\nA ráno nás nenajde');
+  const v = song.r[lines[0]].m;
+  let a = chain(song, [
+    { type: 'setVariantNote', variant: v, n: 'zpomalit', b: 'MK' },
+    { type: 'setSongNote', n: 'Tempo 90.', b: 'MK' },
+  ]).song;
+  let b = chain(song, [
+    { type: 'setVariantNote', variant: v, n: 'tišeji', b: 'TK' },
+    { type: 'setSongNote', n: 'Capo 2.', b: 'TK' },
+  ]).song;
+  for (let k = 0; k < 3; k++) {
+    a = Mg.apply(a, b, all(Mg.plan(a, b)), { now: NOW }).song;
+    b = Mg.apply(b, a, all(Mg.plan(b, a)), { now: NOW }).song;
+  }
+  assert.equal(a.a[v].n, 'zpomalit\n\nTK: tišeji');
+  assert.equal(a.a[v].nb, 'MK');
+  assert.equal(b.a[v].n, 'tišeji\n\nMK: zpomalit');
+  assert.equal(b.a[v].nb, 'TK');
+  assert.equal(a.n, 'Tempo 90.\n\nTK: Capo 2.');
+  assert.equal(b.n, 'Capo 2.\n\nMK: Tempo 90.');
+  assert.equal(Mg.plan(a, b).empty, true);
+  assert.equal(Mg.plan(b, a).empty, true);
+  // Odstavec s iniciálami někoho třetího se přenese, jak je, a podruhé se nenabídne.
+  const c = run(b, { type: 'setVariantNote', variant: v, n: b.a[v].n + '\n\nJN: ještě o tón níž', b: 'TK' }).song;
+  const ac = Mg.apply(a, c, all(Mg.plan(a, c)), { now: NOW }).song;
+  assert.equal(ac.a[v].n, 'zpomalit\n\nTK: tišeji\n\nJN: ještě o tón níž');
+  assert.equal(Mg.plan(ac, c).empty, true);
+});
+
+test('kolize id částí: nová část dostane id, které má u spoluautora jiná část → podruhé se nenabídne', () => {
+  const { song, lines } = fromText('a\nb\nc\n\nb\nb', 'abc');
+  // Moje 5 nových znění posune čítač tak, že přidaná „Sloka 3“ dostane id jejich „Mostu“.
+  const mine = chain(song, ['x1', 'x2', 'x3', 'x4', 'x5'].map((x) => ({ type: 'addVariant', line: lines[0], x }))).song;
+  const theirs = chain(song, [
+    { type: 'addPart', index: 2, t: 'Sloka 3', lines: ['b', 'b'] },
+    { type: 'addPart', index: 3, t: 'Most', lines: ['b', 'b'] },
+  ]).song;
+  const full = Mg.apply(mine, theirs, all(Mg.plan(mine, theirs)), { now: NOW }).song;
+  const most = theirs.p.find((x) => x.t === 'Most');
+  assert.equal(full.p.find((x) => x.t === 'Sloka 3').i, most.i, 'id se opravdu kryjí');
+  assert.equal(Mg.plan(full, theirs).empty, true, 'stejný název má přednost před stejným id');
 });
 
 test('spor hlavní volby: výchozí Moje nechá m a přidá jejich znění; Z odkazu přepne m', () => {
@@ -434,9 +485,9 @@ function rng(seed) {
 const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
 
 /** Náhodné úpravy jedné strany (jen platné operace). */
-function edit(song, rand, n, who) {
+function edit(song, rand, n, who, words = WORDS) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-  const word = () => pick(WORDS) + ' ' + pick(WORDS);
+  const word = () => (words === WORDS ? pick(words) + ' ' + pick(words) : pick(words));
   for (let k = 0; k < n; k++) {
     const lines = M.lineOrder(song);
     if (!lines.length) break;
@@ -510,6 +561,43 @@ test('vlastnosti: nic nezmizí, nová ID bez kolize, platný výsledek, sloučit
     freshIds(mine, part.song);
     valid(part.song);
     assert.equal(part.changed, Mg.changes(p, someItems, someTake), msg);
+  }
+});
+
+test('vlastnosti: verše jen a/b/c (kolize id i textů) → po sloučení se žádná část nenabídne znovu', () => {
+  // Řádky a znění se při verších jen z a/b/c párují nejednoznačně (ty kontroluje test výš s pestřejšími
+  // verši); tady jde o párování částí. Ani to není úplné: v MERGE_ABC_SEEDS=1-5000 zbývají 3 případy
+  // (první 2206), kde stejný název i stejné id vedou k různým částem.
+  const [from, to] = (process.env.MERGE_ABC_SEEDS || '1-400').split('-').map(Number);
+  for (let seed = from; seed <= to; seed++) {
+    const rand = rng(seed * 104729);
+    const { song } = fromText('a\nb\nc\n\na\nb', 'abc');
+    const mine = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK', ['a', 'b', 'c']);
+    const theirs = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK', ['a', 'b', 'c']);
+    const msg = 'seed ' + seed;
+    const full = Mg.apply(mine, theirs, all(Mg.plan(mine, theirs)), { now: NOW }).song;
+    assert.doesNotThrow(() => keepsMine(mine, full), msg);
+    assert.doesNotThrow(() => valid(full), msg);
+    assert.deepEqual(Mg.plan(full, theirs).items.filter((i) => i.kind === 'part').map((i) => i.label), [], msg);
+  }
+});
+
+test('vlastnosti: ping-pong (A←B, B←A, 3 kola všeho) → oběma směry nic nového', () => {
+  const [from, to] = (process.env.MERGE_SEEDS || '1-200').split('-').map(Number);
+  for (let seed = from; seed <= to; seed++) {
+    const rand = rng(seed * 6007);
+    const { song } = base();
+    let a = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK');
+    let b = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK');
+    const msg = 'seed ' + seed;
+    for (let k = 0; k < 3; k++) {
+      a = Mg.apply(a, b, all(Mg.plan(a, b)), { now: NOW }).song;
+      b = Mg.apply(b, a, all(Mg.plan(b, a)), { now: NOW }).song;
+    }
+    valid(a);
+    valid(b);
+    assert.deepEqual(Mg.plan(a, b).items.filter((i) => !i.disabled).map((i) => i.label), [], msg + ': A←B');
+    assert.deepEqual(Mg.plan(b, a).items.filter((i) => !i.disabled).map((i) => i.label), [], msg + ': B←A');
   }
 });
 
