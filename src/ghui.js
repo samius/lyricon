@@ -177,14 +177,17 @@
     };
   }
 
-  /** Sloučené souběžné úpravy (starší výsledek bez pole = žádné). @param {SyncResult} res @returns {string[]} */
+  /**
+   * Sloučené souběžné úpravy (starší výsledek bez pole = žádné): každá píseň jednou a bez písní,
+   * u kterých nakonec vznikla kopie (o té mluví jiná věta). @param {SyncResult} res @returns {string[]}
+   */
   function joinedOf(res) {
-    return res.joined || [];
+    return [...new Set(res.joined || [])].filter((id) => !res.copies.some((c) => c.from === id));
   }
 
-  /** „Sloučeno: 2 písně.“ (souběžné úpravy sloučené místo kopie). @param {number} n */
+  /** „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ (místo kopie). @param {number} n */
   function joinedText(n) {
-    return 'Sloučeno: ' + songs(n) + '.';
+    return songsDid(n, 'změnil') + ' na dvou zařízeních – změny jsou sloučené.';
   }
 
   /**

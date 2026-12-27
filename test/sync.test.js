@@ -1136,6 +1136,41 @@ test('sloučení: selhání zápisu uprostřed → sloučená verze zůstane mí
   ok(await d.sync.run());
 });
 
+test('sloučení: 409 na odeslání sloučené verze → nové sloučení; píseň je v joined jednou', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  d.put(op(s, { type: 'addVariant', line: l1, x: 'tady' }));
+  const theirs = op(s, { type: 'addVariant', line: l2, x: 'jinde' });
+  remotePut(repo, theirs);
+  // Těsně před odesláním sloučené verze přibude v repu další přídavek → 409 → sloučit znovu.
+  repo.before('write', () => remotePut(repo, op(theirs, { type: 'addVariant', line: l1, x: 'potřetí' })));
+  const res = await d.sync.run();
+  ok(res, { joined: [s.id], uploaded: [s.id] });
+  assert.deepEqual(res.joined, [s.id], 'jednou');
+  const out = await d.get(s.id);
+  assert.deepEqual(texts(out), ['druhý řádek', 'jinde', 'potřetí', 'první řádek', 'tady']);
+  assert.equal(LC.canon.contentKey(await remoteSong(repo, s.id)), LC.canon.contentKey(out));
+  ok(await d.sync.run());
+});
+
+test('sloučení: 409 na odeslání sloučené verze a novější verze nejde sloučit → jen kopie, ne joined', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  d.put(op(s, { type: 'addVariant', line: l1, x: 'tady' }));
+  const theirs = op(s, { type: 'addVariant', line: l2, x: 'jinde' });
+  remotePut(repo, theirs);
+  const renamed = op(theirs, { type: 'setTitle', t: 'Jiný název' });
+  repo.before('write', () => remotePut(repo, renamed));
+  const res = await d.sync.run();
+  ok(res, { copies: [s.id], uploaded: [res.copies[0].id] });
+  assert.equal(LC.canon.contentKey(await d.get(s.id)), LC.canon.contentKey(renamed));
+  assert.deepEqual(texts(await d.get(res.copies[0].id)), ['druhý řádek', 'jinde', 'první řádek', 'tady']);
+});
+
 test('sloučení: smazání na jedné straně a přídavek na druhé → beze změny (přídavek vyhraje, nic dalšího se nemaže)', async () => {
   // Smazáno v repu, tady přidáno → odešle se zpět (kept).
   let repo = new FakeRepo();

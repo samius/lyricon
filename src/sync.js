@@ -582,7 +582,8 @@
           // Dorovnaná je teď verze z repu; sloučená místní se od ní liší, takže když odeslání
           // selže, další průchod ji odešle (nebo znovu sloučí s novější verzí z repu).
           record(id, { r: rev, h: hr });
-          res.joined.push(id);
+          // Po 409 na odeslání sloučené verze se může sloučit znovu: píseň se počítá jednou.
+          if (!res.joined.includes(id)) res.joined.push(id);
           if (hm !== hr) await upload(id, joined.song, hm, rev, next, depth);
           return;
         }
@@ -604,6 +605,8 @@
           throw e;
         }
         record(id, { r: rev, h: hr });
+        // Sloučená verze se po 409 nakonec nedala sloučit s novější: hlásí se jen kopie.
+        res.joined = res.joined.filter((j) => j !== id);
         res.copies.push({ id: copyId, from: id });
         await upload(copyId, copy, hc, null, copyUrl, depth);
       }

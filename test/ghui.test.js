@@ -364,13 +364,19 @@ test('D-b: ETag starého připojení doručený po odpojení a novém připojen�
   }
 });
 
-test('sloučené souběžné úpravy: „Sloučeno: N písní.“ v souhrnu i v řádcích, nepočítají se jako uložené ani aktualizované', () => {
+test('sloučené souběžné úpravy: věta o sloučení v souhrnu i v řádcích, nepočítají se jako uložené ani aktualizované', () => {
   const before = new Set(['aaaaaaaaaa', 'bbbbbbbbbb']);
   const r = (n) => res({ joined: ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc'].slice(0, n), uploaded: ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc'].slice(0, n) });
-  assert.equal(UI.summary(r(1), before), 'Sloučeno: 1 píseň.');
-  assert.equal(UI.summary(r(2), before), 'Sloučeno: 2 písně.');
-  assert.deepEqual(UI.resultLines(r(3), before), ['Sloučeno: 3 písně.']);
-  assert.equal(UI.joinedText(5), 'Sloučeno: 5 písní.');
+  assert.equal(UI.summary(r(1), before), '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.');
+  assert.equal(UI.summary(r(2), before), '2 písně se změnily na dvou zařízeních – změny jsou sloučené.');
+  assert.deepEqual(UI.resultLines(r(3), before), ['3 písně se změnily na dvou zařízeních – změny jsou sloučené.']);
+  assert.equal(UI.joinedText(5), '5 písní se změnilo na dvou zařízeních – změny jsou sloučené.');
+  // Po 409 sloučeno dvakrát = jedna píseň; sloučeno a pak kopie = jen věta o kopii.
+  assert.equal(UI.summary(res({ joined: ['cccccccccc', 'cccccccccc'], uploaded: ['cccccccccc'] }), before), '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.');
+  assert.equal(UI.summary(res({ joined: ['cccccccccc'], copies: [{ id: 'dddddddddd', from: 'cccccccccc' }], uploaded: ['dddddddddd'] }), before),
+    '1 píseň se změnila na dvou zařízeních – máš obě verze.');
+  assert.deepEqual(UI.resultLines(res({ joined: ['cccccccccc'], copies: [{ id: 'dddddddddd', from: 'cccccccccc' }], uploaded: ['dddddddddd'] }), before),
+    ['1 píseň se lišila – máš obě verze (souběžná úprava).']);
   // Starší výsledek bez pole joined.
   const old = res({});
   delete old.joined;

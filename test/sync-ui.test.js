@@ -494,8 +494,11 @@ test('autoSummary: sloučené písně se hlásí jednou větou, otevřená píse
     busy: false, unchanged: false, error: null, downloaded: [], uploaded: [], adopted: [], copies: [], deletedLocal: [], deletedRemote: [],
     kept: [], restored: [], broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [],
   };
-  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a'], uploaded: ['a'] }), null), { text: 'Sloučeno: 1 píseň.', show: 'a' });
-  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b'] }), 'a'), { text: 'Sloučeno: 1 píseň.', show: 'b' });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a'], uploaded: ['a'] }), null), { text: '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.', show: 'a' });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b'] }), 'a'), { text: '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.', show: 'b' });
   assert.equal(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['o'] }), 'o'), null);
-  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b', 'c'] }), null), { text: 'Sloučeno: 3 písně.', show: null });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'a'] }), null), { text: '1 píseň se změnila na dvou zařízeních – změny jsou sloučené.', show: 'a' });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a'], copies: [{ id: 'k', from: 'a' }] }), null),
+    { text: '1 píseň se změnila na dvou zařízeních – máš obě verze.', show: 'k' });
+  assert.deepEqual(UI.autoSummary(/** @type {any} */ ({ ...base, joined: ['a', 'b', 'c'] }), null), { text: '3 písně se změnily na dvou zařízeních – změny jsou sloučené.', show: null });
 });
