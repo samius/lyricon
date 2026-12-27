@@ -235,7 +235,7 @@ module.exports = async function smokeLogin(t) {
     // Po přihlášení bez instalace jde aplikace sama na instalaci (a ta se vrátí přes Setup URL).
     await waitAcross(a, `document.documentElement.dataset.ready === '1' && !!document.querySelector('dialog.storage-dialog[open] .gh-install')`);
     const norepo = await dialogText(a);
-    check('žádné repo: 0 instalací → sám na instalaci, po návratu „lyricon zatím nemá přístup k žádnému repu.“', visited.filter((v) => v === 'install').length === 1 && norepo.includes('lyricon zatím nemá přístup k žádnému repu.') && norepo.includes('Vybrat repo na GitHubu'), visited.join(','));
+    check('žádné repo: 0 instalací → sám na instalaci, po návratu „Lyricon zatím nemá přístup k žádnému repu.“', visited.filter((v) => v === 'install').length === 1 && norepo.includes('Lyricon zatím nemá přístup k žádnému repu.') && norepo.includes('Vybrat repo na GitHubu'), visited.join(','));
     await shot(a, 'p03-zadne-repo');
 
     // ---------- Vybrat repo na GitHubu → výběr ----------

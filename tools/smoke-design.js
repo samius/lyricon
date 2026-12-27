@@ -194,7 +194,7 @@ module.exports = async function smokeDesign(t) {
       const pad = await p.evaluate(`[parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), document.querySelector('.top').getBoundingClientRect().height]`);
       check('scroll-padding-top ≥ výška hlavičky + 8', pad[0] >= pad[1] + 8 - 1, JSON.stringify(pad));
       // Kolo 2: Lyricon velkým L (D5), ⌄ hned za názvem části (D8), nadpis panelu „· Sloka 1“ regular tlumeně (D6).
-      check('štítek značky „Lyricon“ s velkým L', (await p.textContent('.brand')) === 'Lyricon', await p.textContent('.brand'));
+      check('štítek značky „Lyricon“ s velkým L (krok 3: logo s alt)', (await p.getAttribute('.brand img', 'alt')) === 'Lyricon', String(await p.getAttribute('.brand img', 'alt')));
       const caretGap = () => p.evaluate(`(() => {
         const inp = document.querySelector('#editor .part-title'); const cs = getComputedStyle(inp);
         const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; c.letterSpacing = cs.letterSpacing;

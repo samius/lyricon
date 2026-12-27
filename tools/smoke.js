@@ -56,6 +56,9 @@
 //  24. Redesign kroky 1–2 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
 //     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
 //     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10. Jen sekce 24: SMOKE_ONLY=24.
+//  25. Redesign krok 3 (tools/smoke-brand.js): logo v hlavičce (alt, oba režimy), manifest a ikony (rozměry, maskable
+//     a apple-touch bez průhlednosti, barvy), favicon / apple-touch / og meta na existující soubory, dist:cloudflare,
+//     landing bez chyb konzole (světlý, tmavý, 1440/390/320), přepínač „používám“. Jen sekce 25: SMOKE_ONLY=25.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -139,6 +142,7 @@ async function dumpFailure(e) {
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.webp': 'image/webp', '.ico': 'image/x-icon',
 };
 
 /**
@@ -307,7 +311,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -1991,7 +1995,7 @@ async function main() {
       const junk = path.join(tmp, 'nakup.lyricon');
       fs.writeFileSync(junk, 'mléko, rohlíky');
       await m.setInputFiles('.import-file', junk);
-      await waitFor(m, `/soubor s písní lyricon/.test(document.querySelector('.import-error').textContent)`);
+      await waitFor(m, `/soubor s písní Lyricon/.test(document.querySelector('.import-error').textContent)`);
       check('špatný soubor: „Tohle není záloha ani soubor s písní lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.“ (UX v1.1 7.3)',
         (await m.textContent('.import-error')) === 'Tohle není záloha ani soubor s písní lyricon. Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.', await m.textContent('.import-error'));
       await shot(m, 'd28-vlozit-spatny-soubor');
@@ -2382,7 +2386,7 @@ async function main() {
           })()`);
           const expected = web.precacheFiles().map((f) => new URL(f, base).href).sort();
           check('localhost: service worker řídí stránku, scope = složka aplikace, manifest načtený',
-            swInfo.scope === base && swInfo.manifest && swInfo.name === 'lyricon', JSON.stringify({ scope: swInfo.scope, name: swInfo.name }));
+            swInfo.scope === base && swInfo.manifest && swInfo.name === 'Lyricon', JSON.stringify({ scope: swInfo.scope, name: swInfo.name }));
           check('cache: jediná „lyricon-<verze>“ přesně se soubory aplikace ze sw.js',
             swInfo.keys.length === 1 && swInfo.keys[0] === 'lyricon-' + web.version() && JSON.stringify(swInfo.urls.slice().sort()) === JSON.stringify(expected),
             JSON.stringify(swInfo.keys) + ' ' + swInfo.urls.length + '/' + expected.length);
@@ -2746,6 +2750,8 @@ async function main() {
     await require('./smoke-login.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 24. redesign krok 1: kontrast nabídky a fokusu, přetečení na telefonu, ikony, iPad ⋯ ----------
     await require('./smoke-design.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 25. redesign krok 3: logo, ikony, manifest, og:image, landing, přepínač „používám“ ----------
+    await require('./smoke-brand.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

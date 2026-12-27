@@ -85,8 +85,8 @@ module.exports = async function smokeAi(t) {
     await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
     const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, code: [...document.querySelectorAll('dialog.ai-dialog .ai-error code')].map((c) => [c.textContent, getComputedStyle(c).whiteSpace]), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
     check('AI: most neběží → „lyricon-mcp na tomto počítači neběží“, návod rozbalený, role=alert, fokus v poli',
-      /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k lyriconu“/.test(notRunning.err) &&
-      /Na vlastní adrese lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && JSON.stringify(notRunning.code) === JSON.stringify([['--allow-origin', 'nowrap'], ['https://tvoje-adresa.cz', 'normal']]) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
+      /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k Lyriconu“/.test(notRunning.err) &&
+      /Na vlastní adrese Lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && JSON.stringify(notRunning.code) === JSON.stringify([['--allow-origin', 'nowrap'], ['https://tvoje-adresa.cz', 'normal']]) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
     const guide = await page.evaluate(`document.querySelector('dialog.ai-dialog details.ai-install').textContent`);
     check('AI: návod k instalaci – Node.js 22, Claude Code i Desktop, příkazy ke kopírování', /Node\.js 22/.test(guide) && /claude mcp add --scope user lyricon -- node \/cesta\/k\/lyricon\/mcp\/index\.js/.test(guide) && /claude_desktop_config\.json/.test(guide) && !/Node\.js 20/.test(guide), guide.slice(0, 200));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
@@ -112,7 +112,7 @@ module.exports = async function smokeAi(t) {
 
     const b1 = await bridge('claude-code');
     const pair = await tool(b1, 'lyricon_pair');
-    const code = (/Kód pro lyricon: (\d{3}) (\d{3})/.exec(pair.text) || []).slice(1).join('');
+    const code = (/Kód pro Lyricon: (\d{3}) (\d{3})/.exec(pair.text) || []).slice(1).join('');
     check('AI: lyricon_pair vrátí kód s pokynem (UX 3.1)', code === CODE && /dole v knihovně klikni na \*\*✦ Připojit AI\*\*/.test(pair.text), pair.text.slice(0, 120));
     const notPaired = await tool(b1, 'lyricon_list_songs');
     check('AI: bez připojení nástroj vrátí not_paired s kódem', notPaired.isError && /kód chyby: not_paired/.test(notPaired.text) && /135 790/.test(notPaired.text));
@@ -258,7 +258,7 @@ module.exports = async function smokeAi(t) {
     await page.waitForSelector('dialog.ai-confirm[open]');
     const conf = await page.evaluate(`(() => { const d = document.querySelector('dialog.ai-confirm'); return { role: d.getAttribute('role'), text: d.textContent, focus: document.activeElement.textContent, danger: d.querySelector('.danger').textContent, title: document.title }; })()`);
     check('AI: potvrzení smazání – alertdialog, fokus na Nechat, Smazat červeně, titulek karty (!)',
-      conf.role === 'alertdialog' && conf.focus === 'Nechat' && conf.danger === 'Smazat' && /Claude Code chce smazat píseň „Zimní noc“ \(upravena \d+\. \d+\., 2 řádky\)\./.test(conf.text) && /Bez odpovědi do 45 s píseň zůstane/.test(conf.text) && conf.title === '(!) Potvrď smazání – lyricon', JSON.stringify(conf));
+      conf.role === 'alertdialog' && conf.focus === 'Nechat' && conf.danger === 'Smazat' && /Claude Code chce smazat píseň „Zimní noc“ \(upravena \d+\. \d+\., 2 řádky\)\./.test(conf.text) && /Bez odpovědi do 45 s píseň zůstane/.test(conf.text) && conf.title === '(!) Potvrď smazání – Lyricon', JSON.stringify(conf));
     await shot(page, 'ai06-potvrzeni-smazani');
     await page.keyboard.press('Escape');
     let del = await delP;
@@ -297,7 +297,7 @@ module.exports = async function smokeAi(t) {
     await tool(b1, 'lyricon_pair'); // nový kód (pevný v testu) pro druhou kartu
     await pairViaDialog(p3, CODE);
     await waitFor(p3, `!!document.querySelector('dialog.ai-dialog .ai-ok')`, 15000);
-    await waitToast(page, /^AI se připojila k jiné kartě lyriconu\.$/);
+    await waitToast(page, /^AI se připojila k jiné kartě Lyriconu\.$/);
     check('AI: připojení v jiné kartě → stará karta: lišta, ukazatel zmizí, znovu se nepřipojí', await page.evaluate(`document.getElementById('ai-ind').classList.contains('hidden') && !lyriconDebug.ai().connected`));
     await page.waitForTimeout(1500);
     check('AI: stará karta se ani po chvíli nepřipojí (žádné střídání karet)', !(await page.evaluate(`lyriconDebug.ai().connected`)) && (await p3.evaluate(`lyriconDebug.ai().connected`)));
@@ -380,7 +380,7 @@ module.exports = async function smokeAi(t) {
     const { page: fp } = await open(fctx, t.fileUrl);
     await fp.click('.lib-foot .lib-ai');
     await fp.waitForSelector('dialog.ai-dialog[open]');
-    check('AI: file:// → „Z otevřeného souboru AI připojit nejde.“ bez pole kódu', (await fp.textContent('dialog.ai-dialog .ai-unsupported')) === 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na app.lyricon.cz.' && !(await fp.$('dialog.ai-dialog input')));
+    check('AI: file:// → „Z otevřeného souboru AI připojit nejde.“ bez pole kódu', (await fp.textContent('dialog.ai-dialog .ai-unsupported')) === 'Z otevřeného souboru AI připojit nejde. Otevři Lyricon na app.lyricon.cz.' && !(await fp.$('dialog.ai-dialog input')));
   } finally {
     for (const b of bridges) {
       try {
