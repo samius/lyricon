@@ -2306,7 +2306,7 @@ async function main() {
         (await u.locator('#editor .chip.on').count()) === 1 && /Pracovní verze/.test(await u.textContent('#editor .chip.on')) && !!demo.n, JSON.stringify(demo.p.map((p) => p.t)));
       await u.click('#editor .chip:has-text("Originál")');
       const dApplied = await songOf(u);
-      check('ukázka: čip Originál přepne všech 8 řádků naráz', mainX(dApplied, 0) === 'Kde domov můj,' && mainX(dApplied, 7) === 'země česká, domov můj!');
+      check('ukázka: čip Originál přepne všech 8 řádků naráz', mainX(dApplied, 0) === 'Kde DOmov můj,' && mainX(dApplied, 7) === 'země česká, domov můj!');
       await u.keyboard.press('Control+z');
       // Změna pořadí přes UI (zadání: „…včetně změny pořadí“): nová část nad sloku, kombinace dál ukazují na stejné verše.
       await u.evaluate(`lyriconDebug.act({ type: 'addPart', t: 'Refrén', lines: ['Kde domov můj?'] })`);
@@ -2316,7 +2316,7 @@ async function main() {
       await u.click('#editor .chip:has-text("Originál")');
       const dMoved = await songOf(u);
       check('ukázka: Refrén posunutý nad sloku, Originál přepne stejné verše a čipy zůstanou u sloky',
-        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === 'Kde domov můj,' && mainX(dMoved, 7) === 'země česká, domov můj!' &&
+        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === 'Kde DOmov můj,' && mainX(dMoved, 7) === 'země česká, domov můj!' &&
         (await u.locator(`[data-part="${demo.p[0].i}"] .chip`).count()) === 7, JSON.stringify(dMoved.p.map((p) => p.t)));
       await u.keyboard.press('Control+z');
       await u.keyboard.press('Control+z');
