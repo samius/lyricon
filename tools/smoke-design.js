@@ -847,8 +847,10 @@ module.exports = async function smokeDesign(t) {
       check('fokus knihovny: Synchronizovat během synchronizace aria-disabled „Synchronizuji…“, fokus na něm po celou dobu (:focus-visible), po dokončení zase „Synchronizovat teď“',
         s1.start.k === 'lib-sync' && s1.during.k === 'lib-sync' && s1.during.fv && s1.during.aria === 'true' && !s1.during.dis && s1.during.text === 'Synchronizuji…' &&
         s1.still.k === 'lib-sync' && s1.after.k === 'lib-sync' && s1.after.fv && s1.after.aria === null && s1.after.text === 'Synchronizovat teď', JSON.stringify(s1));
+      // Druhá synchronizace by čekala na první a proběhla hned po ní (ještě před „hotovo“), proto
+      // nestačí s1.second: celý běh smí poslat jen jeden požadavek (výpis složky, nic k odeslání).
       check('fokus knihovny: opakovaný Enter a klik během synchronizace nespustí druhou synchronizaci',
-        s1.second === false, JSON.stringify(s1));
+        s1.second === false && s1.reqs === 1, JSON.stringify(s1));
       check('fokus knihovny: fokus přesunutý během synchronizace zůstane, kde ho uživatel nechal',
         s2.start.k === 'lib-sync' && s2.during.k === 'lib-sync' && !!s2.moved && s2.moved.k !== 'lib-sync' && s2.after.k === s2.moved.k && s2.after.fv, JSON.stringify(s2));
 

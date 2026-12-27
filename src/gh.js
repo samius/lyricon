@@ -4,7 +4,8 @@
 // neví, jen přenáší soubory `<složka>/songs/<jméno>` (rozhraní Provider v sync.js).
 //  - check(): repo (id, soukromé, archivované), větev, README ve složce (zároveň zkouška zápisu).
 //  - list(): výpis složky songs s If-None-Match (304 = beze změny, nepočítá se do limitu);
-//    list({ fresh: true }) podmínku neposílá. ETag si pamatuje přes onEtag (nastavení lyricon:sync).
+//    list({ fresh: true }) podmínku neposílá. ETag si pamatuje přes onEtag (nastavení lyricon:sync);
+//    env.etag jako funkce = ETag se čte při každém výpisu (jiná karta ho mohla zahodit).
 //  - read(): blob podle sha (verze se nemění); write()/remove(): 1 request = 1 commit, kontrola sha
 //    na jeden soubor (409/422 = conflict).
 //  - id() = číselné id repa + větev + složka: jiná větev nebo složka = jiné úložiště (slučování).
@@ -245,7 +246,7 @@
    *   fetch?: (url: string, init: RequestInit) => Promise<Response>,
    *   auth: { token(): Promise<string>, refresh(failed?: string): Promise<boolean> },
    *   owner: string, repo: string, branch?: string, dir?: string, rid?: number | null,
-   *   etag?: string | null, onEtag?: (etag: string | null) => void, now?: () => number,
+   *   etag?: string | null | (() => string | null), onEtag?: (etag: string | null) => void, now?: () => number,
    * }} env
    */
   function createGitHub(env) {
@@ -256,7 +257,8 @@
     const branch = env.branch || '';
     const dir = env.dir === undefined ? DEFAULT_DIR : env.dir;
     let rid = env.rid ?? null;
-    let etag = env.etag ?? null;
+    const readEtag = typeof env.etag === 'function' ? env.etag : null;
+    let etag = typeof env.etag === 'string' ? env.etag : null;
     const repoPath = '/repos/' + enc(owner) + '/' + enc(repo);
     const songsDir = dir ? dir + '/' + SONGS : SONGS;
     const refQuery = branch ? '?ref=' + encodeURIComponent(branch) : '';
@@ -357,6 +359,9 @@
       check,
       /** @param {{ fresh?: boolean }} [opts] */
       async list(opts = {}) {
+        // Sdílené nastavení: zápis nebo smazání v jiné kartě ETag zahodil, starý ETag z paměti by
+        // smazání na GitHubu schoval za 304.
+        if (readEtag) etag = readEtag();
         const res = await call('GET', repoPath + '/contents/' + enc(songsDir) + refQuery, { ifNoneMatch: opts.fresh ? null : etag });
         if (res.status === 304) return { changed: false };
         if (res.status === 404) {
@@ -398,6 +403,9 @@
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (res.status === 404) throw new SyncError(branch ? 'gh-branch' : 'gh-not-found', { status: 404 });
         if (!res.ok) throw await failure(res);
+        // Vlastní zápis změnil složku: ETag výpisu ji už nepopisuje. Kdyby ji někdo vrátil do stavu
+        // výpisu (smazal tento soubor), 304 by smazání schovalo – příští výpis půjde bez podmínky.
+        setEtag(null);
         const j = await json(res);
         const sha = j && j.content && j.content.sha;
         if (typeof sha !== 'string') throw new SyncError('gh-server', { status: res.status });
@@ -409,9 +417,13 @@
         const body = { message: msg, sha: baseRev };
         if (branch) body.branch = branch;
         const res = await call('DELETE', songPath(name), { body });
-        if (res.status === 404) return; // už smazané
+        if (res.status === 404) {
+          setEtag(null); // už smazané – složka se od výpisu změnila i tak
+          return;
+        }
         if (res.status === 409 || res.status === 422) throw new SyncError('conflict', { status: res.status });
         if (!res.ok) throw await failure(res);
+        setEtag(null); // jako u write: složka se změnila, ETag výpisu neplatí
       },
       /**
        * Odvozený soubor (čitelný TXT vedle písně): přepíše bez kontroly verze, commit jen když se

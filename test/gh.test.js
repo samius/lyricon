@@ -374,6 +374,102 @@ test('synchronizace přes falešný GitHub: souběžné přídavky se sloučí (
   assert.equal(fake.commits.length, n, 'žádné další zápisy');
 });
 
+test('vlastní zápis zahodí ETag výpisu: smazání jinde, které vrátí složku do stavu výpisu (ABA), se promítne', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const b = device(fake, info.rid);
+  b.put({ ...fromText('Ráno je chladné', 'Ráno').song, id: 'bbbbbbbbbb' });
+  assert.deepEqual((await b.sync.run()).uploaded, ['bbbbbbbbbb']);
+  const a = device(fake, info.rid);
+  // Výpis L0 (jen B) uloží ETag, pak průchod nahraje X → složka už stavu L0 neodpovídá.
+  const x = { ...fromText('Na nádraží svítí lampa', 'Noční vlak').song, id: 'aaaaaaaaaa' };
+  a.put(x);
+  const r1 = await a.sync.run();
+  assert.equal(r1.error, null);
+  assert.deepEqual(r1.uploaded, ['aaaaaaaaaa']);
+  assert.deepEqual(r1.downloaded, ['bbbbbbbbbb']);
+  // Někdo X na GitHubu smaže: složka má zase přesně obsah L0 (stejný ETag).
+  fake.del(FULL, 'lyricon/songs/aaaaaaaaaa.lyricon');
+  const r2 = await a.sync.run();
+  assert.equal(r2.error, null);
+  assert.notEqual(r2.unchanged, true, 'po vlastním zápisu ne „beze změny“');
+  assert.deepEqual(r2.deletedLocal, ['aaaaaaaaaa']);
+  assert.equal(await a.get('aaaaaaaaaa'), null, 'X je smazaná i lokálně');
+  assert.ok(await a.get('bbbbbbbbbb'));
+});
+
+test('vlastní smazání zahodí ETag výpisu: soubor vrácený jinde se stejným obsahem (revert) se znovu stáhne', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const a = device(fake, info.rid);
+  const x = { ...fromText('Na nádraží svítí lampa', 'Noční vlak').song, id: 'aaaaaaaaaa' };
+  a.put(x);
+  assert.deepEqual((await a.sync.run()).uploaded, ['aaaaaaaaaa']);
+  // Plný výpis po zápisu uloží ETag složky s X.
+  assert.equal((await a.sync.run()).error, null);
+  assert.equal((await a.sync.run()).unchanged, true);
+  const path = 'lyricon/songs/aaaaaaaaaa.lyricon';
+  const text = fake.text(FULL, path);
+  a.storage.removeItem(SONG + 'aaaaaaaaaa');
+  a.sync.markDeleted('aaaaaaaaaa', 'Noční vlak');
+  assert.deepEqual((await a.sync.run()).deletedRemote, ['aaaaaaaaaa']);
+  // Někdo smazání na GitHubu vrátí: složka má zase obsah z doby uloženého ETagu.
+  fake.put(FULL, path, text);
+  const r = await a.sync.run();
+  assert.equal(r.error, null);
+  assert.notEqual(r.unchanged, true, 'po vlastním smazání ne „beze změny“');
+  assert.deepEqual(r.downloaded, ['aaaaaaaaaa']);
+  assert.equal((await a.get('aaaaaaaaaa')).t, 'Noční vlak');
+});
+
+test('smazání už smazaného souboru (404) zahodí ETag výpisu: soubor vrácený jinde se ukáže ve výpisu', async () => {
+  const fake = setup();
+  await provider(fake).check();
+  const path = 'lyricon/songs/aaaaaaaaaa.lyricon';
+  const sha = fake.put(FULL, path, 'x');
+  const etags = [];
+  const p = provider(fake, { onEtag: (e) => etags.push(e) });
+  assert.equal((await p.list()).files.length, 1);
+  fake.del(FULL, path);
+  await p.remove('aaaaaaaaaa.lyricon', sha, 'm');
+  assert.equal(etags.at(-1), null, 'ETag zahozen i u 404');
+  fake.put(FULL, path, 'x');
+  const l = await p.list();
+  assert.equal(l.changed, true, 'výpis bez podmínky, ne 304');
+  assert.equal(l.files.length, 1);
+});
+
+test('env.etag jako funkce: ETag se čte při každém výpisu (jiná karta ho zahodila → bez podmínky)', async () => {
+  const fake = setup();
+  await provider(fake).check();
+  fake.put(FULL, 'lyricon/songs/aaaaaaaaaa.lyricon', 'x');
+  let stored = null;
+  const p = provider(fake, { etag: () => stored, onEtag: (e) => (stored = e) });
+  assert.equal((await p.list()).changed, true);
+  assert.ok(stored);
+  assert.equal((await p.list()).changed, false, 'uložený ETag → 304');
+  stored = null; // jiná karta zapisovala
+  assert.equal((await p.list()).changed, true);
+  assert.equal(fake.requests.at(-1).ifNoneMatch ?? null, null);
+});
+
+test('bez vlastního zápisu se 304 dál využije: žádný výpis navíc', async () => {
+  const fake = setup();
+  const info = await provider(fake).check();
+  const b = device(fake, info.rid);
+  b.put({ ...fromText('Ráno je chladné', 'Ráno').song, id: 'bbbbbbbbbb' });
+  assert.deepEqual((await b.sync.run()).uploaded, ['bbbbbbbbbb']);
+  const a = device(fake, info.rid);
+  const r1 = await a.sync.run();
+  assert.deepEqual(r1.downloaded, ['bbbbbbbbbb']);
+  assert.deepEqual(r1.uploaded, []);
+  const before = fake.requests.length;
+  const r2 = await a.sync.run();
+  assert.equal(r2.unchanged, true);
+  assert.equal(fake.requests.length, before + 1, 'jeden podmíněný výpis');
+  assert.ok(fake.requests.at(-1).ifNoneMatch, 'výpis s If-None-Match');
+});
+
 test('token jen pro čtení: s README ve složce připojení projde (permissions.push = práva uživatele), první zápis = gh-forbidden', async () => {
   const fake = setup();
   await provider(fake).check();
