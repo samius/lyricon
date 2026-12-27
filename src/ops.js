@@ -182,7 +182,7 @@
     return U.cutChars(U.cleanLine(String(t === undefined || t === null ? '' : t)), U.LIMITS.title);
   }
 
-  /** @type {Record<string, (song: Song, op: any) => { song: Song, created?: string[] }>} */
+  /** @type {Record<string, (song: Song, op: any) => { song: Song, created?: string[], cursor?: [number, number] }>} */
   const OPS = {
     // --- píseň ---
     setTitle: (s, op) => ({ song: { ...s, t: title(op.t) } }),
@@ -356,6 +356,30 @@
 
     // --- varianty ---
     setText: (s, op) => ({ song: updateVariant(s, op.variant, (v) => ({ ...v, x: U.cleanLine(op.x) })) }),
+    /**
+     * { variant, at, end? } – přepne důraz slabiky pod kurzorem nebo ve výběru [at, end) (LC.stress.toggle,
+     * pozice v kódových bodech). Jen v písni s režimem důrazných slabik (`st`). Vlastní akordy varianty
+     * (`k`) se posunou o vložené / smazané značky, akordy řádku ne (tech. poznámka přízvuků kap. 2.6).
+     * Text s rozloženou diakritikou (NFD) se zapíše v NFC a vlastní akordy se převedou s ním. Nový kurzor
+     * vrací v `cursor` [at, end] (v novém textu).
+     */
+    toggleStress: (s, op) => {
+      if (s.st !== 1) throw fail('důrazné slabiky jsou v písni vypnuté');
+      const v = needVariant(s, op.variant);
+      if (!Number.isInteger(op.at) || op.at < 0) throw fail('toggleStress bez pozice');
+      const end = Number.isInteger(op.end) ? op.end : op.at;
+      const res = LC.stress.toggle(v.x, op.at, end, typeof s.lg === 'string' ? s.lg : 'cs');
+      if (!res.ok) throw new U.LcError('stress', res.reason);
+      if (res.x.length > U.LIMITS.lineText) throw new U.LcError('limit', 'řádek by překročil limit délky');
+      /** @type {Variant} */
+      const nv = { ...v, x: res.x };
+      if (v.k) {
+        const k = LC.stress.shiftChords(v.k, res.edits, LC.stress.toNfc(v.x));
+        if (!k) throw new U.LcError('stress', 'cannot');
+        nv.k = k;
+      }
+      return { song: { ...s, a: { ...s.a, [op.variant]: nv } }, cursor: [res.at, res.end] };
+    },
     /** { line, x?, index? } – bez x kopie hlavního znění; hlavní se nemění (UX 4.2) */
     addVariant: (s, op) => {
       const line = needLine(s, op.line);
@@ -472,7 +496,7 @@
    * @param {Song} song
    * @param {{ type: string, [k: string]: any }} op
    * @param {{ now?: number }} [opts]
-   * @returns {{ song: Song, created: string[] }}
+   * @returns {{ song: Song, created: string[], cursor?: [number, number] }}
    */
   function apply(song, op, opts = {}) {
     const fn = op && U.has(OPS, op.type) ? OPS[op.type] : null;
@@ -487,7 +511,7 @@
       next = { ...next, u: opts.now === undefined ? Date.now() : opts.now };
       checkLimits(next);
     }
-    return { song: next, created: res.created || [] };
+    return res.cursor ? { song: next, created: res.created || [], cursor: res.cursor } : { song: next, created: res.created || [] };
   }
 
   /** @param {Song} song */

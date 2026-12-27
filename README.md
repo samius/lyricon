@@ -29,6 +29,10 @@ a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. 
 `navigator.modelContext`, aplikace mu sama zaregistruje tytéž nástroje `lyricon_*` (bez mostu a párování).
 **v1.1 kroky 5–6:** na https://app.lyricon.cz **Přihlásit přes GitHub** (GitHub App, výběr repa, obnova
 tokenu, Přihlásit znovu po vypršení, odhlášení); vlastní token zůstává pod *Pokročilé*.
+**Přízvuky krok A (logika bez UI):** důrazné slabiky v textu (`src/stress.js`: VERZÁLKY v jádru = důraz,
+`+` před písmenem vynutí důraz, `\+` `\*` `\\` doslovně, `*DJ*` skutečné verzálky; přepnutí důrazu na slabice)
+a počet slabik (`src/syllables.js`: čeština s výjimkami, angličtina heuristikou, korpus
+`test/data/syllables-cs.txt`). Aplikace je zatím nepoužívá; formát a UI přijdou v dalších krocích.
 Nasazení na web: [DEPLOY.md](DEPLOY.md).
 
 ## Spuštění
