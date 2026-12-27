@@ -986,9 +986,6 @@
 
   /** Zobrazit důraz (UX přízvuků 3.7): toto zařízení, všechny písně; do písně, odkazu ani Zpět nepatří. */
   const STRESS_VIEW_KEY = 'lyricon:stress-view';
-  /** Písně se zapnutým počtem slabik u řádků (JSON pole id): nastavení jen v tomto zařízení, formát písně beze změny. */
-  const SYL_KEY = 'lyricon:syllables';
-  const SYL_MAX_SONGS = 2000;
   /** Tip k důrazu při prvním setkání (UX nápovědy 2.3): `1` = už se neukáže. */
   const STRESS_TIP_KEY = 'lyricon:stress-tip';
   /** Ruční počet slabik v krokovači (UX přízvuků 4.3). */
@@ -1014,14 +1011,6 @@
   }
 
   let stressView = prefGet(STRESS_VIEW_KEY) !== '0';
-  /** @type {Set<string>} */
-  let sylSongs = new Set();
-  try {
-    const ids = JSON.parse(prefGet(SYL_KEY) || '[]');
-    if (Array.isArray(ids)) sylSongs = new Set(ids.filter((x) => typeof x === 'string'));
-  } catch {
-    /* poškozený seznam: počet slabik nikde zapnutý */
-  }
   /** Panel nápovědy „Důraz a slabiky“ je otevřený (místo panelu Řádek / Píseň). */
   let helpOpen = false;
   /** Tlačítko, které nápovědu otevřelo (Esc a Zavřít na něj vrátí fokus). @type {HTMLElement | null} */
@@ -1036,18 +1025,9 @@
   /** @param {Song} s */
   const songLang = (s) => (typeof s.lg === 'string' ? s.lg : 'cs');
   /** @param {Song} s */
-  const sylOn = (s) => sylSongs.has(s.id);
+  const sylOn = (s) => s.sy === 1;
   /** @param {number} n */
   const slabik = (n) => T.count(n, ['slabika', 'slabiky', 'slabik']);
-
-  /** Počet slabik u písně v tomto zařízení. @param {string} id @param {boolean} on */
-  function setSylOn(id, on) {
-    sylSongs.delete(id);
-    if (on) sylSongs.add(id);
-    const ids = [...sylSongs].slice(-SYL_MAX_SONGS);
-    sylSongs = new Set(ids);
-    prefSet(SYL_KEY, JSON.stringify(ids));
-  }
 
   /**
    * Počet slabik varianty (UX přízvuků 6): ruční oprava `sy` má přednost; null = prázdný řádek nebo jen
@@ -1404,7 +1384,7 @@
     return [
       rhythmHead(),
       switchRow('Počet slabik u řádků', sylOn(s), 'syl-on', (on) => {
-        setSylOn(s.id, on);
+        act({ type: 'setSyllableMode', on });
         render();
       }),
       switchRow('Důrazné slabiky v této písni', stressOn(s), 'stress-on', (on) => {
@@ -2609,10 +2589,7 @@
 
   /** Ukázková píseň (s variantami a kombinacemi) jako nová píseň v knihovně. */
   async function openDemo() {
-    const demo = LC.demo.create();
-    // Počet slabik u řádků je v ukázce zapnutý (nastavení písně jen v tomto zařízení).
-    setSylOn(demo.id, true);
-    await newSong(demo);
+    await newSong(LC.demo.create());
     void refreshLibrary();
   }
 

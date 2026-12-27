@@ -12,7 +12,7 @@
   const NOTE = 'text J. K. Tyl, hudba F. Škroup, volné dílo';
 
   // Celý text na jednom místě: řádek = [hlavní znění, ...varianty]. Píseň má zapnuté důrazné slabiky
-  // (`st`), verzálky jádra = důraz (DOmov); text bez značek je beze změny. Kombinace, srdíčka a poznámka
+  // (`st`) a počet slabik u řádků (`sy`), verzálky jádra = důraz (DOmov); text bez značek je beze změny. Kombinace, srdíčka a poznámka
   // níž odkazují na řádky a varianty jen čísly, takže změna znění je úprava jednoho řetězce.
   const LINES = [
     /* 1 */ ['Kde DOmov můj,', 'Kde DOmov mám,'],
@@ -123,6 +123,7 @@
       return res.created ? res.created[0] : '';
     };
     run({ type: 'setStressMode', on: true });
+    run({ type: 'setSyllableMode', on: true });
     const first = song.p[0].i;
     run({ type: 'addPart', t: PART, lines: LINES.map((l) => l[0]) });
     run({ type: 'deletePart', part: first });
