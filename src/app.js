@@ -3940,8 +3940,10 @@
       on ? h('span', { className: 'ok', text: '✓ zapnuté' }) : h('span', { text: 'nepovolené.' }),
     );
     const standalone = matchMedia('(display-mode: standalone)').matches;
-    // S GitHubem nevadí; bez něj co udělat (UX v1.0 kap. 8, kontrola kroku 1 P1).
-    hint.textContent = on ? '' : cloud && cloud.connected() ? 'Nevadí – písně jsou uložené v GitHubu.'
+    // S GitHubem nevadí, dokud ukládá (offline není chyba); bez něj co udělat (UX v1.0 kap. 8,
+    // kontrola kroku 1 P1, kontrola přihlášení D9).
+    const foot = cloud && cloud.connected() ? cloud.footer() : null;
+    hint.textContent = on ? '' : foot ? (foot.error || foot.authBad ? 'Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.' : 'Nevadí – písně jsou uložené v GitHubu.')
       : 'Prohlížeč může písně smazat, když dojde místo. ' + (!cloud ? 'Občas si stáhni zálohu knihovny.'
         // Kde je přihlášení přes GitHub, vede na něj (kontrola přihlášení D4); file:// a bez konfigurace token.
         : cloud.loginAvailable() ? 'Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.' : 'Připoj GitHub nebo si občas stáhni zálohu knihovny.') +
