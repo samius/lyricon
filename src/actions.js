@@ -473,8 +473,8 @@
   const ACTIONS = [
     {
       name: 'lyricon_status',
-      title: 'lyricon status',
-      description: 'State of the connected lyricon app: version, storage (browser / GitHub), sync state, number of songs and the song open in the editor. Results and texts from lyricon are in Czech.',
+      title: 'Lyricon status',
+      description: 'State of the connected Lyricon app: version, storage (browser / GitHub), sync state, number of songs and the song open in the editor. Results and texts from Lyricon are in Czech.',
       inputSchema: obj({}),
       readOnly: true,
       destructive: false,
@@ -637,7 +637,7 @@
     {
       name: 'lyricon_delete_song',
       title: 'Delete song',
-      description: 'Delete a whole song. The user must confirm it in the app; tell them "Potvrď smazání v lyriconu." Errors: `declined` / `timeout` = not confirmed, the song stays.',
+      description: 'Delete a whole song. The user must confirm it in the app; tell them "Potvrď smazání v Lyriconu." Errors: `declined` / `timeout` = not confirmed, the song stays.',
       inputSchema: obj({ id: SONG_ID, baseHash: BASE_HASH }, ['id', 'baseHash']),
       readOnly: false,
       destructive: true,
@@ -670,7 +670,7 @@
     {
       name: 'lyricon_open_song',
       title: 'Open song',
-      description: 'Open a song in the lyricon editor so the user can see it.',
+      description: 'Open a song in the Lyricon editor so the user can see it.',
       inputSchema: obj({ id: SONG_ID }, ['id']),
       readOnly: false,
       destructive: false,
@@ -683,8 +683,8 @@
     },
     {
       name: 'lyricon_pair',
-      title: 'Pair with lyricon',
-      description: 'Get a one-time 6-digit code to connect the open lyricon app. Tell the user to open lyricon, choose "Připojit AI" and enter the code.',
+      title: 'Pair with Lyricon',
+      description: 'Get a one-time 6-digit code to connect the open Lyricon app. Tell the user to open Lyricon, choose "Připojit AI" and enter the code.',
       inputSchema: obj({}),
       readOnly: false,
       destructive: false,

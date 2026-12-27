@@ -39,7 +39,7 @@ test('proces: initialize, tools/list = mcp/tools.json, ping, chyby JSON-RPC; std
   p.raw('\n');
   p.raw(JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'tools/call', params: {} }) + '\n');
   const pair = await p.callTool('lyricon_pair', {});
-  assert.match(pair.content[0].text, /Kód pro lyricon: \d{3} \d{3}/);
+  assert.match(pair.content[0].text, /Kód pro Lyricon: \d{3} \d{3}/);
   assert.equal(pair.isError, undefined);
   p.child.stdin.end();
   assert.equal(await p.exited, 0);
@@ -48,7 +48,7 @@ test('proces: initialize, tools/list = mcp/tools.json, ping, chyby JSON-RPC; std
   assert.ok(parsed.some((m) => m.id === null && m.error && m.error.code === -32700), 'parse error');
   assert.ok(parsed.some((m) => m.id === 99 && m.error && m.error.code === -32602), 'chybí name');
   assert.equal(parsed.filter((m) => !('id' in m)).length, 0, 'na notifikace se neodpovídá');
-  assert.match(p.stderr, /čekám na lyricon na ws:\/\/127\.0\.0\.1:/);
+  assert.match(p.stderr, /čekám na Lyricon na ws:\/\/127\.0\.0\.1:/);
   assert.ok(await portFree(port), 'port po skončení volný');
 });
 

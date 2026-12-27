@@ -1,4 +1,4 @@
-# Nasazení lyricon (statický web)
+# Nasazení Lyricon (statický web)
 
 Testovací verze: **https://lyricon.samius.cz**, statický nginx z kořene domény (kap. 3). Ostrá verze:
 **https://app.lyricon.cz** na Cloudflare Pages (kap. 5); `lyricon.cz` je samostatná úvodní stránka
@@ -8,17 +8,21 @@ databázi ani sestavení: na web se jen zkopírují soubory. HTTPS je nutné pro
 
 ## 1. Co patří na web
 
-Přesně tyhle soubory (seznam dává `node tools/webfiles.js`, stejný seznam má `sw.js` v cache):
+Přesně tyhle soubory (seznam dává `node tools/webfiles.js`, stejný seznam má `sw.js` v cache – kromě
+`og-image.png`, náhledu pro sdílení, který stahují jen crawlery):
 
 - `app.css`
 - `config.js`
+- `favicon.ico`
 - `icons/apple-touch-icon.png`
+- `icons/brand/logo-h.webp`
 - `icons/icon-192.png`
 - `icons/icon-512.png`
-- `icons/icon.svg`
+- `icons/maskable-192.png`
 - `icons/maskable-512.png`
 - `index.html`
 - `manifest.webmanifest`
+- `og-image.png`
 - `src/actions.js`
 - `src/aiconnect.js`
 - `src/aiui.js`
@@ -53,10 +57,13 @@ z kořene domény i z podadresáře.
 **Na web nepatří:** `test/`, `tools/`, `docs/`, `node_modules/`, `smoke-out/`, `dist/` (sama
 o sobě), `package.json`, `package-lock.json`, `jsconfig.json`, `mcp/` (most lyricon-mcp se instaluje u uživatele,
 viz [mcp/README.md](mcp/README.md)), `src/global.d.ts` (jen typy pro
-kontrolu), `icons/maskable.svg` (jen zdroj PNG), `README.md`, `DEPLOY.md`, `.git*`, `.lyricon-dist` (značka dist),
+kontrolu), `landing/` (úvodní stránka lyricon.cz, nasazuje se zvlášť, kap. 5), `README.md`, `DEPLOY.md`, `.git*`, `.lyricon-dist` (značka dist),
 `functions/` a `server/` (přihlašovací služba – Pages Functions, kap. 6; nasazují se jako kód, ne jako
 soubory webu), `cloudflare/` (šablony `_headers` a `_routes.json`, do výstupu je dá jen `dist:cloudflare`).
 Nic z toho aplikace nenačítá.
+
+Ikony, logo a og:image jsou hotové exporty z `tools/icons.js` (`npm run icons -- <složka s originály loga>`).
+Originály loga v repu nejsou; skript se pouští jen po změně loga nebo kompozice ikon.
 
 ## 2. Výroba složky pro web
 
@@ -170,7 +177,7 @@ Poznámky:
 1. https://lyricon.samius.cz se načte bez chyb v konzoli; DevTools → Application: Manifest bez chyb,
    Service worker *activated*, Cache Storage jen `lyricon-<verze>`.
 2. Instalace: Chrome/Edge na počítači, Android (Chrome), iPhone (Safari → Přidat na plochu); ikona a název
-   „lyricon“, spuštění z ikony bez adresního řádku otevře poslední píseň.
+   „Lyricon“, spuštění z ikony bez adresního řádku otevře poslední píseň.
 3. Offline na skutečném zařízení: po prvním načtení režim letadlo → spustit z ikony, upravit píseň,
    Sdílet → Kopírovat odkaz.
 4. Firefox a Safari (i z `file://`): psaní, odkaz tam a zpět, soubor `.lyricon`.

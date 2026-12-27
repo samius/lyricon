@@ -1,4 +1,4 @@
-# Formát odkazu lyricon (`lc1`)
+# Formát odkazu Lyricon (`lc1`)
 
 Odkaz nese **celý stav jedné písně**: název, části a řádky, všechna znění, hlavní volby, srdíčka,
 kombinace, poznámky a rozpracovaný stav (pohled, vybraný řádek, označené řádky). Píseň jde obnovit
@@ -13,7 +13,7 @@ z odkazu v čistém prohlížeči, bez serveru a bez localStorage.
 
 | Část | Význam |
 |---|---|
-| `lc` | čitelný příznak formátu lyricon |
+| `lc` | čitelný příznak formátu Lyricon |
 | `1` | verze schématu (celé číslo). Starší verze se migrují, novější aplikace odmítne s hláškou |
 | `z` / `j` | `z` = gzip (s CRC32, odhalí poškozený nebo zkrácený odkaz), `j` = bez komprese (když prohlížeč nemá `CompressionStream`) |
 | tělo | Base64URL (`A–Z a–z 0–9 - _`), **bez** `=` |
@@ -132,7 +132,7 @@ V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže
 
 | # | Kontrola | Kód |
 |---|---|---|
-| 1 | příznak `lc<N>.<z\|j>.` (jinak „toto není odkaz lyricon“); `N` vyšší než podporovaná | `not-lyricon`, `newer-version` |
+| 1 | příznak `lc<N>.<z\|j>.` (jinak „toto není odkaz Lyricon“); `N` vyšší než podporovaná | `not-lyricon`, `newer-version` |
 | 2 | délka fragmentu ≤ 4 Mi znaků | `too-large` |
 | 3 | Base64URL jen povolené znaky, platná délka | `corrupt` |
 | 4 | rozbalení proudově s počítadlem, **max 2 MiB JSON** (ochrana proti gzip bombě); chyba CRC/konce | `too-large`, `corrupt` |

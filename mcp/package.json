@@ -2,7 +2,7 @@
   "name": "lyricon-mcp",
   "version": "0.1.0",
   "private": true,
-  "description": "lyricon-mcp – most mezi AI klientem (MCP přes stdio) a lyriconem otevřeným v prohlížeči (WebSocket jen na 127.0.0.1)",
+  "description": "lyricon-mcp – most mezi AI klientem (MCP přes stdio) a Lyriconem otevřeným v prohlížeči (WebSocket jen na 127.0.0.1)",
   "type": "module",
   "bin": {
     "lyricon-mcp": "index.js"

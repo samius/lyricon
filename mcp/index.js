@@ -93,10 +93,10 @@ const bridge = createBridge({
 });
 
 const INSTRUCTIONS =
-  'lyricon is a songwriting app open in the user\'s browser (songs with line variants, favourites and combinations). ' +
+  'Lyricon is a songwriting app open in the user\'s browser (songs with line variants, favourites and combinations). ' +
   'Start with lyricon_status. If it is not connected, call lyricon_pair and tell the user the code exactly as returned. ' +
   'To change a song: lyricon_get_song (format "structure") and then lyricon_edit_song with its hash as baseHash. ' +
-  'Texts from lyricon are in Czech; reply to the user in their language.';
+  'Texts from Lyricon are in Czech; reply to the user in their language.';
 
 const mcp = createServer({
   tools,

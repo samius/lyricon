@@ -28,9 +28,9 @@
 
   /** README ve složce písní (tech kap. 2): co tam je a že to spravuje aplikace. */
   const README_TEXT = [
-    '# Texty písní z lyricon',
+    '# Texty písní z Lyricon',
     '',
-    'Tuto složku spravuje aplikace lyricon. Každá píseň je jeden soubor `songs/<id>.lyricon`',
+    'Tuto složku spravuje aplikace Lyricon. Každá píseň je jeden soubor `songs/<id>.lyricon`',
     '(čitelný JSON). Uložení písně v aplikaci = commit, historie verzí písně je historie jejího souboru.',
     '',
     'Soubory needituj ručně, nebo jen opatrně: soubor, který aplikace nedokáže přečíst, ukáže jako',

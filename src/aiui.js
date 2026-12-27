@@ -11,7 +11,7 @@
   /** Texty o důvěře (UX MCP kap. 7); T-AI3 je povinná všude, kde je T-AI2. */
   const TRUST = {
     t1: 'AI vidí celou knihovnu v této kartě a může psát, upravovat a přejmenovávat písně. Smazání písně vždy potvrzuješ ty. Přihlášení ke GitHubu AI nedostane – ukládá aplikace jako při tvém psaní.',
-    t2: 'Claude se s lyriconem spojí přes program lyricon-mcp na tomto počítači (127.0.0.1). Přes lyricon ani jiný náš server nic nejde a připojit se může jen stránka lyriconu.',
+    t2: 'Claude se s Lyriconem spojí přes program lyricon-mcp na tomto počítači (127.0.0.1). Přes Lyricon ani jiný náš server nic nejde a připojit se může jen stránka Lyriconu.',
     t3: 'Co AI z písní přečte, je součástí tvé konverzace s Claude a platí pro to stejná pravidla jako pro cokoli jiného, co do Claude napíšeš.',
     t4: 'Připojení platí jen pro tuto kartu: končí tlačítkem Odpojit AI, zavřením karty nebo ukončením Claude. Příště je potřeba nový kód.',
   };
@@ -42,10 +42,10 @@
   /** Kde AI připojit nejde (UX 3.6): text místo pole kódu, nebo null. @param {Env} env */
   function unsupported(env) {
     const ua = env.userAgent;
-    if (env.location.protocol === 'file:') return 'Z otevřeného souboru AI připojit nejde. Otevři lyricon na app.lyricon.cz.';
+    if (env.location.protocol === 'file:') return 'Z otevřeného souboru AI připojit nejde. Otevři Lyricon na app.lyricon.cz.';
     const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && env.maxTouchPoints > 1);
-    if (ipad || /Android|CrOS|iPhone/.test(ua)) return 'AI se připojuje přes program na počítači (Windows, Mac, Linux). Otevři lyricon tam.';
-    if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|CriOS|FxiOS|Edg\/|Firefox\//.test(ua)) return 'V Safari zatím AI připojit nejde. Otevři lyricon v Chromu, Edge nebo Firefoxu na tomto počítači.';
+    if (ipad || /Android|CrOS|iPhone/.test(ua)) return 'AI se připojuje přes program na počítači (Windows, Mac, Linux). Otevři Lyricon tam.';
+    if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|CriOS|FxiOS|Edg\/|Firefox\//.test(ua)) return 'V Safari zatím AI připojit nejde. Otevři Lyricon v Chromu, Edge nebo Firefoxu na tomto počítači.';
     return null;
   }
 
@@ -132,7 +132,7 @@
           env.toast('AI se odpojila.');
           break;
         case 'replaced':
-          env.toast('AI se připojila k jiné kartě lyriconu.');
+          env.toast('AI se připojila k jiné kartě Lyriconu.');
           break;
         case 'call-start':
           if (!ev.write) return;
@@ -229,12 +229,12 @@
         h('h3', { text: 'Claude Code' }),
         h('p', { text: '1. V terminálu spusť (cestu nahraď svou):' }),
         codeBlock('Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- node /cesta/k/lyricon/mcp/index.js' + allow),
-        h('p', { text: '2. Spusť claude a napiš „Připoj se k lyriconu“.' }),
+        h('p', { text: '2. Spusť claude a napiš „Připoj se k Lyriconu“.' }),
         h('h3', { text: 'Claude Desktop' }),
         h('p', { text: '1. Nastavení → Developer → Edit Config. 2. Do souboru claude_desktop_config.json přidej (když v něm už něco je, přidej jen část "lyricon" do existujícího "mcpServers"):' }),
         codeBlock('Konfigurace pro Claude Desktop', desktop),
-        h('p', { text: '3. Claude Desktop úplně ukonči a spusť znovu. 4. Napiš „Připoj se k lyriconu“. Na Macu dej do "command" plnou cestu k node (příkaz which node).' }),
-        h('h3', { text: 'Vlastní instalace lyriconu (jiná adresa než app.lyricon.cz)' }),
+        h('p', { text: '3. Claude Desktop úplně ukonči a spusť znovu. 4. Napiš „Připoj se k Lyriconu“. Na Macu dej do "command" plnou cestu k node (příkaz which node).' }),
+        h('h3', { text: 'Vlastní instalace Lyriconu (jiná adresa než app.lyricon.cz)' }),
         h('p', { text: origin ? 'Tahle stránka má adresu ' + origin + ': příkazy výše už obsahují --allow-origin ' + origin + '.' : 'Přidej k příkazu --allow-origin https://tvoje-adresa.cz' }),
         h('p', { className: 'hint', text: 'Aktualizace: git pull v repu a znovu npm ci --omit=dev ve složce mcp/, pak restart Claude. Podrobně v mcp/README.md v repu lyricon.' }),
       ]);
@@ -349,10 +349,10 @@
             break;
           case 'expired':
             input.value = '';
-            showError('Kód už neplatí.', 'Napiš AI „Připoj se k lyriconu“, dá ti nový.');
+            showError('Kód už neplatí.', 'Napiš AI „Připoj se k Lyriconu“, dá ti nový.');
             break;
           case 'blocked':
-            showError('Prohlížeč lyriconu nedovolil spojení s tímto počítačem.', 'V Chromu klikni na ikonu vlevo v adresním řádku → Nastavení webu → Místní síť (Local network access) → Povolit. Pak stránku obnov a zkus to znovu.', [retry]);
+            showError('Prohlížeč Lyriconu nedovolil spojení s tímto počítačem.', 'V Chromu klikni na ikonu vlevo v adresním řádku → Nastavení webu → Místní síť (Local network access) → Povolit. Pak stránku obnov a zkus to znovu.', [retry]);
             break;
           case 'outdated':
             showError('lyricon-mcp je zastaralý.', 'Aktualizuj ho (návod níže) a restartuj Claude.');
@@ -365,8 +365,8 @@
             // Přepínač v <code> s white-space: nowrap (nezalomí se za spojovníkem) a bez neviditelných
             // znaků, aby šel zkopírovat a vložit do příkazu (review v1.2).
             showError('lyricon-mcp na tomto počítači neběží.', [
-              document.createTextNode('Napiš AI „Připoj se k lyriconu“ – spustí ho a dá ti kód. Pokud AI lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
-                ' Na vlastní adrese lyriconu ho spusť s '),
+              document.createTextNode('Napiš AI „Připoj se k Lyriconu“ – spustí ho a dá ti kód. Pokud AI Lyricon nezná, nainstaluj ho podle návodu. Pokud se prohlížeč ptal na místní síť a dal jsi Zakázat, povol to v nastavení webu.' +
+                ' Na vlastní adrese Lyriconu ho spusť s '),
               // Přepínač a adresa ve dvou <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
               h('code', { className: 'nowrap', text: '--allow-origin' }),
               document.createTextNode(' '),
@@ -378,13 +378,13 @@
         input.focus();
       }
       return [
-        h('p', { text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k lyriconu“ a kód, který ti řekne, zadej sem.' }),
+        h('p', { text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k Lyriconu“ a kód, který ti řekne, zadej sem.' }),
         h('label', { className: 'ai-label', for: 'ai-code', text: 'Kód od AI (6 číslic)' }),
         h('div', { className: 'ai-row' }, [input, btn]),
         status,
         err,
-        h('p', { className: 'muted', text: 'Prohlížeč se může zeptat, jestli lyricon smí k zařízením v místní síti. Povol to – spojení vede jen do tohoto počítače.' }),
-        h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes lyricon nic nejde. ' + TRUST.t3 }),
+        h('p', { className: 'muted', text: 'Prohlížeč se může zeptat, jestli Lyricon smí k zařízením v místní síti. Povol to – spojení vede jen do tohoto počítače.' }),
+        h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes Lyricon nic nejde. ' + TRUST.t3 }),
         trustDetails(),
         install,
       ];

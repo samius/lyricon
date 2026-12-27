@@ -59,7 +59,7 @@ most → {type:'paired', …}  |  {type:'resume_failed'}               (3× resu
 - Klíč relace (32 B náhodně) žije jen v paměti mostu a v `sessionStorage` karty: obnovení stránky =
   `resume` bez kódu; nový běh AI klienta = nový kód (rozhodnutí PM: spárování jen po dobu běhu klienta).
 - **Jedna karta na most:** nové spárování (kódem nebo `resume` z jiného spojení) pošle staré kartě
-  `{type:'replaced'}` a zavře ji kódem **4001** (*AI se připojila k jiné kartě lyriconu.*); čekající
+  `{type:'replaced'}` a zavře ji kódem **4001** (*AI se připojila k jiné kartě Lyriconu.*); čekající
   volání staré karty skončí chybou.
 
 ### Volání nástrojů (jen spárovaná karta)

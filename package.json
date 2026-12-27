@@ -2,7 +2,7 @@
   "name": "lyricon",
   "version": "0.1.0",
   "private": true,
-  "description": "lyricon – psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes URL",
+  "description": "Lyricon – psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes URL",
   "engines": {
     "node": ">=22"
   },

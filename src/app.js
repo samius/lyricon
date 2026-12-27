@@ -14,20 +14,20 @@
   const ERRORS = /** @type {Record<string, { title: string, text: string }>} */ ({
     corrupt: { title: 'Odkaz se nepodařilo otevřít.', text: 'Je asi zkrácený nebo poškozený. Požádej o nový odkaz nebo o soubor s písní.' },
     invalid: { title: 'Odkaz se nepodařilo otevřít.', text: 'Je asi zkrácený nebo poškozený. Požádej o nový odkaz nebo o soubor s písní.' },
-    'newer-version': { title: 'Tenhle odkaz je z novější verze lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
+    'newer-version': { title: 'Tenhle odkaz je z novější verze Lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
     'too-large': { title: 'Odkaz je příliš velký na otevření.', text: 'Požádej o soubor s písní.' },
-    'not-lyricon': { title: 'Tohle není odkaz lyricon.', text: 'Zkontroluj, že je zkopírovaný celý, nebo požádej o soubor s písní.' },
-    'bad-file': { title: 'Tohle není soubor s písní lyricon.', text: '' },
+    'not-lyricon': { title: 'Tohle není odkaz Lyricon.', text: 'Zkontroluj, že je zkopírovaný celý, nebo požádej o soubor s písní.' },
+    'bad-file': { title: 'Tohle není soubor s písní Lyricon.', text: '' },
     unsupported: { title: 'Odkaz se nepodařilo otevřít.', text: 'Tenhle prohlížeč neumí otevřít komprimovaný odkaz. Zkus aktuální Chrome, Firefox nebo Safari.' },
   });
   /** Soubor má vlastní texty tam, kde odkaz mluví o odkazu (UX 10.4). */
   const FILE_ERRORS = /** @type {Record<string, { title: string, text: string }>} */ ({
     corrupt: { title: 'Soubor se nepodařilo otevřít.', text: 'Je asi poškozený. Požádej o nový soubor nebo odkaz.' },
     invalid: { title: 'Soubor se nepodařilo otevřít.', text: 'Je asi poškozený. Požádej o nový soubor nebo odkaz.' },
-    'newer-version': { title: 'Tenhle soubor je z novější verze lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
+    'newer-version': { title: 'Tenhle soubor je z novější verze Lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
     'too-large': { title: 'Soubor je příliš velký na otevření.', text: '' },
     // Ani záloha knihovny, ani soubor s písní (UX v1.1 7.3).
-    'not-ours': { title: 'Tohle není záloha ani soubor s písní lyricon.', text: 'Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' },
+    'not-ours': { title: 'Tohle není záloha ani soubor s písní Lyricon.', text: 'Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' },
     // Soubor se hlásí jako záloha knihovny (format), ale chybí mu platný seznam písní.
     'bad-backup': { title: 'Záloha je poškozená a nejde obnovit.', text: '' },
   });
@@ -249,7 +249,7 @@
     toast: (text, actions) => toast.show(text, actions || []),
     openSong: (id) => void switchTo(id),
     onChange: () => aiChanged(),
-    retitle: () => (document.title = ai.alerting ? '(!) Potvrď smazání – lyricon' : T.songTitle(song()) + ' – lyricon'),
+    retitle: () => (document.title = ai.alerting ? '(!) Potvrď smazání – Lyricon' : T.songTitle(song()) + ' – Lyricon'),
     restoreFocus: () => {
       const lid = activeLine();
       if (lid && view() === 'e') focusLine(lid);
@@ -639,7 +639,7 @@
       const focus = rememberFocus();
       const title = /** @type {HTMLInputElement} */ ($('title'));
       if (title.value !== s.t) title.value = s.t;
-      document.title = ai.alerting ? '(!) Potvrď smazání – lyricon' : T.songTitle(s) + ' – lyricon';
+      document.title = ai.alerting ? '(!) Potvrď smazání – Lyricon' : T.songTitle(s) + ' – Lyricon';
       ai.paintIndicator($('ai-ind'));
       const w = view();
       document.querySelectorAll('button[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.view === w)));
@@ -1807,7 +1807,7 @@
       h('p', { className: 'hint', text: mac ? 'Na Windows a Linuxu Ctrl místo ⌘ a Alt místo ⌥.' : 'Na Macu ⌘ místo Ctrl a ⌥ místo Alt.' }),
       // Slib „nic neposíláme“ s jedinou výjimkou (UX Rýmy kap. 7).
       h('p', { className: 'hint help-tags', text: 'Štítky: + Štítek nad textem písně v Psaní. Enter nebo čárka štítek přidá, ↑ ↓ vybere návrh, Tab ho převezme do pole, Esc pole zavře. V knihovně je filtr podle štítků (víc štítků = písně se všemi).' }),
-      h('p', { className: 'hint help-privacy', text: 'lyricon nic neposílá na žádný server (kromě tvého GitHubu, když ho připojíš). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
+      h('p', { className: 'hint help-privacy', text: 'Lyricon nic neposílá na žádný server (kromě tvého GitHubu, když ho připojíš). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
     ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
   }
 
@@ -3548,7 +3548,7 @@
       : 'Prohlížeč může písně smazat, když dojde místo. ' + (!cloud ? 'Občas si stáhni zálohu knihovny.'
         // Kde je přihlášení přes GitHub, vede na něj (kontrola přihlášení D4); file:// a bez konfigurace token.
         : cloud.loginAvailable() ? 'Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.' : 'Připoj GitHub nebo si občas stáhni zálohu knihovny.') +
-        (installable && !standalone ? ' Tip: nainstaluj si lyricon jako aplikaci.' : '');
+        (installable && !standalone ? ' Tip: nainstaluj si Lyricon jako aplikaci.' : '');
     hint.classList.toggle('hidden', !!on);
   }
 
