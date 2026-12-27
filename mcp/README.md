@@ -54,8 +54,8 @@ AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Fi
    U lyricon má být `✓ Connected` (řádek `lyricon: npx -y github:samius/lyricon - ✓ Connected`). Poprvé
    to může trvat déle, než se lyricon-mcp stáhne. Uvnitř `claude` totéž ukáže `/mcp`.
 3. Spusť `claude` a zeptej se *„Jaký je stav Lyriconu?“*. Claude zavolá `lyricon_status` a odpoví zhruba
-   *lyricon-mcp běží, aplikace zatím není připojená*. Když odpoví, že žádný Lyricon nezná, krok 1 neprošel
-   (viz [Řešení potíží](#řešení-potíží)).
+   *Lyricon teď není připojený* (často rovnou s kódem pro připojení). Když odpoví, že žádný Lyricon nezná,
+   krok 1 neprošel (viz [Řešení potíží](#řešení-potíží)).
 4. [Připoj](#připojení-každá-nová-konverzace) ho ke kartě Lyriconu.
 
 Odebrání: `claude mcp remove --scope user lyricon`.
