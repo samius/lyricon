@@ -22,11 +22,16 @@ test('platform: Mac / Windows / jinak Linux (sekce Claude Desktop skryté)', () 
   assert.equal(A.platform('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), 'linux');
 });
 
+test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží (UX kontrola kola 2)', () => {
+  assert.deepEqual(A.OUTDATED, ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.']);
+});
+
 test('příkazy bez vlastní adresy: P0, P1, P3, P4 přesně podle UX', () => {
   const c = A.commands(null);
   assert.equal(c.node, 'node --version');
   assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0');
   assert.equal(c.list, 'claude mcp list');
+  assert.equal(c.remove, 'claude mcp remove --scope user lyricon');
   assert.deepEqual(JSON.parse(c.win), { mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } });
   for (const t of Object.values(c)) assert.ok(!/\/cesta|tvoje-adresa|nahraď svou|<adresa|\/home\/|C:\\Users/i.test(t), t);
 });
@@ -69,7 +74,7 @@ test('mcp/README.md má příkazy P1–P3 doslova jako dialog a žádné placeho
   const flat = (/** @type {string} */ t) => t.split('\n').map((l) => l.trim()).join('\n');
   const readme = fs.readFileSync(path.join(root, 'mcp/README.md'), 'utf8');
   const c = A.commands(null);
-  for (const t of [c.node, c.code, c.mac, c.win, c.list, 'npx -y github:samius/lyricon#v0.1.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
+  for (const t of [c.node, c.code, c.mac, c.win, c.list, c.remove, 'npx -y github:samius/lyricon#v0.1.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
   assert.ok(!/\/cesta\/k|tvoje-adresa|\/home\/tomas|<adresa repa/.test(readme));
 });
 

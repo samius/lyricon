@@ -109,6 +109,12 @@ module.exports = async function smokeAi(t) {
       /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
     check('AI: A – tlačítka Kopírovat mají vlastní popisky (ne 4× jen „Kopírovat“)', layoutA.copies.length === layoutA.pres.length && new Set(layoutA.copies).size === layoutA.copies.length && layoutA.copies.every((l) => /^Kopírovat \S/.test(l)), JSON.stringify(layoutA.copies));
     check('AI: A na Linuxu – sekce Claude Desktop skryté', layoutA.desktop === 0);
+    const OUTDATED_HELP = 'lyricon-mcp je zastaralý → instalace je připnutá na verzi, restart Claude ji neaktualizuje. Claude Code: spusťclaude mcp remove --scope user lyriconKopírovata pak znovu příkaz z kroku Přidej lyricon do Claude.';
+    const OUTDATED_DESKTOP = ' Claude Desktop: v claude_desktop_config.json nahraď celý blok "lyricon" tím z nového návodu výše.';
+    const OUTDATED_END = ' Pak Claude úplně ukonči a spusť znovu.';
+    const helpOutdated = await page.evaluate(`document.querySelector('dialog.ai-dialog .ai-help li.ai-help-outdated').textContent`);
+    check('AI: A na Linuxu – Řešení potíží „lyricon-mcp je zastaralý“: připnutá verze, claude mcp remove s Kopírovat, krok Přidej lyricon do Claude, bez věty o Claude Desktop',
+      helpOutdated === OUTDATED_HELP + OUTDATED_END, JSON.stringify(helpOutdated));
     check('AI: A – odkazy nodejs.org a README v novém okně (noopener, ↗, popisek pro čtečku)', layoutA.links.some((l) => l[0] === 'https://nodejs.org/') && layoutA.links.some((l) => l[0] === 'https://github.com/samius/lyricon/blob/main/mcp/README.md') && layoutA.links.every((l) => l[1] === '_blank' && l[2] === 'noopener' && /↗ \(otevře se v novém okně\)$/.test(l[3])), JSON.stringify(layoutA.links));
     check('AI: A – žádné placeholder cesty ani „nahraď“', !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\\\Users/i.test(layoutA.text), (layoutA.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
     await shot(page, 'ai00-navod-A');
@@ -466,6 +472,9 @@ module.exports = async function smokeAi(t) {
       }
       check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon#v0.1.0 (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } }), win && win[1]);
       check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon#v0\.1\.0"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
+      const helpOutdated = await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-help li.ai-help-outdated').textContent`);
+      check(`AI: ${os} – Řešení potíží „lyricon-mcp je zastaralý“: s větou o claude_desktop_config.json a bloku "lyricon"`,
+        helpOutdated === OUTDATED_HELP + OUTDATED_DESKTOP + OUTDATED_END, JSON.stringify(helpOutdated));
       check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
         /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
       const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
@@ -476,13 +485,13 @@ module.exports = async function smokeAi(t) {
         (os !== 'win' || all.text.includes('V PowerShellu (Start → napiš PowerShell) spusť:')), JSON.stringify(other));
       check(`AI: ${os} – žádné placeholder cesty`, !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\Users/i.test(all.text), (all.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
       // Kopírovat zkopíruje přesný text bez zalomení (P1, P2, P3).
-      for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows']) {
+      for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows', 'Kopírovat příkaz pro odebrání lyricon z Claude Code']) {
         await q.evaluate(`navigator.clipboard.writeText('')`);
         await q.click(`dialog.ai-dialog .ai-code button[aria-label="${label}"]`);
         await waitToast(q, /^Zkopírováno\.$/);
         const clip = await q.evaluate('navigator.clipboard.readText()');
         const src = await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-code button[aria-label="${label}"]').previousElementSibling.textContent`);
-        check(`AI: ${os} – ${label} → schránka = přesný text příkazu, lišta „Zkopírováno.“`, clip === src && clip.length > 20, JSON.stringify(clip.slice(0, 80)));
+        check(`AI: ${os} – ${label} → schránka = přesný text příkazu, lišta „Zkopírováno.“`, clip === src && clip.length > 20 && (!/odebrání/.test(label) || clip === 'claude mcp remove --scope user lyricon'), JSON.stringify(clip.slice(0, 80)));
       }
       // Kontrast (audit smoke 24 bere jen text ve viewportu → dialog projet po obrazovkách), světlý i tmavý.
       const audit = await q.evaluate(`(() => {
@@ -520,6 +529,21 @@ module.exports = async function smokeAi(t) {
       await shot(q, `ai15-navod-A-390-${os}-${scheme}`);
       check(`AI: ${os} – bez chyb stránky`, qe.filter((e) => !/ERR_CONNECTION_REFUSED|WebSocket connection to/.test(e)).length === 0, qe.join(' | ').slice(0, 300));
     }
+    // Zastaralý most (UX kontrola kola 2): most odmítne protokol → krátká hláška, Řešení potíží se rozbalí.
+    const oc = await newContext();
+    await oc.routeWebSocket(/^ws:\/\/127\.0\.0\.1:\d+\/$/, (ws) => {
+      ws.onMessage((m) => {
+        if (/"type":"hello"/.test(String(m))) ws.send(JSON.stringify({ type: 'error', code: 'protocol' }));
+      });
+    });
+    const { page: op, errors: oe } = await open(oc, base);
+    await pairViaDialog(op, '123456');
+    await waitFor(op, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden):not(.ai-notrunning)')`, 15000);
+    const outd = await op.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); return { err: d.querySelector('.ai-error:not(.ai-notrunning)').textContent, help: d.querySelector('details.ai-help').open }; })()`);
+    check('AI: zastaralý most → „lyricon-mcp je zastaralý. Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.“, Řešení potíží rozbalené',
+      outd.err === 'lyricon-mcp je zastaralý. Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.' && outd.help, JSON.stringify(outd));
+    await shot(op, 'ai17-zastaraly');
+    check('AI: zastaralý most – bez chyb stránky', oe.length === 0, oe.join(' | ').slice(0, 300));
     // Telefon (iPhone): bez kroků, jen text (beze změny, UX 3.6) – screenshot pro kontrolu.
     const iphone = await newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
     const { page: ip } = await open(iphone, base);
