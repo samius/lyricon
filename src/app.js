@@ -51,6 +51,8 @@
   /** Telefonní rozložení: úzké okno, nebo telefon na šířku (dotyk + malá výška, UX 2.2). */
   const NARROW = '(max-width: 759px), (pointer: coarse) and (max-height: 500px)';
   const WIDE = '(min-width: 1100px)';
+  /** Kde je ⋯ Možnosti řádku vidět (stejná podmínka jako v app.css u dotykových cílů). */
+  const LINE_MORE = '(max-width: 759px), (pointer: coarse)';
   /** Úprava před méně než tolika ms = uživatel právě píše (změna z jiného zařízení se nevpisuje). */
   const TYPING_MS = 3000;
   /** Firefox (persist() jen z klidných akcí). */
@@ -771,8 +773,17 @@
         className: 'chain' + (used ? ' on' : ''), 'aria-hidden': 'true',
         title: inCombos.length ? 'Řádek je ' + T.inCombos(inCombos.length) + (used ? ', některá je použitá' : '') : '',
       }, inCombos.length ? [LC.dom.chainIcon(), document.createTextNode(String(inCombos.length))] : []),
-      h('button', { type: 'button', className: 'more icon', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', onclick: () => openLinePanel(lid) }, [LC.dom.icon('more')]),
+      // ⋯ jen ve vybraném řádku a jen tam, kde je vidět (výkon: 360 tlačítek navíc při každém překreslení).
+      ...(selected && matchMedia(LINE_MORE).matches ? [lineMore(lid)] : []),
     ]);
+  }
+
+  /** ⋯ Možnosti řádku (poslední v řádku, za ⛓N). @param {string} lid */
+  function lineMore(lid) {
+    return h('button', {
+      type: 'button', className: 'more icon', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', dataset: { focus: 'more:' + lid },
+      onclick: () => openLinePanel(lid),
+    }, [LC.dom.icon('more')]);
   }
 
   /** @param {Song} s */
@@ -2314,7 +2325,11 @@
   function restoreFocus(f) {
     if (!f) return;
     const el = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-focus="' + CSS.escape(f.key) + '"]'));
-    if (!el) return;
+    if (!el) {
+      // ⋯ zmizel s výběrem: fokus na text jeho řádku, ne na body.
+      if (f.key.startsWith('more:')) focusKey('line:' + f.key.slice(5));
+      return;
+    }
     el.focus({ preventScroll: true });
     // Tlačítka (Oblíbené) kurzor nemají: selectionStart je undefined.
     if (f.start !== null && f.start !== undefined && typeof el.setSelectionRange === 'function') el.setSelectionRange(Math.min(f.start, el.value.length), Math.min(f.end || f.start, el.value.length));
@@ -2361,8 +2376,17 @@
     if (rerender) render();
     else {
       document.querySelectorAll('.line.selected').forEach((el) => el.classList.remove('selected'));
+      // ⋯ se stěhuje synchronně (i v onfocus textu), aby Tab z textu skočil na ⋯ nového řádku.
+      const more = $('editor').querySelector('.line .more');
+      const hadFocus = !!more && more === document.activeElement;
+      if (more) more.remove();
       const row = $('editor').querySelector('[data-line="' + lid + '"]');
-      if (row) row.classList.add('selected');
+      if (row) {
+        row.classList.add('selected');
+        if (matchMedia(LINE_MORE).matches) row.append(lineMore(lid));
+      }
+      // Fokus z odcházejícího ⋯ nesmí spadnout na body.
+      if (hadFocus) focusLine(lid);
       paintPanel();
     }
   }
@@ -3989,6 +4013,7 @@
       sheetOpen = false;
       render();
     });
+    matchMedia(LINE_MORE).addEventListener('change', () => render());
     showStatus(store.status);
     setLibrary(matchMedia(WIDE).matches);
 

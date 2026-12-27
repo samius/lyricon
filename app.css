@@ -1038,9 +1038,10 @@ body.marking .layout { padding-bottom: 96px; }
   .variant .vfoot button { min-width: 44px; min-height: 44px; }
   .variant-note { padding-left: 46px; }
   .line .count { width: 44px; min-height: 44px; }
-  /* ⋯ má místo vyhrazené u každého řádku (vidět jen u vybraného): výběr nezúží text ani neposune ⛓N. */
-  .line .more { display: inline-flex !important; visibility: hidden; flex: none; min-width: 44px; min-height: 44px; padding: 0; }
-  .line.selected .more { visibility: visible; }
+  /* ⋯ je jen ve vybraném řádku, místo 44 px drží každý řádek (::after): výběr nezúží text ani neposune ⛓N. */
+  .line::after { content: ''; flex: none; width: 44px; }
+  .line.selected::after { display: none; }
+  .line .more { display: inline-flex !important; flex: none; width: 44px; min-width: 44px; min-height: 44px; padding: 0; }
   /* Místo na ♥ jen u řádku se srdíčkem, ať vyhrazené ⋯ text tolik nezúží. */
   .line .mark:empty { display: none; }
   .line .text { padding-top: var(--space-2); padding-bottom: var(--space-2); }
