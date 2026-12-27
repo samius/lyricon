@@ -1303,6 +1303,9 @@ function randomEdits(song, rand, n, who, additive) {
       () => ({ type: 'addCombo', lines: [pick(lines), pick(lines), pick(lines)] }),
       () => ({ type: 'setTags', tags: (song.g || []).concat([pick(WORDS)]) }),
       () => ({ type: 'setSongNote', n: (song.n ? song.n + '\n\n' : '') + word(), b: song.n ? song.nb : who }),
+      // Přízvuky (docs/url-format.md kap. 2b): režim důrazu na jedné straně se přijme, nový ruční počet slabik je přídavek.
+      () => ({ type: 'setStressMode', on: !song.st }),
+      () => (song.a[vid].sy ? null : { type: 'setSyllables', variant: vid, n: 1 + Math.floor(rand() * 9) }),
     ];
     const other = [
       () => ({ type: 'setText', variant: vid, x: word() }),
@@ -1311,9 +1314,12 @@ function randomEdits(song, rand, n, who, additive) {
       () => ({ type: 'deleteVariant', variant: vid }),
       () => ({ type: 'deleteLine', line: lid }),
       () => ({ type: 'setTitle', t: word() }),
+      () => ({ type: 'setLanguage', lg: pick(['cs', 'en', 'sk']) }),
+      () => ({ type: 'setSyllables', variant: vid, n: rand() < 0.3 ? null : Math.floor(rand() * 9) }),
     ];
     try {
-      song = op(song, pick(additive || rand() < 0.7 ? add : other)());
+      const o = pick(additive || rand() < 0.7 ? add : other)();
+      if (o) song = op(song, o);
     } catch {
       /* neplatná operace – přeskočit */
     }
@@ -1327,6 +1333,7 @@ function atoms(s) {
   for (const v of Object.values(s.a)) {
     out.add('x:' + v.x);
     for (const p of (v.n || '').split(/\s+/)) if (p) out.add('n:' + p);
+    if (v.sy) out.add('sy:' + v.x + ':' + v.sy[0]);
   }
   for (const g of s.g || []) out.add('g:' + g.toLowerCase());
   for (const p of (s.n || '').split(/\s+/)) if (p) out.add('n:' + p);
@@ -1389,4 +1396,23 @@ test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic
   if (process.env.SYNC_MERGE_STATS) console.log('sloučeno', joined, 'kopie', copies);
   assert.ok(joined > (to - from + 1) / 4, 'sloučeno ' + joined);
   assert.ok(copies > 0, 'kopie ' + copies);
+});
+
+test('přízvuková pole st, lg, sy i neznámé pole z novější verze projdou synchronizací tam i zpět beze ztráty', async () => {
+  const repo = new FakeRepo();
+  let s = song('pppppppppp', 'Přízvuky', 'PRAha je +Eva\nsvítá');
+  const vid = s.r[s.p[0].r[0]].m;
+  for (const o of [{ type: 'setStressMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 5 }]) s = run(s, o).song;
+  s = { ...s, novePole: { a: [1, 2] }, a: { ...s.a, [vid]: { ...s.a[vid], zitra: 'x' } } };
+  const want = LC.canon.stringify({ ...s, ui: undefined });
+  await synced(repo, s);
+  assert.equal(LC.canon.stringify(await remoteSong(repo, s.id)), want, 'soubor v repu');
+  const B = device(repo);
+  ok(await B.sync.run(), { downloaded: [s.id] });
+  const got = await B.get(s.id);
+  assert.equal(LC.canon.stringify({ ...got, ui: undefined }), want, 'druhé zařízení');
+  // Další průchody nic nezapíšou (otisk obsahu se nemění).
+  const log = repo.log.length;
+  ok(await B.sync.run());
+  assert.equal(repo.log.length, log);
 });
