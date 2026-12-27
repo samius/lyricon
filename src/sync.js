@@ -315,9 +315,9 @@
     function isUntouchedDemo(song) {
       if (song.t === LC.demo.TITLE) {
         if (demoKey === null) demoKey = C.contentKey(LC.demo.create({ now: 0 }));
-        return C.contentKey(song) === demoKey;
+        if (C.contentKey(song) === demoKey) return true;
       }
-      return song.t === LC.demo.LEGACY.TITLE && C.contentKey(song) === LC.demo.LEGACY.KEY;
+      return LC.demo.LEGACY.some((d) => song.t === d.TITLE && C.contentKey(song) === d.KEY);
     }
 
     /** @param {string} id */

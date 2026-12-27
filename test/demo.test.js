@@ -6,9 +6,10 @@ const assert = require('node:assert/strict');
 const { LC } = require('./helpers.js');
 
 const TITLE = 'Marešův song';
-/** Text řádku hlavní varianty / všech variant. */
-const mainOf = (s, lid) => s.a[s.r[lid].m].x;
-const textsOf = (s, lid) => s.r[lid].v.map((v) => s.a[v].x);
+/** Text řádku hlavní varianty / všech variant bez značek důrazu (ukázka má zapnuté důrazné slabiky). */
+const read = (x) => LC.stress.readText(x);
+const mainOf = (s, lid) => read(s.a[s.r[lid].m].x);
+const textsOf = (s, lid) => s.r[lid].v.map((v) => read(s.a[v].x));
 
 test('ukázka je platná píseň a projde odkazem beze změny', async () => {
   const s = LC.demo.create({ id: 'ukazka0001', now: 1766750000000 });
@@ -52,7 +53,7 @@ test('ukázka: sedm pojmenovaných kombinací, použitá je Pracovní verze, Ori
   /** @param {string} t */
   const comboText = (t) => {
     const c = s.c.find((k) => k.t === t);
-    return lids.filter((l) => l in c.m).map((l) => `${lids.indexOf(l) + 1} ${s.a[c.m[l]].x}`);
+    return lids.filter((l) => l in c.m).map((l) => `${lids.indexOf(l) + 1} ${read(s.a[c.m[l]].x)}`);
   };
   assert.deepEqual(comboText('S mapou'), ['3 vybaven jsa mapou starou,', '4 vydám se tam přímou čarou.']);
   assert.deepEqual(comboText('Kartografická'), ['3 Voda hučí po lučinách,', '4 bory šumí po skalinách,', '5 Takových míst máme dost,', '6 chtělo by to přesnější popis.']);
@@ -67,7 +68,7 @@ test('ukázka: srdíčka s hlasy FŠ a JKT, poznámky spoluautorů u variant', (
   assert.deepEqual(vs.filter((v) => v.h).map((v) => [v.x, v.hb]).sort(), [
     ['A tu cosi svitlo ve mně,', ['FŠ', 'JKT']], ['Tam za vodou, za lučinou,', ['JKT']], ['to nevím sám.', ['FŠ']],
   ].sort());
-  const noted = vs.filter((v) => v.n).map((v) => [v.x, v.n, v.nb]);
+  const noted = vs.filter((v) => v.n).map((v) => [read(v.x), v.n, v.nb]);
   assert.deepEqual(noted.sort(), [
     ['Kde domov mám,', 'První dva verše bych ponechal shodné. Hudbu už mám.', 'FŠ'],
     ['vybaven jsa mapou starou,', 'Mapu mám, jen nevím, kterým koncem nahoru.', 'JKT'],
@@ -76,4 +77,21 @@ test('ukázka: srdíčka s hlasy FŠ a JKT, poznámky spoluautorů u variant', (
 
 test('každá ukázka má vlastní id (dvě otevření = dvě písně)', () => {
   assert.notEqual(LC.demo.create().id, LC.demo.create().id);
+});
+
+test('ukázka: zapnuté důrazné slabiky, pár důrazů (DOmov), počet slabik variant řádku 6', () => {
+  const s = LC.demo.create();
+  assert.equal(s.st, 1);
+  assert.equal(s.lg, undefined);
+  const lids = LC.model.lineOrder(s);
+  const raw = (lid) => s.r[lid].v.map((v) => s.a[v].x);
+  assert.deepEqual(raw(lids[0]), ['Kde DOmov můj,', 'Kde DOmov mám,']);
+  assert.equal(raw(lids[1])[0], 'kde DOmov můj?');
+  assert.deepEqual(raw(lids[8]), ['ZEmě česká, DOmov můj!']);
+  const stressed = (x) => LC.stress.segments(x, 'read').filter((p) => p.on).map((p) => p.t);
+  assert.deepEqual(stressed('Kde DOmov mám,'), ['do']);
+  assert.deepEqual(stressed('ZEmě česká, DOmov můj!'), ['Ze', 'do']);
+  // Počet slabik (UX přízvuků kap. 14 bod 12): jen se zobrazí, nic se neporovnává.
+  const counts = raw(lids[5]).map((x) => LC.syllables.count(x, { st: true }).n);
+  assert.deepEqual(counts, [7, 7, 9, 9, 7]);
 });

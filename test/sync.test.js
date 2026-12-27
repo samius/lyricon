@@ -616,7 +616,7 @@ test('první připojení se slučováním: jen v repu stáhnout, jen místně od
 function legacyDemo(id) {
   const O = LC.ops;
   const o = { now: NOW };
-  let s = LC.model.createSong({ id, t: LC.demo.LEGACY.TITLE, now: NOW });
+  let s = LC.model.createSong({ id, t: LC.demo.LEGACY[0].TITLE, now: NOW });
   const text = ['Ranní tramvaj zvoní v mlze,', 'okna mají dech jak sklo,', 'v kapse lístek, v hlavě píseň,', 'co mi v noci uteklo.', '', 'Refrén:', 'Jedu dál a město zpívá,', 'každá zastávka má svůj hlas.'].join('\n');
   const first = s.p[0].i;
   s = O.apply(s, { type: 'insertParts', index: 0, parts: LC.paste.parseText(text) }, o).song;
@@ -645,7 +645,7 @@ function legacyDemo(id) {
 
 test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená se neodešle, upravená ano', async () => {
   const old = legacyDemo('gggggggggg');
-  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY.KEY);
+  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY[0].KEY);
   const repo = new FakeRepo();
   const d = device(repo);
   d.put(old);
@@ -656,6 +656,33 @@ test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená s
   assert.equal(res.demo, 1);
   assert.equal(repo.files.has('gggggggggg.lyricon'), false);
   assert.equal(await d.sync.pending(), 0, 'nedotčená starší ukázka nečeká na odeslání');
+});
+
+/** Marešův song před zapnutím důrazných slabik: stejný text bez značek důrazu a bez `st`. */
+function demoBeforeStress(id) {
+  const s = LC.demo.create({ now: NOW, id });
+  const a = {};
+  for (const [k, v] of Object.entries(s.a)) a[k] = { ...v, x: LC.stress.readText(v.x) };
+  const out = { ...s, a };
+  delete out.st;
+  return out;
+}
+
+test('ukázka Marešův song z verze před důrazem: otisk v LC.demo.LEGACY, nedotčená se neodešle, upravená ano', async () => {
+  const old = demoBeforeStress('jjjjjjjjjj');
+  assert.equal(old.t, LC.demo.TITLE);
+  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY[1].KEY);
+  assert.notEqual(LC.canon.contentKey(LC.demo.create({ now: NOW })), LC.demo.LEGACY[1].KEY);
+  const repo = new FakeRepo();
+  const d = device(repo);
+  d.put(old);
+  d.put(run(demoBeforeStress('kkkkkkkkkk'), { type: 'setSongNote', n: 'moje' }).song);
+  d.put(LC.demo.create({ now: NOW, id: 'llllllllll' }));
+  const res = await d.sync.run();
+  ok(res, { uploaded: ['kkkkkkkkkk'] });
+  assert.equal(res.demo, 2);
+  assert.equal(repo.files.has('jjjjjjjjjj.lyricon'), false);
+  assert.equal(repo.files.has('llllllllll.lyricon'), false);
 });
 
 test('obnova do prázdného prohlížeče: všechno se stáhne, nic se nesmaže', async () => {
