@@ -2,7 +2,7 @@
 //  1. index.html z file:// – CSP bez chyb, psaní, varianta, uložení do adresy a localStorage (jen URL), reload.
 //  2. Spuštění z podadresáře přes malý statický server v procesu (http://127.0.0.1:<port>/sub/dir/).
 //  3. Odkaz v prázdném profilu: stejný stav; úprava → nový odkaz; starý i nový odkaz platí současně;
-//     vrácený odkaz v původním profilu vytvoří kopii a původní píseň nezmění.
+//     vrácený odkaz v původním profilu nabídne sloučení, Otevřít jako kopii vytvoří kopii a původní píseň nezmění.
 //  4. Poškozený odkaz a odkaz z novější verze: hláška, nic se nezapíše.
 //  5. Napsat a hned reload / zavřít kartu: poslední znaky zůstanou, nevznikne kopie „z odkazu“.
 //  6. Psaní jako v editoru: Enter/Backspace, nová část, Ctrl+Enter + Esc, Alt+↑/↓, lišty Vrátit.
@@ -24,7 +24,7 @@
 //     klik na text → Psaní, reload a prázdný profil zachovají pohled, telefon; fokus po odebrání ♥, dlouhý název
 //     kombinace na 360 px (Použít se nesmrskne), „používám“ na telefonu, ○ u nepoužívaných řádků karty.
 // 16. Spolupráce (krok 5): scénář ze zadání (odkaz v prázdném profilu, alternativa a poznámka s iniciálami,
-//     nový odkaz, starý i nový stav současně, vrácení přes Vložit odkaz s cizí file:// cestou → kopie), cizí
+//     nový odkaz, starý i nový stav současně, vrácení přes Vložit odkaz s cizí file:// cestou → nabídka sloučení, Otevřít jako kopii → kopie), cizí
 //     poznámka (upozornění, podpis, Zpět), vzkaz k písni a lišta vzkazu, poznámka kombinace i v Oblíbených, podpis
 //     v localStorage jako URL, dialog Sdílet, soubor .lyricon tam a zpět (výběr i přetažení), dvě karty (CAS,
 //     Načíst změny), chybové stavy (zkrácený, novější verze, příliš velký, špatný soubor, plná kvóta), dlouhý
@@ -63,6 +63,9 @@
 //  26. ⋯ Možnosti řádku jen ve vybraném řádku (tools/smoke-line-more.js): počet .more 0/1, místo 44 px (rozložení 390/320),
 //     přesun klepnutím a šipkou, Tab/Enter/Esc, fokus z mizejícího ⋯, smazání řádku, počítač, strom přístupnosti,
 //     kontrast v tmavém režimu, 360 řádků s jediným ⋯. Jen sekce 26: SMOKE_ONLY=26.
+//  27. Sloučení vráceného odkazu do mé verze (tools/smoke-merge.js): P2/P3 lišta bez kopie, párování jen přes id/o,
+//     nic nového, Sloučit vše (nic z mé písně nechybí), kolize ID, spor, závislost kombinace, Zpět/Znovu/Vrátit,
+//     limit štítků, Otevřít jako kopii, klávesnice, 390/1280 světlý i tmavý. Jen sekce 27: SMOKE_ONLY=27.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -315,7 +318,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -439,16 +442,23 @@ async function main() {
     await ctxD.close();
     await ctxE.close();
 
-    // Vrácený odkaz v původním profilu → kopie, původní píseň beze změny.
-    const origStored = await a.evaluate(`localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})`);
+    // Vrácený odkaz v původním profilu → moje píseň s nabídkou sloučení (smoke 27), Otevřít jako
+    // kopii → kopie jako dřív, původní píseň beze změny.
+    // Obsah bez pohledu (ui), ne přesná URL: otevření mé písně ji smí překódovat (lc1.j → lc1.z)
+    // a výběr řádku se uloží jako po otevření z knihovny.
+    const origStored = (await a.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})).then((d) => LC.canon.stringify({ ...d.song, ui: undefined }))`));
     const { page: a3 } = await open(ctxA, newUrl);
+    check('vrácený odkaz: otevře se moje píseň s nabídkou sloučení',
+      (await a3.evaluate('lyriconDebug.song().id')) === s1.id && /^Odkaz na tvoji píseň/.test(await a3.textContent('#notice')), await a3.textContent('#notice'));
+    await a3.click('#notice button:has-text("Otevřít jako kopii")');
+    await waitFor(a3, `lyriconDebug.song().id !== ${JSON.stringify(s1.id)}`);
     const s3 = await a3.evaluate('lyriconDebug.song()');
     check('vrácený odkaz: nová kopie (nové id, o = původní, název s příponou)',
       s3.id !== s1.id && s3.o === s1.id && s3.f === 1 && /^Noční vlak \(z odkazu \d+\. \d+\.\)$/.test(s3.t), `${s3.id} ${s3.o} ${s3.t}`);
     check('vrácený odkaz: kopie má nové UUID', UUID_RE.test(s3.id), s3.id);
     check('vrácený odkaz: hláška o kopii', /nová kopie/.test(await a3.textContent('#notice')));
     check('vrácený odkaz: původní píseň v úložišti beze změny',
-      (await a3.evaluate(`localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})`)) === origStored);
+      (await a3.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:' + ${JSON.stringify(s1.id)})).then((d) => LC.canon.stringify({ ...d.song, ui: undefined }))`)) === origStored);
     await shot(a3, 'd03-kopie-z-odkazu');
     await a3.click('#notice button:has-text("Otevřít moji verzi")');
     await waitFor(a3, `lyriconDebug.song().id === ${JSON.stringify(s1.id)}`);
@@ -465,8 +475,11 @@ async function main() {
     await bm.goto('about:blank');
     await bm.goto(oldUrl);
     await bm.waitForSelector('html[data-ready="1"]');
+    check('stará záložka: nabídka sloučení s mou písní', /^Odkaz na tvoji píseň/.test(await bm.textContent('#notice')), await bm.textContent('#notice'));
+    await bm.click('#notice button:has-text("Otevřít jako kopii")');
+    await waitFor(bm, `lyriconDebug.song().id !== ${JSON.stringify(s1.id)}`);
     const bmSong = await bm.evaluate('lyriconDebug.song()');
-    check('stará záložka ve stejné kartě (about:blank → stará URL): kopie, ne obnova',
+    check('stará záložka ve stejné kartě (about:blank → stará URL): Otevřít jako kopii → kopie, ne obnova',
       bmSong.o === s1.id && bmSong.id !== s1.id && /nová kopie/.test(await bm.textContent('#notice')), `${bmSong.id} o=${bmSong.o}`);
     await bm.click('#notice .close');
     check('lišta kopie jde zavřít ×', await bm.isHidden('#notice'));
@@ -1961,24 +1974,28 @@ async function main() {
       await ctxN2.close();
 
       // --- Vrácený odkaz ručně v knihovně Tomáše (cizí file:// cesta) → kopie, původní beze změny ---
-      const origStored = await m.evaluate(`localStorage.getItem('lyricon:song:${sm.id}')`);
+      const origStored = (await m.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:' + '${sm.id}')).then((d) => LC.canon.stringify({ ...d.song, ui: undefined }))`));
       await m.click('.import-song');
       await m.waitForSelector('.import-dialog');
       await shot(m, 'd26-vlozit-odkaz');
       await m.fill('.import-link', 'file:///C:/Users/jana/Hudba/lyricon/index.html#' + newUrl.split('#')[1]);
       await m.click('.import-dialog button:has-text("Otevřít")');
+      // Moje píseň s nabídkou sloučení (smoke 27); tady jako dřív Otevřít jako kopii.
+      await waitFor(m, `lyriconDebug.merge().pending && lyriconDebug.song().id === '${sm.id}'`);
+      await m.click('#notice button:has-text("Otevřít jako kopii")');
       await waitFor(m, `lyriconDebug.song().o === '${sm.id}'`);
       const back = await songOf(m);
       check('Vložit odkaz s cizí file:// cestou: nová kopie s příponou, lišta „Otevřít moji verzi“, původní beze změny',
         back.id !== sm.id && /^Noční vlak \(z odkazu \d+\. \d+\.\)$/.test(back.t) && /nová kopie/.test(await m.textContent('#notice')) &&
-        (await m.isVisible('#notice button:has-text("Otevřít moji verzi")')) && (await m.evaluate(`localStorage.getItem('lyricon:song:${sm.id}')`)) === origStored);
+        (await m.isVisible('#notice button:has-text("Otevřít moji verzi")')) && (await m.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:' + '${sm.id}')).then((d) => LC.canon.stringify({ ...d.song, ui: undefined }))`)) === origStored);
       check('kopie: poznámky spoluautorky se štítkem JN v kartě', await m.evaluate(`(() => { const s = lyriconDebug.song(); return s.a['${V1b}'].nb === 'JN'; })()`));
       await m.click(`[data-line="${L1}"] .text`);
       check('kopie: v panelu řádku štítek JN u nové varianty', (await m.textContent(`.variant[data-variant="${V1b}"] .sign-tag`)) === 'JN');
       await shot(m, 'd27-kopie-z-odkazu-poznamky');
       await m.goBack();
       await waitFor(m, `lyriconDebug.song().id === '${sm.id}'`);
-      check('Zpět v prohlížeči po Vložit odkaz vrátí původní píseň', (await m.evaluate(`localStorage.getItem('lyricon:song:${sm.id}')`)) === origStored);
+      const backStored = await m.evaluate(`LC.codec.decode(localStorage.getItem('lyricon:song:' + '${sm.id}')).then((d) => LC.canon.stringify({ ...d.song, ui: undefined }))`);
+      check('Zpět v prohlížeči po Vložit odkaz vrátí původní píseň', backStored === origStored, backStored === origStored ? '' : backStored.slice(0, 200) + ' ≠ ' + origStored.slice(0, 200));
       // Jen fragment (bez adresy) → stejná píseň, nic nového.
       const nLib = (await m.evaluate('lyriconDebug.library()')).length;
       await m.click('.import-song');
@@ -2028,8 +2045,11 @@ async function main() {
         dt.items.add(new File([t], 'od-jany.lyricon', { type: 'application/json' }));
         document.querySelector('#editor').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
       }, dropText);
+      await waitFor(fp, `lyriconDebug.merge().pending`);
+      check('soubor přetažený na stránku: jiná verze mé písně → nabídka sloučení', /tvoji píseň|tvojí písní|tvoje píseň/i.test(await fp.textContent('#notice')), await fp.textContent('#notice'));
+      await fp.click('#notice button:has-text("Otevřít jako kopii")');
       await waitFor(fp, `lyriconDebug.song().o === '${sm.id}'`);
-      check('soubor přetažený na stránku: otevře se (jiná verze = kopie z odkazu)', /nová kopie/.test(await fp.textContent('#notice')));
+      check('soubor přetažený na stránku: Otevřít jako kopii → kopie z odkazu', /nová kopie/.test(await fp.textContent('#notice')));
       check('soubor: bez chyb konzole', errFp.length === 0, errFp.join(' | '));
       await ctxF2.close();
       await ctxJ.close();
@@ -2758,6 +2778,8 @@ async function main() {
     await require('./smoke-brand.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 26. ⋯ Možnosti řádku jen ve vybraném řádku ----------
     await require('./smoke-line-more.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 27. sloučení vráceného odkazu do mé verze ----------
+    await require('./smoke-merge.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
