@@ -884,4 +884,5 @@ module.exports = async function smokeDesign(t) {
     for (const c of contexts) await c.close().catch(() => {});
   }
 };
+// Výpočet kontrastu i pro jiné sekce (smoke 20: dialog Připojit AI přes http, tady je file://).
 module.exports.CONTRAST_JS = CONTRAST_JS;

@@ -47,7 +47,8 @@ function parseArgs(argv) {
       process.stderr.write(USAGE);
       process.exit(0);
     } else if (flag === '--version') {
-      process.stderr.write(VERSION + '\n');
+      // Kontrola stažení bez Claude (npx -y github:samius/lyricon#v0.1.0 --version); stdout patří jen MCP.
+      process.stderr.write('lyricon-mcp ' + VERSION + '\n');
       process.exit(0);
     } else if (flag === '--allow-origin') {
       const v = value();

@@ -17,6 +17,8 @@ UI přijde později) a formát pro kapelu (hlasy u srdíček, Rozhodnuto, akordy
 [docs/url-format.md](docs/url-format.md) kap. 2a).
 **v1.2 krok 2:** most `lyricon-mcp` ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
 a Claude Desktop, spojení s otevřenou kartou přes WebSocket jen na 127.0.0.1, párování jednorázovým kódem.
+Instalace jedním příkazem: `claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0`. Instalace je připnutá
+na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým odkazem.
 **v1.2 krok 3:** připojení AI v aplikaci – *✦ Připojit AI* v patičce knihovny (jen počítač; Chrome, Edge,
 Firefox), kód od AI, ukazatel *✦ AI* v hlavičce, lišta po každé změně od AI s Vrátit, značky ✦ u změněných
 řádků, přehled změn, potvrzení smazání v aplikaci, zápis do otevřené písně až v pauze psaní; přejmenování
@@ -332,12 +334,12 @@ na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / �
 ## Testy
 
 Potřeba Node.js 22. Aplikace nemá žádné závislosti; vývojové jsou `typescript` (jen kontrola JSDoc)
-a `playwright-core` (smoke test). Most `mcp/` je samostatný balíček s jedinou závislostí `ws` (testy mostu
-běží v `npm test`, proto i `npm run mcp:install`).
+a `playwright-core` (smoke test). Jediná runtime závislost kořene je `ws` pro most `mcp/` (kořenový
+`package.json` má `bin` `lyricon-mcp`, aby šlo `npx -y github:samius/lyricon#v0.1.0`; aplikace `ws` nenačítá).
+`mcp/` je zároveň samostatný balíček `lyricon-mcp` pro budoucí vydání na npm.
 
 ```sh
-npm install
-npm run mcp:install   # npm ci ve složce mcp/ (ws pro most a jeho testy)
+npm install     # i ws pro most a jeho testy (npm run mcp:install už není potřeba)
 npm run lint    # tsc --checkJs nad src/ + kontrola zakázaných API (innerHTML, eval…)
 npm test        # unit testy (node:test), bez prohlížeče: model, kodek, validace, úložiště, ukázka,
                 # seznam souborů pro web, manifest a ikony, service worker (instalace, aktivace, fetch), dist,

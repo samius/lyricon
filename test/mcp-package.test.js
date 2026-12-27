@@ -1,6 +1,8 @@
 'use strict';
 // v1.2 krok 2: most lyricon-mcp je samostatný balíček v mcp/ se závislostí ws (rozhodnutí PM);
 // aplikace dál bez závislostí a nic z mostu nenačítá. Testy samotného mostu jsou v mcp/test/.
+// Instalace jedním příkazem (mcp-instalace a): kořenový package.json má bin lyricon-mcp → mcp/index.js
+// a ws jako jedinou závislost, aby fungovalo `npx -y github:samius/lyricon#v0.1.0`; balí jen soubory mostu.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,9 +12,39 @@ const { MCP_RULES } = require('../tools/lint.js');
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('aplikace bez runtime závislostí; ws jen v mcp/package.json (pin 8.23.1)', () => {
+test('kořen: bin lyricon-mcp → mcp/index.js, jediná závislost ws (pin jako v mcp/), balí jen most', () => {
   const app = JSON.parse(read('package.json'));
-  assert.equal(app.dependencies, undefined);
+  const mcp = JSON.parse(read('mcp/package.json'));
+  assert.deepEqual(app.bin, { 'lyricon-mcp': 'mcp/index.js' });
+  assert.deepEqual(app.dependencies, mcp.dependencies);
+  assert.deepEqual(app.dependencies, { ws: '8.23.1' });
+  assert.ok(!('ws' in (app.devDependencies || {})));
+  // Soubory balíčku = soubory mostu z mcp/package.json + jeho package.json (type module, verze).
+  assert.deepEqual([...app.files].sort(), [...mcp.files.map((f) => 'mcp/' + f), 'mcp/package.json'].sort());
+  // Instalace přes npx (github: i tgz) nesmí nic spouštět: žádné instalační skripty.
+  for (const pkg of [app, mcp]) {
+    for (const s of ['preinstall', 'install', 'postinstall', 'prepare', 'prepack', 'postpack', 'prepublish', 'preprepare', 'postprepare']) {
+      assert.ok(!(pkg.scripts && s in pkg.scripts), pkg.name + ': skript ' + s);
+    }
+  }
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.equal(lock.packages['node_modules/ws'].version, '8.23.1');
+  assert.ok(!lock.packages['node_modules/ws'].dev, 'ws je runtime závislost kořene');
+  const runtime = Object.entries(lock.packages).filter(([k, v]) => k && !v.dev).map(([k]) => k);
+  assert.deepEqual(runtime, ['node_modules/ws'], 'žádné další runtime balíčky');
+});
+
+test('lyricon-mcp --version vypíše „lyricon-mcp <verze>“ a skončí (kontrola stažení bez Claude)', () => {
+  const { spawnSync } = require('node:child_process');
+  const mcp = JSON.parse(read('mcp/package.json'));
+  const r = spawnSync(process.execPath, [path.join(root, 'mcp/index.js'), '--version'], { encoding: 'utf8', input: '', timeout: 10000 });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '', 'stdout patří jen MCP');
+  assert.equal(r.stderr, 'lyricon-mcp ' + mcp.version + '\n');
+});
+
+test('balíček mostu v mcp/: ws pin 8.23.1, bin, soubory', () => {
+  const app = JSON.parse(read('package.json'));
   assert.ok(!('ws' in (app.devDependencies || {})));
   const mcp = JSON.parse(read('mcp/package.json'));
   assert.deepEqual(mcp.dependencies, { ws: '8.23.1' });

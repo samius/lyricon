@@ -8,6 +8,8 @@
 //  - smazání s potvrzením (Nechat, Smazat + Vrátit, zrušení klientem), přehled změn;
 //  - obnovení stránky (resume bez kódu), jiná karta (replaced), Odpojit AI, zavřená karta (app_closed),
 //    konec AI klienta (AI se odpojila), most neběží, file://;
+//  - návod k instalaci (mcp-instalace): rozložení A (kroky 1–3) / B (sbalený návod), neběží → A s kódem,
+//    Mac/Windows/Linux, Kopírovat (schránka), žádné placeholdery, 320/390 px, tmavý režim, telefon;
 //  - Rýmy: odkaz v panelu Řádek, výběr, Alt+R (nová karta jen s jedním slovem), prázdný řádek, telefon.
 // Jen sekce 20: SMOKE_ONLY=20.
 'use strict';
@@ -80,35 +82,70 @@ module.exports = async function smokeAi(t) {
     check('AI: v patičce knihovny tichý odkaz ✦ Připojit AI (počítač, ✦ jako ikona)', !!link && link.visible && link.icon && link.text === 'Připojit AI', JSON.stringify(link));
     check('AI: bez připojení v hlavičce nic', await page.evaluate(`document.getElementById('ai-ind').classList.contains('hidden')`));
 
-    // Most neběží: chyba „neběží“ a rozbalený návod.
-    await pairViaDialog(page, CODE);
-    await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
-    const notRunning = await page.evaluate(`(() => ({ err: document.querySelector('dialog.ai-dialog .ai-error').textContent, code: [...document.querySelectorAll('dialog.ai-dialog .ai-error code')].map((c) => [c.textContent, getComputedStyle(c).whiteSpace]), install: document.querySelector('dialog.ai-dialog details.ai-install').open, role: document.querySelector('dialog.ai-dialog .ai-error').getAttribute('role'), focus: document.activeElement.className }))()`);
-    check('AI: most neběží → „lyricon-mcp na tomto počítači neběží“, návod rozbalený, role=alert, fokus v poli',
-      /^lyricon-mcp na tomto počítači neběží\. Napiš AI „Připoj se k Lyriconu“/.test(notRunning.err) &&
-      /Na vlastní adrese Lyriconu ho spusť s --allow-origin https:\/\/tvoje-adresa\.cz \(návod, bod „Vlastní instalace“\)\.$/.test(notRunning.err) && !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && JSON.stringify(notRunning.code) === JSON.stringify([['--allow-origin', 'nowrap'], ['https://tvoje-adresa.cz', 'normal']]) && notRunning.install && notRunning.role === 'alert' && /ai-code-input/.test(notRunning.focus), JSON.stringify(notRunning));
-    const guide = await page.evaluate(`document.querySelector('dialog.ai-dialog details.ai-install').textContent`);
-    check('AI: návod k instalaci – Node.js 22, Claude Code i Desktop, příkazy ke kopírování', /Node\.js 22/.test(guide) && /claude mcp add --scope user lyricon -- node \/cesta\/k\/lyricon\/mcp\/index\.js/.test(guide) && /claude_desktop_config\.json/.test(guide) && !/Node\.js 20/.test(guide), guide.slice(0, 200));
+    // Rozložení A (v prohlížeči se AI ještě nepřipojila, UX instalace 2.2): kroky 1–3, příkaz pro Claude Code.
+    await page.click('.lib-foot .lib-ai');
+    await page.waitForSelector('dialog.ai-dialog[open] input.ai-code-input');
+    const layoutA = await page.evaluate(`(() => {
+      const d = document.querySelector('dialog.ai-dialog');
+      const steps = [...d.querySelectorAll('ol.ai-setup > li')];
+      return {
+        steps: steps.map((li) => li.querySelector('h3').textContent),
+        input: !!steps[2] && !!steps[2].querySelector('input.ai-code-input'),
+        pres: [...d.querySelectorAll('pre')].map((p) => [p.getAttribute('aria-label'), p.textContent, p.tabIndex]),
+        copies: [...d.querySelectorAll('.ai-code button')].map((b) => b.getAttribute('aria-label')),
+        desktop: d.querySelectorAll('.ai-desktop').length,
+        focus: document.activeElement === d.querySelector('h2'),
+        install: !!d.querySelector('details.ai-install'),
+        links: [...d.querySelectorAll('a')].map((a) => [a.href, a.target, a.rel, a.textContent]),
+        text: d.textContent,
+      };
+    })()`);
+    check('AI: rozložení A – kroky Node.js / Přidej lyricon / kód, pole kódu v kroku 3, fokus na nadpis',
+      JSON.stringify(layoutA.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude', 'Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem']) && layoutA.input && layoutA.focus && !layoutA.install, JSON.stringify(layoutA.steps));
+    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon#v0.1.0 s aria-label a tabIndex 0',
+      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0', 0]]), JSON.stringify(layoutA.pres));
+    check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“ (UX kontrola D1, D2)',
+      /Ke stažení z GitHubu je potřeba i git\. Spusť:git --versionKopírovatMusí vypsat verzi \(git version 2\.…\)\.Jinak nainstaluj balíček git\./.test(layoutA.text) &&
+      /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
+    check('AI: A – tlačítka Kopírovat mají vlastní popisky (ne 4× jen „Kopírovat“)', layoutA.copies.length === layoutA.pres.length && new Set(layoutA.copies).size === layoutA.copies.length && layoutA.copies.every((l) => /^Kopírovat \S/.test(l)), JSON.stringify(layoutA.copies));
+    check('AI: A na Linuxu – sekce Claude Desktop skryté', layoutA.desktop === 0);
+    check('AI: A – odkazy nodejs.org a README v novém okně (noopener, ↗, popisek pro čtečku)', layoutA.links.some((l) => l[0] === 'https://nodejs.org/') && layoutA.links.some((l) => l[0] === 'https://github.com/samius/lyricon/blob/main/mcp/README.md') && layoutA.links.every((l) => l[1] === '_blank' && l[2] === 'noopener' && /↗ \(otevře se v novém okně\)$/.test(l[3])), JSON.stringify(layoutA.links));
+    check('AI: A – žádné placeholder cesty ani „nahraď“', !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\\\Users/i.test(layoutA.text), (layoutA.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
+    await shot(page, 'ai00-navod-A');
+
+    // Most neběží (v A): hláška v kroku 2 nad nadpisem, fokus na ni, kód zůstane.
+    await page.type('dialog.ai-dialog input.ai-code-input', CODE);
+    await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-notrunning:not(.hidden)')`, 15000);
+    const notRunning = await page.evaluate(`(() => { const e = document.querySelector('dialog.ai-dialog .ai-notrunning'); return { err: e.textContent, role: e.getAttribute('role'), inStep2: e.parentElement.classList.contains('ai-step-add') && e.nextElementSibling.tagName === 'H3', focus: document.activeElement === e, code: document.querySelector('dialog.ai-dialog input.ai-code-input').value, other: document.querySelector('dialog.ai-dialog .ai-error:not(.ai-notrunning)').classList.contains('hidden') }; })()`);
+    check('AI: most neběží (A) → „lyricon-mcp na tomto počítači neběží. Je Claude spuštěný? …“ nad krokem 2, role=alert, fokus na hlášku, kód v poli',
+      notRunning.err === 'lyricon-mcp na tomto počítači neběží. Je Claude spuštěný? Napiš mu „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá ti nový kód. Pokud Claude lyricon nezná, přidej ho v kroku 2. Pokud se prohlížeč ptal na místní síť a dal jsi Blokovat, povol to v nastavení webu.' &&
+      !/[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]/.test(notRunning.err) && notRunning.role === 'alert' && notRunning.inStep2 && notRunning.focus && notRunning.code === '135 790' && notRunning.other, JSON.stringify(notRunning));
+    const step2Visible = await page.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); const r = d.getBoundingClientRect(); const pre = d.querySelector('.ai-step-add pre').getBoundingClientRect(); const e = d.querySelector('.ai-notrunning').getBoundingClientRect(); return { ok: e.top >= r.top - 1 && pre.bottom <= r.bottom + 1, e: e.top, pre: pre.bottom, d: [r.top, r.bottom] }; })()`);
+    check('AI: po chybě neběží je hláška i příkaz kroku 2 vidět bez posouvání', step2Visible.ok, JSON.stringify(step2Visible));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
     check('AI: dialog obsahuje T-AI1–T-AI4 (T-AI3 i ve viditelném textu)', /Co AI z písní přečte, je součástí tvé konverzace s Claude/.test(await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-body > p')].map((p) => p.textContent).join(' ')`)) &&
       /Přihlášení ke GitHubu AI nedostane/.test(trust) && /127\.0\.0\.1/.test(trust) && /Příště je potřeba nový kód/.test(trust));
     await shot(page, 'ai01-neběží');
-    // Dlouhá vlastní adresa na 320 px: --allow-origin a adresa se zalomí, dialog nepřeteče (UX kontrola štítků 4).
+    // Dlouhá vlastní adresa na 320 px: adresa v hlášce se zalomí, dialog nepřeteče (UX kontrola štítků 4).
     await page.setViewportSize({ width: 320, height: 700 });
     const narrow = await page.evaluate(`(() => {
-      const codes = document.querySelectorAll('dialog.ai-dialog .ai-error code');
-      codes[1].textContent = 'https://zpevnik.nase-kapela-na-vylete.cz';
+      const err = document.querySelector('dialog.ai-dialog .ai-notrunning');
+      const c = document.createElement('code');
+      c.className = 'origin';
+      c.textContent = 'https://zpevnik.nase-kapela-na-vylete.cz';
+      err.append(' Tato stránka má adresu ', c, ', příkazy v kroku 2 ji už obsahují.');
       const d = document.querySelector('dialog.ai-dialog');
-      const err = d.querySelector('.ai-error');
       const r = err.getBoundingClientRect();
-      const right = Math.max(...[...codes].map((c) => Math.max(...[...c.getClientRects()].map((x) => x.right))));
-      return { len: codes[1].textContent.length, dialog: [d.scrollWidth, d.clientWidth], err: [err.scrollWidth, err.clientWidth], right, errRight: r.right, vw: innerWidth };
+      const right = Math.max(...[...c.getClientRects()].map((x) => x.right));
+      const pres = [...d.querySelectorAll('pre')].map((p) => [p.scrollWidth, p.clientWidth]);
+      return { dialog: [d.scrollWidth, d.clientWidth], err: [err.scrollWidth, err.clientWidth], right, errRight: r.right, vw: innerWidth, pres };
     })()`);
-    check('AI: chyba s 40znakovou adresou na 320 px nepřeteče dialog ani okno', narrow.len >= 40 && narrow.dialog[0] <= narrow.dialog[1] && narrow.err[0] <= narrow.err[1] && narrow.right <= narrow.errRight + 0.5 && narrow.right <= narrow.vw, JSON.stringify(narrow));
+    check('AI: hláška s 40znakovou adresou a příkazy na 320 px nepřetečou dialog ani okno (příkazy se zalomí, bez posuvníku)', narrow.dialog[0] <= narrow.dialog[1] && narrow.err[0] <= narrow.err[1] && narrow.right <= narrow.errRight + 0.5 && narrow.right <= narrow.vw && narrow.pres.every(([sw, cw]) => sw <= cw), JSON.stringify(narrow));
     await shot(page, 'ai01b-dlouha-adresa-320');
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.keyboard.press('Escape');
     await waitFor(page, `!document.querySelector('dialog.ai-dialog')`);
+    check('AI: bez úspěšného připojení se příznak nezapíše', await page.evaluate(`localStorage.getItem('lyricon:ai-paired') === null`));
 
     const b1 = await bridge('claude-code');
     const pair = await tool(b1, 'lyricon_pair');
@@ -118,8 +155,8 @@ module.exports = async function smokeAi(t) {
     check('AI: bez připojení nástroj vrátí not_paired s kódem', notPaired.isError && /kód chyby: not_paired/.test(notPaired.text) && /135 790/.test(notPaired.text));
 
     await pairViaDialog(page, '000000');
-    await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden)')`, 15000);
-    const wrong = await page.evaluate(`document.querySelector('dialog.ai-dialog .ai-error').textContent`);
+    await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-error:not(.hidden):not(.ai-notrunning)')`, 15000);
+    const wrong = await page.evaluate(`document.querySelector('dialog.ai-dialog .ai-error:not(.ai-notrunning)').textContent`);
     check('AI: chybný kód → „Kód nesedí. … Zbývají 4 pokusy.“ (odešle se samo po 6. číslici)', wrong === 'Kód nesedí. Zkontroluj ho v odpovědi AI. Zbývají 4 pokusy.', wrong);
     await shot(page, 'ai02-kod-nesedi');
     // Široké číslice: celý kód se do pole vejde (bez události input, nic se neodešle).
@@ -321,6 +358,27 @@ module.exports = async function smokeAi(t) {
     await b1.exited;
     await waitToast(page, /^AI se odpojila\.$/, 20000);
     check('AI: konec AI klienta → „AI se odpojila.“ (po tichých pokusech), ukazatel zmizí', await page.evaluate(`document.getElementById('ai-ind').classList.contains('hidden')`));
+    // Rozložení B (už se připojila, UX instalace 2.6): pole kódu nahoře, návod sbalený; neběží → A s kódem.
+    check('AI: po prvním připojení příznak lyricon:ai-paired = 1', await page.evaluate(`localStorage.getItem('lyricon:ai-paired') === '1'`));
+    await page.click('.lib-foot .lib-ai');
+    await page.waitForSelector('dialog.ai-dialog[open] input.ai-code-input');
+    const layoutB = await page.evaluate(`(() => {
+      const d = document.querySelector('dialog.ai-dialog');
+      const again = d.querySelector('details.ai-install');
+      return { setup: !!d.querySelector('.ai-setup'), summary: again && again.querySelector('summary').textContent, open: again && again.open,
+        steps: again ? [...again.querySelectorAll('ol.ai-steps > li > h3')].map((x) => x.textContent) : [], help: !!(again && again.querySelector('details.ai-help')),
+        focus: document.activeElement === d.querySelector('input.ai-code-input'), first: d.querySelector('.ai-body').children[1].className };
+    })()`);
+    check('AI: rozložení B – pole kódu nahoře (fokus), sbalené „Nastavit znovu nebo na jiném počítači“ s kroky 1–2 a Řešením potíží',
+      !layoutB.setup && layoutB.summary === 'Nastavit znovu nebo na jiném počítači' && layoutB.open === false && JSON.stringify(layoutB.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude']) && layoutB.help && layoutB.focus && layoutB.first === 'ai-label', JSON.stringify(layoutB));
+    await shot(page, 'ai10-navod-B');
+    await page.type('dialog.ai-dialog input.ai-code-input', '246 801');
+    await waitFor(page, `!!document.querySelector('dialog.ai-dialog .ai-setup .ai-notrunning:not(.hidden)')`, 15000);
+    const bToA = await page.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); const e = d.querySelector('.ai-notrunning'); return { install: !!d.querySelector('details.ai-install'), code: d.querySelector('input.ai-code-input').value, focus: document.activeElement === e, title: d.querySelector('h2').textContent }; })()`);
+    check('AI: B + most neběží → přepne do A, kód v poli zůstane, fokus na hlášku', !bToA.install && bToA.code === '246 801' && bToA.focus && bToA.title === 'Připojit AI', JSON.stringify(bToA));
+    await shot(page, 'ai11-B-nebezi-A');
+    await page.keyboard.press('Escape');
+    await waitFor(page, `!document.querySelector('dialog.ai-dialog')`);
     check('AI: bez chyb konzole (CSP povoluje ws://127.0.0.1:47815–47819)', errors.filter((e) => !/ERR_CONNECTION_REFUSED|WebSocket connection to 'ws:\/\/127\.0\.0\.1:4781\d\/' failed/.test(e)).length === 0, errors.join(' | ').slice(0, 300));
 
     // ---------- 20e. Rýmy ----------
@@ -381,6 +439,94 @@ module.exports = async function smokeAi(t) {
     await fp.click('.lib-foot .lib-ai');
     await fp.waitForSelector('dialog.ai-dialog[open]');
     check('AI: file:// → „Z otevřeného souboru AI připojit nejde.“ bez pole kódu', (await fp.textContent('dialog.ai-dialog .ai-unsupported')) === 'Z otevřeného souboru AI připojit nejde. Otevři Lyricon na app.lyricon.cz.' && !(await fp.$('dialog.ai-dialog input')));
+
+    // ---------- 20g. návod na Macu a ve Windows, kopírování, tmavý režim, úzké okno (mcp-instalace) ----------
+    const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+    const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+    for (const [os, ua, scheme] of [['mac', MAC_UA, 'light'], ['win', WIN_UA, 'dark']]) {
+      const c = await newContext({ userAgent: ua, colorScheme: scheme });
+      await c.addInitScript(require('./smoke-design.js').CONTRAST_JS);
+      await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://127.0.0.1:${port}` });
+      const { page: q, errors: qe } = await open(c, base);
+      await q.click('.lib-foot .lib-ai');
+      await q.waitForSelector('dialog.ai-dialog[open] .ai-setup');
+      const order = await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop > summary')].map((x) => x.textContent)`);
+      check(`AI: ${os} – sekce Claude Desktop sbalené, nahoře ta pro tento systém`,
+        JSON.stringify(order) === JSON.stringify(os === 'mac' ? ['Claude Desktop na Macu', 'Claude Desktop ve Windows'] : ['Claude Desktop ve Windows', 'Claude Desktop na Macu']) &&
+        (await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop')].every((d) => !d.open)`)), JSON.stringify(order));
+      await q.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = true))`);
+      const all = await q.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); return { pres: [...d.querySelectorAll('pre')].map((p) => [p.getAttribute('aria-label'), p.textContent]), text: d.textContent }; })()`);
+      const mac = all.pres.find((x) => x[0] === 'Příkaz pro Terminál na Macu');
+      const win = all.pres.find((x) => x[0] === 'Nastavení pro Claude Desktop ve Windows');
+      let winJson = null;
+      try {
+        winJson = JSON.parse(win ? win[1] : '');
+      } catch {
+        /* níže selže kontrola */
+      }
+      check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon#v0.1.0 (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } }), win && win[1]);
+      check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon#v0\.1\.0"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
+      check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
+        /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
+      const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
+      const gitOs = os === 'mac' ? 'Když se Mac zeptá na instalaci nástrojů pro vývojáře, potvrď ji a počkej na dokončení.' : 'Když hlásí, že git nezná, nainstaluj ho z git-scm.com ↗ (otevře se v novém okně) a PowerShell otevři znovu.';
+      const other = await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop a')].filter((a) => /Už mám jiné nástroje/.test(a.textContent)).map((a) => a.href)`);
+      check(`AI: ${os} – D1 věta o gitu pro systém, D4 menu Settings…, D3 odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', D5 PowerShell' : ''),
+        all.text.includes(gitOs) && all.text.includes(D4) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
+        (os !== 'win' || all.text.includes('V PowerShellu (Start → napiš PowerShell) spusť:')), JSON.stringify(other));
+      check(`AI: ${os} – žádné placeholder cesty`, !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\Users/i.test(all.text), (all.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
+      // Kopírovat zkopíruje přesný text bez zalomení (P1, P2, P3).
+      for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows']) {
+        await q.evaluate(`navigator.clipboard.writeText('')`);
+        await q.click(`dialog.ai-dialog .ai-code button[aria-label="${label}"]`);
+        await waitToast(q, /^Zkopírováno\.$/);
+        const clip = await q.evaluate('navigator.clipboard.readText()');
+        const src = await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-code button[aria-label="${label}"]').previousElementSibling.textContent`);
+        check(`AI: ${os} – ${label} → schránka = přesný text příkazu, lišta „Zkopírováno.“`, clip === src && clip.length > 20, JSON.stringify(clip.slice(0, 80)));
+      }
+      // Kontrast (audit smoke 24 bere jen text ve viewportu → dialog projet po obrazovkách), světlý i tmavý.
+      const audit = await q.evaluate(`(() => {
+        const d = document.querySelector('dialog.ai-dialog[open]');
+        const out = { texts: 0, low: [], light: [], screens: 0 };
+        for (let top = 0; ; top += d.clientHeight - 40) {
+          d.scrollTop = top;
+          const a = __contrast.audit('dialog.ai-dialog[open]', 4.5);
+          out.texts += a.texts;
+          out.low.push(...a.low);
+          out.screens++;
+          if (${JSON.stringify(scheme)} === 'dark') out.light.push(...a.light);
+          if (top + d.clientHeight >= d.scrollHeight || out.screens > 20) break;
+        }
+        d.scrollTop = 0;
+        return out;
+      })()`);
+      check(`AI: ${os} ${scheme} – rozbalený návod (kroky, příkazy, Desktop, Řešení potíží): text ≥ 4,5 : 1` + (scheme === 'dark' ? ', žádná světlá plocha' : ''),
+        audit.screens > 1 && audit.texts > 30 && audit.low.length === 0 && audit.light.length === 0, JSON.stringify(audit).slice(0, 400));
+      await q.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = false))`);
+      await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-body').scrollTop = 0; document.querySelector('dialog.ai-dialog').scrollTop = 0`);
+      await shot(q, `ai12-navod-A-${os}-${scheme}`);
+      await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-desktop').open = true`);
+      await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-desktop').scrollIntoView({ block: 'start' })`);
+      await shot(q, `ai13-desktop-${os}-${scheme}`);
+      await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-help').open = true`);
+      await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-help').scrollIntoView({ block: 'start' })`);
+      await shot(q, `ai14-potize-${os}-${scheme}`);
+      // Úzké okno (desktop, 390 px): nic nepřeteče.
+      await q.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = true))`);
+      await q.setViewportSize({ width: 390, height: 844 });
+      const nar = await q.evaluate(`(() => { const d = document.querySelector('dialog.ai-dialog'); return { d: [d.scrollWidth, d.clientWidth], pres: [...d.querySelectorAll('pre')].map((p) => [p.scrollWidth, p.clientWidth]), vw: innerWidth, right: d.getBoundingClientRect().right }; })()`);
+      check(`AI: ${os} – 390 px s rozbaleným návodem: dialog ani příkazy nepřetečou`, nar.d[0] <= nar.d[1] && nar.right <= nar.vw && nar.pres.every(([sw, cw]) => sw <= cw), JSON.stringify(nar));
+      await q.evaluate(`document.querySelectorAll('dialog.ai-dialog details').forEach((d) => (d.open = false)); document.querySelector('dialog.ai-dialog').scrollTop = 0`);
+      await shot(q, `ai15-navod-A-390-${os}-${scheme}`);
+      check(`AI: ${os} – bez chyb stránky`, qe.filter((e) => !/ERR_CONNECTION_REFUSED|WebSocket connection to/.test(e)).length === 0, qe.join(' | ').slice(0, 300));
+    }
+    // Telefon (iPhone): bez kroků, jen text (beze změny, UX 3.6) – screenshot pro kontrolu.
+    const iphone = await newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+    const { page: ip } = await open(iphone, base);
+    await ip.evaluate(`document.querySelector('.lib-foot .lib-ai').click()`); // na telefonu je odkaz skrytý, dialog jde otevřít jen kódem
+    await ip.waitForSelector('dialog.ai-dialog[open]');
+    check('AI: telefon – „AI se připojuje přes program na počítači…“, bez kroků a pole kódu', /^AI se připojuje přes program na počítači/.test(await ip.textContent('dialog.ai-dialog .ai-unsupported')) && !(await ip.$('dialog.ai-dialog .ai-setup, dialog.ai-dialog input')));
+    await shot(ip, 'ai16-telefon');
   } finally {
     for (const b of bridges) {
       try {
