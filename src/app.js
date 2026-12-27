@@ -1840,7 +1840,7 @@
     }
   }
 
-  /** Ukázková píseň (vlastní fiktivní text s variantami a kombinacemi) jako nová píseň v knihovně. */
+  /** Ukázková píseň (s variantami a kombinacemi) jako nová píseň v knihovně. */
   async function openDemo() {
     await newSong(LC.demo.create());
     void refreshLibrary();
