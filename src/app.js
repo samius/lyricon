@@ -1686,9 +1686,10 @@
           return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
             h('button', {
               type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false, dataset: { lfocus: 'open:' + x.id },
-              // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7).
-              'aria-label': tags.length || outside ? t + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
-                (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
+              // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7). Kopie ze
+              // zálohy vždy, s názvem bez přípony, ať se datum nečte dvakrát (UX P1–P4, P3).
+              'aria-label': tags.length || outside || bk ? (bk ? bk.base : t) + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
+                (bk ? ', ' + bk.label : '') + (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
               onclick: () => void switchTo(x.id),
             }, [
               h('span', { className: 'song-title', text: bk ? bk.base : t, title: bk ? t : false }),
