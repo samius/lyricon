@@ -1,22 +1,44 @@
 // @ts-check
-// Ukázková píseň (zadání: „vlastní krátký fiktivní text“): krátká vymyšlená píseň s variantami,
-// srdíčky, dvěma kombinacemi, které sdílejí řádek, poznámkou k variantě a vzkazem k písni.
+// Ukázková píseň: rozepsaná „pracovní verze“ české hymny (původní text J. K. Tyl, hudba F. Škroup –
+// volné dílo). Ukazuje varianty, srdíčka, pojmenované kombinace, poznámku k variantě i k písni.
 // Skládá se stejnými operacemi jako úpravy v editoru, takže je vždy platná.
 (function (LC) {
   'use strict';
 
-  const TITLE = 'Ranní tramvaj (ukázka)';
-  const TEXT = [
-    'Ranní tramvaj zvoní v mlze,',
-    'okna mají dech jak sklo,',
-    'v kapse lístek, v hlavě píseň,',
-    'co mi v noci uteklo.',
-    '',
-    'Refrén:',
-    'Jedu dál a město zpívá,',
-    'každá zastávka má svůj hlas.',
-  ].join('\n');
-  const NOTE = 'Ukázka: řádky s číslem v okraji mají víc variant. Čipy nad slokou přepnou celou dvojici rýmů naráz.';
+  const TITLE = 'Kde domov můj (pracovní verze)';
+  const TAGS = ['hymna', 'rozepsáno'];
+  const PART = 'Sloka';
+  const NOTE = 'Původní text J. K. Tyl (1834), hudba F. Škroup – volné dílo';
+
+  // Celý text na jednom místě: řádek = [hlavní znění, ...varianty]. Kombinace, srdíčka a poznámka
+  // níž odkazují na řádky a varianty jen čísly, takže změna znění je úprava jednoho řetězce.
+  const LINES = [
+    /* 1 */ ['Kde domov můj,', 'Kde domov mám,'],
+    /* 2 */ ['kde domov můj?', 'to nevím sám.', 'Nepovím vám.', 'Snad někde tam.', 'to dobře znám.'],
+    /* 3 */ ['Voda hučí po lučinách,', 'Tam za vodou, za lučinou,', 'vybaven jsa mapou starou,', 'Sbalím batoh se svačinou,', 'Kdybych věděl, kde se skrývá,'],
+    /* 4 */ ['bory šumí po skalinách,', 'sbalím batoh se svačinou,', 'vydám se tam přímou čarou.', 'vydám se tam za rodinou.', 'sotva bych se tázal zpěvem.'],
+    /* 5 */ ['V sadě skví se jara květ,', 'Vidím známý hlohu květ,', 'Takových míst máme dost,', 'Kde však mám své bydliště,'],
+    /* 6 */ ['zemský ráj to na pohled!', 'tudy už jsem jednou šel!', 'jsem na místě, odkud jsem vyšel!', 'chtělo by to přesnější popis.', 'zjistím zítra na poště.'],
+    /* 7 */ ['A to je ta krásná země,', 'A tu cosi svitlo ve mně,'],
+    /* 8 */ ['země česká, domov můj!', 'Vždyť je to můj vlastní dům!'],
+    /* 9 */ ['Země česká, domov můj!'],
+  ];
+
+  /** Kombinace: m = { číslo řádku (od 1): index varianty (0 = hlavní znění) }. */
+  const COMBOS = [
+    { t: 'Originál (J. K. Tyl, 1834)', m: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 } },
+    { t: 'Pracovní verze', m: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 }, h: true, open: true },
+    { t: 'S mapou', m: { 3: 2, 4: 2 } },
+    { t: 'Kartografická', m: { 3: 0, 4: 0, 5: 2, 6: 3 } },
+    { t: 'Cestovatelská', m: { 1: 1, 2: 1, 3: 3, 4: 3 } },
+    { t: 'Filozofická', m: { 1: 1, 2: 1, 3: 4, 4: 4 } },
+    { t: 'Úřední', m: { 1: 1, 2: 4, 5: 3, 6: 4 }, h: true },
+  ];
+
+  /** Srdíčka u variant: [číslo řádku, index varianty]. */
+  const HEARTS = [[2, 1], [3, 1], [7, 1]];
+
+  const VARIANT_NOTE = { at: [1, 1], n: 'První dva verše bych ponechal shodné. Hudbu už mám.', b: 'FŠ' };
 
   /**
    * @param {{ now?: number, id?: string }} [opts]
@@ -26,28 +48,36 @@
     const O = LC.ops;
     const o = { now: opts.now };
     let song = LC.model.createSong({ id: opts.id, t: TITLE, now: opts.now });
-    const first = song.p[0].i;
-    song = O.apply(song, { type: 'insertParts', index: 0, parts: LC.paste.parseText(TEXT) }, o).song;
-    song = O.apply(song, { type: 'deletePart', part: first }, o).song;
-    const [, l2, , l4, r1] = LC.model.lineOrder(song);
-    const B1 = song.r[l2].m;
-    const D1 = song.r[l4].m;
     /** @param {any} op */
     const run = (op) => {
       const res = O.apply(song, op, o);
       song = res.song;
-      return res.created[0];
+      return res.created ? res.created[0] : '';
     };
-    const B2 = run({ type: 'addVariant', line: l2, x: 'na skle kreslím prstem kruh,' });
-    const D2 = run({ type: 'addVariant', line: l4, x: 'co si v noci zpíval vzduch.' });
-    const R2 = run({ type: 'addVariant', line: r1, x: 'Jedu dál, i když se stmívá,' });
-    run({ type: 'setHeart', variant: B1, h: true });
-    run({ type: 'setHeart', variant: D2, h: true });
-    run({ type: 'setHeart', variant: R2, h: true });
-    run({ type: 'setVariantNote', variant: B2, n: 'Kruh na skle – možná moc kreslené? Rozhodnu se podle refrénu.' });
-    const K1 = run({ type: 'addCombo', m: { [l2]: B1, [l4]: D1 }, t: 'Rým sklo – uteklo' });
-    run({ type: 'addCombo', m: { [l2]: B2, [l4]: D2 }, t: 'Rým kruh – vzduch' });
-    run({ type: 'setComboHeart', combo: K1, h: true });
+    const first = song.p[0].i;
+    run({ type: 'addPart', t: PART, lines: LINES.map((l) => l[0]) });
+    run({ type: 'deletePart', part: first });
+    const lids = LC.model.lineOrder(song);
+    /** @type {string[][]} ID variant po řádcích, ve stejném pořadí jako LINES */
+    const vids = LINES.map((texts, i) => {
+      const lid = lids[i];
+      return [song.r[lid].m, ...texts.slice(1).map((x) => run({ type: 'addVariant', line: lid, x }))];
+    });
+    /** @param {number} line @param {number} v */
+    const vid = (line, v) => vids[line - 1][v];
+    run({ type: 'setTags', tags: TAGS });
+    for (const [line, v] of HEARTS) run({ type: 'setHeart', variant: vid(line, v), h: true });
+    run({ type: 'setVariantNote', variant: vid(VARIANT_NOTE.at[0], VARIANT_NOTE.at[1]), n: VARIANT_NOTE.n, b: VARIANT_NOTE.b });
+    let open = '';
+    for (const c of COMBOS) {
+      /** @type {Record<string, string>} */
+      const m = {};
+      for (const [line, v] of Object.entries(c.m)) m[lids[Number(line) - 1]] = vid(Number(line), v);
+      const k = run({ type: 'addCombo', m, t: c.t });
+      if (c.h) run({ type: 'setComboHeart', combo: k, h: true });
+      if (c.open) open = k;
+    }
+    if (open) run({ type: 'applyCombo', combo: open });
     run({ type: 'setSongNote', n: NOTE });
     return song;
   }
