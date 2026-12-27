@@ -94,7 +94,7 @@ test('DEPLOY.md: tabulka GitHub App a ruční kontrola B7 mají slug a název z 
   assert.match(deploy, /npm run check:app/);
 });
 
-test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejmenovaná App, jiný stav = zkus znovu, jiný název = oprav appName', async () => {
+test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejmenovaná App, jiný stav = zkus znovu, jiný název = oprav appName, nečitelný titulek = varování', async () => {
   const cfg = { appSlug: 'lyricon-test', appName: 'Lyricon Test & spol.' };
   /** @type {string[]} */
   const asked = [];
@@ -102,7 +102,7 @@ test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejm
     asked.push(String(url));
     return new Response(title === undefined ? 'Not Found' : `<html><head><title>${title}</title></head></html>`, { status });
   };
-  assert.deepEqual(await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Test &amp; spol. · GitHub') }), { ok: true, url: appUrl('lyricon-test'), problems: [] });
+  assert.deepEqual(await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Test &amp; spol. · GitHub') }), { ok: true, url: appUrl('lyricon-test'), problems: [], warnings: [] });
   assert.deepEqual(asked, ['https://github.com/apps/lyricon-test']);
 
   const gone = await checkApp(cfg, { fetch: page(404) });
@@ -117,6 +117,16 @@ test('check:app (falešný GitHub): 200 se stejným názvem projde, 404 = přejm
   const renamed = await checkApp(cfg, { fetch: page(200, 'GitHub Apps - Lyricon Nový · GitHub') });
   assert.equal(renamed.ok, false);
   assert.match(renamed.problems[0], /název App „Lyricon Nový“.*oprav appName/);
+
+  // Titulek nejde přečíst (GitHub změnil stránku): slug existuje, ok zůstane, ale s varováním.
+  for (const body of ['<html><head></head></html>', '<html><head><title>Lyricon Test</title></head></html>']) {
+    const r = await checkApp(cfg, { fetch: async () => new Response(body, { status: 200 }) });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.problems, []);
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /název App nešlo ověřit/);
+  }
+  assert.deepEqual((await checkApp({ appSlug: 'lyricon-test' }, { fetch: page(200, '') })).warnings, [], 'bez appName není co ověřovat');
 
   const offline = await checkApp(cfg, {
     fetch: async () => {

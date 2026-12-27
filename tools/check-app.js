@@ -32,36 +32,42 @@ const decodeEntities = (s) =>
   s.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" })[e]);
 
 /**
- * Zkontroluje App podle konfigurace. Nikdy nehází: chyby vrací v `problems`.
+ * Zkontroluje App podle konfigurace. Nikdy nehází: chyby vrací v `problems`, co nešlo ověřit
+ * (ok tím nepadá) ve `warnings`.
  * @param {{ appSlug?: unknown, appName?: unknown }} github hodnoty z config.js (LC.config.github)
  * @param {{ fetch?: typeof fetch }} [deps]
- * @returns {Promise<{ ok: boolean, url: string, problems: string[] }>}
+ * @returns {Promise<{ ok: boolean, url: string, problems: string[], warnings: string[] }>}
  */
 async function checkApp(github, deps = {}) {
   const doFetch = deps.fetch || fetch;
   const slug = String(github.appSlug || '');
   const url = appUrl(slug);
-  if (!SLUG_RE.test(slug)) return { ok: false, url, problems: [`appSlug „${slug}“ v config.js není platný slug (malá písmena, číslice, pomlčky)`] };
+  if (!SLUG_RE.test(slug)) return { ok: false, url, warnings: [], problems: [`appSlug „${slug}“ v config.js není platný slug (malá písmena, číslice, pomlčky)`] };
   let res;
   try {
     // Bez odpovědi do 15 s fetch skončí chybou (TimeoutError) a spadne do „GitHub nejde zavolat“.
     res = await doFetch(url, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   } catch (e) {
-    return { ok: false, url, problems: [`GitHub nejde zavolat (${e instanceof Error ? e.message : String(e)}) – zkus to znovu, až bude síť`] };
+    return { ok: false, url, warnings: [], problems: [`GitHub nejde zavolat (${e instanceof Error ? e.message : String(e)}) – zkus to znovu, až bude síť`] };
   }
   if (res.status === 404) {
-    return { ok: false, url, problems: [`slug GitHub App „${slug}“ neexistuje – App byla přejmenována? oprav appSlug v config.js`] };
+    return { ok: false, url, warnings: [], problems: [`slug GitHub App „${slug}“ neexistuje – App byla přejmenována? oprav appSlug v config.js`] };
   }
   // 429, 5xx, přesměrování…: o slugu to nic neříká.
-  if (res.status !== 200) return { ok: false, url, problems: [`GitHub odpověděl HTTP ${res.status}, zkus znovu`] };
+  if (res.status !== 200) return { ok: false, url, warnings: [], problems: [`GitHub odpověděl HTTP ${res.status}, zkus znovu`] };
   const problems = [];
+  const warnings = [];
   const title = ((await res.text()).match(/<title>([^<]*)<\/title>/) || [])[1];
   // Titulek stránky: „GitHub Apps - <název> · GitHub“.
   const shown = title && (decodeEntities(title).match(/^GitHub Apps - (.*) · GitHub$/) || [])[1];
-  if (typeof github.appName === 'string' && github.appName.trim() && shown !== undefined && shown !== github.appName.trim()) {
-    problems.push(`GitHub ukazuje název App „${shown}“, v config.js je appName „${github.appName.trim()}“ – oprav appName v config.js`);
+  const name = typeof github.appName === 'string' ? github.appName.trim() : '';
+  if (name && shown === undefined) {
+    // GitHub změnil stránku: slug existuje, ale název z ní nevyčteme – neshodit, jen upozornit.
+    warnings.push(`název App nešlo ověřit (stránka nemá titulek „GitHub Apps - <název> · GitHub“) – porovnej appName v config.js ručně`);
+  } else if (name && shown !== name) {
+    problems.push(`GitHub ukazuje název App „${shown}“, v config.js je appName „${name}“ – oprav appName v config.js`);
   }
-  return { ok: problems.length === 0, url, problems };
+  return { ok: problems.length === 0, url, problems, warnings };
 }
 
 if (require.main === module) {
@@ -70,6 +76,7 @@ if (require.main === module) {
     console.log('check:app: přihlášení přes GitHub je v config.js vypnuté (github: null), není co kontrolovat');
   } else {
     checkApp(config.github).then((r) => {
+      for (const w of r.warnings) console.warn(`check:app: varování: ${w}`);
       if (r.ok) {
         console.log(`check:app: OK – ${r.url} existuje (${config.github.appName})`);
         return;
