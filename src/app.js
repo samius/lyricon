@@ -4003,13 +4003,18 @@
       },
     }));
     const ghSlot = h('div');
+    // Systémové Sdílet… jen na dotykovém zařízení, kde prohlížeč soubor zálohy sdílet dovolí (UX P1–P4, P4).
+    const shareBackup = canShareBackup();
     const dlg = LC.dom.dialog('Úložiště a záloha', [
       cloud ? ghSlot : h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
       h('section', { className: 'backup-section' }, [
         h('h3', { text: 'Záloha do souboru' }),
         h('p', { className: 'muted', text: 'Jeden soubor se všemi písněmi. Obnovení nic nesmaže, jen přidá, co v knihovně chybí.' }),
         h('div', { className: 'backup-row' }, [
-          h('button', { type: 'button', className: 'backup-download', text: 'Stáhnout zálohu knihovny', onclick: () => void downloadBackup(msg) }),
+          h('button', {
+            type: 'button', className: 'backup-download', text: shareBackup ? 'Uložit zálohu knihovny…' : 'Stáhnout zálohu knihovny',
+            onclick: (/** @type {Event} */ e) => void downloadBackup(msg, /** @type {HTMLButtonElement} */ (e.currentTarget), shareBackup),
+          }),
           h('button', { type: 'button', className: 'backup-restore', text: 'Obnovit ze zálohy…', onclick: () => picker.click() }),
           picker,
         ]),
@@ -4125,22 +4130,66 @@
     await refreshLibrary();
   }
 
-  /** Stáhne zálohu celé knihovny (UX v1.1 7.1) a požádá o trvalé úložiště. @param {HTMLElement} msg */
-  async function downloadBackup(msg) {
+  /**
+   * Stáhne zálohu celé knihovny (UX v1.1 7.1), na telefonu ji pošle přes systémové Sdílet… (UX P1–P4,
+   * P4), a požádá o trvalé úložiště.
+   * @param {HTMLElement} msg @param {HTMLButtonElement} btn @param {boolean} share
+   */
+  async function downloadBackup(msg, btn, share) {
+    if (btn.getAttribute('aria-disabled') === 'true') return;
     // Žádost hned z kliknutí, ne až po čtení knihovny (Firefox bere jen čerstvou akci uživatele).
     const asked = persist.request();
-    await store.flush();
-    const lib = await store.library();
-    const songs = lib.songs.map((x) => x.song);
-    if (!songs.length) {
-      msg.textContent = 'Knihovna je prázdná – zatím není co zálohovat.';
-    } else {
-      const text = 'Záloha knihovny stažena (' + T.count(songs.length, ['píseň', 'písně', 'písní']) + ').' +
-        (lib.broken.length ? ' ' + T.count(lib.broken.length, ['poškozený záznam', 'poškozené záznamy', 'poškozených záznamů']) + ' v ní není.' : '');
-      download(LC.backup.fileName(), LC.backup.encodeLibrary(songs), 'application/json', '');
-      msg.textContent = text;
+    // Během čtení a systémové nabídky druhý klik nic nedělá; aria-disabled, ať fokus zůstane (P4).
+    btn.setAttribute('aria-disabled', 'true');
+    try {
+      await store.flush();
+      const lib = await store.library();
+      const songs = lib.songs.map((x) => x.song);
+      if (!songs.length) {
+        msg.textContent = 'Knihovna je prázdná – zatím není co zálohovat.';
+      } else {
+        const n = T.count(songs.length, ['píseň', 'písně', 'písní']);
+        const broken = lib.broken.length ? ' ' + T.count(lib.broken.length, ['poškozený záznam', 'poškozené záznamy', 'poškozených záznamů']) + ' v ní není.' : '';
+        const name = LC.backup.fileName();
+        const text = LC.backup.encodeLibrary(songs);
+        let how = 'Záloha knihovny stažena (' + n + ').';
+        let save = true;
+        if (share) {
+          try {
+            // Bez `text`: některé cíle by ho přidaly jako zvláštní poznámku nebo soubor.
+            await navigator.share({ files: [new File([text], name, { type: 'application/json' })], title: 'Záloha knihovny Lyricon' });
+            how = 'Záloha knihovny odeslána přes Sdílet (' + n + ').';
+            save = false;
+          } catch (e) {
+            // Zavřená nabídka: nic. Jiné selhání (vypršela akce uživatele…): stáhnout (UX P4).
+            if (e instanceof DOMException && e.name === 'AbortError') {
+              how = '';
+              save = false;
+            } else how = 'Sdílení se nepovedlo, záloha se místo toho stáhla (' + n + ').';
+          }
+        }
+        if (save) download(name, text, 'application/json', '');
+        if (how) msg.textContent = how + broken;
+      }
+    } finally {
+      btn.removeAttribute('aria-disabled');
+      // Po systémové nabídce fokus zpět na tlačítko, pokud je dialog pořád otevřený (P4 bod 5).
+      if (share && btn.isConnected && btn.closest('dialog[open]')) btn.focus();
     }
     persistResult(await asked);
+  }
+
+  /**
+   * Jde zálohu poslat přes systémové Sdílet…? Jen na dotykovém zařízení a se zkušebním souborem
+   * stejného jména a typu jako skutečná záloha (UX P1–P4, P4; příponu kvůli Androidu neměnit).
+   */
+  function canShareBackup() {
+    try {
+      return matchMedia('(pointer: coarse)').matches && typeof navigator.canShare === 'function' && typeof navigator.share === 'function' &&
+        navigator.canShare({ files: [new File([''], LC.backup.fileName(), { type: 'application/json' })] });
+    } catch {
+      return false;
+    }
   }
 
   /**
