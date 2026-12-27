@@ -155,6 +155,40 @@ test('NFC při vstupu: setText, vložení textu, nová varianta, název', () => 
   assert.equal(LC.util.cleanLine(nfd), 'žluťoučký kůň');
 });
 
+test('cleanPos: kurzor z rozloženého (NFD) pole do uloženého NFC textu – Enter a Backspace v editoru', () => {
+  const U = LC.util;
+  const nfd = 'Příliš žluťoučký'.normalize('NFD');
+  const at = nfd.indexOf(' ');
+  assert.ok(at > 6);
+  assert.equal(U.cleanPos(nfd, at), 6);
+  assert.equal(U.cleanPos(nfd, 0), 0);
+  assert.equal(U.cleanPos(nfd, nfd.length), 16);
+  assert.equal(U.cleanPos('a\u0001b', 3), 2);
+  // Enter: uložený text je po setText NFC, rozdělení na přepočtené pozici.
+  const { song, lines } = fromText('a', 'X');
+  const v0 = song.r[lines[0]].m;
+  const s1 = run(song, { type: 'setText', variant: v0, x: nfd }).song;
+  const split = run(s1, { type: 'splitLine', line: lines[0], at: U.cleanPos(nfd, at) });
+  assert.equal(split.song.a[v0].x, 'Příliš');
+  assert.equal(split.song.a[split.song.r[split.created[0]].m].x, ' žluťoučký');
+  // Výběr + Enter: „žluťoučký“ vybraný, smaže se a řádek se rozdělí za „Příliš “.
+  const cut = nfd.slice(0, at + 1) + nfd.slice(nfd.length);
+  const s2 = run(s1, { type: 'setText', variant: v0, x: cut }).song;
+  assert.equal(s2.a[v0].x, 'Příliš ');
+  assert.equal(U.cleanPos(nfd, at + 1), 7);
+  // Backspace: předchozí řádek uložený rozloženě (starší data), spojený text je NFC → konec předchozího
+  // řádku je na cleanPos(předchozí, Infinity), ne na jeho délce.
+  const two = fromText('a\nb', 'Y');
+  const p0 = two.song.r[two.lines[0]].m;
+  const prevNfd = 'Kůň'.normalize('NFD');
+  const s3 = { ...two.song, a: { ...two.song.a, [p0]: { ...two.song.a[p0], x: prevNfd } } };
+  const joined = run(s3, { type: 'joinLine', line: two.lines[1] }).song.a[p0].x;
+  assert.equal(joined, 'Kůňb');
+  assert.notEqual(prevNfd.length, 3);
+  assert.equal(U.cleanPos(prevNfd, Infinity), 3);
+  assert.equal(joined.slice(U.cleanPos(prevNfd, Infinity)), 'b');
+});
+
 test('toggleStress: akord posunutý za limit délky řádku → limit (akordy se nezahodí validací)', () => {
   const { song, lines } = fromText('a', 'X');
   const v0 = song.r[lines[0]].m;

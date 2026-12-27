@@ -120,6 +120,15 @@
     return cutChars(out, max);
   }
 
+  /**
+   * Pozice v textu po cleanLine: kolik UTF-16 jednotek zabere vyčištěný úsek před `pos`. Textarea drží text,
+   * jak ho prohlížeč dostal (třeba NFD), uložený text je NFC – kurzor se musí přepočítat. Bez zkrácení na limit.
+   * @param {string} s @param {number} pos
+   */
+  function cleanPos(s, pos) {
+    return cleanLine(String(s).slice(0, Math.max(0, pos)), Infinity).length;
+  }
+
   /** Víceřádkový text (poznámka): \r\n → \n, řídicí znaky pryč. @param {string} s */
   function cleanNote(s) {
     const out = String(s)
@@ -194,7 +203,7 @@
   const api = {
     latestOnly, FORMAT_VERSION, LONG_URL, LIMITS, LcError, has, isObj,
     ID_RE, SONG_ID_RE, newSongId, MAX_NX, CTRL_LINE, CTRL_NOTE,
-    idFromNumber, idToNumber, randomSongId, cleanLine, cleanNote, cleanSign, isSign, cutChars, shortDate,
+    idFromNumber, idToNumber, randomSongId, cleanLine, cleanPos, cleanNote, cleanSign, isSign, cutChars, shortDate,
   };
   LC.util = api;
   if (typeof module === 'object' && module) module.exports = api;

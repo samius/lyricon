@@ -653,6 +653,42 @@ async function main() {
     check('psaní: bez chyb konzole', errK.length === 0, errK.join(' | '));
     await ctxK.close();
 
+    // Rozložená diakritika (NFD, např. vložená z macOS): uložený text je NFC, pole se s ním srovná,
+    // takže Enter rozdělí řádek tam, kde je kurzor (review přízvuků B – dřív „Příliš žl“ | „uťoučký“).
+    {
+      const ctxN = await browser.newContext();
+      const { page: np2, errors: errN } = await open(ctxN, fileUrl);
+      await np2.waitForSelector('.line .text');
+      const NFC1 = 'Příliš žluťoučký kůň';
+      await np2.click('.line .text');
+      await np2.keyboard.insertText(NFC1.normalize('NFD'));
+      const st1 = await np2.evaluate(`(() => { const el = document.activeElement; return { v: el.value, s: el.selectionStart, e: el.selectionEnd }; })()`);
+      check('NFD vložený do řádku: pole i uložený text jsou NFC, kurzor na konci',
+        st1.v === NFC1 && st1.s === NFC1.length && st1.e === NFC1.length && JSON.stringify(await mainTexts(np2)) === JSON.stringify([[NFC1]]), JSON.stringify(st1));
+      await np2.keyboard.press('Home');
+      for (let i = 0; i < 'Příliš'.length; i++) await np2.keyboard.press('ArrowRight');
+      await np2.keyboard.press('Enter');
+      check('NFD + Enter za „Příliš“ rozdělí řádek v místě kurzoru',
+        JSON.stringify(await mainTexts(np2)) === JSON.stringify([['Příliš', ' žluťoučký kůň']]), JSON.stringify(await mainTexts(np2)));
+      // Výběr + Enter: vybrané „žluťoučký“ zmizí, řádek se rozdělí na jeho místě.
+      await np2.keyboard.press('End');
+      await np2.keyboard.press('Enter');
+      await np2.keyboard.insertText(NFC1.normalize('NFD'));
+      await np2.keyboard.press('Home');
+      for (let i = 0; i < 'Příliš '.length; i++) await np2.keyboard.press('ArrowRight');
+      for (let i = 0; i < 'žluťoučký'.length; i++) await np2.keyboard.press('Shift+ArrowRight');
+      await np2.keyboard.press('Enter');
+      check('NFD + výběr + Enter: výběr zmizí, řádek se rozdělí na jeho místě',
+        JSON.stringify(await mainTexts(np2)) === JSON.stringify([['Příliš', ' žluťoučký kůň', 'Příliš ', ' kůň']]), JSON.stringify(await mainTexts(np2)));
+      // Karta varianty: stejné srovnání pole s uloženým textem (nová varianta začíná kopií „ kůň“).
+      await np2.keyboard.press('Control+Enter');
+      await np2.keyboard.insertText('Kůň úpí'.normalize('NFD'));
+      const st2 = await np2.evaluate(`(() => { const el = document.activeElement; return { f: el.dataset.focus || '', v: el.value, s: el.selectionStart }; })()`);
+      check('NFD v kartě varianty: pole NFC, kurzor na konci', st2.f.startsWith('variant:') && st2.v === ' kůňKůň úpí' && st2.s === 11, JSON.stringify(st2));
+      check('NFD: bez chyb konzole', errN.length === 0, errN.join(' | '));
+      await ctxN.close();
+    }
+
     // ---------- 7. vložení textu ----------
     const ctxP = await browser.newContext();
     const { page: pp, errors: errP } = await open(ctxP, fileUrl);
