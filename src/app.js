@@ -787,8 +787,9 @@
       type: 'button', className: 'more icon', 'aria-label': 'Možnosti řádku', title: 'Možnosti řádku', dataset: { focus: 'more:' + lid },
       onclick: () => openLinePanel(lid),
       // Prohlížeč může ⋯ schovat (změna media query) a fokus shodit na body dřív, než přijde událost change.
+      // V okamžiku blur už media query neplatí; když pořád platí, fokus odešel jinam (klik do prázdna) a nic se neobnovuje.
       onblur: (/** @type {FocusEvent} */ e) => {
-        if (e.relatedTarget) return;
+        if (e.relatedTarget || rendering || matchMedia(LINE_MORE).matches) return;
         const f = rememberFocusOf(/** @type {HTMLElement} */ (e.target));
         moreLost = f && { f, t: performance.now() };
       },
