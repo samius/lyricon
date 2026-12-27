@@ -114,13 +114,29 @@ test('P2 (Mac) s nebezpečnou adresou: v sh nic navíc nespustí, vypíše JSON 
   }
 });
 
+// Odkaz je složený, aby se testy při procházení repa samy nenašly.
+const REPO = 'github:' + 'samius/lyricon';
+/**
+ * Verze za každým instalačním odkazem v řádku ('' = bez verze). Bez zpětných lomítek, aby se našly
+ * i odkazy v regulárních výrazech (github:samius\/…). Verze je celé x.y.z, tečka za odkazem do ní nepatří.
+ * @param {string} line
+ */
+const pinsIn = (line) => [...line.replace(/\\/g, '').matchAll(new RegExp(REPO + '(#v\\d+\\.\\d+\\.\\d+)?', 'g'))].map((m) => m[1] || '');
+
+test('pinsIn: odkaz na konci věty s tečkou, regex s lomítkem, bez verze, neúplná verze', () => {
+  assert.deepEqual(pinsIn('Spusť npx -y ' + REPO + '#v0.1.0.'), ['#v0.1.0']);
+  assert.deepEqual(pinsIn('(' + REPO + '#v12.3.45), pak ' + REPO + '#v0.1.0'), ['#v12.3.45', '#v0.1.0']);
+  assert.deepEqual(pinsIn('/' + REPO.replace('/', '\\/') + '#v0\\.1\\.0/'), ['#v0.1.0']);
+  assert.deepEqual(pinsIn('npx -y ' + REPO + '.'), ['']);
+  assert.deepEqual(pinsIn(REPO + '#v0.1 a ' + REPO + '#main'), ['', '']);
+  assert.deepEqual(pinsIn('nic'), []);
+});
+
 test('instalace je připnutá na vydanou verzi: žádný instalační odkaz z GitHubu bez #v<verze>', () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-  // Odkaz je složený, aby se tento test při procházení repa sám nenašel.
-  const repo = 'github:' + 'samius/lyricon';
+  const repo = REPO;
   const pin = repo + '#v' + version;
   const loose = new RegExp(repo + '(?!#v\\d+\\.\\d+\\.\\d+\\b)');
-  const any = new RegExp(repo + '(#v[\\d.]+)?', 'g');
   // Dialog: všechny příkazy (i s vlastní adresou) nesou pin s verzí z package.json.
   for (const origin of [null, 'https://zpevnik.example.cz']) {
     const c = A.commands(origin);
@@ -140,9 +156,8 @@ test('instalace je připnutá na vydanou verzi: žádný instalační odkaz z Gi
       else if (e.isFile() && /\.(js|mjs|md|html|json)$/.test(e.name)) {
         const lines = fs.readFileSync(p, 'utf8').split('\n');
         lines.forEach((l, i) => {
-          // Bez zpětných lomítek, aby se našly i odkazy v regulárních výrazech (github:samius\/…).
-          for (const m of l.replace(/\\/g, '').matchAll(any)) {
-            if (m[1] === '#v' + version) pinned++;
+          for (const v of pinsIn(l)) {
+            if (v === '#v' + version) pinned++;
             else bad.push(path.relative(root, p) + ':' + (i + 1));
           }
         });
