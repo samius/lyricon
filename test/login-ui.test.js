@@ -317,7 +317,7 @@ test('B1: Odhlásit během obnovy tokenu – obnova doběhne po odhlášení a n
   x.fake.tokens.delete(rec.at);
   let release;
   x.service.gate = new Promise((r) => (release = r));
-  x.storage.setItem(LC.store.SONG_PREFIX + 'bbbbbbbbbb', LC.codec.withFragment(HREF, LC.codec.encodeSync(song('bbbbbbbbbb', 'Ranní tramvaj'))));
+  x.storage.setItem(LC.store.SONG_PREFIX + 'bbbbbbbbbb', LC.codec.withFragment(HREF, LC.codec.encodeSync(song('bbbbbbbbbb', 'Ranní vlak'))));
   const sync = x.cloud.syncNow();
   const until = Date.now() + 3000;
   while (!x.service.waiting && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
