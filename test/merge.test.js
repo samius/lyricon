@@ -512,6 +512,7 @@ function edit(song, rand, n, who, words = WORDS) {
       () => ({ type: 'setTitle', t: word() }),
       // Přízvuky (docs/url-format.md kap. 2b): režim, jazyk, ruční počet slabik.
       () => ({ type: 'setStressMode', on: rand() < 0.7 }),
+      () => ({ type: 'setSyllableMode', on: rand() < 0.7 }),
       () => ({ type: 'setLanguage', lg: pick(['cs', 'en', 'sk']) }),
       () => ({ type: 'setSyllables', variant: vid, n: rand() < 0.1 ? null : Math.floor(rand() * 12) }),
     ];
@@ -736,6 +737,50 @@ test('přízvuky ve sloučení odkazu: spor režimu a jazyka (výchozí Moje), p
   assert.deepEqual(Mg.plan(stale, theirs).items.map((i) => i.id), ['sy:' + v0, 'sy:' + v1]);
   const theirsStale = { ...theirs, a: { ...theirs.a, [v0]: { ...theirs.a[v0], sy: [5, 'zzz'] } } };
   assert.ok(!Mg.plan(mine, theirsStale).items.some((i) => i.kind === 'syllables'));
+});
+
+test('počet slabik u řádků (sy písně) ve sloučení odkazu: spor (výchozí Moje), Z odkazu převezme zapnuto i vypnuto', () => {
+  const { song } = base();
+  const on = run(song, { type: 'setSyllableMode', on: true }).song;
+  assert.equal(on.sy, 1);
+  let p = Mg.plan(song, on);
+  assert.deepEqual(p.conflicts.map((c) => [c.id, c.kind, c.legend, c.mine, c.theirs]), [['sy', 'syllables', 'Počet slabik u řádků', 'vypnutý', 'zapnutý']]);
+  assert.deepEqual(p.items, []);
+  assert.equal(Mg.apply(song, on, {}, { now: NOW }).song.sy, undefined, 'výchozí Moje');
+  const take = Mg.apply(song, on, { take: ['sy'] }, { now: NOW }).song;
+  assert.equal(take.sy, 1);
+  valid(take);
+  assert.ok(Mg.plan(take, on).empty, 'podruhé nic');
+  p = Mg.plan(on, song);
+  assert.deepEqual(p.conflicts.map((c) => [c.id, c.mine, c.theirs]), [['sy', 'zapnutý', 'vypnutý']]);
+  assert.equal(Mg.apply(on, song, { take: ['sy'] }, { now: NOW }).song.sy, undefined);
+  assert.equal(Mg.apply(on, song, {}, { now: NOW }).song.sy, 1);
+  // Stejné nastavení na obou stranách = žádný spor.
+  assert.ok(Mg.plan(on, on).empty);
+});
+
+test('počet slabik u řádků (sy písně) v synchronizaci (forSync): změna na jedné straně se přijme, grows ho neposuzuje', () => {
+  const { song } = base();
+  const line = { type: 'insertLine', part: song.p[0].i, index: 1, text: 'jejich řádek' };
+  const theirs = run(song, line).song;
+  const on = run(song, { type: 'setSyllableMode', on: true }).song;
+  // zapnuto jen u mě + řádek u nich = sloučeno se zapnutým; i obráceně
+  let out = Mg.forSync(song, on, theirs, { now: NOW });
+  assert.equal(out.reason, '');
+  assert.equal(out.song.sy, 1);
+  assert.ok(M.lineOrder(out.song).some((l) => out.song.a[out.song.r[l].m].x === 'jejich řádek'));
+  valid(out.song);
+  out = Mg.forSync(song, theirs, on, { now: NOW });
+  assert.equal(out.reason, '');
+  assert.equal(out.song.sy, 1);
+  // vypnutí na jedné straně (base zapnutá) se přijme
+  out = Mg.forSync(on, run(on, line).song, run(on, { type: 'setSyllableMode', on: false }).song, { now: NOW });
+  assert.equal(out.reason, '');
+  assert.equal(out.song.sy, undefined);
+  // obě strany stejně = taky
+  assert.equal(Mg.forSync(song, on, run(on, line).song).song.sy, 1);
+  assert.ok(Mg.grows(song, on));
+  assert.ok(Mg.grows(on, song));
 });
 
 test('přízvuky v synchronizaci (forSync): režim na jedné straně se přijme, dva jazyky = spor, nový počet = přídavek', () => {
