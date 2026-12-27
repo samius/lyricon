@@ -4,11 +4,13 @@
 // Ruční nástroj (headless Chromium z playwright-core), není součástí npm test:
 //   npm run landing:shots [-- <výstupní složka>]     výchozí složka landing/img
 // Výstupy (světlý i tmavý režim, -light / -dark):
-//   psani-*.webp          1400×914  Psaní na tabletu na šířku (980×640, 2×), vybraný řádek s variantami
-//   psani-telefon-*.webp  600×846   Psaní na telefonu (390×780, 2×), horní část
+//   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s variantami,
+//                                   dole celý první řádek „V kombinacích“
+//   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), horní část končící celým řádkem
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
-//   uloziste-*.webp       760×780   dialog Úložiště a záloha (sbalené „Co Lyricon na GitHubu smí?“)
+//   uloziste-*.webp       760×722   dialog Úložiště a záloha (sbalené „Co Lyricon na GitHubu smí?“) po tlačítka
+//                                   zálohy, dole stejný okraj jako nahoře
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -83,7 +85,7 @@ async function waitFor(p, expr, ms = 5000) {
       const sfx = '-' + scheme + '.webp';
       if (mobile) {
         await blur();
-        await save(await p.screenshot({ clip: { x: 0, y: 0, width: 390, height: 550 } }), 600, 846, 'psani-telefon' + sfx);
+        await save(await p.screenshot({ clip: { x: 0, y: 0, width: 390, height: 520 } }), 600, 800, 'psani-telefon' + sfx);
         await p.locator('#editor .line.multi .count').first().tap();
         await waitFor(p, `!!document.querySelector('#panel .variant')`);
         await p.waitForTimeout(700);
@@ -93,7 +95,13 @@ async function waitFor(p, expr, ms = 5000) {
         await p.locator('#editor .line.multi textarea.text').first().click();
         await waitFor(p, `document.querySelectorAll('#panel .variant').length >= 2`);
         await p.waitForTimeout(400);
-        await save(await p.screenshot(), 1400, 914, 'psani' + sfx);
+        // Vyšší okno jen pro tenhle snímek: dole je celý první řádek „V kombinacích“, další ještě ne.
+        // Dialogy níž se fotí v původní výšce okna.
+        await p.setViewportSize({ width: 980, height: 665 });
+        await p.waitForTimeout(300);
+        await save(await p.screenshot(), 1400, 950, 'psani' + sfx);
+        await p.setViewportSize({ width: w, height: h });
+        await p.waitForTimeout(300);
         await p.click('#share');
         await waitFor(p, `!!document.querySelector('dialog[open]')`);
         await p.waitForTimeout(500);
@@ -105,7 +113,7 @@ async function waitFor(p, expr, ms = 5000) {
         await waitFor(p, `!!document.querySelector('dialog[open] summary')`);
         await p.waitForTimeout(400);
         await blur();
-        await save(await p.locator('dialog[open]').screenshot(), 760, 780, 'uloziste' + sfx);
+        await save(await p.locator('dialog[open]').screenshot(), 760, 722, 'uloziste' + sfx);
       }
       await ctx.close();
     }
