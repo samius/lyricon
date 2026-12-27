@@ -121,7 +121,8 @@ test('kopie ze staré písně (10 znaků) dostane nové UUID a v o staré ID', (
   const { song, lines } = fromText('a');
   const mine = { ...song, id: OLD_ID };
   const theirs = run(mine, { type: 'addVariant', line: lines[0], x: 'návrh' }).song;
-  const res = LC.importer.resolve([mine], theirs, { now: NOW });
+  assert.equal(LC.importer.resolve([mine], theirs, { now: NOW }).kind, 'merge');
+  const res = LC.importer.copyFor([mine], theirs, { now: NOW });
   assert.equal(res.kind, 'copy');
   assert.match(res.song.id, UUID_RE);
   assert.equal(res.song.o, OLD_ID);
