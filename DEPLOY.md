@@ -344,13 +344,22 @@ Rate Limiting binding `AUTH_RATE_LIMIT` (bez něj nic neomezuje; nastavení je n
 
 App ID ani private key nepotřebujeme (private key negenerovat).
 
-**Přejmenování GitHub App** (poučení z PR #4): GitHub z nového názvu odvodí i nový slug (z „Lyricon
-(lyricon.cz)“ vznikl `lyricon-lyricon-cz`, starý `lyriconcz` přestal platit) a starý odkaz
-`github.com/apps/<starý-slug>/installations/new` vrací 404 – instalace i obnova přístupu z aplikace se
-rozbijí. Client ID, App ID, callback ani secret se nemění. Po přejmenování: v `config.js` přepiš `appSlug`
-(slug je vidět v adrese `github.com/settings/apps/<slug>`) a `appName` (přesný název, texty „jak přístup
-zrušit“), uprav tabulku výše a ruční kontrolu B7, spusť `npm run sw`, commitni a nasaď. Hned po nasazení
-na `app.lyricon.cz` vyzkoušej odkaz *Upravit přístup na GitHubu* (nesmí vrátit 404).
+**Přejmenování GitHub App** (poučení z PR #4): GitHub z nového názvu odvodí i nový slug (malá písmena,
+číslice, pomlčky; z „Lyricon (lyricon.cz)“ vznikl `lyricon-lyricon-cz`, starý `lyriconcz` přestal platit)
+a starý odkaz `github.com/apps/<starý-slug>/installations/new` vrací 404 – instalace i obnova přístupu
+z aplikace se rozbijí. **Client ID** (ani App ID, callback a secret) **se nemění.** Po přejmenování:
+
+1. v `config.js` přepiš `appSlug` (slug je vidět v adrese `github.com/settings/apps/<slug>`) a `appName`
+   (přesný název, texty „jak přístup zrušit“); jinde v repu natvrdo nejsou;
+2. uprav tabulku výše a ruční kontrolu B7 (`npm test` hlídá, že slug odpovídá názvu a že tabulka i B7
+   souhlasí s `config.js` – `test/app-slug.test.js`);
+3. `npm run check:app` – zkusí `github.com/apps/<appSlug>` na skutečném GitHubu (200 a název = `appName`),
+   jinak skončí chybou „slug GitHub App neexistuje – App byla přejmenována? oprav appSlug v config.js“.
+   Potřebuje síť, proto není v `npm test` ani v CI;
+4. `npm run sw`, commitni a nasaď. Hned po nasazení na `app.lyricon.cz` vyzkoušej odkaz *Upravit přístup
+   na GitHubu* (nesmí vrátit 404).
+
+`npm run check:app` spusť i před každým ručním nasazením a po jakékoli změně App na GitHubu.
 
 ### 6.3 Cloudflare: secret a nasazení
 
