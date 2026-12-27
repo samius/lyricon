@@ -150,7 +150,7 @@
   async function decode(input, migrateOpts) {
     const frag = extractFragment(input);
     const m = PREFIX_RE.exec(frag);
-    if (!m) throw new U.LcError('not-lyricon', 'toto není odkaz lyricon');
+    if (!m) throw new U.LcError('not-lyricon', 'toto není odkaz Lyricon');
     const version = Number(m[1]);
     const current = (migrateOpts && migrateOpts.current) || U.FORMAT_VERSION;
     if (version < 1) throw new U.LcError('not-lyricon', 'neplatná verze');
@@ -210,7 +210,7 @@
     } catch {
       throw new U.LcError('bad-file', 'soubor není JSON');
     }
-    if (!U.isObj(obj) || obj.format !== 'lyricon' || !Number.isInteger(obj.v) || obj.v < 1) throw new U.LcError('bad-file', 'tohle není soubor s písní lyricon');
+    if (!U.isObj(obj) || obj.format !== 'lyricon' || !Number.isInteger(obj.v) || obj.v < 1) throw new U.LcError('bad-file', 'tohle není soubor s písní Lyricon');
     const current = (migrateOpts && migrateOpts.current) || U.FORMAT_VERSION;
     if (obj.v > current) throw new U.LcError('newer-version', 'soubor je z novější verze aplikace');
     if (!U.isObj(obj.song)) throw new U.LcError('bad-file', 'v souboru chybí píseň');

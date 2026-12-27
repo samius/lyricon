@@ -37,7 +37,7 @@
   const LOGIN_SLOW_MS = 10000;
   /** Předvybrané repo (UX 3.3) a název repa z Vytvořit repo (UX 3.4). */
   const NEW_REPO = 'lyricon-texty';
-  const NEW_REPO_URL = 'https://github.com/new?name=' + NEW_REPO + '&visibility=private&description=' + encodeURIComponent('Texty písní z lyricon');
+  const NEW_REPO_URL = 'https://github.com/new?name=' + NEW_REPO + '&visibility=private&description=' + encodeURIComponent('Texty písní z Lyricon');
   /** Odinstalace aplikace na GitHubu (UX 7.1; adresa funguje, dokumentace uvádí cestu v nastavení). */
   const INSTALLATIONS_URL = 'https://github.com/settings/installations';
   /** Nad tolik repy pole Hledat repo (UX 3.3). */
@@ -46,11 +46,11 @@
   const DIR_PROBE_MAX = 10;
 
   /** Texty o důvěře (UX 1.1, stejné věty všude). */
-  const T1 = 'lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.';
-  const T2 = 'Písně jdou z tohoto prohlížeče přímo do tvého repa na GitHubu. lyricon je u sebe neukládá a nevidí je.';
-  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.';
+  const T1 = 'Lyricon smí číst a zapisovat jen do repa, které vybereš. K ostatním repům, profilu ani e-mailu přístup nemá.';
+  const T2 = 'Písně jdou z tohoto prohlížeče přímo do tvého repa na GitHubu. Lyricon je u sebe neukládá a nevidí je.';
+  const T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.';
   const T4 = 'Přihlášení se pamatuje jen v tomto prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.';
-  const SHORT_T1 = 'lyricon smí číst a zapisovat jen do repa, které vybereš.';
+  const SHORT_T1 = 'Lyricon smí číst a zapisovat jen do repa, které vybereš.';
   const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se nic neukládá.';
 
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
@@ -106,7 +106,7 @@
         return { field: 'form', text: 'GitHub teď dostává od tebe moc požadavků. Zkus to za ' + count(min, ['minutu', 'minuty', 'minut']) + '.' };
       }
       case 'gh-offline': return { field: 'form', text: 'Jsi offline. Připojit GitHub půjde po připojení k internetu.' };
-      case 'gh-too-many': return { field: 'form', text: 'Ve složce je přes 1 000 souborů. Tolik písní lyricon zatím neumí – zvol jinou složku.' };
+      case 'gh-too-many': return { field: 'form', text: 'Ve složce je přes 1 000 souborů. Tolik písní Lyricon zatím neumí – zvol jinou složku.' };
       default: return { field: 'form', text: 'GitHub teď neodpovídá. Zkus to za chvíli.' };
     }
   }
@@ -133,10 +133,10 @@
     if (app) {
       switch (code) {
         case 'gh-auth': return { title: 'Přihlášení k GitHubu vypršelo.', text: local, actions: ['login'], warn: true };
-        case 'gh-not-found': return { title: 'lyricon už nemá přístup k repu ' + name + '.', text: 'Mohlo být odebrané, přejmenované nebo smazané.', actions: ['access', 'change'], warn: true };
+        case 'gh-not-found': return { title: 'Lyricon už nemá přístup k repu ' + name + '.', text: 'Mohlo být odebrané, přejmenované nebo smazané.', actions: ['access', 'change'], warn: true };
         case 'gh-forbidden':
         case 'gh-readonly': return { title: 'Do repa ' + name + ' nejde zapisovat.', text: 'Zkontroluj na GitHubu, jestli není archivované.', actions: ['web'], warn: true };
-        case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní lyricon zatím neumí. Zvol jiné repo.', actions: ['change'], warn: true };
+        case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní Lyricon zatím neumí. Zvol jiné repo.', actions: ['change'], warn: true };
         default:
       }
     }
@@ -149,7 +149,7 @@
       // Aplikace to zkusí sama (UX v1.0 6.2, kontrola kroku 4 D8).
       case 'gh-rate': return { title: 'GitHub dočasně omezil požadavky.', text: x.retryAt ? 'Zkusím to znovu v ' + clock(x.retryAt) + '.' : 'Zkusím to znovu za pár minut.', actions: [], warn: true };
       case 'gh-offline': return { title: 'Jsi offline.', text: 'Změny počkají v zařízení, synchronizovat půjde po připojení k internetu.', actions: [], warn: false };
-      case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní lyricon zatím neumí. Zvol jinou složku.', actions: ['edit'], warn: true };
+      case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní Lyricon zatím neumí. Zvol jinou složku.', actions: ['edit'], warn: true };
       case 'gh-mass-delete': {
         const n = x.massDelete || 0;
         return {
@@ -1257,7 +1257,7 @@
       /** Rozbalovací Co lyricon na GitHubu smí? (T1–T4, jak přístup zrušit; UX 2.2). */
       function trust() {
         return h('details', { className: 'gh-trust' }, [
-          h('summary', { text: 'Co lyricon na GitHubu smí?' }),
+          h('summary', { text: 'Co Lyricon na GitHubu smí?' }),
           h('p', { text: T1 }), h('p', { text: T2 }), h('p', { text: T3 }), h('p', { text: T4 }),
           h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
         ]);
@@ -1293,7 +1293,7 @@
               ext(NEW_REPO_URL, 'Otevřít GitHub', 'gh-open-new'),
             ]),
             h('li', {}, [
-              h('h4', { text: 'Vrať se sem a povol lyricon přístup k novému repu' }),
+              h('h4', { text: 'Vrať se sem a povol Lyricon přístup k novému repu' }),
               h('p', { text: 'Na GitHubu vyber Only select repositories → ' + NEW_REPO + '.' }),
               loginButton(),
             ]),
@@ -1315,7 +1315,7 @@
         if (ph === 'norepo') {
           return [
             flow.err ? h('p', { className: 'gh-error', role: 'alert', text: flow.err }) : null,
-            h('p', {}, [h('strong', { text: 'lyricon zatím nemá přístup k žádnému repu.' })]),
+            h('p', {}, [h('strong', { text: 'Lyricon zatím nemá přístup k žádnému repu.' })]),
             h('div', { className: 'gh-row' }, [h('button', { type: 'button', className: 'primary gh-install', text: 'Vybrat repo na GitHubu', onclick: () => {
               if (deps.assign && login) deps.assign(LC.auth.installUrl(login));
             } })]),
@@ -1354,8 +1354,8 @@
           h('span', { className: 'gh-repo-vis muted', text: r.private ? ' soukromé' : ' veřejné' }),
         ])));
         return [
-          h('p', { text: (flow.user ? 'Přihlášeno jako @' + flow.user + '. ' : '') + 'lyricon má přístup ' + (n === 1 ? 'k 1 repu' : 'ke ' + count(n, ['repu', 'repům', 'repům'])) + ', písně se budou ukládat do jednoho.' }),
-          flow.all ? h('div', { className: 'gh-problem gh-all' }, [h('p', { text: 'lyricon má přístup ke všem tvým repům. Bezpečnější je povolit jen jedno.' }), access ? ext(LC.auth.installUrl(/** @type {any} */ (login)), 'Upravit přístup na GitHubu') : null]) : null,
+          h('p', { text: (flow.user ? 'Přihlášeno jako @' + flow.user + '. ' : '') + 'Lyricon má přístup ' + (n === 1 ? 'k 1 repu' : 'ke ' + count(n, ['repu', 'repům', 'repům'])) + ', písně se budou ukládat do jednoho.' }),
+          flow.all ? h('div', { className: 'gh-problem gh-all' }, [h('p', { text: 'Lyricon má přístup ke všem tvým repům. Bezpečnější je povolit jen jedno.' }), access ? ext(LC.auth.installUrl(/** @type {any} */ (login)), 'Upravit přístup na GitHubu') : null]) : null,
           flow.err ? h('p', { className: 'gh-error', role: 'alert', text: flow.err }) : null,
           h('fieldset', { className: 'gh-choice gh-pick' }, [
             h('legend', { className: 'sr-only', text: 'Kam ukládat písně?' }),
@@ -1371,7 +1371,7 @@
             ]) : null,
             list,
           ]),
-          h('p', { className: 'muted', text: 'Stačí, když lyricon povolíš jen jedno repo.' }),
+          h('p', { className: 'muted', text: 'Stačí, když Lyricon povolíš jen jedno repo.' }),
           access,
           h('div', { className: 'gh-actions' }, [
             h('button', { type: 'button', className: 'gh-cancel', text: 'Zrušit', onclick: () => dropLogin() }),
@@ -1394,8 +1394,8 @@
           h('p', { className: 'gh-line', text: 'Písně se ukládají do ' + where(c) + '.' }),
           ...(r ? resultLines(r.res, r.before) : []).map((t) => h('p', { className: 'gh-line', text: t })),
           err ? errorBox(err) : null,
-          h('p', { className: 'muted', text: 'lyricon smí jen do tohoto repa. ' + SHORT_T2 }),
-          h('p', { className: 'muted', text: 'Na dalším zařízení otevři lyricon a zvol ☁ Úložiště a záloha → Přihlásit přes GitHub.' }),
+          h('p', { className: 'muted', text: 'Lyricon smí jen do tohoto repa. ' + SHORT_T2 }),
+          h('p', { className: 'muted', text: 'Na dalším zařízení otevři Lyricon a zvol ☁ Úložiště a záloha → Přihlásit přes GitHub.' }),
           h('p', { className: 'muted' }, [document.createTextNode('Není to tvůj účet? '), h('button', { type: 'button', className: 'linklike gh-not-me', text: 'Odhlásit', onclick: () => {
             resetFlow();
             flow.notice = 'other';
@@ -1427,8 +1427,8 @@
           onlyToken ? null : step('Založ soukromé repo.', [t('Otevři '), ext('https://github.com/new', 'github.com/new'), t('. Do '), b('Repository name'), t(' napiš třeba lyricon-texty. Zvol '), b('Private'), t('. Zaškrtni '), b('Add a README file'), t('. Klikni '), b('Create repository'), t('.')]),
           step('Vytvoř token jen pro toto repo.', [t('Otevři '), ext(GUIDE_TOKEN_URL, 'github.com/settings/personal-access-tokens/new'), t('.'),
             h('ul', {}, [
-              h('li', {}, [b('Token name:'), t(' třeba „lyricon – telefon“ (pro každé zařízení jeden; ztracené zařízení pak zrušíš samostatně).')]),
-              h('li', {}, [b('Expiration:'), t(' zvol '), b('Custom'), t(' a datum za rok. Až token vyprší, lyricon napíše „GitHub token přestal fungovat“. Vytvoř nový a vlož ho přes Vyměnit token.')]),
+              h('li', {}, [b('Token name:'), t(' třeba „Lyricon – telefon“ (pro každé zařízení jeden; ztracené zařízení pak zrušíš samostatně).')]),
+              h('li', {}, [b('Expiration:'), t(' zvol '), b('Custom'), t(' a datum za rok. Až token vyprší, Lyricon napíše „GitHub token přestal fungovat“. Vytvoř nový a vlož ho přes Vyměnit token.')]),
               h('li', {}, [b('Repository access:'), t(' '), b('Only select repositories'), t(' a vyber repo lyricon-texty.')]),
               h('li', {}, [b('Permissions → Repository permissions → Contents:'), t(' '), b('Read and write'), t('. Nic dalšího nepřidávej.')]),
               h('li', {}, [t('Klikni '), b('Generate token'), t(' a token zkopíruj. GitHub ho ukáže jen jednou.')]),
@@ -1451,7 +1451,7 @@
             h('li', { text: 'Uloží se jen v tomto prohlížeči. Nikdy ho neposíláme v odkazu ani v souboru s písní.' }),
             h('li', { text: 'Nepřipojuj GitHub na cizím ani sdíleném počítači.' }),
             h('li', { text: 'Používej token jen pro toto jedno repo (návod ukáže jak).' }),
-            deps.protocol === 'file:' ? h('li', { text: 'lyricon je otevřený ze souboru v počítači: token by mohl přečíst i jiný soubor otevřený v prohlížeči z disku. Bezpečnější je lyricon na webu.' }) : null,
+            deps.protocol === 'file:' ? h('li', { text: 'Lyricon je otevřený ze souboru v počítači: token by mohl přečíst i jiný soubor otevřený v prohlížeči z disku. Bezpečnější je Lyricon na webu.' }) : null,
           ]),
         ]);
       }
@@ -1670,7 +1670,7 @@
           h('p', { className: 'gh-ok', text: '✓ Písně se ukládají do ' + where(c) + '.' }),
           ...(r ? resultLines(r.res, r.before) : []).map((t) => h('p', { className: 'gh-line', text: t })),
           err ? errorBox(err) : null,
-          h('p', { className: 'muted', text: 'Na dalším zařízení otevři lyricon, zvol ☁ Úložiště a záloha → Připojit GitHub a připoj stejné repo (tokenem pro to zařízení).' }),
+          h('p', { className: 'muted', text: 'Na dalším zařízení otevři Lyricon, zvol ☁ Úložiště a záloha → Připojit GitHub a připoj stejné repo (tokenem pro to zařízení).' }),
           // Výsledek nahradí obsah dialogu, jediné tlačítko Hotovo dialog zavře (UX v1.0 3.2).
           h('div', { className: 'gh-actions' }, [h('button', { type: 'button', className: 'primary gh-done', text: 'Hotovo', onclick: () => {
             view = 'connected';
@@ -1800,7 +1800,7 @@
               await refreshPending();
             } }),
           ]) : null,
-          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat lyricon přístup můžeš na GitHubu: Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
+          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš na GitHubu: Settings → Applications → lyricon → Uninstall. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
             : h('p', { className: 'muted' }, [document.createTextNode('Token platí dál, dokud ho nezrušíš na GitHubu: '), ext(TOKENS_URL, 'github.com/settings/personal-access-tokens')]),
           h('div', { className: 'gh-actions' }, [h('button', { type: 'button', text: 'Zrušit', onclick: () => go('connected') }), btn]),
         ];

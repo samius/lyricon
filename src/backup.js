@@ -47,7 +47,7 @@
    * @returns {{ exported: number | null, songs: Song[], broken: number }}
    */
   function readLibrary(obj, migrateOpts) {
-    if (!U.isObj(obj) || obj.format !== FORMAT || !Number.isInteger(obj.v) || obj.v < 1) throw new U.LcError('bad-backup', 'tohle není platná záloha knihovny lyricon');
+    if (!U.isObj(obj) || obj.format !== FORMAT || !Number.isInteger(obj.v) || obj.v < 1) throw new U.LcError('bad-backup', 'tohle není platná záloha knihovny Lyricon');
     const current = (migrateOpts && migrateOpts.current) || U.FORMAT_VERSION;
     if (obj.v > current) throw new U.LcError('newer-version', 'záloha je z novější verze aplikace');
     if (!Array.isArray(obj.songs)) throw new U.LcError('bad-backup', 'v záloze chybí seznam písní');
@@ -91,7 +91,7 @@
       if (text.length > U.LIMITS.fileBytes) throw new U.LcError('too-large', 'soubor je příliš velký');
       return { kind: 'song', decoded: LC.codec.decodeFile(text, migrateOpts) };
     }
-    throw new U.LcError('not-ours', 'tohle není záloha ani soubor s písní lyricon');
+    throw new U.LcError('not-ours', 'tohle není záloha ani soubor s písní Lyricon');
   }
 
   /** Název kopie při obnovení. @param {string} t @param {number} ms */

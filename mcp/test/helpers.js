@@ -139,7 +139,7 @@ export async function fakeApp(port, o = {}) {
   return app;
 }
 
-/** Kód z textu mostu („Kód pro lyricon: 123 456“). @param {string} text */
+/** Kód z textu mostu („Kód pro Lyricon: 123 456“). @param {string} text */
 export function codeFrom(text) {
   const m = /(\d{3}) (\d{3})/.exec(text);
   if (!m) throw new Error('v textu není kód: ' + text);
@@ -208,7 +208,7 @@ export function spawnBridge(args, env = {}) {
     /** Počká, až most vypíše, že poslouchá. */
     async ready(ms = 5000) {
       const t0 = Date.now();
-      while (!/čekám na lyricon|žádný volný port/.test(err)) {
+      while (!/čekám na Lyricon|žádný volný port/.test(err)) {
         if (Date.now() - t0 > ms) throw new Error('most nenaběhl: ' + err);
         await new Promise((r) => setTimeout(r, 20));
       }

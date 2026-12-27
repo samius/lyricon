@@ -246,7 +246,7 @@
       try {
         r = await env.handle(m.name, m.input, { signal: ac.signal });
       } catch {
-        r = { ok: false, error: { code: 'app_error', message: 'V aplikaci lyricon nastala chyba. Zkus to znovu; když to trvá, ať uživatel obnoví stránku.' } };
+        r = { ok: false, error: { code: 'app_error', message: 'V aplikaci Lyricon nastala chyba. Zkus to znovu; když to trvá, ať uživatel obnoví stránku.' } };
       } finally {
         c.calls.delete(m.id);
         emit({ type: 'call-end', id: m.id, name: m.name, write });

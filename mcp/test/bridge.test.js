@@ -125,8 +125,8 @@ test('nespárováno: nástroj vrátí not_paired s kódem, status pokyny, lyrico
   t.after(() => bridge.close());
   const r = await bridge.callTool('lyricon_list_songs', {});
   assert.equal(r.isError, true);
-  assert.match(r.text, /^lyricon není připojený\./);
-  assert.match(r.text, /\*\*Kód pro lyricon: \d{3} \d{3}\*\* \(platí 5 minut\)\. Otevři lyricon v prohlížeči, dole v knihovně klikni na \*\*✦ Připojit AI\*\* a kód tam napiš\./);
+  assert.match(r.text, /^Lyricon není připojený\./);
+  assert.match(r.text, /\*\*Kód pro Lyricon: \d{3} \d{3}\*\* \(platí 5 minut\)\. Otevři Lyricon v prohlížeči, dole v knihovně klikni na \*\*✦ Připojit AI\*\* a kód tam napiš\./);
   assert.match(r.text, /\(kód chyby: not_paired\)$/);
   const code = codeFrom(r.text);
 
@@ -208,12 +208,12 @@ test('pevný kód jen přes volbu fixedCode (e2e)', async (t) => {
   assert.equal(codeFrom((await bridge.callTool('lyricon_pair', {})).text), '424242');
 });
 
-test('lyricon_pair ve spárovaném stavu: „Připojeno k lyriconu (karta s knihovnou N písní)“ + kód pro jinou kartu', async (t) => {
+test('lyricon_pair ve spárovaném stavu: „Připojeno k Lyriconu (karta s knihovnou N písní)“ + kód pro jinou kartu', async (t) => {
   const env = await paired();
   t.after(() => env.bridge.close());
   env.app.onCall = (msg) => (msg.name === 'lyricon_status' ? { ok: true, data: { songs: 14 } } : undefined);
   const r = await env.bridge.callTool('lyricon_pair', {});
-  assert.match(r.text, /^Připojeno k lyriconu \(karta s knihovnou 14 písní\)\. Můžu pokračovat\. Kdyby uživatel chtěl AI připojit v jiné kartě lyriconu, kód je \d{3} \d{3}\.$/);
+  assert.match(r.text, /^Připojeno k Lyriconu \(karta s knihovnou 14 písní\)\. Můžu pokračovat\. Kdyby uživatel chtěl AI připojit v jiné kartě Lyriconu, kód je \d{3} \d{3}\.$/);
   env.app.onCall = () => ({ ok: true, data: { songs: 1 } });
   assert.match((await env.bridge.callTool('lyricon_pair', {})).text, /knihovnou 1 písně\)/);
 });
@@ -227,7 +227,7 @@ test('resume: obnovená karta se připojí klíčem bez kódu; špatný klíč 3
   await sleep(20);
   assert.deepEqual(env.bridge.state().connected, false);
   const r = await env.bridge.callTool('lyricon_get_song', { id: 'abc123' });
-  assert.match(r.text, /^lyricon není otevřený/);
+  assert.match(r.text, /^Lyricon není otevřený/);
   assert.match(r.text, /kód chyby: app_closed/);
 
   const reloaded = await fakeApp(env.port);
@@ -272,7 +272,7 @@ test('odpojení z aplikace (unpair): klíč zapomenut, nástroje vrací not_pair
   env.app.send({ type: 'unpair' });
   assert.equal(await env.app.waitClose(), CLOSE.normal);
   const r = await env.bridge.callTool('lyricon_list_songs', {});
-  assert.match(r.text, /^lyricon není připojený/);
+  assert.match(r.text, /^Lyricon není připojený/);
   const back = await fakeApp(env.port);
   back.send({ type: 'resume', key: env.key });
   assert.equal((await back.next()).type, 'resume_failed');
@@ -287,7 +287,7 @@ test('zavření karty během volání → app_closed „nevím, jestli se změna
   };
   const r = await env.bridge.callTool('lyricon_edit_song', { id: 'abc123', baseHash: 'h', ops: [] });
   assert.equal(r.isError, true);
-  assert.match(r.text, /^Spojení s lyriconem spadlo během volání\. Nevím, jestli se změna provedla/);
+  assert.match(r.text, /^Spojení s Lyriconem spadlo během volání\. Nevím, jestli se změna provedla/);
   assert.match(r.text, /kód chyby: app_closed/);
 });
 
@@ -304,17 +304,17 @@ test('timeout: aplikace neodpoví → timeout (zápis: načti znovu), karta dost
   const t0 = Date.now();
   const w = await env.bridge.callTool('lyricon_edit_song', { id: 'abc123', baseHash: 'h', ops: [] });
   assert.ok(Date.now() - t0 < 240);
-  assert.match(w.text, /^lyricon neodpověděl do 15 s\. Nevím, jestli se změna provedla/);
+  assert.match(w.text, /^Lyricon neodpověděl do 15 s\. Nevím, jestli se změna provedla/);
   assert.match(w.text, /kód chyby: timeout/);
   assert.deepEqual(await env.app.next('cancel'), { type: 'cancel', id: late.id });
   env.app.send({ type: 'result', id: late.id, ok: true, data: { pozde: true } });
   const rd = await env.bridge.callTool('lyricon_get_song', { id: 'abc123' });
-  assert.match(rd.text, /^lyricon neodpověděl do 15 s\. Zkus to znovu/);
+  assert.match(rd.text, /^Lyricon neodpověděl do 15 s\. Zkus to znovu/);
   // Smazání čeká na potvrzení déle.
   const t1 = Date.now();
   const d = await env.bridge.callTool('lyricon_delete_song', { id: 'abc123', baseHash: 'h' });
   assert.ok(Date.now() - t1 >= 240, 'smazání má delší timeout');
-  assert.match(d.text, /^Uživatel smazání v lyriconu nepotvrdil, píseň zůstala\./);
+  assert.match(d.text, /^Uživatel smazání v Lyriconu nepotvrdil, píseň zůstala\./);
   assert.equal(env.bridge.state().pending, 0);
 });
 
@@ -371,7 +371,7 @@ test('toolsHash: shoda bez varování; jiná verze nástrojů → toolsMatch fal
   assert.equal(res.toolsMatch, false);
   old.onCall = () => ({ ok: true, data: { songs: 3 } });
   const st2 = JSON.parse((await env.bridge.callTool('lyricon_status', {})).text);
-  assert.match(st2.warning, /Verze lyricon-mcp a otevřené aplikace lyricon se liší/);
+  assert.match(st2.warning, /Verze lyricon-mcp a otevřené aplikace Lyricon se liší/);
   assert.notEqual(TOOLS_HASH, 'jina');
 });
 

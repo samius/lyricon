@@ -348,7 +348,7 @@ test('hlášky v provozu u přihlášení přes aplikaci (UX 7.2, 7.3)', () => {
   const c = { owner: 'tomas-pise', repo: 'lyricon-texty', branch: '', dir: 'lyricon', via: 'app' };
   assert.deepEqual(UI.runError('gh-login-expired', c), { title: 'Přihlášení k GitHubu vypršelo.', text: 'Písně se ukládají jen do zařízení.', actions: ['login'], warn: true });
   assert.deepEqual(UI.runError('gh-auth', c).actions, ['login']);
-  assert.deepEqual(UI.runError('gh-not-found', c), { title: 'lyricon už nemá přístup k repu „tomas-pise/lyricon-texty“.', text: 'Mohlo být odebrané, přejmenované nebo smazané.', actions: ['access', 'change'], warn: true });
+  assert.deepEqual(UI.runError('gh-not-found', c), { title: 'Lyricon už nemá přístup k repu „tomas-pise/lyricon-texty“.', text: 'Mohlo být odebrané, přejmenované nebo smazané.', actions: ['access', 'change'], warn: true });
   assert.deepEqual(UI.runError('gh-forbidden', c), { title: 'Do repa „tomas-pise/lyricon-texty“ nejde zapisovat.', text: 'Zkontroluj na GitHubu, jestli není archivované.', actions: ['web'], warn: true });
   assert.deepEqual(UI.runError('gh-auth-server', c), { title: 'Přihlášení k GitHubu teď nejde obnovit.', text: 'Písně se ukládají do zařízení a odešlou se později.', actions: [], warn: true });
   assert.deepEqual(UI.runError('gh-mass-delete', c, { massDelete: 4 }).actions, ['change', 'confirm']);

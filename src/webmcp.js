@@ -34,7 +34,7 @@
         try {
           return format(await call(t.name, input));
         } catch (e) {
-          return format({ ok: false, error: { code: 'failed', message: 'Akce v lyriconu selhala: ' + (e instanceof Error ? e.message : String(e)) } });
+          return format({ ok: false, error: { code: 'failed', message: 'Akce v Lyriconu selhala: ' + (e instanceof Error ? e.message : String(e)) } });
         }
       },
     }));

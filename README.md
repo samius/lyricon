@@ -1,4 +1,4 @@
-# lyricon
+# Lyricon
 
 Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.
 Statická aplikace bez serveru a bez sestavení: stačí otevřít `index.html`. Přes localhost nebo HTTPS
@@ -53,7 +53,7 @@ založí novou píseň, kterou jde upravit nebo smazat.
 
 Jen přes HTTPS nebo localhost (ne z `file://`):
 
-- **Chrome / Edge na počítači:** ikona instalace v adresním řádku, nebo menu ⋮ → *Nainstalovat lyricon*.
+- **Chrome / Edge na počítači:** ikona instalace v adresním řádku, nebo menu ⋮ → *Nainstalovat Lyricon*.
 - **Android (Chrome):** menu ⋮ → *Přidat na plochu* / *Nainstalovat aplikaci*.
 - **iPhone, iPad (Safari):** Sdílet → *Přidat na plochu*.
 
@@ -110,14 +110,14 @@ Písně jsou jen v úložišti prohlížeče. **☁ Úložiště a záloha** (pa
 
 ### Ukládání do GitHubu
 
-Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server lyriconu písně
+Písně jde ukládat do vlastního GitHub repa a mít je tak na více zařízeních. Server Lyriconu písně
 neukládá: prohlížeč volá přímo `api.github.com` (Contents API).
 
 **Přihlásit přes GitHub** (jen na https://app.lyricon.cz, nebo ve vlastní instalaci s přihlášením,
 [DEPLOY.md](DEPLOY.md) kap. 6): ☁ Úložiště a záloha → *Přihlásit přes GitHub* → GitHub se zeptá na
 souhlas a při první návštěvě na výběr repa (*Only select repositories* → jedno soukromé repo; *Vytvořit repo ↗*
-ho předvyplní). Zpátky v aplikaci vybereš repo (když jich lyricon vidí víc; veřejné nejdřív varuje) a hned
-proběhne první synchronizace. lyricon smí jen *Contents* vybraných rep. Přihlášení platí 8 h a samo se
+ho předvyplní). Zpátky v aplikaci vybereš repo (když jich Lyricon vidí víc; veřejné nejdřív varuje) a hned
+proběhne první synchronizace. Lyricon smí jen *Contents* vybraných rep. Přihlášení platí 8 h a samo se
 obnovuje (až 6 měsíců bez použití); když GitHub obnovu odmítne (přístup zrušený na GitHubu), aplikace
 ukáže „Přihlášení k GitHubu vypršelo.“ a *Přihlásit znovu* naváže na stejné repo. Výměnu kódu za token
 dělá malá služba na stejné adrese (`/auth/github/*`, Pages Function); tokeny jsou jen v `localStorage`
@@ -134,7 +134,7 @@ dělá malá služba na stejné adrese (`/auth/github/*`, Pages Function); token
 3. **Připojit tokenem** ověří token a repo a hned synchronizuje. U klasického tokenu (`ghp_…`, platí pro
    všechna tvá repa) a u veřejného repa se nejdřív zeptá.
    Token jen pro čtení (*Contents: Read-only*) se při připojení pozná jen tehdy, když ve složce ještě není
-   `README.md` (lyricon ho zkusí založit). Když README už je, připojení projde (GitHub u fine-grained tokenu
+   `README.md` (Lyricon ho zkusí založit). Když README už je, připojení projde (GitHub u fine-grained tokenu
    hlásí práva uživatele, ne tokenu, a jiný způsob ověření by musel něco zapsat do repa) a hláška
    „Token nemá právo zapisovat“ přijde až s první synchronizací, která něco odesílá.
 
@@ -175,7 +175,7 @@ jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložen
 **Token** je uložený jen v `localStorage` tohoto prohlížeče (`lyricon:gh-auth`). Nikdy není v odkazu,
 souboru `.lyricon`, záloze knihovny, v repu, v adrese požadavku ani v hláškách a konzoli (hlídá lint
 a smoke 19). Kdo má přístup k profilu prohlížeče, token přečte – nepřipojuj GitHub na cizím počítači.
-Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečnější je lyricon na webu.
+Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečnější je Lyricon na webu.
 
 ### Soukromí odkazu
 
