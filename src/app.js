@@ -1701,7 +1701,7 @@
                 { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
                 null,
                 { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) },
-              ], 'Píseň'),
+              ], 'Píseň ' + t),
             }, [LC.dom.icon('more')]),
           ]);
         }))]
@@ -1756,6 +1756,17 @@
       const el = [want, ...alt].map(byKey).find((x) => x && !x.disabled);
       if (el) el.focus();
     }
+  }
+
+  /** Id písně, na jejímž tlačítku v knihovně je fokus nebo otevřená nabídka (jinak null). */
+  function focusedLibSong() {
+    const els = [document.activeElement, LC.dom.menuAnchor()];
+    for (const el of els) {
+      const k = el instanceof HTMLElement && $('library').contains(el) ? el.dataset.lfocus : null;
+      const m = k && /^(open|menu):(.+)$/.exec(k);
+      if (m) return m[2];
+    }
+    return null;
   }
 
   /**
@@ -3748,7 +3759,12 @@
    */
   async function synced(res) {
     openRec = readRec(song().id);
+    // Píseň s fokusem v knihovně (nebo s otevřenou nabídkou ⋯), kterou synchronizace smazala: fokus
+    // přeskočí na sousední, čtečka se jednou dozví proč (UX kontrola fokusu D3). Otevřenou píseň hlásí lišta.
+    const fk = focusedLibSong();
+    const goneT = fk && fk !== song().id && res.deletedLocal.includes(fk) ? (library.find((x) => x.id === fk) || { t: '' }).t.trim() || 'Bez názvu' : null;
     await refreshLibrary();
+    if (goneT !== null) announce('Píseň „' + goneT + '“ smazaná synchronizací.');
     if (!dirty) return;
     const id = song().id;
     const merged = res.merged.find((m) => m.id === id);
