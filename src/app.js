@@ -27,7 +27,7 @@
     'newer-version': { title: 'Tenhle soubor je z novější verze Lyricon.', text: 'Aktualizuj aplikaci a zkus to znovu.' },
     'too-large': { title: 'Soubor je příliš velký na otevření.', text: '' },
     // Ani záloha knihovny, ani soubor s písní (UX v1.1 7.3).
-    'not-ours': { title: 'Tohle není záloha ani soubor s písní lyricon.', text: 'Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' },
+    'not-ours': { title: 'Tohle není záloha ani soubor s písní Lyricon.', text: 'Vyber soubor, který končí na .lyricon-knihovna nebo .lyricon.' },
     // Soubor se hlásí jako záloha knihovny (format), ale chybí mu platný seznam písní.
     'bad-backup': { title: 'Záloha je poškozená a nejde obnovit.', text: '' },
   });
