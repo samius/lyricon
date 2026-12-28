@@ -328,8 +328,7 @@
       const joined = U.cleanLine(s.a[prev.m].x + s.a[line.m].x);
       // Akordy připojeného řádku zůstanou nad svým textem (UX akordů 3.4).
       const off = Array.from(s.a[prev.m].x).length;
-      const k = (LC.chords.effective(s, prev.m, part.r[idx - 1]) || [])
-        .concat((LC.chords.effective(s, line.m, op.line) || []).map(([p, c]) => /** @type {[number, string]} */ ([p + off, c])));
+      const k = joinChords(LC.chords.effective(s, prev.m, part.r[idx - 1]) || [], LC.chords.effective(s, line.m, op.line) || [], off);
       if (k.length > U.LIMITS.chords || (k.length && k[k.length - 1][0] > U.LIMITS.lineText)) {
         throw new U.LcError('limit', 'spojený řádek by měl příliš mnoho akordů');
       }
@@ -690,6 +689,26 @@
     const lid = M.lineOfVariant(song).get(variantId);
     if (lid === undefined) throw fail('varianta bez řádku');
     return lid;
+  }
+
+  /**
+   * Akordy spojeného řádku: akordy předchozího řádku (`head`, text délky `off` kódových bodů) a za nimi
+   * akordy připojeného řádku (`tail`) posunuté o `off`. „Čekající“ akordy předchozího řádku (pozice ≥ off,
+   * zobrazují se na jeho konci) se přichytí na jeho poslední znaky (off − n … off − 1), pokud tam je místo
+   * za posledním akordem před koncem; jinak jdou za něj. Nakonec se pozice srovnají, aby ostře rostly
+   * (akord, který by se srazil s předchozím, se posune o znak doprava) – jinak by validace zahodila
+   * všechny akordy řádku. Limity kontroluje volající.
+   * @param {Chords} head @param {Chords} tail @param {number} off @returns {Chords}
+   */
+  function joinChords(head, tail, off) {
+    const keep = head.filter((c) => c[0] < off);
+    const wait = head.filter((c) => c[0] >= off);
+    const start = Math.max(keep.length ? keep[keep.length - 1][0] + 1 : 0, off - wait.length);
+    let last = -1;
+    return keep
+      .concat(wait.map(([, c], i) => /** @type {[number, string]} */ ([start + i, c])))
+      .concat(tail.map(([p, c]) => /** @type {[number, string]} */ ([p + off, c])))
+      .map(([p, c]) => /** @type {[number, string]} */ ([(last = Math.max(p, last + 1)), c]));
   }
 
   /**

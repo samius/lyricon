@@ -332,6 +332,70 @@ test('splitLine / joinLine / addVariant (kopie): akordy jdou s textem', () => {
   assert.deepEqual(dup.song.a[dup.song.r[dl].m].k, [[0, 'Am'], [5, 'G'], [11, 'C']]);
 });
 
+test('joinLine: čekající akordy předchozího řádku se nesrazí s akordy připojeného (nic se neztratí)', () => {
+  // Repro 1: „ab“ s čekajícím G (za koncem) + „cd“ s Am na začátku.
+  let { song, lines, vids } = withChords('ab\ncd');
+  song = run(song, { type: 'setChord', variant: vids[0], at: 5, chord: 'G' }).song;
+  assert.deepEqual(song.a[vids[0]].k, [[2, 'G']]);
+  song = run(song, { type: 'setChord', variant: vids[1], at: 0, chord: 'Am' }).song;
+  const j1 = run(song, { type: 'joinLine', line: lines[1] }).song;
+  assert.equal(j1.a[vids[0]].x, 'abcd');
+  assert.deepEqual(j1.a[vids[0]].k, [[1, 'G'], [2, 'Am']], 'čekající G na posledním znaku předchozího řádku, Am nad svým textem');
+  assert.ok(LC.validate.validChords(j1.a[vids[0]].k));
+  const vj = LC.validate.validateSong(JSON.parse(JSON.stringify(j1)));
+  assert.deepEqual(vj.warnings, [], 'validace nic nezahodí');
+  assert.deepEqual(vj.song.a[vids[0]].k, [[1, 'G'], [2, 'Am']]);
+  // Repro 2: prázdný řádek se třemi čekajícími akordy + řádek s Am na začátku.
+  const r2 = withChords('x\ncd', [[[0, 'C']], [[0, 'Am']]]);
+  let s2 = run(r2.song, { type: 'setText', variant: r2.vids[0], x: '' }).song;
+  s2 = run(s2, { type: 'setChord', variant: r2.vids[0], at: 0, chord: 'C' }).song;
+  s2 = run(s2, { type: 'setChords', variant: r2.vids[0], k: [[0, 'C'], [1, 'D'], [2, 'E']] }).song;
+  const j2 = run(s2, { type: 'joinLine', line: r2.lines[1] }).song;
+  assert.equal(j2.a[r2.vids[0]].x, 'cd');
+  assert.deepEqual(j2.a[r2.vids[0]].k, [[0, 'C'], [1, 'D'], [2, 'E'], [3, 'Am']], 'bez místa: pozice ostře rostou, nic se neztratí');
+  assert.ok(LC.validate.validChords(j2.a[r2.vids[0]].k));
+  // Čekající akord za posledním akordem před koncem: jde hned za něj, když vzadu není místo.
+  const r3 = withChords('ab\ncd', [[[1, 'F'], [2, 'G'], [3, 'A']], [[0, 'Am']]]);
+  const j3 = run(r3.song, { type: 'joinLine', line: r3.lines[1] }).song;
+  assert.deepEqual(j3.a[r3.vids[0]].k, [[1, 'F'], [2, 'G'], [3, 'A'], [4, 'Am']]);
+});
+
+test('fuzz: rozdělení a spojení řádků s čekajícími akordy → akordy platné a žádný se neztratí', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const rand = xorshift(seed * 40503);
+    const rnd = (n) => Math.floor(rand() * n);
+    const CH = ['a', 'b', ' ', 'ř', '🎸'];
+    const word = (n) => Array.from({ length: n }, () => CH[rnd(CH.length)]).join('');
+    let { song } = withChords(Array.from({ length: 4 }, () => word(rnd(6)) || 'a').join('\n'));
+    const count = (s) => Object.values(s.a).reduce((n, v) => n + (v.k ? v.k.length : 0), 0) + Object.values(s.r).reduce((n, l) => n + (l.k ? l.k.length : 0), 0);
+    for (let step = 0; step < 25; step++) {
+      const lines = LC.model.lineOrder(song);
+      const lid = lines[rnd(lines.length)];
+      const vid = song.r[lid].m;
+      const len = Array.from(song.a[vid].x).length;
+      const ops = [
+        () => ({ type: 'setChord', variant: vid, at: rnd(len + 4), chord: ['Am', 'G', 'C', 'D7'][rnd(4)] }),
+        () => ({ type: 'setText', variant: vid, x: rand() < 0.3 ? '' : word(rnd(5)) }),
+        () => ({ type: 'splitLine', line: lid, at: rnd(song.a[vid].x.length + 1) }),
+        () => ({ type: 'joinLine', line: lid }),
+        () => ({ type: 'joinLine', line: lid }),
+      ];
+      const o = ops[rnd(ops.length)]();
+      const before = count(song);
+      let next;
+      try {
+        next = run(song, o).song;
+      } catch {
+        continue;
+      }
+      const msg = 'seed ' + seed + ' krok ' + step + ' ' + JSON.stringify(o);
+      for (const v of Object.values(next.a)) if (v.k) assert.ok(LC.validate.validChords(v.k), msg + ': platné ' + JSON.stringify(v.k));
+      if (o.type === 'joinLine' || o.type === 'splitLine' || o.type === 'setText') assert.equal(count(next), before, msg + ': počet akordů');
+      song = next;
+    }
+  }
+});
+
 function xorshift(seed) {
   let x = seed >>> 0 || 1;
   return () => {
