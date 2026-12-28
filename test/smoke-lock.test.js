@@ -7,12 +7,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { acquire, tryLock, removeStale, alive } = require('../tools/smoke-lock.js');
+const { acquire, tryLock, removeStale, cleanSide, alive } = require('../tools/smoke-lock.js');
 
 const LOCK_JS = path.join(__dirname, '..', 'tools', 'smoke-lock.js');
 
+/** Dočasné složky testů: uklidí se i po selhání testu. @type {string[]} */
+const dirs = [];
+test.after(() => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
 function tmpFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-lock-'));
+  dirs.push(dir);
   return { dir, file: path.join(dir, 'smoke.lock') };
 }
 
@@ -181,4 +188,38 @@ test('souběžné převzetí zastaralého zámku z víc procesů vyhraje právě
   const winner = kids[res.indexOf('ok')].pid;
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, winner);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['go', 'smoke.lock']);
+});
+
+test('zámek jiného uživatele na sdíleném /tmp (přejmenování EPERM): nespadne, čeká se', () => {
+  const { dir, file } = tmpFile();
+  const stale = JSON.stringify({ pid: deadPid(), cwd: '/jinde' });
+  fs.writeFileSync(file, stale);
+  const orig = fs.renameSync;
+  fs.renameSync = () => {
+    const e = /** @type {NodeJS.ErrnoException} */ (new Error('operation not permitted'));
+    e.code = 'EPERM';
+    throw e;
+  };
+  try {
+    assert.equal(removeStale(file, stale), false);
+    assert.equal(tryLock(file, '{"pid":1}').ok, false);
+  } finally {
+    fs.renameSync = orig;
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), stale, 'cizí zámek zůstal');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('úklid pomocných souborů po kill -9: mrtvý proces ano, živý ne, cizí jména ne', () => {
+  const { dir, file } = tmpFile();
+  const dead = deadPid();
+  const mine = `${file}.${process.pid}.abcdef012345.tmp`;
+  const left = `${file}.${dead}.0123456789ab.tmp`;
+  const aside = `${file}.${dead}.0123456789ac.stale`;
+  const other = path.join(dir, 'jiny.soubor');
+  for (const f of [mine, left, aside, other, file]) fs.writeFileSync(f, 'x');
+  const gone = cleanSide(file);
+  assert.deepEqual(gone.sort(), [path.basename(left), path.basename(aside)].sort());
+  for (const f of [mine, other, file]) assert.ok(fs.existsSync(f), f);
+  fs.rmSync(dir, { recursive: true });
 });

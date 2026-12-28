@@ -5,7 +5,8 @@
 // Zámek po mrtvém procesu (kill -9, pád stroje) se převezme: nejdřív se atomicky přejmenuje stranou
 // (fs.renameSync uspěje jen jednomu z čekajících) a smaže se, jen když je to pořád ten zastaralý obsah,
 // který čekající přečetl; jinak (mezitím ho převzal jiný čekající) se vrátí zpět. Druhý čekající tak
-// nikdy nesmaže nový zámek jiného procesu.
+// nikdy nesmaže nový zámek jiného procesu. Zámek jiného uživatele na sdíleném /tmp (sticky bit) přejmenovat
+// nejde (EPERM) – pak se čeká. Pomocné soubory po procesu ukončeném uprostřed zápisu uklidí cleanSide.
 // Uvolní se při normálním konci, výjimce, process.exit i SIGINT/SIGTERM (handler 'exit').
 'use strict';
 const fs = require('node:fs');
@@ -126,7 +127,10 @@ function removeStale(file, stale, beforeRename) {
   try {
     fs.renameSync(file, aside);
   } catch (e) {
-    if (/** @type {NodeJS.ErrnoException} */ (e).code === 'ENOENT') return false; // převzal ho jiný
+    const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+    if (code === 'ENOENT') return false; // převzal ho jiný
+    // Sdílený /tmp se sticky bitem: zámek jiného uživatele přejmenovat nejde → nechat ho a čekat.
+    if (code === 'EPERM' || code === 'EACCES') return false;
     throw e;
   }
   const moved = readLock(aside);
@@ -139,6 +143,37 @@ function removeStale(file, stale, beforeRename) {
   }
   try { fs.unlinkSync(aside); } catch {}
   return true;
+}
+
+/**
+ * Úklid pomocných souborů vedle zámku (`<zámek>.<pid>.<náhoda>.tmp|stale`), které po sobě nechal proces
+ * ukončený uprostřed zápisu (kill -9). Soubory živých procesů zůstanou; chyby (cizí soubor) se přeskočí.
+ * @param {string} file @param {AliveDeps} [deps]
+ * @returns {string[]} smazané soubory
+ */
+function cleanSide(file, deps) {
+  const dir = path.dirname(file);
+  const base = path.basename(file) + '.';
+  /** @type {string[]} */
+  const out = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    if (!name.startsWith(base)) continue;
+    const m = /^(\d+)\.[0-9a-f]+\.(tmp|stale)$/.exec(name.slice(base.length));
+    if (!m || alive(Number(m[1]), deps)) continue;
+    try {
+      fs.unlinkSync(path.join(dir, name));
+      out.push(name);
+    } catch {
+      /* cizí nebo už smazaný – nevadí */
+    }
+  }
+  return out;
 }
 
 /**
@@ -171,6 +206,7 @@ function tryLock(file, body, deps) {
  */
 async function acquire({ file = LOCK_FILE, pollMs = 1000, log = (s) => console.log(s) } = {}) {
   const body = JSON.stringify({ pid: process.pid, cwd: process.cwd(), started: new Date().toISOString() });
+  cleanSide(file);
   let said = false;
   for (;;) {
     const r = tryLock(file, body);
@@ -203,4 +239,4 @@ async function acquire({ file = LOCK_FILE, pollMs = 1000, log = (s) => console.l
   return release;
 }
 
-module.exports = { acquire, tryLock, removeStale, alive, LOCK_FILE };
+module.exports = { acquire, tryLock, removeStale, cleanSide, alive, LOCK_FILE };
