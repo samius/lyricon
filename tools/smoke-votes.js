@@ -281,6 +281,14 @@ module.exports = async function smokeVotes(t) {
     const after8 = { m: (await songOf(p)).r[l3].m, toast: await p.textContent('#toast') };
     check('32: rozbalené ostatní varianty: přepínač aria-disabled, klik nic nepřepne a ukáže „Řádek je rozhodnutý.“',
       lock.dis === 'true' && lock.vis && after8.m === m3 && /Řádek je rozhodnutý\./.test(after8.toast), JSON.stringify({ lock, after8 }));
+    // Rozbalení platí do změny panelu: jiný řádek a zpět → zase sbalené.
+    await panel(p, l1);
+    await panel(p, l3);
+    const fold8 = await p.evaluate((lid) => ({
+      hidden: document.querySelectorAll('#panel .variant.hidden').length,
+      exp: (document.querySelector(`#panel [data-focus="others:${lid}"]`) || {}).getAttribute('aria-expanded'),
+    }), l3);
+    check('32: rozbalené ostatní varianty se po přepnutí na jiný řádek a zpět sbalí', fold8.hidden === 3 && fold8.exp === 'false', JSON.stringify(fold8));
     await p.click(`#editor [data-line="${l3}"] .text`);
     await p.keyboard.press('Alt+ArrowDown');
     const alt = { m: (await songOf(p)).r[l3].m, toast: await p.textContent('#toast') };
@@ -429,6 +437,16 @@ module.exports = async function smokeVotes(t) {
         rb.open && rb.rows.indexOf(rm.rows.find((x) => /odebrán/.test(x)) || '') === -1 && /^JN/.test(rb.rows[rm.rows.findIndex((x) => /odebrán/.test(x))]) && rb.focus === 'Odebrat hlas JN',
         JSON.stringify({ rm, hit, rb }));
       await p.keyboard.press('Escape');
+      if (mobile) {
+        // Zavření listu rozbalení zruší: po znovuotevření jsou ostatní varianty zase sbalené.
+        await p.click('#panel .sheet-close');
+        await waitFor(p, `!document.body.classList.contains('sheet-open')`);
+        await p.tap(`#editor [data-line="${ids.l3}"] .text`);
+        await p.tap(`#editor [data-line="${ids.l3}"] .more`);
+        await p.waitForSelector('body.sheet-open');
+        const fold = await p.evaluate(() => document.querySelectorAll('#panel .variant.hidden').length);
+        check(`32: ${tag}: po zavření listu a znovuotevření jsou ostatní varianty sbalené`, fold === 3, String(fold));
+      }
       // Na telefonu je list a lišta pohledů pod ním (psaní schová spodní lištu): přepnout přímo.
       await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-view="f"]')).click());
       await p.click('[data-focus="fav-sort:v"]');

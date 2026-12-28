@@ -651,6 +651,8 @@
   const DECIDED_LOCK = 'Řádek je rozhodnutý – nejdřív zruš rozhodnutí.';
   /** Řádek, u kterého jsou v panelu rozbalené ostatní varianty rozhodnutého řádku. @type {string | null} */
   let decidedOpen = null;
+  /** Co panel naposled ukázal (id písně + řádek, '' = jiný obsah): rozbalení platí do jeho změny. */
+  let panelShows = '';
   /** Písně, kde uživatel v dialogu Podepiš zvolil Bez jména: do reloadu se dialog neukáže. @type {Set<string>} */
   const signSkipped = new Set();
   /** Otevřený dialog Hlasy (překreslí se s písní, i po Vrátit). @type {{ paint: () => void } | null} */
@@ -1225,6 +1227,13 @@
     const combo = openCombo ? M.combos(s).find((c) => c.i === openCombo) : undefined;
     if (openCombo && !combo) openCombo = null;
     document.body.classList.toggle('sheet-open', sheetOpen && view() === 'e' && (helpOpen || songPanel || !!combo || (!!lid && U.has(s.r, lid))));
+    // Rozbalení ostatních variant rozhodnutého řádku platí do zavření panelu (UX hlasování 4.5):
+    // jiný řádek, jiný obsah panelu nebo jiná píseň ho zruší.
+    const shows = view() === 'e' && !helpOpen && !combo && !songPanel && lid && U.has(s.r, lid) ? s.id + ':' + lid : '';
+    if (shows !== panelShows) {
+      panelShows = shows;
+      if (!shows || decidedOpen !== lid) decidedOpen = null;
+    }
     if (view() !== 'e') {
       panel.replaceChildren();
       return;
@@ -3211,6 +3220,8 @@
     const prev = history.present;
     if (cloud && prev.id !== s.id && store.urlOf(prev.id) !== null) cloud.flushPending();
     remoteChanged.clear();
+    decidedOpen = null;
+    panelShows = '';
     loaded++;
     leaving = false;
     history = LC.history.createHistory(s);
@@ -3809,6 +3820,7 @@
     if (!sheetOpen) return false;
     sheetOpen = false;
     helpOpen = false;
+    decidedOpen = null;
     updateStressTools();
     if (openCombo || songPanel) {
       openCombo = null;
