@@ -81,7 +81,8 @@
    * pro čtení na GitHubu, aplikace ho nikdy nečte).
    * Nepovinné `prepare()` se volá na začátku každého průchodu ještě před `id()` (Google Disk: ověří,
    * že složka existuje, jinak najde nebo založí jinou – `id()` se pak změní a záznamy se zahodí, viz
-   * výše „jiné úložiště“). `recreated: true` = úložiště se založilo znovu (výsledek to nese v `recreated`).
+   * výše „jiné úložiště“). `recreated: true` = úložiště se založilo znovu (výsledek to nese v `recreated`),
+   * `unified: true` = přešlo se na starší z dvou složek knihovny (výsledek to nese v `unified`).
    * `conflict` se stejnou rev, jakou měl zápis za základ, znamená, že se obsah nezměnil (jen metadata,
    * Google Disk): zápis i smazání se jednou zopakují, kopie nevzniká.
    * @typedef {{
@@ -94,7 +95,7 @@
    *   remove(name: string, baseRev: string, message: string): Promise<void>,
    *   writeDerived?(path: string, text: string, message: string): Promise<void>,
    *   removeDerived?(path: string, message: string): Promise<void>,
-   *   prepare?(): Promise<{ recreated: boolean }>,
+   *   prepare?(): Promise<{ recreated: boolean, unified?: boolean }>,
    * }} Provider
    *
    * @typedef {{ r: string, h?: string, d?: 1, t?: string }} SyncRecord
@@ -108,7 +109,7 @@
    *   copies: { id: string, from: string }[],
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
-   *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean,
+   *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean, unified: boolean,
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -124,7 +125,8 @@
    *  nepřepíšou, průchod kvůli nim nezůstane nedokončený); joined = souběžné úpravy sloučené
    *  (LC.merge.forSync) místo kopie – místní píseň je sloučená verze (a je i v uploaded, pokud se
    *  odesílala); recreated = poskytovatel úložiště na začátku průchodu založil znovu (Google Disk: složka
-   *  chyběla nebo byla v koši), písně z tohoto zařízení se do něj nahrály.
+   *  chyběla nebo byla v koši), písně z tohoto zařízení se do něj nahrály; unified = poskytovatel na
+   *  začátku průchodu přešel na starší z dvou složek knihovny (Google Disk) a průchod do ní sloučil.
    */
 
   /** @param {string} id */
@@ -223,7 +225,7 @@
       busy: false, unchanged: false, error: null,
       downloaded: [], uploaded: [], adopted: [], copies: [],
       deletedLocal: [], deletedRemote: [], kept: [], restored: [],
-      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [], recreated: false,
+      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [], recreated: false, unified: false,
     };
   }
 
@@ -789,6 +791,7 @@
           alive();
           const prep = await provider.prepare();
           if (prep && prep.recreated) res.recreated = true;
+          if (prep && prep.unified) res.unified = true;
         }
         // Jiné úložiště (repo, větev, složka) = staré záznamy neplatí, začíná se slučováním.
         const of = provider.kind + ':' + provider.id();

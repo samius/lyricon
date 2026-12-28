@@ -469,7 +469,9 @@ nenabízí (na `file://` oficiální verze jen věta „Přihlášení přes Goo
   `appProperties {lyricon: "library"}`, v ní `<id>.lyricon` (stejný formát jako v repu GitHubu). Nové
   zařízení složku najde podle `appProperties` (i přejmenovanou nebo přesunutou; víc složek = nejstarší).
   Smazaná nebo v koši = při synchronizaci nová složka a písně ze zařízení se do ní nahrají (místně se nic
-  nemaže). Smazání písně = soubor do **koše** Disku, nikdy trvale.
+  nemaže). Dvě složky po souběžném prvním připojení dvou zařízení: při startu synchronizace a pak nejvýš
+  jednou za hodinu aplikace vypíše složky Lyriconu; píše-li do mladší, přejde na nejstarší a sloučí do ní
+  (lišta „Na Google Disku byly dvě složky Lyricon…“). Mladší složka zůstane na Disku beze změny. Smazání písně = soubor do **koše** Disku, nikdy trvale.
 - **Podmíněný zápis (CAS) přes Drive API v2.** Drive API v3 podmíněný zápis nemá, proto obsah písní
   a přesun do koše jdou přes **v2 s `If-Match`**: nejdřív `GET /drive/v2/files/<id>?fields=etag,headRevisionId,labels/trashed`
   (verze = `headRevisionId` z posledního výpisu, jinak konflikt), pak `PUT /upload/drive/v2/files/<id>?uploadType=media`
@@ -566,6 +568,8 @@ smoke 30). Proti skutečnému Googlu na `https://app.lyricon.cz`:
 - **C7** Smazání písně → toast „… smazána i z Google Disku.“; soubor je v koši Disku.
 - **C8** Složku Lyricon na Disku přesunout do koše → *Synchronizovat teď* → lišta „Složka Lyricon na Google
   Disku chybí. Vytvořila se nová…“, písně v zařízení zůstaly.
+- **C8b** Dvě složky: na Disku vytvořit druhou složku Lyricon nejde (jen aplikace jí dá `appProperties`),
+  ověřuje se testem `test/gdrive.test.js` („Disk, dvě složky…“).
 - **C9** Obnova: v `lyricon:gd-auth` přepsat `ae` na čas za 1 minutu → *Synchronizovat teď* → nový `at`,
   `rt` stejný (v Network jen `POST /auth/google/refresh`).
 - **C10** Odvolání: myaccount.google.com → *Aplikace a služby třetích stran* → Lyricon → odebrat přístup →

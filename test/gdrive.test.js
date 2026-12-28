@@ -80,6 +80,7 @@ function device(fake, opts = {}) {
   const drive = D.createDrive({
     fetch: fake.fetch, auth, fid: cfg ? cfg.fid : null,
     onFolder: (fid) => D.writeConfig(storage, { p: 'gdrive', fid, at: 0 }),
+    scan: opts.scan,
   });
   const sync = S.createSync({ storage, provider: drive, getHref: () => HREF, now: () => NOW });
   return {
@@ -713,4 +714,149 @@ test('Disk CAS: smazání po změně jen metadat (412, stejná revize) = smazán
   assert.deepEqual([r.deletedRemote, r.downloaded], [['aaaaaaaaaa'], []]);
   assert.equal(fake.files.get(fileId).trashed, true);
   assert.equal(await a.get('aaaaaaaaaa'), null);
+});
+
+// --- dvě složky Lyricon (souběžné první připojení) ------------------------------------------------
+
+/** Výpisy složek knihovny (dotaz na appProperties) v požadavcích falešného Disku. */
+const folderScans = (fake) => fake.requests.filter((x) => x.method === 'GET' && x.api === 'v3' && (new URL('https://x' + x.path).searchParams.get('q') || '').includes('appProperties has')).length;
+
+/** Výpis složek „na řadě“ jako v ghui: při startu a pak jednou za interval (čas z clock.t). */
+function scanEvery(clock, ms) {
+  let at = 0;
+  return { due: () => !at || clock.t - at >= ms, done: () => (at = clock.t || 1) };
+}
+
+/**
+ * Dvě zařízení si při souběžném prvním připojení založila každé svou složku: A starší, B mladší.
+ * Každé synchronizuje do své (B bez výpisu složek). Vrátí zařízení, složky a písně.
+ */
+async function twoFolders(fake, scanB) {
+  const a = device(fake);
+  const shared = song('cccccccccc', 'Společná');
+  const both = song('dddddddddd', 'Na obou', 'základ');
+  a.put(song('aaaaaaaaaa', 'Jen A'));
+  a.put(shared);
+  a.put(edit(both, 'z A'));
+  assert.equal((await a.sync.run()).error, null);
+  const older = D.readConfig(a.storage).fid;
+  const younger = fake.addFolder();
+  const storage = memStorage();
+  const t = fake.issue();
+  A.save(storage, { at: t.access_token, ae: Date.now() + t.expires_in * 1000, rt: t.refresh_token });
+  D.writeConfig(storage, { p: 'gdrive', fid: younger, at: 0 });
+  const b = device(fake, { storage, scan: scanB });
+  b.put(song('bbbbbbbbbb', 'Jen B'));
+  b.put(shared);
+  b.put(edit(both, 'z B'));
+  return { a, b, older, younger, shared };
+}
+
+/** Obsah složky na Disku (jméno → id, revize, koš) pro kontrolu „beze změny“. */
+const snapshot = (fake, fid) => [...fake.files.values()].filter((f) => f.id === fid || f.parents.includes(fid))
+  .map((f) => [f.id, f.name, f.head, f.trashed, f.etag, f.parents.join(',')].join('|')).sort();
+
+test('Disk, dvě složky: zařízení v mladší přejde při výpisu složek na nejstarší a sloučí do ní; mladší beze změny, nic se neztratí', async () => {
+  const fake = setup();
+  const clock = { t: 1000 };
+  const scan = scanEvery(clock, 3600000);
+  // B nejdřív synchronizuje do mladší složky bez výpisu složek (stav po souběžném prvním připojení).
+  const { a, b, older, younger } = await twoFolders(fake, { due: () => false, done: () => {} });
+  const r0 = await b.sync.run();
+  assert.equal(r0.error, null);
+  assert.equal(r0.unified, false);
+  assert.equal(fake.songs(younger).length, 3, 'B píše do mladší složky');
+  const youngerBefore = snapshot(fake, younger);
+
+  // B při startu synchronizace vypíše složky → nejstarší je jiná → přechod a sloučení.
+  const b2 = device(fake, { storage: b.storage, scan });
+  const scans = folderScans(fake);
+  const r = await b2.sync.run();
+  assert.equal(r.error, null);
+  assert.equal(r.unified, true);
+  assert.equal(r.recreated, false);
+  assert.equal(folderScans(fake), scans + 1, 'jeden výpis složek');
+  assert.equal(D.readConfig(b.storage).fid, older);
+  assert.equal(b.storage.getItem('lyricon:sync-of'), 'gdrive:' + older);
+  assert.deepEqual(r.deletedLocal, [], 'nic se místně nesmaže');
+  assert.deepEqual(r.deletedRemote, []);
+  assert.deepEqual(r.downloaded, ['aaaaaaaaaa'], 'píseň jen z A se stáhla');
+  assert.equal(r.copies.length, 1, 'píseň upravená na obou → kopie');
+  assert.equal(r.copies[0].from, 'dddddddddd');
+  assert.ok(r.uploaded.includes('bbbbbbbbbb'));
+  assert.ok(!r.uploaded.includes('cccccccccc') && r.adopted.includes('cccccccccc'), 'stejná píseň se převzala, nenahrála znovu');
+  // V nejstarší složce je všechno; žádná píseň se neztratila.
+  const names = fake.songs(older).map((f) => f.name).sort();
+  assert.deepEqual(names, ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc', 'dddddddddd', r.copies[0].id].map((x) => x + '.lyricon').sort());
+  assert.equal((await b.get('dddddddddd')).n, 'z A', 'verze z nejstarší složky pod původním id');
+  assert.equal((await b.get(r.copies[0].id)).n, 'z B', 'místní úprava jako kopie');
+  // Mladší složka zůstala přesně jak byla (nic do koše, nic nepřepsané).
+  assert.equal(fake.folders().length, 2);
+  assert.deepEqual(snapshot(fake, younger), youngerBefore);
+
+  // Další průchod do intervalu složky nevypisuje a nic nemění.
+  clock.t += 60000;
+  const scans2 = folderScans(fake);
+  const r2 = await b2.sync.run();
+  assert.deepEqual([r2.error, r2.unified, r2.uploaded, r2.downloaded], [null, false, [], []]);
+  assert.equal(folderScans(fake), scans2, 'mezi intervaly bez výpisu složek');
+  // Po intervalu znovu vypíše, ale už je v nejstarší → nic.
+  clock.t += 3600000;
+  const r3 = await b2.sync.run();
+  assert.deepEqual([r3.error, r3.unified], [null, false]);
+  assert.equal(folderScans(fake), scans2 + 1);
+
+  // A (v nejstarší) při výpisu složek nic nepřepíná a stáhne písně z B.
+  const a2 = device(fake, { storage: a.storage, scan: scanEvery(clock, 3600000) });
+  const ra = await a2.sync.run();
+  assert.deepEqual([ra.error, ra.unified], [null, false]);
+  assert.equal(D.readConfig(a.storage).fid, older);
+  assert.deepEqual(ra.downloaded.sort(), ['bbbbbbbbbb', r.copies[0].id].sort());
+  assert.deepEqual(snapshot(fake, younger), youngerBefore, 'mladší složka pořád beze změny');
+});
+
+test('Disk, dvě složky: bez výpisu složek (scan nezadaný) zůstává uložená složka, žádný dotaz na složky', async () => {
+  const fake = setup();
+  const { b, younger } = await twoFolders(fake, undefined);
+  const scans = folderScans(fake);
+  const r = await b.sync.run();
+  assert.deepEqual([r.error, r.unified], [null, false]);
+  assert.equal(D.readConfig(b.storage).fid, younger);
+  assert.equal(folderScans(fake), scans);
+});
+
+test('Disk, dvě složky v aplikaci (ghui): přechod při startu s lištou, další výpis složek až po hodině', async () => {
+  const fake = setup();
+  const { b, older, younger } = await twoFolders(fake, undefined);
+  assert.equal((await b.sync.run()).error, null);
+  const youngerBefore = snapshot(fake, younger);
+  let t = Date.now();
+  const toasts = [];
+  const googleFetch = appFetch(fake);
+  const cloud = LC.ghui.create({
+    storage: b.storage,
+    fetch: (url, init) => (String(url).startsWith(D.API) ? fake.fetch(url, init) : googleFetch(url, init)),
+    config: { google: CONFIG }, protocol: 'https:', origin: ORIGIN,
+    online: () => true, getHref: () => HREF, locks: null, now: () => t,
+    flush: async () => {}, localIds: () => new Set(), songCount: () => 0, requestPersist: () => {},
+    toast: (x) => toasts.push(x), onSynced: () => {}, onChange: () => {}, deleteAllSongs: async () => {}, openDialog: () => {},
+  });
+  assert.equal(cloud.connected(), true);
+  const scans = folderScans(fake);
+  await cloud.syncNow();
+  assert.equal(folderScans(fake), scans + 1);
+  assert.equal(D.readConfig(b.storage).fid, older);
+  assert.equal(toasts.at(-1), LC.ghui.UNIFIED_TEXT);
+  assert.equal(toasts.at(-1), 'Na Google Disku byly dvě složky Lyricon. Písně z tohoto zařízení se sloučily do starší z nich, druhá zůstala beze změny.');
+  assert.equal(fake.songs(older).length, 5);
+  assert.deepEqual(snapshot(fake, younger), youngerBefore);
+  // Do hodiny bez výpisu složek, potom jednou; žádná další lišta o sloučení.
+  t += LC.ghui.FOLDER_SCAN_MS - 1000;
+  await cloud.syncNow();
+  assert.equal(folderScans(fake), scans + 1);
+  t += 1000;
+  const n = toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length;
+  await cloud.syncNow();
+  assert.equal(folderScans(fake), scans + 2);
+  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, n);
 });
