@@ -305,6 +305,26 @@ module.exports = async function smokeVotes(t) {
       /Srdíčko bez jména je teď tvůj hlas \(TK\)\./.test(toastTook) && vt.h === 1 && vt.hb === undefined, JSON.stringify({ toastTook, vt }));
     await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setHeart', variant: id, h: false }), vb);
 
+    // Překreslení dialogu změnou odjinud: fokus zůstane na stejném tlačítku, a když zmizí, ve stejném řádku.
+    await p.evaluate((id) => {
+      const D = /** @type {any} */ (globalThis).lyriconDebug;
+      for (const by of ['JN', 'PM', 'TK']) D.act({ type: 'setVote', variant: id, by, on: true });
+    }, vb);
+    await p.click(`#panel [data-focus="votes:v:${vb}"]`);
+    await p.waitForSelector('dialog.votes-dialog[open]');
+    await p.focus('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
+    await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setVote', variant: id, by: 'JN', on: false }), vb);
+    await waitFor(p, `document.querySelectorAll('dialog.votes-dialog .votes-row').length === 2`, 2000).catch(() => {});
+    const rp1 = await dialogState(p);
+    await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setVote', variant: id, by: 'PM', on: false }), vb);
+    await waitFor(p, `document.querySelectorAll('dialog.votes-dialog .votes-row').length === 1`, 2000).catch(() => {});
+    const rp2 = await dialogState(p);
+    check('32: překreslení otevřeného dialogu Hlasy (JN odebrán jinde): fokus zůstane na Odebrat hlas PM; PM odebrán jinde → fokus na tlačítko ve stejném řádku (Odebrat můj hlas)',
+      rp1.open && rp1.rows.length === 2 && rp1.focus === 'Odebrat hlas PM' && rp2.open && rp2.rows.length === 1 && rp2.focus === 'Odebrat můj hlas', JSON.stringify({ rp1, rp2 }));
+    await p.click('dialog.votes-dialog button:has-text("Hotovo")');
+    await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
+    await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setHeart', variant: id, h: false }), vb);
+
     // 7. 20 hlasů: 21. klepnutí → lišta, beze změny.
     await p.evaluate((id) => {
       const D = /** @type {any} */ (globalThis).lyriconDebug;

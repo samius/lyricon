@@ -940,6 +940,12 @@
       const sign = me();
       const v = T.voteView(o, sign);
       const who = M.voters(o);
+      // Překreslení (i změnou odjinud) nesmí shodit fokus z dialogu: stejné tlačítko podle aria-label,
+      // jinak tlačítko ve stejném řádku, jinak první tlačítko dialogu.
+      const active = document.activeElement;
+      const keep = active instanceof HTMLElement && (top.contains(active) || list.contains(active))
+        ? { el: active, label: active.getAttribute('aria-label'), row: [...list.children].indexOf(/** @type {Element} */ (active.closest('li'))) }
+        : null;
       top.replaceChildren(...(sign && !v.mine ? [btn('Přidat můj hlas', 'Přidat můj hlas', addMine, true)] : []));
       /** @type {HTMLElement[]} */
       const rows = [];
@@ -970,6 +976,13 @@
         ]));
       }
       list.replaceChildren(...rows);
+      if (keep && !keep.el.isConnected) {
+        const all = /** @type {HTMLElement[]} */ ([...dlg.querySelectorAll('.votes-top button, .votes-list button')]);
+        const row = keep.row >= 0 && list.children.length ? list.children[Math.min(keep.row, list.children.length - 1)] : null;
+        const el = all.find((b) => b.getAttribute('aria-label') === keep.label) ||
+          /** @type {HTMLElement | null} */ (row && row.querySelector('button')) || /** @type {HTMLElement | null} */ (dlg.querySelector('button'));
+        if (el) el.focus();
+      }
     };
     votesDlg = { paint };
     paint();
