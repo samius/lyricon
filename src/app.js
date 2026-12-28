@@ -3692,7 +3692,13 @@
   function applyCombo(cid) {
     const c = M.combos(song()).find((x) => x.i === cid);
     if (!c || M.isComboActive(song(), c)) return;
-    if (keepChip(cid, () => act({ type: 'applyCombo', combo: cid }))) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
+    // Lišta Vrátit uvnitř keepChip: act() předchozí lištu schová a s ní spodní místo stránky – na dně
+    // stránky by se posun dorovnal proti kratší stránce a čip po znovuzobrazení lišty sjel dolů.
+    keepChip(cid, () => {
+      const res = act({ type: 'applyCombo', combo: cid });
+      if (res) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
+      return res;
+    });
   }
 
   /** @param {string} cid */
