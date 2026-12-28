@@ -3731,10 +3731,12 @@
       }
     };
     const el = h('button', {
-      type: 'button', className: 'chip' + (active ? ' on' : ''), 'aria-pressed': String(active), dataset: { combo: c.i },
+      type: 'button', className: 'chip' + (active ? ' on' : ''), 'aria-pressed': String(active), dataset: { combo: c.i, focus: 'chip:' + c.i },
       onclick: () => (active ? keepChip(c.i, () => openComboCard(c.i)) : applyCombo(c.i)),
       onmouseenter: () => preview(true), onmouseleave: () => preview(false),
-      onfocus: () => preview(true), onblur: () => preview(false),
+      // Fokus vrácený po překreslení (restoreFocus v render) náhled nezapíná: po přepnutí
+      // kombinace by zbytek písně zůstal ztlumený, i když uživatel na čip nenajel.
+      onfocus: () => { if (!rendering) preview(true); }, onblur: () => preview(false),
     }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', 'aria-hidden': 'true' }, [LC.dom.icon('heartf')]) : null]);
     chipName(el, s, c);
     return el;
