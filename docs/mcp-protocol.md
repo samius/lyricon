@@ -57,7 +57,7 @@ most → {type:'paired', …}  |  {type:'resume_failed'}               (3× resu
 - Kód: 6 číslic (`crypto.randomInt`), platí 5 minut, 5 chybných pokusů a neplatí, jednorázový,
   porovnání v konstantním čase. Vzniká jen na straně mostu (`lyricon_pair` nebo nástroj bez spojení).
 - Klíč relace (32 B náhodně) žije jen v paměti mostu a v `sessionStorage` karty: obnovení stránky =
-  `resume` bez kódu; nový běh AI klienta = nový kód (rozhodnutí PM: spárování jen po dobu běhu klienta).
+  `resume` bez kódu; nový běh AI klienta = nový kód (spárování platí jen po dobu běhu klienta).
 - **Jedna karta na most:** nové spárování (kódem nebo `resume` z jiného spojení) pošle staré kartě
   `{type:'replaced'}` a zavře ji kódem **4001** (*AI se připojila k jiné kartě Lyriconu.*); čekající
   volání staré karty skončí chybou.

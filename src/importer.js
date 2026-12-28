@@ -1,6 +1,6 @@
 // @ts-check
-// Otevření písně z odkazu nebo souboru bez tichého přepsání (plán kap. 4.3, UX 10.3,
-// rozhodnutí PM 2). Čistá logika nad seznamem písní knihovny; zápis dělá store.js.
+// Otevření písně z odkazu nebo souboru bez tichého přepsání uložené písně (plán kap. 4.3, UX 10.3).
+// Čistá logika nad seznamem písní knihovny; zápis dělá store.js.
 //
 //  1. Stejný obsah už v knihovně (stejná píseň nebo její kopie z odkazu) → otevře uloženou.
 //  2. Píseň s tímto id v knihovně není → nová se stejným id a štítkem „z odkazu“ (f: 1).

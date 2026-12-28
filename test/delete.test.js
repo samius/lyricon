@@ -1,5 +1,5 @@
 'use strict';
-// Smazání varianty/řádku/části a kombinace (rozhodnutí PM 1, plán 2.3, UX 4.3).
+// Smazání varianty/řádku/části a kombinace (plán 2.3, UX 4.3).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LC, run, fromText } = require('./helpers.js');

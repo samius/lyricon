@@ -87,8 +87,8 @@
   }
 
   /**
-   * Odstraní z kombinací řádky/varianty; kombinace s méně než 2 řádky zanikne (rozhodnutí PM,
-   * UX 4.3). Uklidí i UI stav, který na smazané řádky ukazoval.
+   * Odstraní z kombinací řádky/varianty; kombinace s méně než 2 řádky zanikne
+   * (UX 4.3). Uklidí i UI stav, který na smazané řádky ukazoval.
    * @param {Song} song @param {Set<string>} lines @param {Set<string>} variants
    */
   function dropFromCombos(song, lines, variants) {
@@ -246,7 +246,7 @@
       if (!song.p.length) return OPS.addPart(song, { t: 'Sloka 1' });
       return { song };
     },
-    /** Opakovaný refrén v1 = samostatná kopie části (rozhodnutí PM). Kombinace se nekopírují. */
+    /** Opakovaný refrén je ve v1 samostatná kopie části (bez odkazu na originál). Kombinace se nekopírují. */
     duplicatePart: (s, op) => {
       const idx = partIndex(s, op.part);
       const src = s.p[idx];
@@ -627,7 +627,7 @@
 
   /**
    * Seznam kombinací, kterých se mazání dotkne, a co se s nimi stane – pro potvrzovací dialog
-   * před provedením (rozhodnutí PM 1). Pro jiné operace vrací [].
+   * před provedením (mazání s dopadem na kombinace se nejdřív potvrzuje). Pro jiné operace vrací [].
    * @param {Song} song
    * @param {{ type: string, [k: string]: any }} op
    */

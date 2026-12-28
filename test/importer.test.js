@@ -1,5 +1,5 @@
 'use strict';
-// Otevření odkazu bez tichého přepsání (plán 4.3, rozhodnutí PM 2) a úložiště jen s URL (plán 4.1, 4.2).
+// Otevření odkazu bez tichého přepsání (plán 4.3) a úložiště jen s URL (plán 4.1, 4.2).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LC, NOW, UUID_RE, run, fromText } = require('./helpers.js');
