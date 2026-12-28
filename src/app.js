@@ -3794,7 +3794,7 @@
     ['Alt+R', 'rýmy na slovo (rymovac.cz, nová karta)'],
     ['Alt+P', 'přepnout důraz na slabice (píseň s důraznými slabikami)'],
     ['Alt+Shift+P', 'ukázat / schovat důraz'],
-    ['Alt+Shift+K', 'zobrazit / skrýt akordy'],
+    ['Alt+Shift+K', 'zobrazit / skrýt akordy (píseň s akordy)'],
     ['Alt+N', 'nápověda k důrazu a slabikám'],
     ['Shift+Alt+↑ / ↓', 'označit řádky pro kombinaci'],
     ['Ctrl+K', 'uložit kombinaci z označených řádků'],
