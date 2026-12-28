@@ -846,8 +846,9 @@ test('Disk, dvě složky v aplikaci (ghui): přechod při startu s lištou, dal�
   await cloud.syncNow();
   assert.equal(folderScans(fake), scans + 1);
   assert.equal(D.readConfig(b.storage).fid, older);
-  assert.equal(toasts.at(-1), LC.ghui.UNIFIED_TEXT);
-  assert.equal(toasts.at(-1), 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.');
+  // Píseň „Na obou“ se lišila na obou zařízeních → kopie; souhrn je připojený za lištou o sloučení.
+  assert.equal(toasts.at(-1), 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.'
+    + ' 1 píseň se změnila na dvou zařízeních – máš obě verze.');
   assert.equal(fake.songs(older).length, 5);
   assert.deepEqual(snapshot(fake, younger), youngerBefore);
   // Do hodiny bez výpisu složek, potom jednou; žádná další lišta o sloučení.
@@ -855,10 +856,10 @@ test('Disk, dvě složky v aplikaci (ghui): přechod při startu s lištou, dal�
   await cloud.syncNow();
   assert.equal(folderScans(fake), scans + 1);
   t += 1000;
-  const n = toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length;
+  const n = toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length;
   await cloud.syncNow();
   assert.equal(folderScans(fake), scans + 2);
-  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, n);
+  assert.equal(toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length, n);
 });
 
 /** Výpis složek knihovny (dotaz na appProperties) v požadavku falešného Disku? */
@@ -947,13 +948,13 @@ test('Disk, dvě složky v aplikaci (ghui): průchod s přechodem skončí chybo
   };
   await cloud.syncNow();
   assert.equal(D.readConfig(b.storage).fid, older, 'přechod proběhl');
-  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 0, 'po chybě lišta o sloučení není');
+  assert.equal(toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length, 0, 'po chybě lišta o sloučení není');
   fail = false;
   await cloud.syncNow();
-  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 1, 'lišta po prvním úspěšném průchodu');
-  assert.equal(toasts.at(-1), LC.ghui.UNIFIED_TEXT);
+  assert.equal(toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length, 1, 'lišta po prvním úspěšném průchodu');
+  assert.ok(toasts.at(-1).startsWith(LC.ghui.UNIFIED_TEXT));
   await cloud.syncNow();
-  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 1, 'jen jednou');
+  assert.equal(toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length, 1, 'jen jednou');
 });
 
 /**
@@ -1025,6 +1026,22 @@ test('Disk, dvě složky v aplikaci (ghui): po „Složka Lyricon chybí, vytvo�
     await app.cloud.syncNow();
     await app.cloud.syncNow();
     assert.equal(unifiedShown(app.toasts), 0, 'zastaralá lišta o sloučení se neukáže');
+  } finally {
+    app.restore();
+  }
+});
+
+test('Disk, dvě složky v aplikaci (ghui): souhrn průchodu s přechodem se připojí za lištu o sloučení, i se Zobrazit', async () => {
+  const fake = setup();
+  const tweak = { fn: (r) => ({ ...r, copies: [{ id: 'kopie00001', from: 'dddddddddd' }], broken: ['vadna.lyricon'] }) };
+  const app = await unifiedApp(fake, tweak);
+  try {
+    await app.cloud.syncNow();
+    const last = app.toasts.at(-1);
+    assert.equal(last.text, LC.ghui.UNIFIED_TEXT + ' 1 píseň se změnila na dvou zařízeních – máš obě verze. '
+      + LC.ghui.brokenText(['vadna.lyricon'], 'gdrive'));
+    assert.deepEqual(last.actions.map((a) => a.label), ['Zobrazit']);
+    assert.equal(last.ms, LC.ghui.NOTICE_MS);
   } finally {
     app.restore();
   }

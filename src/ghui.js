@@ -796,9 +796,14 @@
         // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
         // Lišta až po průchodu bez chyby a bez varování (sloučení do starší složky doběhlo; zadržené
         // hromadné mazání má přednost a lišta o sloučení počká).
+        // Souhrn průchodu (kopie, sloučené písně, poškozené soubory) se připojí, ať se neztratí.
         unifiedPending = false;
-        deps.toast(UNIFIED_TEXT, [], NOTICE_MS);
-        shownBroken = res.broken.join('|');
+        const broken = res.broken.join('|');
+        const sum = autoSummary(res, openId);
+        const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken, kind) : '';
+        const text = [UNIFIED_TEXT, sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
+        deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : [], NOTICE_MS);
+        shownBroken = broken;
       } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
         const broken = res.broken.join('|');
