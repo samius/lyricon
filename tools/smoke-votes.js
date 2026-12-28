@@ -259,6 +259,14 @@ module.exports = async function smokeVotes(t) {
     const mine6 = await dialogState(p);
     check('32: Odebrat můj hlas v dialogu: fokus na Přidat můj hlas, bez řádku „odebrán“',
       mine6.open && mine6.focus === 'Přidat můj hlas' && mine6.removed === 0 && JSON.stringify((await variant(p, vb)).hb) === '["PM"]', JSON.stringify(mine6));
+    // Přidat můj hlas v dialogu: tlačítko zmizí, fokus zůstane v dialogu na Odebrat můj hlas.
+    await p.keyboard.press('Enter');
+    await waitFor(p, `document.getElementById('live').textContent === 'Hlas přidán, 2 hlasy.'`, 2000).catch(() => {});
+    const add6 = await dialogState(p);
+    check('32: Přidat můj hlas v dialogu: řádek „TK (ty)“, fokus na Odebrat můj hlas, ohlášeno „Hlas přidán, 2 hlasy.“',
+      add6.open && /^TK \(ty\)/.test(add6.rows[0]) && add6.focus === 'Odebrat můj hlas' && add6.live === 'Hlas přidán, 2 hlasy.' &&
+      JSON.stringify((await variant(p, vb)).hb) === '["PM","TK"]', JSON.stringify(add6));
+    await p.keyboard.press('Enter');
     await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
     await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
     await waitFor(p, `document.activeElement && document.activeElement.dataset.focus === ${JSON.stringify('heart:v:' + vb)}`, 2000).catch(() => {});

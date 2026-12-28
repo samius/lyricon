@@ -907,6 +907,11 @@
       paint();
       focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
     };
+    // Tlačítko Přidat můj hlas zmizí (už hlasuji): fokus na Odebrat můj hlas v novém řádku.
+    const addMine = () => {
+      toggleVote(t, back);
+      if (dlg.open) focusIn('.votes-row.mine button');
+    };
     const paint = () => {
       const o = targetOf(song(), t);
       if (!o || !o.h) {
@@ -919,7 +924,7 @@
       const sign = me();
       const v = T.voteView(o, sign);
       const who = M.voters(o);
-      top.replaceChildren(...(sign && !v.mine ? [btn('Přidat můj hlas', 'Přidat můj hlas', () => toggleVote(t, back), true)] : []));
+      top.replaceChildren(...(sign && !v.mine ? [btn('Přidat můj hlas', 'Přidat můj hlas', addMine, true)] : []));
       /** @type {HTMLElement[]} */
       const rows = [];
       if (v.mine && sign && who.includes(sign)) {
