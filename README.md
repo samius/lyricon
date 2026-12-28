@@ -459,6 +459,7 @@ npm test        # unit testy (node:test), bez prohlížeče: model, kodek, valid
                 # + falešná aplikace přes WebSocket, Origin/Host, párování, resume, timeouty, porty)
 npm run smoke   # headless Chromium, ~1–1,5 min (na atlasu: nice -n 19 npm run smoke);
                 # SMOKE_SHOTS=<složka> uloží screenshoty, při výjimce diagnostika do smoke-out/fail-<čas>/
+                # dva smoke na jednom stroji neběží naráz: druhý vypíše „čekám na jiný smoke…“ a počká
 npm run e2e     # opravdový Claude Code (claude -p, model claude-haiku-5-5, ~0,01 USD) přes most a aplikaci
                 # v headless Chromiu; potřebuje přihlášený `claude`, není součástí npm test
 npm run check:app  # jen ručně (síť): existuje GitHub App github.com/apps/<appSlug> z config.js? (DEPLOY.md kap. 6.2)

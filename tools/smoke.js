@@ -86,12 +86,14 @@
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
+// Dva smoke na jednom stroji neběží souběžně: druhý vypíše „čekám na jiný smoke…“ a počká (i se SMOKE_ONLY).
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
+const { acquire: acquireLock } = require('./smoke-lock.js');
 // Název ukázkové písně (src/demo.js, sekce 17).
 const DEMO_TITLE = 'Marešův song';
 
@@ -332,6 +334,8 @@ function storageReport(page) {
 }
 
 async function main() {
+  // Jiný smoke na stejném stroji (i z jiného klonu) by tento rušil: počkat, až skončí (tools/smoke-lock.js).
+  const releaseLock = await acquireLock();
   const browser = await chromium.launch();
   const server = await serve();
   const port = server.address().port;
@@ -2856,6 +2860,7 @@ async function main() {
   } finally {
     server.close();
     await browser.close();
+    releaseLock();
   }
   console.log(`\nsmoke: ${passed} ok, ${failures} selhalo`);
   if (failures) process.exitCode = 1;
