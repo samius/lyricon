@@ -143,7 +143,8 @@
    * `chords` = text s akordy (UX akordů 4.7, písmo pevné šířky): nad řádkem s akordy řádek akordů, akord ve
    * sloupci svého znaku v textu bez značek (srážka → za předchozím s mezerou, LC.chords.chordLine). Akordy
    * jako v zobrazení: `t` transpozice, `c` capo (zobrazí se hmaty, t − c; pod názvem „Capo c“), `names`
-   * zápis H/B, `acc` posuvky. Se značkami (`marks`) se akordy nepřidávají (nesedí na sloupce).
+   * zápis H/B, `acc` posuvky. Řádek bez textu s čekajícími akordy (UX akordů 3.4) dá jen řádek akordů, ať se
+   * akordy neztratí. Se značkami (`marks`) se akordy nepřidávají (nesedí na sloupce).
    * @param {Song} song
    * @param {{ marks?: boolean, chords?: boolean | { t?: number, c?: number, names?: 'cs' | 'en', acc?: 'auto' | 'sharp' | 'flat' } }} [opts]
    */
@@ -161,12 +162,13 @@
       for (const lid of part.r) {
         const vid = song.r[lid].m;
         const x = song.a[vid].x;
-        if (x.trim() === '') continue;
+        const empty = x.trim() === '';
+        if (empty && !sp) continue;
         if (sp) {
           const items = LC.chords.display(x, LC.chords.effective(song, vid, lid), { ...sp, st: song.st === 1, lg, shift });
           if (items.length) out.push(LC.chords.chordLine(items));
         }
-        out.push(clean ? LC.stress.readText(x, true, lg) : x);
+        if (!empty) out.push(clean ? LC.stress.readText(x, true, lg) : x);
       }
       if (out.length) blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + out.join('\n'));
     }

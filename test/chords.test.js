@@ -535,6 +535,11 @@ test('TXT s akordy: řádek akordů nad řádkem, sloupce v textu bez značek, t
   assert.deepEqual(song.a[vids[0]].k, [[0, 'Am'], [6, 'G'], [12, 'C']]);
   assert.equal(LC.text.toTxt(song, { chords: true }), 'Noční město\n\n[Sloka 1]\nAm   G     C\nKdyž Praha spí a Eva jde\n(mluveno) ticho\n');
   assert.equal(LC.text.toTxt(song, { chords: true, marks: true }), LC.text.toTxt(song, { marks: true }));
+  // Řádek bez textu s čekajícími akordy: jen řádek akordů (akordy se neztratí), bez akordů se vynechá.
+  const wait = withChords('Ulice\nx', [undefined, [[0, 'G'], [1, 'D']]]);
+  const ws = run(wait.song, { type: 'setText', variant: wait.vids[1], x: '' }).song;
+  assert.equal(LC.text.toTxt(ws, { chords: true }), 'Noční město\n\n[Sloka 1]\nUlice\nG D\n');
+  assert.equal(LC.text.toTxt(ws), 'Noční město\n\n[Sloka 1]\nUlice\n');
   const plain = fromText('Ulice prázdné jsou\n\nJeště je tma').song;
   assert.equal(LC.text.toTxt(plain, { chords: true }), LC.text.toTxt(plain));
 });
