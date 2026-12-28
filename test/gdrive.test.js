@@ -602,6 +602,35 @@ test('Disk: zmizelá stará revize (Google ji zahodil) při slučování = kopie
   assert.equal((await b.get('aaaaaaaaaa')).n, 'z A');
 });
 
+test('Disk: důraz a počet slabik (st, sy písně, ruční sy varianty) projdou na druhé zařízení a sloučí se jako přes GitHub', async () => {
+  const fake = setup();
+  const a = device(fake);
+  const apply = (x, o) => ({ ...LC.ops.apply(x, o, { now: NOW }).song, u: x.u + 1000 });
+  const s0 = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s0);
+  const v1 = s0.r[l1].m;
+  let s = apply(apply(s0, { type: 'setStressMode', on: true }), { type: 'setSyllableMode', on: true });
+  s = apply(s, { type: 'setSyllables', variant: v1, n: 9 });
+  a.put(s);
+  assert.equal((await a.sync.run()).error, null);
+  const b = device(fake);
+  assert.deepEqual((await b.sync.run()).downloaded, ['aaaaaaaaaa']);
+  const got = await b.get('aaaaaaaaaa');
+  assert.deepEqual([got.st, got.sy, got.a[v1].sy], [1, 1, s.a[v1].sy]);
+  assert.equal(LC.canon.contentKey(got), LC.canon.contentKey(await a.get('aaaaaaaaaa')));
+  // Vypnutý počet slabik na A + nová varianta na B → jedno sloučení se změnou obou, žádná kopie.
+  a.put(apply(s, { type: 'setSyllableMode', on: false }));
+  assert.equal((await a.sync.run()).error, null);
+  b.put(apply(got, { type: 'addVariant', line: l2, x: 'jinde' }));
+  const r = await b.sync.run();
+  assert.deepEqual([r.error, r.joined, r.copies], [null, ['aaaaaaaaaa'], []]);
+  const out = await b.get('aaaaaaaaaa');
+  assert.deepEqual([out.st, out.sy, out.a[v1].sy], [1, undefined, s.a[v1].sy]);
+  assert.ok(Object.values(out.a).some((v) => v.x === 'jinde'));
+  assert.deepEqual((await a.sync.run()).downloaded, ['aaaaaaaaaa']);
+  assert.equal(LC.canon.contentKey(await a.get('aaaaaaaaaa')), LC.canon.contentKey(out));
+});
+
 test('Disk: nastavení lyricon:sync {p:"gdrive", fid} bez tokenu, odkaz na složku', () => {
   const storage = memStorage();
   assert.equal(D.readConfig(storage), null);
