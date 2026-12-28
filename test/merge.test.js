@@ -494,6 +494,12 @@ function chordsValid(song, msg) {
   }
 }
 
+/** Pozice akordu v náhodném testu: polovinu případů konec textu nebo za ním (až délka + 4). @param {string} x @param {() => number} rand */
+function chordAt(x, rand) {
+  const len = Array.from(x).length;
+  return rand() < 0.5 ? len + Math.floor(rand() * 5) : Math.floor(rand() * (len + 5));
+}
+
 /**
  * Náhodné úpravy jedné strany (jen platné operace). band = i hlasy a Rozhodnuto, chords = i akordy a
  * rozdělení / spojení řádků (jen na vyžádání, ať se náhodné řady starších seedů nemění).
@@ -535,7 +541,13 @@ function edit(song, rand, n, who, words = WORDS, band = false, chords = false) {
       // Akordy (krok A): i čekající za koncem textu, rozdělení a spojení řádků s akordy.
       ...(chords ? [
         () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 16), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
-        () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 16), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        // Často na konci textu a za ním (čekající akordy, at až délka + 4) a na začátku dalšího řádku.
+        () => ({ type: 'setChord', variant: vid, at: chordAt(song.a[vid].x, rand), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        () => ({ type: 'setChord', variant: vid, at: chordAt(song.a[vid].x, rand), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.']) }),
+        () => {
+          const next = lines[lines.indexOf(lid) + 1];
+          return next ? { type: 'setChord', variant: song.r[next].m, at: 0, chord: pick(['Am', 'G', 'C']) } : null;
+        },
         () => ({ type: 'transposeChords', n: 1 + Math.floor(rand() * 11) }),
         () => ({ type: 'transposeChords', n: -1, variant: vid }),
         () => ({ type: 'splitLine', line: lid, at: Math.floor(rand() * 12) }),
@@ -544,7 +556,8 @@ function edit(song, rand, n, who, words = WORDS, band = false, chords = false) {
     ];
     let next;
     try {
-      next = run(song, pick(ops)()).song;
+      const o = pick(ops)();
+      if (o) next = run(song, o).song;
     } catch {
       /* neplatná operace (např. kombinace s jedním řádkem) – přeskočit */
     }

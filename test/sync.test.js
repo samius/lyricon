@@ -1387,6 +1387,15 @@ function randomEdits(song, rand, n, who, additive, band = false, chords = false)
       // Akordy (třícestně jako st): změna akordů na jedné straně se sloučí, dvě různé změny téže varianty = kopie.
       ...(chords ? [
         () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 8), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        // Často na konci textu a za ním (čekající akordy, at až délka + 4) a na začátku dalšího řádku.
+        () => {
+          const len = Array.from(song.a[vid].x).length;
+          return { type: 'setChord', variant: vid, at: rand() < 0.5 ? len + Math.floor(rand() * 5) : Math.floor(rand() * (len + 5)), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.']) };
+        },
+        () => {
+          const next = lines[lines.indexOf(lid) + 1];
+          return next ? { type: 'setChord', variant: song.r[next].m, at: 0, chord: pick(['Am', 'G', 'C']) } : null;
+        },
         () => ({ type: 'transposeChords', n: 1 + Math.floor(rand() * 11) }),
         () => ({ type: 'transposeChords', n: -1, variant: vid }),
       ] : []),
@@ -1403,6 +1412,11 @@ function randomEdits(song, rand, n, who, additive, band = false, chords = false)
       ...(band ? [
         () => ({ type: 'setVote', variant: vid, by: who, on: false }),
         () => ({ type: 'setDecided', line: lid, d: false }),
+      ] : []),
+      // Rozdělení a spojení řádků s akordy (akordy jdou s textem).
+      ...(chords ? [
+        () => ({ type: 'splitLine', line: lid, at: Math.floor(rand() * 12) }),
+        () => ({ type: 'joinLine', line: lid }),
       ] : []),
     ];
     try {
