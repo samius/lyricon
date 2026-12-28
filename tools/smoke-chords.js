@@ -270,6 +270,48 @@ module.exports = async function smokeChords(t) {
     const shiftOut = await popClosedOnChords();
     check('34: nabídka: Tab z posledního (Přepsat) i Shift+Tab z prvního prvku ji zavře, fokus na tlačítku Akordy',
       tabOut && shiftOut && lastPk === 'rewrite' && firstPk === 'show', JSON.stringify({ tabOut, shiftOut, lastPk, firstPk }));
+    // Průchod opravdu klávesou Tab / Shift+Tab od otevření až ven z nabídky: vždy zavřená, fokus na tlačítku Akordy
+    // (okrajem může být skupina přepínačů – Tab se zastaví na zaškrtnutém, ne na posledním v DOM).
+    /** @param {boolean} back */
+    const tabRun = async (back) => {
+      await p.keyboard.press('Enter');
+      await waitFor(p, `!!document.querySelector('.chord-pop')`);
+      /** @type {string[]} */
+      const stops = [];
+      for (let i = 0; i < 25 && (await p.evaluate(() => !!document.querySelector('.chord-pop'))); i++) {
+        stops.push(await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).dataset.pk || document.activeElement?.tagName || ''));
+        await p.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+      }
+      await p.waitForTimeout(50);
+      return { ok: await popClosedOnChords(), stops };
+    };
+    /** @param {string} pk */
+    const popClick = async (pk) => {
+      await p.keyboard.press('Enter');
+      await waitFor(p, `!!document.querySelector('.chord-pop')`);
+      await p.click(`.chord-pop [data-pk="${pk}"]`);
+      await p.keyboard.press('Escape');
+    };
+    const tTrans = await tabRun(false);
+    check('34: nabídka s transpozicí: Tab až ven ji zavře, fokus na tlačítku Akordy', tTrans.ok, JSON.stringify(tTrans));
+    await popClick('reset');
+    const tDef = await tabRun(false);
+    const sDef = await tabRun(true);
+    check('34: nabídka ve výchozím stavu (bez transpozice a capa, H, B): Tab i Shift+Tab z kraje ji zavře, fokus na tlačítku Akordy',
+      tDef.ok && sDef.ok && tDef.stops.at(-1) === 'names:cs' && sDef.stops.length === 1, JSON.stringify({ tDef, sDef }));
+    await popClick('names:en');
+    const tEn = await tabRun(false);
+    const sEn = await tabRun(true);
+    check('34: nabídka se zápisem „B, B♭“: Tab i Shift+Tab z kraje ji zavře, fokus na tlačítku Akordy',
+      tEn.ok && sEn.ok && tEn.stops.at(-1) === 'names:en', JSON.stringify({ tEn, sEn }));
+    // Zpět na stav před průchodem: H, B, transpozice +2, capo 3.
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.click('.chord-pop [data-pk="names:cs"]');
+    await p.click('.cp-plus');
+    await p.click('.cp-plus');
+    await p.selectOption('.cp-capo', '3');
+    await p.keyboard.press('Escape');
     await p.keyboard.press('Enter');
     await waitFor(p, `!!document.querySelector('.chord-pop')`);
     await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.line .text')).focus());

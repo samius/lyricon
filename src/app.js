@@ -2101,7 +2101,11 @@
         // Tab za posledním / Shift+Tab před prvním prvkem nabídku zavře a vrátí fokus na tlačítko.
         const els = Array.from(chordPop.querySelectorAll('input:not(:disabled), button:not(:disabled), select:not(:disabled)'));
         const edge = e.shiftKey ? els[0] : els[els.length - 1];
-        if (!els.length || document.activeElement === edge) {
+        const at = document.activeElement;
+        // Skupina přepínačů je pro Tab jedna zastávka (fokus na zaškrtnutém), okrajem je tedy celá skupina.
+        const radio = (/** @type {Element | null | undefined} */ x) => x instanceof HTMLInputElement && x.type === 'radio';
+        const isEdge = at === edge || (radio(edge) && radio(at) && /** @type {HTMLInputElement} */ (at).name === /** @type {HTMLInputElement} */ (edge).name);
+        if (!els.length || isEdge) {
           e.preventDefault();
           closeChordPop(true);
         }
@@ -2111,6 +2115,13 @@
     chordPop.addEventListener('focusout', (e) => {
       const to = /** @type {Node | null} */ (e.relatedTarget);
       if (to && chordPop && !chordPop.contains(to) && to !== $('chords')) closeChordPop(false);
+      else if (!to) {
+        // Fokus odešel „nikam“ (body): po doběhnutí události zavřít, když okno fokus má a ten je mimo nabídku i tlačítko.
+        setTimeout(() => {
+          const now = document.activeElement;
+          if (chordPop && document.hasFocus() && !(now && (chordPop.contains(now) || now === $('chords')))) closeChordPop(false);
+        }, 0);
+      }
     });
     document.body.appendChild(chordPop);
     $('chords').setAttribute('aria-expanded', 'true');
