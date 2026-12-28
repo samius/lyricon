@@ -4361,10 +4361,7 @@
    * @returns {Map<string, { tag: string, songs: number }>}
    */
   function libTags() {
-    const cur = song();
-    const list = library.map((x) => (x.id === cur.id ? { id: x.id, g: LC.tags.of(cur), u: cur.u } : x));
-    if (!library.some((x) => x.id === cur.id) && LC.tags.of(cur).length) list.push({ id: cur.id, g: LC.tags.of(cur), u: cur.u });
-    return LC.tags.library(list);
+    return LC.tags.library(libSongs());
   }
 
   /** Oznámení pro čtečku (aria-live) bez lišty. @param {string} text */
