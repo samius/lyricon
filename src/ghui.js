@@ -169,7 +169,7 @@
       case 'gh-not-found': return { title: 'Repo ' + name + ' se nenašlo.', text: 'Mohlo být přejmenované nebo smazané.', actions: ['edit'], warn: true };
       case 'gh-branch': return { title: 'Větev „' + c.branch + '“ v repu není.', text: local, actions: ['edit'], warn: true };
       case 'gh-readonly': return { title: 'Do repa nejde zapisovat (archivované).', text: local, actions: ['edit'], warn: true };
-      // Aplikace to zkusí sama (UX v1.0 6.2, kontrola kroku 4 D8).
+      // Aplikace to zkusí sama (UX v1.0 6.2).
       case 'gh-rate': return { title: 'GitHub dočasně omezil požadavky.', text: x.retryAt ? 'Zkusím to znovu v ' + clock(x.retryAt) + '.' : 'Zkusím to znovu za pár minut.', actions: [], warn: true };
       case 'gh-offline': return { title: 'Jsi offline.', text: 'Změny počkají v zařízení, synchronizovat půjde po připojení k internetu.', actions: [], warn: false };
       case 'gh-too-many': return { title: 'Ve složce v repu je přes 1 000 souborů.', text: 'Tolik písní Lyricon zatím neumí. Zvol jinou složku.', actions: ['edit'], warn: true };
@@ -458,8 +458,8 @@
     /** Běh toku (nový pokus zneplatní starý). */
     let flowGen = 0;
     /**
-     * Přihlášení přes aplikaci čekající na volbu repa, když je připojený vlastní token (UX 4.1,
-     * kontrola D1): jen v paměti, token se přepíše až po volbě repa; Zrušit ho zahodí a vlastní
+     * Přihlášení přes aplikaci čekající na volbu repa, když je připojený vlastní token (UX 4.1):
+     * jen v paměti, token se přepíše až po volbě repa; Zrušit ho zahodí a vlastní
      * token zůstane beze změny. @type {Awaited<ReturnType<typeof LC.auth.finish>> | null}
      */
     let pendingApp = null;
@@ -472,7 +472,7 @@
     let syncing = false;
     /**
      * Průchod je vidět v UI („Synchronizuji…“, tlačítka): ruční hned, automatický až po ~1 s – opakovaný
-     * pokus, když synchronizaci drží jiná karta, tak nebliká každých 5 s (review kroku 4).
+     * pokus, když synchronizaci drží jiná karta, tak nebliká každých 5 s.
      */
     let syncVisible = false;
     /** Začátek běžícího průchodu (ukazatel „Ukládám… ☁“ až po ~1 s). */
@@ -498,7 +498,7 @@
     let pullTimer = null;
     /** Konstanty časování (smoke je zkracuje přes lyriconDebug.syncTiming). */
     const timing = { idle: PUSH_IDLE_MS, max: PUSH_MAX_MS, pull: PULL_MS, transient: TRANSIENT_MS, busy: BUSY_RETRY_MS };
-    /** Změny čekající na odeslání (patička offline, D5); -1 = ještě nespočítané. */
+    /** Změny čekající na odeslání (patička offline); -1 = ještě nespočítané. */
     let waitingN = -1;
     let countingWaiting = false;
     let recountWaiting = false;
@@ -602,8 +602,7 @@
     }
 
     /**
-     * Přihlášení vypršelo / vlastní token nefunguje: Synchronizovat teď projít nemůže, „uloženo“ bez ✓
-     * (kontrola přihlášení D2).
+     * Přihlášení vypršelo / vlastní token nefunguje: Synchronizovat teď projít nemůže, „uloženo“ bez ✓.
      */
     function authBroken() {
       const code = currentError(true) && last && last.error ? last.error.code : '';
@@ -688,7 +687,7 @@
       syncing = true;
       syncingSince = now();
       progress = null;
-      // První synchronizace (v GitHubu ještě nic není) hned „Ukládám…“ (D2), jinak ruční hned, automatická až po ~1 s.
+      // První synchronizace (v GitHubu ještě nic není) hned „Ukládám…“, jinak ruční hned, automatická až po ~1 s.
       const c0 = conn();
       if (!isAuto || !(c0 && c0.at)) {
         syncVisible = true;
@@ -826,13 +825,13 @@
         firstEdit = 0;
         void auto();
       }, Math.max(0, Math.min(timing.idle, firstEdit + timing.max - t)));
-      // Překreslit jen při přechodu do „čeká na odeslání“, ne při každém úhozu (review kroku 4, bod 1).
+      // Překreslit jen při přechodu do „čeká na odeslání“, ne při každém úhozu.
       if (!was) changed();
     }
 
     /**
      * Píseň je uložená v prohlížeči: offline přepočítat „N změn čeká“ hned, ne až po 15 s při úpravě
-     * druhé písně (review kroku 4). Překreslí se jen při změně počtu.
+     * druhé písně. Překreslí se jen při změně počtu.
      */
     function localSaved() {
       if (conn() && !leaving && isOffline()) countWaiting();
@@ -877,7 +876,7 @@
         if (old) await old.idle();
         if (deleteSongs) await deps.deleteAllSongs();
         // Pojistka: cokoli synchronizace i přihlášení, co by se mezitím objevilo (obnova tokenu, která
-        // čekala na službu), pryč (review kola 1, B1).
+        // čekala na službu), pryč.
         LC.sync.forget(storage);
         LC.auth.forget(storage);
         LC.gauth.forget(storage);
@@ -960,7 +959,7 @@
       if (conn() && isOffline()) countWaiting();
     }
 
-    /** Spočítá změny čekající na odeslání (patička offline, D5); při změně počtu překreslí. */
+    /** Spočítá změny čekající na odeslání (patička offline); při změně počtu překreslí. */
     function countWaiting() {
       if (!syncer) return;
       // Počítá se právě teď: po doběhnutí ještě jednou (stav se mezitím mohl změnit).
@@ -1123,10 +1122,10 @@
         return;
       }
       clearTimer(slow);
-      // Zrušeno během „Dokončuji…“ (Odhlásit, nový pokus): token zahodit, nic neukládat (B1).
+      // Zrušeno během „Dokončuji…“ (Odhlásit, nový pokus): token zahodit, nic neukládat.
       if (my !== flowGen) return;
       pendingApp = null;
-      // Připojeno vlastním tokenem: přihlášení jen v paměti, token se vymění až po volbě repa (D1).
+      // Připojeno vlastním tokenem: přihlášení jen v paměti, token se vymění až po volbě repa.
       if (LC.auth.via(storage) === 'pat') pendingApp = rec;
       else {
         try {
@@ -1356,7 +1355,7 @@
     /** Zrušit výběr repa / odhlásit rozpracované přihlášení (UX 3.3: přihlášení se zahodí). */
     function dropLogin() {
       flowGen++;
-      // Přechod z vlastního tokenu zrušen: token zůstává beze změny („Připojeno vlastním tokenem“, D1).
+      // Přechod z vlastního tokenu zrušen: token zůstává beze změny („Připojeno vlastním tokenem“).
       pendingApp = null;
       resetFlow();
       if (cfg) {
@@ -2120,7 +2119,7 @@
         rebuild();
         if (mode === 'token') {
           // Chyba je pryč: patička, ukazatel a hint Toto zařízení se překreslí hned, ne až po
-          // synchronizaci (UX P1–P4, P1).
+          // synchronizaci.
           changed();
           go('connected');
           deps.toast('Token vyměněn.');
@@ -2227,10 +2226,10 @@
         const names = nm();
         const n = deps.songCount();
         const when = any.at ? LC.text.libraryDate(any.at) : '';
-        // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
+        // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline.
         const err = currentError(true);
         // Přihlášení vypršelo / token nefunguje: bez ✓ a bez Synchronizovat teď, které projít nemůže
-        // (kontrola přihlášení D2; rámeček s Přihlásit znovu / Vyměnit token nahrazuje „uloženo“).
+        // (rámeček s Přihlásit znovu / Vyměnit token nahrazuje „uloženo“).
         const authBad = authBroken();
         const head = syncVisible ? (progress ? loadingText() : 'Synchronizuji…')
           : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + names.loc + (when ? ' · synchronizováno ' + when : '')
@@ -2348,7 +2347,7 @@
         return [
           lead,
           loginNotice(),
-          // Služba přihlášení nejde: jen Zkusit znovu v rámečku, ne ještě stejné hlavní tlačítko (D3).
+          // Služba přihlášení nejde: jen Zkusit znovu v rámečku, ne ještě stejné hlavní tlačítko.
           // Vedle Google Disku je hlavní jen Přihlásit přes Google (UX Google Disk kap. 1).
           flow.notice === 'server' ? null : loginButton('', !glogin),
           off ? h('p', { className: 'muted gh-offline-note', text: 'Jsi offline. Přihlásit půjde po připojení k internetu.' }) : null,
@@ -2400,7 +2399,7 @@
         else if (view === 'connected' && conn()) body = connectedView();
         else body = startView();
         const lead = !conn() && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
-        // Potvrzovací dialog odhlášení / odpojení má jen Zrušit, bez ‹ Zpět (kontrola přihlášení D6).
+        // Potvrzovací dialog odhlášení / odpojení má jen Zrušit, bez ‹ Zpět.
         const back = sub() && view !== 'result' && view !== 'login' && view !== 'glogin' && view !== 'disconnect' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(conn() ? 'connected' : 'start') }) : null;
         const isStart = !(view === 'connected' || view === 'result' || sub());
         // Nepřipojeno: Google Disk první, pod ním GitHub (UX Google Disk kap. 1).
@@ -2461,7 +2460,7 @@
             : transientNow() ? name + ' teď neodpovídá. Změny se odešlou samy později.'
               : waitingN > 0 ? count(waitingN, ['změna čeká', 'změny čekají', 'změn čeká']) + ' na připojení' : 'Offline',
           error: !!(err && err.warn),
-          /** Synchronizovat teď nemá smysl (přihlášení vypršelo / token nefunguje, D2). */
+          /** Synchronizovat teď nemá smysl (přihlášení vypršelo / token nefunguje). */
           authBad: authBroken(),
         };
       },
@@ -2469,7 +2468,7 @@
        * Ukazatel v hlavičce (UX v1.0 4.1, v2.0 5.1): ok = uloženo i v GitHubu, waiting = uloženo
        * v zařízení a odeslání čeká na klid (15 s), saving = synchronizace běží déle než ~1 s,
        * offline, error. null = GitHub nepřipojený (ukazatel se neukazuje).
-       * `label` = text pro čtečku (bez ikon; čekání a uloženo se musí lišit, D1).
+       * `label` = text pro čtečku (bez ikon; čekání a uloženo se musí lišit).
        * `transient` = offline jen proto, že GitHub krátce neodpovídá (5xx, limit, přihlašovací služba).
        * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string, label: string, transient?: boolean } | null}
        */
@@ -2480,13 +2479,13 @@
         const err = currentError(true);
         if (err && err.warn) return { kind: 'error', text: '⚠ ' + n.nom + ' neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: n.nom + ' neukládá' };
         if (isOffline()) {
-          // GitHub neodpovídá / limit (internet je): jiný popisek než offline (D6).
-          // UX kontrola kroku 4 R2-2: GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
+          // GitHub neodpovídá / limit (internet je): jiný popisek než offline.
+          // GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
           const tr = transientNow();
           const title = tr ? n.nom + ' teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží ' + n.to + ' po připojení k internetu.';
           return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: tr ? 'Uloženo v zařízení, ' + n.nom + ' teď neodpovídá' : 'Uloženo v zařízení, offline', transient: tr };
         }
-        // První synchronizace (v GitHubu ještě nic není): „Ukládám…“ hned, ne ☁✓ (D2).
+        // První synchronizace (v GitHubu ještě nic není): „Ukládám…“ hned, ne ☁✓.
         if (syncVisible && (!c.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám ' + n.to, label: 'Ukládám ' + n.to };
         const when = c.at ? 'Uloženo ' + n.loc + ' ' + LC.text.libraryDate(c.at) : 'Zatím nesynchronizováno';
         if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, ' + n.to + ' za chvíli. ' + when, label: 'Uloženo v zařízení, ' + n.to + ' se odešle za chvíli' };
@@ -2494,7 +2493,7 @@
       },
       /**
        * Knihovna při první synchronizaci (v GitHubu ještě nebylo nic staženo): „Načítám písně
-       * z GitHubu… 3 z 40“ místo prázdného stavu (D3). null = neplatí.
+       * z GitHubu… 3 z 40“ místo prázdného stavu. null = neplatí.
        */
       loading() {
         const c = conn();

@@ -225,7 +225,7 @@
       for (const part of op.parts) {
         const res = OPS.addPart(song, { index: index++, t: part.t, lines: part.lines });
         song = res.song;
-        // Smyčka místo push(...spread): spread s desítkami tisíc ID přeteče zásobník (review v1.2).
+        // Smyčka místo push(...spread): spread s desítkami tisíc ID přeteče zásobník.
         for (const id of res.created || []) created.push(id);
       }
       return { song, created };
@@ -653,7 +653,7 @@
 
   /**
    * Jde řádek spojit s předchozím (Backspace na začátku)? Jen bez alternativ a když spojený text
-   * nepřesáhne limit řádku – jinak by se konec tiše uřízl (review kola 2).
+   * nepřesáhne limit řádku – jinak by se konec tiše uřízl.
    * @param {Song} song @param {string} lineId
    */
   function canJoin(song, lineId) {

@@ -1,5 +1,5 @@
 'use strict';
-// Texty rozhraní a export TXT (UX kap. 7, 9; UX kontrola kroku 1, bod 2).
+// Texty rozhraní a export TXT (UX kap. 7, 9).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LC, run, fromText } = require('./helpers.js');

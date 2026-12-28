@@ -42,8 +42,7 @@ function serve() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-// Zadání pro model co nejjednoznačnější (review v1.2: haiku jednou skončil po 3 tazích – první nástroj
-// zavolal dřív, než se aplikace spárovala, a dostal „řekni uživateli kód a počkej“).
+// Zadání pro model co nejjednoznačnější.
 const PROMPT = [
   'Jsi v automatickém testu. Pracuj jen s nástroji lyriconu (mcp__lyricon__*), na nic se neptej a nic jiného nedělej.',
   'Aplikace lyricon se k tobě připojí sama během několika sekund. lyricon_pair nevolej a žádný kód uživateli nepiš.',

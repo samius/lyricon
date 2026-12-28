@@ -22,11 +22,11 @@ test('platform: Mac / Windows / jinak Linux (sekce Claude Desktop skryté)', () 
   assert.equal(A.platform('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), 'linux');
 });
 
-test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží (UX kontrola kola 2)', () => {
+test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží', () => {
   assert.deepEqual(A.OUTDATED, ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.']);
 });
 
-test('příkazy bez vlastní adresy: P0, P1, P3, P4 přesně podle UX', () => {
+test('příkazy bez vlastní adresy: node, Claude Code, seznam, odebrání a Windows přesně podle UX', () => {
   const c = A.commands(null);
   assert.equal(c.node, 'node --version');
   assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0');
@@ -44,7 +44,7 @@ test('vlastní adresa stránky: --allow-origin doplní aplikace do všech přík
   assert.ok(c.mac.includes('"args": ["-y", "github:samius/lyricon#v0.1.0", "--allow-origin", "' + o + '"]'));
 });
 
-test('P2 (Mac): jeden řádek; v sh vypíše platný JSON s cestou k npx a PATH, bez npx hlášku', () => {
+test('příkaz pro Mac: jeden řádek; v sh vypíše platný JSON s cestou k npx a PATH, bez npx hlášku', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-p2-'));
   try {
     const bin = path.join(dir, 'node dir', 'bin'); // i s mezerou v cestě
@@ -69,7 +69,7 @@ test('P2 (Mac): jeden řádek; v sh vypíše platný JSON s cestou k npx a PATH,
   }
 });
 
-test('mcp/README.md má příkazy P1–P3 doslova jako dialog a žádné placeholder cesty', () => {
+test('mcp/README.md má příkazy pro Claude Code, Mac a Windows doslova jako dialog a žádné placeholder cesty', () => {
   // Bloky kódu v seznamech README jsou odsazené: porovnává se bez odsazení řádků.
   const flat = (/** @type {string} */ t) => t.split('\n').map((l) => l.trim()).join('\n');
   const readme = fs.readFileSync(path.join(root, 'mcp/README.md'), 'utf8');
@@ -101,7 +101,7 @@ test('vlastní adresa se znaky pro shell (\' $( ) ;) se do příkazů nevloží 
   assert.equal(A.safeOrigin('https://a.cz:123456'), false);
 });
 
-test('P2 (Mac) s nebezpečnou adresou: v sh nic navíc nespustí, vypíše JSON bez ní', () => {
+test('příkaz pro Mac s nebezpečnou adresou: v sh nic navíc nespustí, vypíše JSON bez ní', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-p2s-'));
   try {
     const bin = path.join(dir, 'bin');

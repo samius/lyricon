@@ -693,7 +693,7 @@
               // Kopie „(z odkazu)“ písně, která u poskytovatele je: o ní se rozhodne až po
               // dorovnání originálu (stejná = žádný duplikát v úložišti, tech 4.4). Jen kopie
               // s příznakem f (vznikla z odkazu nebo souboru); duplikát ani kopie ze souběhu ho
-              // nemají, takže nikdy nesplynou, ani když mají stejný název a obsah (R1 v1.2).
+              // nemají, takže nikdy nesplynou, ani když mají stejný název a obsah.
               if (song.f && song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
                 later.push({ id, url, song, h });
                 return;

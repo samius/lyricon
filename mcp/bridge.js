@@ -41,7 +41,7 @@ export const CLOSE = { normal: 1000, going: 1001, policy: 1008, tooMany: 1013, r
 /**
  * Argument příkazové řádky bez neviditelných znaků (formátovací znaky Unicode – U+2060 word joiner,
  * U+200B–U+200F, U+FEFF, měkký spojovník…) a bez bílých znaků na krajích (i nezlomitelná mezera).
- * Přepínač zkopírovaný z webu nebo z hlášky je pak pořád platný (review v1.2).
+ * Přepínač zkopírovaný z webu nebo z hlášky je pak pořád platný.
  * @param {string} s
  */
 export function cleanArg(s) {

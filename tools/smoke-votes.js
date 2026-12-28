@@ -194,11 +194,11 @@ module.exports = async function smokeVotes(t) {
     await waitFor(p, `!document.querySelector('dialog.sign-dialog')`);
     check('32: varianta s jmény bez iniciál: dialog má Zrušit místo Bez jména, Esc nic nezmění',
       names.join() === 'Zrušit,Hlasovat' && JSON.stringify((await variant(p, vb)).hb) === '["JN"]', names.join());
-    // Alt+L v řádku Psaní: po dialogu Podepiš (Esc) fokus zpět do textu řádku (UX kontrola D2).
+    // Alt+L v řádku Psaní: po dialogu Podepiš (Esc) fokus zpět do textu řádku.
     await p.click(`#editor [data-line="${l3}"] .text`);
     await p.keyboard.press('Alt+KeyL');
     await p.waitForSelector('dialog.sign-dialog[open]');
-    // Nápověda „např. TK“ se do pole vejde celá a bez verzálek (D3).
+    // Nápověda „např. TK“ se do pole vejde celá a bez verzálek.
     const ph = await p.evaluate(() => {
       const i = /** @type {HTMLInputElement} */ (document.querySelector('dialog.sign-dialog .sign-input'));
       const cs = getComputedStyle(i);
@@ -358,7 +358,7 @@ module.exports = async function smokeVotes(t) {
     const lock = await p.evaluate((vid) => {
       const r = /** @type {HTMLInputElement} */ (document.querySelector(`#panel [data-focus="main:${vid}"]`));
       const desc = document.getElementById(r.getAttribute('aria-describedby') || '-');
-      // Pořadí: používaná karta, tlačítko Ostatní varianty, pak ostatní karty (UX kontrola D4).
+      // Pořadí: používaná karta, tlačítko Ostatní varianty, pak ostatní karty.
       const order = [...document.querySelectorAll('#panel .variant, #panel .others-toggle')].map((e) => (e.classList.contains('others-toggle') ? 'T' : e.classList.contains('main') ? 'M' : 'v')).join('');
       return { dis: r.getAttribute('aria-disabled'), vis: r.offsetParent !== null, desc: desc && desc.textContent, order, focus: /** @type {HTMLElement} */ (document.activeElement).dataset.focus };
     }, v3[1]);
@@ -508,7 +508,7 @@ module.exports = async function smokeVotes(t) {
       check(`32: ${tag}: dialog Hlasy se vejde (${mobile ? 'spodní list přes šířku' : 'okraje ≥ 16 px'})`,
         (mobile ? dlg.left >= 0 && dlg.right >= 0 : dlg.left >= 15 && dlg.right >= 15) && !dlg.scroll, JSON.stringify(dlg));
       await shot(p, `kh8-${tag}-dialog`);
-      // Odebrat v dialogu (UX kontrola B1): Vrátit je v dialogu, viditelné a klepnutelné, lišta pod listem není.
+      // Odebrat v dialogu: Vrátit je v dialogu, viditelné a klepnutelné, lišta pod listem není.
       await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
       const rm = await dialogState(p);
       const hit = await p.evaluate(() => {

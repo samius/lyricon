@@ -2,7 +2,7 @@
 // v1.1 kroky 5+6: přihlášení přes GitHub App v src/ghui.js bez DOM (DOM a dialog ověřuje smoke 23):
 // návrat z GitHubu, výběr repa z instalací (0 / 1 / víc rep), zrušení a chyby, Setup URL, vypršení
 // a Přihlásit znovu do stejného repa, token → přihlášení, odhlášení. Plus drobnosti z kroku 4:
-// GitHub neodpovídá ≠ offline (R2-2), opakovaný pokus při zámku jiné karty nebliká, počet čekajících
+// GitHub neodpovídá ≠ offline, opakovaný pokus při zámku jiné karty nebliká, počet čekajících
 // změn offline hned po uložení. Falešné hodnoty (Client ID, secret), vymyšlené účty (Tomáš TK, Jana JN).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -249,7 +249,7 @@ async function connectPat(x, full) {
   x.cloud.storageChanged(null);
 }
 
-test('D1: vlastní token → přihlášení → Zrušit ve výběru repa: zůstává „Připojeno vlastním tokenem“ s tím samým tokenem', async () => {
+test('vlastní token → přihlášení → Zrušit ve výběru repa: zůstává „Připojeno vlastním tokenem“ s tím samým tokenem', async () => {
   const x = await setup({ more: ['tomas-pise/pisne-2024'] });
   x.fake.addRepo('tomas-pise/stare-texty');
   await connectPat(x, 'tomas-pise/stare-texty');
@@ -270,7 +270,7 @@ test('D1: vlastní token → přihlášení → Zrušit ve výběru repa: zůst�
   assert.equal(x.cloud.status().kind, 'ok');
 });
 
-test('D1: vlastní token → přihlášení s jediným jiným repem: token se vymění až s volbou repa, nikdy pat s tokenem aplikace', async () => {
+test('vlastní token → přihlášení s jediným jiným repem: token se vymění až s volbou repa, nikdy pat s tokenem aplikace', async () => {
   const x = await setup();
   x.fake.addRepo('tomas-pise/stare-texty');
   await connectPat(x, 'tomas-pise/stare-texty');
@@ -292,7 +292,7 @@ test('D1: vlastní token → přihlášení s jediným jiným repem: token se vy
   assert.ok(!seen.includes('pat/app'), 'nikdy „vlastní token“ s tokenem aplikace: ' + [...new Set(seen)].join(', '));
 });
 
-test('B1: Odhlásit během „Dokončuji…“ – výměna kódu doběhne později a token se neuloží', async () => {
+test('Odhlásit během „Dokončuji…“ – výměna kódu doběhne později a token se neuloží', async () => {
   const x = await setup();
   let release;
   x.service.gate = new Promise((r) => (release = r));
@@ -309,7 +309,7 @@ test('B1: Odhlásit během „Dokončuji…“ – výměna kódu doběhne pozd�
   assert.equal(x.cloud.flow.phase, 'idle');
 });
 
-test('B1: Odhlásit během obnovy tokenu – obnova doběhne po odhlášení a nic nezapíše', async () => {
+test('Odhlásit během obnovy tokenu – obnova doběhne po odhlášení a nic nezapíše', async () => {
   const x = await setup();
   await loginRoundTrip(x);
   // Access token neplatí → obnova; služba odpoví až po odhlášení.
@@ -357,7 +357,7 @@ test('hlášky v provozu u přihlášení přes aplikaci (UX 7.2, 7.3)', () => {
   assert.deepEqual(UI.runError('gh-not-found', { ...c, via: 'pat' }).actions, ['edit']);
 });
 
-test('R2-2: GitHub neodpovídá (5xx) = „jako offline“, ale popisek pro čtečku „GitHub teď neodpovídá“; služba přihlášení taky', async () => {
+test('GitHub neodpovídá (5xx) = „jako offline“, ale popisek pro čtečku „GitHub teď neodpovídá“; služba přihlášení taky', async () => {
   const x = await setup();
   await loginRoundTrip(x);
   x.fake.failing = 5;

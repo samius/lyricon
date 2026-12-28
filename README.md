@@ -137,7 +137,7 @@ neukládá: prohlížeč volá přímo `api.github.com` (Contents API).
 [DEPLOY.md](DEPLOY.md) kap. 6): ☁ Úložiště a záloha → *Přihlásit přes GitHub* → GitHub se zeptá na
 souhlas a při první návštěvě na výběr repa (*Only select repositories* → jedno soukromé repo; *Vytvořit repo ↗*
 ho předvyplní). Zpátky v aplikaci vybereš repo (když jich Lyricon vidí víc; veřejné nejdřív varuje) a hned
-proběhne první synchronizace. Lyricon smí jen *Contents* vybraných rep. Přihlášení platí 8 h a samo se
+proběhne první synchronizace. Lyricon smí jen *Contents* (čtení a zápis) vybraných rep a povinné *Metadata* jen pro čtení. Přihlášení platí 8 h a samo se
 obnovuje (až 6 měsíců bez použití); když GitHub obnovu odmítne (přístup zrušený na GitHubu), aplikace
 ukáže „Přihlášení k GitHubu vypršelo.“ a *Přihlásit znovu* naváže na stejné repo. Výměnu kódu za token
 dělá malá služba na stejné adrese (`/auth/github/*`, Pages Function); tokeny jsou jen v `localStorage`
@@ -282,8 +282,8 @@ Duplikovat, Smazat (s Vrátit). Nová píseň se do knihovny zapíše až po prv
   nerozlišuje, diakritika ano. `×` u čipu štítek odebere (lišta s Vrátit, i Ctrl+Z).
 - V **knihovně** jsou štítky šedě za datem. **Filtr podle štítků** (pod tlačítky, jen když nějaká píseň
   štítek má): víc vybraných štítků = písně, které mají všechny; číslo u čipu = kolik písní by zůstalo;
-  „3 z 14 písní [Zrušit]“. Otevřená píseň zůstává v seznamu i mimo filtr. Filtr se po obnovení stránky
-  nepamatuje.
+  „3 z 14 písní [Zrušit]“. Otevřená píseň zůstává v seznamu i mimo filtr. Filtr přežije obnovení stránky
+  (pamatuje si ho karta v `sessionStorage` `lyricon:tag-filter`).
 - Štítky jsou v odkazu, souboru `.lyricon`, na GitHubu a v nástrojích AI; v Čtení, TXT ani Oblíbených nejsou.
 
 **Čtení** ukáže jen výsledný text; **TXT** stáhne `<název-písně>.txt` (název, `[Část]`, verše, UTF-8, `\n`).
@@ -459,6 +459,7 @@ npm test        # unit testy (node:test), bez prohlížeče: model, kodek, valid
                 # + falešná aplikace přes WebSocket, Origin/Host, párování, resume, timeouty, porty)
 npm run smoke   # headless Chromium, ~1–1,5 min (na atlasu: nice -n 19 npm run smoke);
                 # SMOKE_SHOTS=<složka> uloží screenshoty, při výjimce diagnostika do smoke-out/fail-<čas>/
+                # dva smoke na jednom stroji neběží naráz: druhý vypíše „čekám na jiný smoke…“ a počká
 npm run e2e     # opravdový Claude Code (claude -p, model claude-haiku-5-5, ~0,01 USD) přes most a aplikaci
                 # v headless Chromiu; potřebuje přihlášený `claude`, není součástí npm test
 npm run check:app  # jen ručně (síť): existuje GitHub App github.com/apps/<appSlug> z config.js? (DEPLOY.md kap. 6.2)
@@ -497,7 +498,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | v1.2 krok 2: most lyricon-mcp – MCP přes stdio, Origin/Host, párování kódem (vypršení, 5 pokusů), resume, jedna karta, zavřená aplikace, timeouty, omezení, porty, konec stdin | unit `mcp/test/bridge.test.js` (most v procesu + falešná aplikace), `mcp/test/mcp.test.js` (skutečný proces `mcp/index.js` se stdio klientem), `test/mcp-package` (aplikace bez závislostí) |
 | v1.2 krok 3: připojení AI – patička, dialog (T-AI1–4, návod s Node.js 22), most neběží, chybný kód, připojení, ukazatel, nová píseň, úprava otevřené písně (pauza psaní, ✦, jeden krok Zpět, kurzor), stale, úprava jiné písně (Otevřít, Vrátit přes CAS), píseň v jiné kartě, potvrzení smazání (Nechat, Esc, zrušení klientem, Smazat + Vrátit), obnovení stránky, jednorázový kód, jiná karta (replaced), Odpojit AI, zavřená karta, konec klienta, telefon, `file://`, Safari | smoke 20 (`tools/smoke-ai.js`: skutečný most `mcp/index.js` jako podproces se stdio klientem, stránka z 127.0.0.1; `SMOKE_ONLY=20`); unit `aiconnect` (falešný WebSocket a mosty: víc mostů, výpadek, replaced, zrušení), `actions` (pauza psaní, události, souběh `store.replace`), `mcp/test` (cancel, id objekt, Origin v logu, timeouty); `npm run e2e` (opravdový Claude Code, mimo `npm test`) |
 | Rýmy: odkaz v panelu Řádek, výběr slova, Alt+R, prázdný řádek, telefon, výjimka v nápovědě | smoke 20; unit `text` (`rhymeWord`, `rhymeUrl`) |
-| Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
+| Štítky v UI: přidání s našeptávačem (diakritika, sjednocení tvaru, čárka, Tab, Esc, už přidaný, 30 znaků, 10 štítků), odebrání s Vrátit, knihovna, filtr (A zároveň, počty, čip s 0, otevřená píseň mimo filtr, prázdný výsledek, přežije obnovení stránky – `sessionStorage` `lyricon:tag-filter`), Čtení/TXT/Oblíbené bez štítků, Sdílet, smíšené tvary z odkazu, telefon 320 px, lišty od AI | smoke 21 (`tools/smoke-tags.js`, lišty od AI se skutečným mostem; `SMOKE_ONLY=21`); unit `tagui`, `tags` |
 | WebMCP (`navigator.modelContext`) | unit `webmcp` (falešný modelContext, oba tvary API); smoke 21 (falešný `navigator.modelContext` v prohlížeči). Skutečný WebMCP ověřený není (headless Chromium ho nemá) |
 | v1.1: GitHub vlastním tokenem – připojení, dvě zařízení, souběh, smazání, chyby, odpojení; token nikde mimo `localStorage` | smoke 19 (`tools/smoke-github.js`: falešný GitHub `test/fake-github.js` přes `context.route`, požadavek jinam test zastaví; `SMOKE_ONLY=19` pustí jen tuto sekci); unit `sync`, `gh`, `ghui` |
 | v1.1 kroky 5–6: přihlášení přes GitHub App – úvod, zrušení, 0 instalací (sám na instalaci), žádné repo, výběr repa, veřejné repo, první synchronizace, kód ani token v adrese/historii/Referer, chyba služby (telefon), obnova tokenu, vypršení a Přihlásit znovu, odhlášení, `file://` jen vlastní token, Origin | smoke 23 (`tools/smoke-login.js`: vlastní http server s aplikací, falešným `config.js` a skutečnou `server/github-auth.mjs`, falešný GitHub přes `context.route`; `SMOKE_ONLY=23`); unit `auth-functions` (služba: Origin, PKCE, chyby, hlavičky), `auth` (PKCE, state, obnova pod zámkem, vypršení), `login-ui` (fáze toku, Setup URL, přechod z vlastního tokenu) |

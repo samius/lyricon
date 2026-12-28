@@ -6,6 +6,7 @@
 // (RYTMUS v listu Řádek i Píseň), Esc, tip jen jednou, kontrast textu nápovědy, nabídka TXT, Čtení.
 // Jen sekce 29: SMOKE_ONLY=29.
 'use strict';
+const { decode } = require('./png-palette.js');
 
 /** Kontrast dvou barev rgb(…) podle WCAG. */
 const CONTRAST = `((fg, bg) => {
@@ -113,6 +114,34 @@ module.exports = async function smokeStress(t) {
     check(`29: ${scheme} 1280: forced-colors – pole řádků i karet variant průhledné, vrstva čitelná (≥ 4,5), podtržení a tučné vidět, bez zdvojení`,
       fc.on && fc.n >= 14 && fc.bad.length === 0 && fc.u && fc.b, JSON.stringify(fc));
     await shot(p, `p29-forced-colors-1280-${scheme}`);
+    // Vrstva je tu pod polem: klik doprostřed písmene nevybraného řádku dá kurzor přesně před něj (pozice z vrstvy).
+    const at = await p.evaluate(`(() => { const l = document.querySelector('${row(ls[1])} .stress-layer'); const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
+      let n = w.nextNode(); let k = 5; while (n && k >= n.textContent.length) { k -= n.textContent.length; n = w.nextNode(); }
+      const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); const b = r.getBoundingClientRect(); return { x: b.left + b.width * 0.3, y: b.top + b.height / 2, t: l.textContent }; })()`);
+    await p.mouse.click(at.x, at.y);
+    const caret = await p.evaluate(`({ s: document.activeElement.selectionStart, v: document.activeElement.value })`);
+    check(`29: ${scheme} 1280: forced-colors – klik do nevybraného řádku s důrazem dá kurzor podle vrstvy`, caret.s === 5 && caret.v === at.t, JSON.stringify({ at, caret }));
+    // Výběr v poli s důrazem: plocha Highlight, vybraný text HighlightText (ne text vrstvy v CanvasText na Highlight).
+    await p.click(`${row(ls[0])} .text`);
+    const sys = await p.evaluate(`(() => { const e = document.createElement('span'); e.style.forcedColorAdjust = 'none'; document.body.append(e);
+      const c = (v) => { e.style.color = v; return getComputedStyle(e).color.match(/\\d+/g).slice(0, 3).map(Number); };
+      const r = { hl: c('Highlight'), ht: c('HighlightText'), ct: c('CanvasText'), cv: c('Canvas') }; e.remove();
+      const ta = document.activeElement; ta.setSelectionRange(0, ta.value.length); const b = ta.getBoundingClientRect();
+      r.box = { x: b.x + 2, y: b.y + 2, width: Math.min(b.width, 160) - 4, height: b.height - 4 }; r.tag = ta.className; return r; })()`);
+    const png = decode(await p.screenshot({ clip: sys.box }));
+    const near = (px, c) => Math.abs(px[0] - c[0]) + Math.abs(px[1] - c[1]) + Math.abs(px[2] - c[2]) <= 30;
+    // Chromium kreslí plochu výběru s krytím 0,8 → Highlight smíchaný s Canvas.
+    const hlMix = sys.hl.map((v, i) => Math.round(v * 0.8 + sys.cv[i] * 0.2));
+    const sel = { hl: 0, ht: 0, ct: 0, n: png.w * png.h };
+    for (let i = 0; i < png.rgba.length; i += 4) {
+      const px = [png.rgba[i], png.rgba[i + 1], png.rgba[i + 2]];
+      if (near(px, sys.hl) || near(px, hlMix)) sel.hl++; else if (near(px, sys.ht)) sel.ht++; else if (near(px, sys.ct)) sel.ct++;
+    }
+    check(`29: ${scheme} 1280: forced-colors – výběr v poli s důrazem: plocha Highlight, text HighlightText, žádný text CanvasText`,
+      sel.hl > sel.n * 0.5 && sel.ht > 20 && sel.ct === 0, JSON.stringify({ sys, sel }));
+    await shot(p, `p29-forced-colors-vyber-1280-${scheme}`);
+    await p.click(`${row(ls[5])} .text`);
+    await waitFor(p, `document.querySelectorAll('#panel .variant .stress-layer').length === 5`);
     await p.emulateMedia({ forcedColors: 'none' });
 
     // Nápověda z posunutého panelu Řádek začíná nahoře (nadpis s fokusem vidět), zavření vrátí posunutí.

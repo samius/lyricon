@@ -207,10 +207,10 @@ module.exports = async function smokeLogin(t) {
     const looks = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const st = (sel) => { const e = d.querySelector(sel); const c = getComputedStyle(e); return c.fontSize + ' ' + c.color + ' ' + c.fontWeight; };
       return { pat: st('details.gh-pat summary'), trust: st('details.gh-trust summary'), close: [...d.querySelectorAll('.dialog-buttons button')].map((b) => b.textContent + (b.classList.contains('primary') ? '*' : '')).join(','),
         primary: [...d.querySelectorAll('button.primary')].filter((b) => !!b.offsetParent).map((b) => b.textContent) }; })()`);
-    check('D5: Pokročilé: vlastní token stejně malé a zelené jako Co lyricon na GitHubu smí?', looks.pat === looks.trust, JSON.stringify(looks));
-    check('D7: Zavřít v patičce sekundární, jediné hlavní tlačítko je Přihlásit přes GitHub', looks.close === 'Zavřít' && looks.primary.length === 1 && looks.primary[0] === 'Přihlásit přes GitHub', JSON.stringify(looks));
+    check('Pokročilé: vlastní token stejně malé a zelené jako Co lyricon na GitHubu smí?', looks.pat === looks.trust, JSON.stringify(looks));
+    check('Zavřít v patičce sekundární, jediné hlavní tlačítko je Přihlásit přes GitHub', looks.close === 'Zavřít' && looks.primary.length === 1 && looks.primary[0] === 'Přihlásit přes GitHub', JSON.stringify(looks));
     const hint = await a.evaluate(`(() => { const e = document.querySelector('.storage-dialog .persist-hint'); return e && !e.classList.contains('hidden') ? e.textContent : ''; })()`);
-    check('D4: připomínka trvalého úložiště vede na přihlášení (je-li vidět)', !hint || hint.includes('Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.'), hint);
+    check('připomínka trvalého úložiště vede na přihlášení (je-li vidět)', !hint || hint.includes('Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.'), hint);
     await a.click('details.gh-trust summary');
     const trust = await dialogText(a);
     check('přihlášení: Co lyricon smí – jen vybraná repa, nic jiného, jak přístup zrušit', trust.includes('Settings → Applications → ' + APP_NAME + ' → Configure → Uninstall') && /repo/.test(trust), trust.slice(0, 200));
@@ -295,7 +295,7 @@ module.exports = async function smokeLogin(t) {
     const failed = await dialogText(b);
     check('chyba: služba nedostala tokeny → „Přihlášení přes GitHub teď nefunguje…“, Zkusit znovu, Pokročilé otevřené', failed.includes('Přihlášení přes GitHub teď nefunguje.') && (await b.evaluate(`document.querySelector('details.gh-pat').open`)) && (await authRec(b)) === null, failed.slice(0, 200));
     const retryOnly = await b.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { login: !!d.querySelector('button.gh-login'), retry: d.querySelectorAll('.gh-retry').length }; })()`);
-    check('D3: při chybě služby jen jedno tlačítko (Zkusit znovu), ne ještě Přihlásit přes GitHub', !retryOnly.login && retryOnly.retry === 1, JSON.stringify(retryOnly));
+    check('při chybě služby jen jedno tlačítko (Zkusit znovu), ne ještě Přihlásit přes GitHub', !retryOnly.login && retryOnly.retry === 1, JSON.stringify(retryOnly));
     await shot(b, 'p06-chyba-telefon');
     await viaGithub(b, '.gh-notice .gh-retry', true);
     await waitFor(b, `!!document.querySelector('dialog.storage-dialog[open] input[name="gh-repo-pick"]')`, 10000);
@@ -309,7 +309,7 @@ module.exports = async function smokeLogin(t) {
     check('telefon: po přihlášení má písně z počítače', true);
 
     // ---------- vypršení: přístup zrušený na GitHubu ----------
-    // Trvalé úložiště nepovolené (i po návratu z GitHubu): hint v Toto zařízení podle stavu GitHubu (UX P1–P4, P1).
+    // Trvalé úložiště nepovolené (i po návratu z GitHubu): hint v Toto zařízení podle stavu GitHubu.
     const NO_PERSIST = `Object.defineProperty(navigator.storage, 'persisted', { value: async () => false, configurable: true });
       Object.defineProperty(navigator.storage, 'persist', { value: async () => false, configurable: true });`;
     await ctxA.addInitScript(NO_PERSIST);
@@ -323,9 +323,9 @@ module.exports = async function smokeLogin(t) {
     check('vypršení: obnova odmítnuta → „Přihlášení k GitHubu vypršelo.“, Přihlásit znovu, tokeny smazané', expired.text.includes('Přihlášení k GitHubu vypršelo.') && !!expired.rec && expired.rec.x === 1 && !expired.rec.at && !expired.rec.rt && expired.rec.u === USER && expired.kind === 'error', JSON.stringify({ rec: expired.rec, kind: expired.kind }));
     const expView = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const b = d.querySelector('.gh-sync'); const l = document.querySelector('#library .lib-sync');
       return { head: d.querySelector('.gh-when').textContent, sync: !!b && b.disabled, lib: !!l && l.disabled }; })()`);
-    check('D2: po vypršení bez ☁✓ (jen „Naposledy uloženo“) a Synchronizovat teď vypnuté (dialog i knihovna)', !expView.head.includes('✓') && expView.head.startsWith('☁ Naposledy uloženo v GitHubu') && expView.sync && expView.lib, JSON.stringify(expView));
+    check('po vypršení bez ☁✓ (jen „Naposledy uloženo“) a Synchronizovat teď vypnuté (dialog i knihovna)', !expView.head.includes('✓') && expView.head.startsWith('☁ Naposledy uloženo v GitHubu') && expView.sync && expView.lib, JSON.stringify(expView));
     await waitFor(a, `!!document.querySelector('.storage-dialog .persist-hint') && /^Dokud/.test(document.querySelector('.storage-dialog .persist-hint').textContent)`, 5000);
-    check('P1: vypršené přihlášení, úložiště nepovolené → „Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.“', (await persistHint()) === 'Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.', await persistHint());
+    check('hint úložiště: vypršené přihlášení, úložiště nepovolené → „Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.“', (await persistHint()) === 'Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.', await persistHint());
     await shot(a, 'p09-vyprseni');
     await viaGithub(a, '.gh-relogin');
     await waitFor(a, `document.querySelector('#toast .toast-text') && document.querySelector('#toast .toast-text').textContent.startsWith('Znovu přihlášeno')`, 15000);
@@ -334,14 +334,14 @@ module.exports = async function smokeLogin(t) {
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
     await openDialog(a);
     await waitFor(a, `!!document.querySelector('.storage-dialog .persist-hint') && /^Nevadí/.test(document.querySelector('.storage-dialog .persist-hint').textContent)`, 5000);
-    check('P1: po Přihlásit znovu hint zpátky „Nevadí – písně jsou uložené v GitHubu.“', (await persistHint()) === 'Nevadí – písně jsou uložené v GitHubu.', await persistHint());
+    check('hint úložiště: po Přihlásit znovu hint zpátky „Nevadí – písně jsou uložené v GitHubu.“', (await persistHint()) === 'Nevadí – písně jsou uložené v GitHubu.', await persistHint());
 
     // ---------- odhlášení ----------
     await a.keyboard.press('Escape');
     await openDialog(a);
     await a.click('.gh-disconnect');
     const ask = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { title: d.querySelector('h2').textContent, back: !!d.querySelector('.gh-back'), cancel: [...d.querySelectorAll('.gh-actions button')].map((x) => x.textContent), text: d.textContent }; })()`);
-    check('D6: dialog Odhlásit z GitHubu? bez ‹ Zpět, jen Zrušit a Odhlásit', ask.title === 'Odhlásit z GitHubu?' && !ask.back && ask.cancel.join(',') === 'Zrušit,Odhlásit', JSON.stringify({ ...ask, text: undefined }));
+    check('dialog Odhlásit z GitHubu? bez ‹ Zpět, jen Zrušit a Odhlásit', ask.title === 'Odhlásit z GitHubu?' && !ask.back && ask.cancel.join(',') === 'Zrušit,Odhlásit', JSON.stringify({ ...ask, text: undefined }));
     check('odhlášení: úplné zakázání přístupu jmenuje GitHub App z config.js', ask.text.includes('Settings → Applications → ' + APP_NAME + ' → Configure → Uninstall'), ask.text.slice(0, 300));
     await shot(a, 'p10-odhlaseni-dotaz');
     await a.click('.gh-do-disconnect');
@@ -350,7 +350,7 @@ module.exports = async function smokeLogin(t) {
     check('odhlášení: „Odhlášeno z GitHubu.“, přihlášení smazané, písně zůstaly, zase Přihlásit přes GitHub', out.rec === null && out.btn && out.songs >= 1, JSON.stringify(out));
     await shot(a, 'p11-odhlaseno');
 
-    // ---------- D1: připojeno vlastním tokenem → přihlášení → Zrušit ve výběru repa ----------
+    // ---------- Připojeno vlastním tokenem → přihlášení → Zrušit ve výběru repa ----------
     // (Uživatel je připojený vlastním tokenem.) Repo tokenu v instalaci aplikace není → výběr.
     const OLD = 'tomas-pise/stare-texty';
     const PAT = 'github_pat_11SMOKETOMAS000000000000000000';
@@ -364,35 +364,35 @@ module.exports = async function smokeLogin(t) {
     await waitFor(a, `document.documentElement.dataset.ready === '1' && !lyriconDebug.cloud().syncing && !!lyriconDebug.cloud().last`, 10000);
     const patRec = JSON.stringify(await authRec(a));
     await openDialog(a);
-    check('D1: připojeno vlastním tokenem, nabízí Přihlásit přes GitHub místo tokenu', (await dialogText(a)).includes('Připojeno vlastním tokenem') && (await a.evaluate(`!!document.querySelector('.gh-switch')`)));
+    check('připojeno vlastním tokenem, nabízí Přihlásit přes GitHub místo tokenu', (await dialogText(a)).includes('Připojeno vlastním tokenem') && (await a.evaluate(`!!document.querySelector('.gh-switch')`)));
     await viaGithub(a, '.gh-switch');
     await waitFor(a, `!!document.querySelector('dialog.storage-dialog[open] input[name="gh-repo-pick"]')`, 10000);
-    check('D1: během výběru repa zůstává vlastní token (přihlášení jen v paměti)', JSON.stringify(await authRec(a)) === patRec && (await a.evaluate(`JSON.parse(localStorage.getItem('lyricon:sync')).via`)) === 'pat');
+    check('během výběru repa zůstává vlastní token (přihlášení jen v paměti)', JSON.stringify(await authRec(a)) === patRec && (await a.evaluate(`JSON.parse(localStorage.getItem('lyricon:sync')).via`)) === 'pat');
     await a.click('.gh-cancel');
     await waitFor(a, `!!document.querySelector('dialog.storage-dialog[open] .gh-switch')`, 5000);
     const kept = { text: await dialogText(a), rec: JSON.stringify(await authRec(a)) };
-    check('D1: Zrušit → „Připojeno vlastním tokenem“ beze změny, tentýž token', kept.text.includes('Připojeno vlastním tokenem') && kept.rec === patRec, kept.text.slice(0, 160));
+    check('Zrušit → „Připojeno vlastním tokenem“ beze změny, tentýž token', kept.text.includes('Připojeno vlastním tokenem') && kept.rec === patRec, kept.text.slice(0, 160));
     await shot(a, 'p12-token-zrusit-vyber');
     await a.click('.gh-sync');
     await waitFor(a, `!lyriconDebug.cloud().syncing && document.querySelector('#cloud').dataset.kind === 'ok'`, 10000);
-    check('D1: vlastní token po Zrušit dál funguje (synchronizace prošla)', [...(fake.files(OLD) || new Map()).keys()].some((f) => f.endsWith('.lyricon')));
+    check('vlastní token po Zrušit dál funguje (synchronizace prošla)', [...(fake.files(OLD) || new Map()).keys()].some((f) => f.endsWith('.lyricon')));
 
-    // ---------- D2 u vlastního tokenu: token přestal fungovat ----------
+    // ---------- Vlastní token přestal fungovat ----------
     fake.tokens.delete(PAT);
     await a.click('.gh-sync');
     await waitFor(a, `!lyriconDebug.cloud().syncing && document.querySelector('#cloud').dataset.kind === 'error'`, 10000);
     const patBad = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const b = d.querySelector('.gh-sync'); return { head: d.querySelector('.gh-when').textContent, sync: !!b && b.disabled, text: d.textContent }; })()`);
-    check('D2: neplatný vlastní token → bez ☁✓, Synchronizovat teď vypnuté, Vyměnit token', !patBad.head.includes('✓') && patBad.sync && patBad.text.includes('GitHub token přestal fungovat.'), JSON.stringify({ head: patBad.head, sync: patBad.sync }));
+    check('neplatný vlastní token → bez ☁✓, Synchronizovat teď vypnuté, Vyměnit token', !patBad.head.includes('✓') && patBad.sync && patBad.text.includes('GitHub token přestal fungovat.'), JSON.stringify({ head: patBad.head, sync: patBad.sync }));
     await shot(a, 'p13-token-nefunguje');
 
-    // ---------- D1: přechod z tokenu dokončený volbou repa ----------
+    // ---------- Přechod z tokenu dokončený volbou repa ----------
     await viaGithub(a, '.gh-switch');
     await waitFor(a, `!!document.querySelector('dialog.storage-dialog[open] input[name="gh-repo-pick"]')`, 10000);
     await a.click(`.gh-repo-opt:has-text("${FULL}") input`);
     await a.click('.gh-continue');
     await waitFor(a, `!!document.querySelector('dialog.storage-dialog[open] .gh-done')`, 15000);
     const switched = { rec: await authRec(a), via: await a.evaluate(`JSON.parse(localStorage.getItem('lyricon:sync')).via`) };
-    check('D1: po volbě repa přihlášení přes aplikaci, vlastní token pryč', !!switched.rec && switched.rec.k === 'app' && switched.via === 'app' && !JSON.stringify(switched.rec).includes(PAT), JSON.stringify({ k: switched.rec && switched.rec.k, via: switched.via }));
+    check('po volbě repa přihlášení přes aplikaci, vlastní token pryč', !!switched.rec && switched.rec.k === 'app' && switched.via === 'app' && !JSON.stringify(switched.rec).includes(PAT), JSON.stringify({ k: switched.rec && switched.rec.k, via: switched.via }));
     await a.click('.gh-done');
 
     // ---------- file:// jen vlastní token; Origin jiného webu ----------

@@ -221,8 +221,8 @@
   /**
    * Víceřádkové pole s textem jednoho řádku (textarea rows=1): výška podle obsahu, aby se
    * dlouhý řádek zalamoval a nikdy neusekl (UX 3.4, 4.2). Zápisy a čtení po dávkách – pár
-   * přepočítání rozložení i pro celou píseň. Šířka se zaznamená až po nastavení výšky
-   * (kontrola kroku 2): když nová výška přidá stránce posuvník a pole se zúží, výška se hned
+   * přepočítání rozložení i pro celou píseň. Šířka se zaznamená až po nastavení výšky:
+   * když nová výška přidá stránce posuvník a pole se zúží, výška se hned
    * dopočítá pro novou šířku (synchronně, žádný snímek se starou výškou) a ResizeObserver už
    * kvůli tomu nic dalšího nespouští.
    * @param {Iterable<Element>} els
@@ -247,8 +247,8 @@
   let widthObserver = null;
 
   /**
-   * Jiná šířka pole = jiné zalomení, takže výšku přepočítat (výběr řádku s ⋯, panel, otočení;
-   * UX kontrola kroku 2, kolo 2). Reaguje jen na změnu šířky, vlastní změna výšky smyčku nespustí.
+   * Jiná šířka pole = jiné zalomení, takže výšku přepočítat (výběr řádku s ⋯, panel, otočení).
+   * Reaguje jen na změnu šířky, vlastní změna výšky smyčku nespustí.
    * @param {HTMLTextAreaElement} el @param {number} width šířka, při které se výška spočítala
    */
   function watchWidth(el, width) {
@@ -290,7 +290,7 @@
 
   /**
    * Je kurzor na první / poslední vizuální řádce zalomeného pole? Šipka nahoru/dolů pak přejde
-   * na sousední řádek písně, jinak se pohybuje uvnitř pole (UX kontrola kroku 2).
+   * na sousední řádek písně, jinak se pohybuje uvnitř pole.
    * @param {HTMLTextAreaElement} el @param {number} pos
    * @returns {{ first: boolean, last: boolean }}
    */
@@ -372,7 +372,7 @@
    */
   function icon(name, cls) {
     // Naparsovaná ikona se drží jako šablona a vrací se její kopie: překreslení písně se stovkami
-    // řádků jinak parsovalo tytéž tvary znovu u každého řádku (review kroku 1, výkon).
+    // řádků jinak parsovalo tytéž tvary znovu u každého řádku.
     const key = name + ' ' + (cls || '');
     let tpl = iconCache.get(key);
     if (!tpl) iconCache.set(key, (tpl = buildIcon(name, cls)));
@@ -413,8 +413,8 @@
   }
 
   /**
-   * Ikona článků řetězu (⛓): emoji font ji kreslí jako šedé „88“ a „⛓2“ se pak čte jako „882“
-   * (UX kontrola kroku 3). Teď ikona link ze sady, pro čtečky skrytá.
+   * Ikona článků řetězu (⛓): emoji font ji kreslí jako šedé „88“ a „⛓2“ se pak čte jako „882“.
+   * Teď ikona link ze sady, pro čtečky skrytá.
    * @returns {SVGSVGElement}
    */
   function chainIcon() {
@@ -473,7 +473,7 @@
     }
     const st = widthMirror.style;
     // Nejdřív změřit všechna pole, pak zapsat šířky: střídání čtení a zápisu by vynutilo
-    // přepočet rozložení u každého pole (kontrola kroku 3).
+    // přepočet rozložení u každého pole.
     /** @type {[HTMLInputElement, number][]} */
     const widths = [];
     for (const el of els) {

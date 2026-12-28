@@ -321,7 +321,7 @@
    * Dokončení přihlášení (tech 5.2 bod 4): ověří state (přesná shoda, max. 10 min) a vymění kód za
    * tokeny. Vrátí záznam tokenů, NEUKLÁDÁ ho: uloží ho volající (saveApp), jen když tok mezitím nikdo
    * nezrušil (Odhlásit / Zrušit během „Dokončuji…“), a při přechodu z vlastního tokenu až po volbě
-   * repa (UX 4.1, kontrola D1). Rozpracované přihlášení se smaže vždy. Chyby (SyncError): gh-login-denied (zrušeno na
+   * repa (UX 4.1). Rozpracované přihlášení se smaže vždy. Chyby (SyncError): gh-login-denied (zrušeno na
    * GitHubu), gh-login-state (cizí/starý/chybějící state – nic se neposílá), gh-login-failed (kód
    * neplatí, chyba na GitHubu), gh-auth-server (služba nejde), gh-offline.
    * @param {{ session: StorageLike, storage: StorageLike, config: GithubConfig, origin: string,
@@ -386,7 +386,7 @@
     /**
      * Je v úložišti pořád ten záznam, ze kterého obnova vyšla? Během čekání na službu se mohl uživatel
      * odhlásit (i v jiné kartě), přejít na vlastní token nebo se přihlásit znovu: pak obnova nesmí nic
-     * zapsat (review kola 1, B1). @param {AppRecord} cur
+     * zapsat. @param {AppRecord} cur
      */
     function still(cur) {
       const r = read(storage);

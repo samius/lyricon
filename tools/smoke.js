@@ -30,7 +30,7 @@
 //     Načíst změny), chybové stavy (zkrácený, novější verze, příliš velký, špatný soubor, plná kvóta), dlouhý
 //     odkaz nad 8 000 znaků, telefon.
 // 17. Krok 6: ukázková píseň z prázdné knihovny (počítač i telefon), nápověda zkratek (? i tlačítko, na telefonu
-//     z knihovny), UX drobnosti z kontroly kroku 5 (lišta vzkazu na telefonu, štítek iniciál nahoře, zástupný text
+//     z knihovny), drobnosti UI (lišta vzkazu na telefonu, štítek iniciál nahoře, zástupný text
 //     Podpisu, cizí poznámka s prázdným Podpisem, 💬 pod 360 px v knihovně), file:// bez manifestu a SW,
 //     npm run dist → dist/ z file:// i přes localhost se service workerem: cache = přesně soubory ze sw.js,
 //     offline reload, úpravy a nový odkaz bez sítě, data písní nikdy v cache.
@@ -55,18 +55,18 @@
 //     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
 //  24. Redesign kroky 1–2 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
 //     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
-//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10,
-//     plné lišty (pod hlavičkou a spodní lištou nic neprosvítá). Jen sekce 24: SMOKE_ONLY=24.
+//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), názvy kombinací v kartě
+//     varianty, čipy na iPadu s myší, plné lišty (pod hlavičkou a spodní lištou nic neprosvítá). Jen sekce 24: SMOKE_ONLY=24.
 //  25. Redesign krok 3 (tools/smoke-brand.js): logo v hlavičce (alt, oba režimy), manifest a ikony (rozměry, maskable
 //     a apple-touch bez průhlednosti, barvy), favicon / apple-touch / og meta na existující soubory, dist:cloudflare,
 //     landing bez chyb konzole (světlý, tmavý, 1440/390/320), přepínač „používám“. Jen sekce 25: SMOKE_ONLY=25.
 //  26. ⋯ Možnosti řádku jen ve vybraném řádku (tools/smoke-line-more.js): počet .more 0/1, místo 44 px (rozložení 390/320),
 //     přesun klepnutím a šipkou, Tab/Enter/Esc, fokus z mizejícího ⋯, smazání řádku, počítač, strom přístupnosti,
 //     kontrast v tmavém režimu, 360 řádků s jediným ⋯. Jen sekce 26: SMOKE_ONLY=26.
-//  27. Sloučení vráceného odkazu do mé verze (tools/smoke-merge.js): P2/P3 lišta bez kopie, párování jen přes id/o,
+//  27. Sloučení vráceného odkazu do mé verze (tools/smoke-merge.js): stejné id / o odkazu → lišta bez kopie, párování jen přes id/o,
 //     nic nového, Sloučit vše (nic z mé písně nechybí), kolize ID, spor, závislost kombinace, Zpět/Znovu/Vrátit,
 //     limit štítků, Otevřít jako kopii, klávesnice, 390/1280 světlý i tmavý. Jen sekce 27: SMOKE_ONLY=27.
-//  28. Záloha × GitHub P1–P4 (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
+//  28. Záloha × GitHub (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
 //  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
@@ -86,12 +86,14 @@
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
+// Dva smoke na jednom stroji neběží souběžně: druhý vypíše „čekám na jiný smoke…“ a počká (i se SMOKE_ONLY).
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
+const { acquire: acquireLock } = require('./smoke-lock.js');
 // Název ukázkové písně (src/demo.js, sekce 17).
 const DEMO_TITLE = 'Marešův song';
 
@@ -332,11 +334,13 @@ function storageReport(page) {
 }
 
 async function main() {
+  // Jiný smoke na stejném stroji (i z jiného klonu) by tento rušil: počkat, až skončí (tools/smoke-lock.js).
+  const releaseLock = await acquireLock();
   const browser = await chromium.launch();
   const server = await serve();
   const port = server.address().port;
   try {
-    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
+    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
     const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
@@ -384,7 +388,7 @@ async function main() {
     const urlA1 = await flushedUrl(a);
     check('file:// načtení bez chyb konzole a CSP', errA.length === 0, errA.join(' | '));
     check('stav je v adrese (#lc1.z.)', /#lc1\.z\./.test(urlA1), urlA1.slice(0, 80) + '…');
-    // „Ukládám…“ až po ~1 s (UX kontrola kroku 2): po jednom písmenu ještě ne, po uložení „Uloženo“.
+    // „Ukládám…“ až po ~1 s: po jednom písmenu ještě ne, po uložení „Uloženo“.
     await a.focus('#title');
     await a.keyboard.type('!');
     const st1 = await a.textContent('#status');
@@ -485,7 +489,7 @@ async function main() {
     await a3.close();
     await ctxC.close();
 
-    // Review kola 2: stará záložka ve stejné kartě (běžná navigace, ne reload) → kopie.
+    // Stará záložka ve stejné kartě (běžná navigace, ne reload) → kopie.
     const { page: bm } = await open(ctxA, oldUrl);
     await bm.click(`[data-line="${s1.p[0].r[0]}"] .text`);
     await bm.keyboard.press('End');
@@ -641,7 +645,7 @@ async function main() {
     await k.click(`[data-part="${p2}"] .part-menu`);
     await k.click('.menu button:has-text("Refrén")');
     check('menu části: název Refrén', (await k.inputValue(`[data-part="${p2}"] .part-title`)) === 'Refrén');
-    // Fokus a vybraný řádek (UX kontrola kroku 1, bod 3).
+    // Fokus a vybraný řádek.
     await k.click(`[data-line="${l2}"] .text`);
     const look = await k.evaluate(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const row = document.querySelector('.line.selected'); return { o: cs.outlineWidth + ' ' + cs.outlineColor, bg: row ? getComputedStyle(row).backgroundColor : '' }; })()`);
     check('fokus 3px #a5761a, vybraný řádek --primary-tint', look.o === '3px rgb(165, 118, 26)' && look.bg === 'rgb(231, 234, 248)', JSON.stringify(look));
@@ -668,7 +672,7 @@ async function main() {
     await ctxK.close();
 
     // Rozložená diakritika (NFD, např. vložená z macOS): uložený text je NFC, pole se s ním srovná,
-    // takže Enter rozdělí řádek tam, kde je kurzor (review přízvuků B – dřív „Příliš žl“ | „uťoučký“).
+    // takže Enter rozdělí řádek tam, kde je kurzor.
     {
       const ctxN = await browser.newContext();
       const { page: np2, errors: errN } = await open(ctxN, fileUrl);
@@ -787,7 +791,7 @@ async function main() {
     check('knihovna: bez chyb konzole', errL.length === 0, errL.join(' | '));
     await ctxL.close();
 
-    // ---------- 8b. napsat a hned Zpět / vložený odkaz během debounce (review kola 2) ----------
+    // ---------- 8b. napsat a hned Zpět / vložený odkaz během debounce ----------
     {
       const ctxR = await browser.newContext();
       const { page: rp, errors: errR } = await open(ctxR, fileUrl);
@@ -856,7 +860,7 @@ async function main() {
       at = await songOf(rp.url());
       check('vložený odkaz během debounce: otevře se odkaz, adresa nese jeho fragment', at.id === idB && at.x === 'píseň B', JSON.stringify(at));
       check('vložený odkaz během debounce: úprava A uložená', (await stored(idA)) === 'píseň A ZZZ YY QQ', await stored(idA));
-      // Plné úložiště: duplikát ani přejmenování nehlásí úspěch (review kola 2).
+      // Plné úložiště: duplikát ani přejmenování nehlásí úspěch.
       await rp.evaluate(`(() => {
         const orig = Storage.prototype.setItem;
         window.__unblock = () => { Storage.prototype.setItem = orig; };
@@ -897,7 +901,7 @@ async function main() {
       await ctxR.close();
     }
 
-    // ---------- 8c. pomalé dekódování: úprava se nikdy nezapíše do jiné písně (review kroku 4) ----------
+    // ---------- 8c. pomalé dekódování: úprava se nikdy nezapíše do jiné písně ----------
     {
       const ctxW = await browser.newContext();
       const { page: wp, errors: errW } = await open(ctxW, fileUrl);
@@ -1058,8 +1062,7 @@ async function main() {
     const geo = await mp.evaluate(`(() => { const row = document.querySelector('[data-line="${target}"]'); const r = row.getBoundingClientRect(); const p = document.querySelector('#panel').getBoundingClientRect(); return { line: r.bottom, top: r.top, next: row.nextElementSibling.getBoundingClientRect().top, panel: p.top, ph: p.height, vh: innerHeight }; })()`);
     check('telefon: panel řádku je spodní panel (~60 % výšky) a řádek je nad ním',
       geo.panel > geo.vh * 0.3 && geo.ph > geo.vh * 0.5 && geo.ph < geo.vh * 0.65 && geo.line <= geo.panel + 1 && geo.top > 0, JSON.stringify(geo));
-    // Vybraný řádek končí na hraně panelu, další řádek začíná až pod ní – hrana ho nepřeřízne
-    // (UX kontrola kroku 2, kolo 2, drobnost 2).
+    // Vybraný řádek končí na hraně panelu, další řádek začíná až pod ní – hrana ho nepřeřízne.
     check('telefon: řádek pod vybraným hrana panelu nepřeřízne', Math.abs(geo.line - geo.panel) <= 1 && geo.next >= geo.panel - 1, JSON.stringify(geo));
     await mp.tap('#panel .add-variant');
     await mp.keyboard.type(' (jinak)');
@@ -1081,7 +1084,7 @@ async function main() {
     await mp.tap('.bottom-bar [data-view="r"]');
     check('telefon: spodní lišta přepne na Čtení', await mp.isVisible('#reader'));
     await shot(mp, 'm04-cteni');
-    // Řádek s kurzorem nad místem spodní lišty i nad lištou (toastem) – drobnost 1 UX kontroly.
+    // Řádek s kurzorem nad místem spodní lišty i nad lištou (toastem).
     await mp.tap('.bottom-bar [data-view="e"]');
     await mp.waitForSelector('#editor .text');
     const low = lines[16]; // první řádek Sloky 5
@@ -1110,7 +1113,7 @@ async function main() {
     check('telefon: bez chyb konzole', errM.length === 0, errM.join(' | '));
     await ctxM.close();
 
-    // ---------- 12. dlouhé řádky se zalamují (UX kontrola kroku 2, BLOKUJÍCÍ) ----------
+    // ---------- 12. dlouhé řádky se zalamují ----------
     const LONG1 = 'Na nádraží svítí lampa a nikdo tam už nečeká na poslední vlak';
     const LONG2 = 'vlak už dávno odjel pryč a v kapse nosím starý klíč od domu';
     const LONG2B = 'vlak už dávno odjel pryč a v kapse nosím jen jízdenku domů';
@@ -1141,7 +1144,7 @@ async function main() {
     const panelTexts = await wp.$$eval('#panel .vtext', (els) => els.map((e) => e.value));
     check('desktop: obě znění celá v kartách', JSON.stringify(panelTexts) === JSON.stringify([LONG2, LONG2B]), JSON.stringify(panelTexts));
     await shot(wp, 'd10-dlouhe-varianty');
-    // Shift+Enter v kartě varianty nic nevloží a nikam neskočí, jako v editoru (review kola 2).
+    // Shift+Enter v kartě varianty nic nevloží a nikam neskočí, jako v editoru.
     await wp.click('#panel .vtext >> nth=1');
     await wp.keyboard.press('End');
     await wp.keyboard.press('Shift+Enter');
@@ -1181,7 +1184,7 @@ async function main() {
     await paste(wp, `[data-line="${wl[3]}"] .text`, 'xy\n');
     await wp.waitForTimeout(50);
     check('vložení textu s koncem řádku nevloží do pole konec řádku', !(await wp.inputValue(`[data-line="${wl[3]}"] .text`)).includes('\n'));
-    // Spojení dvou dlouhých řádků přes limit 2000 znaků se neprovede (review kola 2).
+    // Spojení dvou dlouhých řádků přes limit 2000 znaků se neprovede.
     await wp.evaluate(`(() => { const s = lyriconDebug.song(); lyriconDebug.act({ type: 'setText', variant: s.r[${JSON.stringify(wl[0])}].m, x: 'x'.repeat(1990) }); })()`);
     await wp.click(`[data-line="${wl[1]}"] .text`);
     await wp.evaluate(`document.activeElement.setSelectionRange(0, 0)`);
@@ -1204,7 +1207,7 @@ async function main() {
     check('telefon: obě znění v kartách spodního panelu celá, zalomená', wrapsOk(await wrapInfo(tp, '#panel .vtext'), 2), JSON.stringify(await wrapInfo(tp, '#panel .vtext')));
     await shot(tp, 'm05-dlouhe-radky');
     await tp.tap('#panel .sheet-close');
-    // Telefon na šířku 844×390: telefonní rozložení (UX 2.2, drobnost 2 UX kontroly).
+    // Telefon na šířku 844×390: telefonní rozložení (UX 2.2).
     await tp.evaluate('document.activeElement.blur()');
     await tp.setViewportSize({ width: 844, height: 390 });
     await tp.waitForTimeout(500);
@@ -1226,7 +1229,7 @@ async function main() {
     check('dlouhé řádky telefon: bez chyb konzole', errT.length === 0, errT.join(' | '));
     await ctxT.close();
 
-    // ---------- 13. klepnutí na dlouhý řádek bez psaní: nic se neusekne (UX kontrola kroku 2, kolo 2) ----------
+    // ---------- 13. klepnutí na dlouhý řádek bez psaní: nic se neusekne ----------
     // Vybraný řádek na dotyku dostane ⋯, pole se zúží a text se zalomí jinak; výška se musí přepočítat.
     const TAP_LINES = [
       'Kufr plný starých map, na kterých řeky dávno změnily směr',
@@ -1581,7 +1584,7 @@ async function main() {
       check('kombinace telefon: bez chyb konzole', errM.length === 0, errM.join(' | '));
       await ctxM.close();
 
-      // Prohlížeč bez CSS field-sizing (Firefox, starší Safari), napodobený jako v UX kontrole: bez bloku
+      // Prohlížeč bez CSS field-sizing (Firefox, starší Safari), napodobený: bez bloku
       // @supports (field-sizing) v app.css a s CSS.supports('field-sizing') = false. Přes server, ať jdou pravidla číst.
       for (const [name, vp, mobile] of [['desktop', { width: 1280, height: 800 }, false], ['telefon', { width: 390, height: 844 }, true]]) {
         const ctxF = await browser.newContext({ viewport: vp, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
@@ -2290,7 +2293,7 @@ async function main() {
       await ctxM.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-    // ---------- 17. Krok 6: ukázka, nápověda zkratek, UX drobnosti z kontroly kroku 5, dist/, PWA a offline ----------
+    // ---------- 17. Krok 6: ukázka, nápověda zkratek, drobnosti UI, dist/, PWA a offline ----------
     {
       const os = require('node:os');
       const web = require('./webfiles.js');
@@ -2840,7 +2843,7 @@ async function main() {
     await require('./smoke-line-more.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 27. sloučení vráceného odkazu do mé verze ----------
     await require('./smoke-merge.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-    // ---------- 28. záloha × GitHub P1–P4 ----------
+    // ---------- 28. záloha × GitHub ----------
     await require('./smoke-backup-share.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 29. důraz a počet slabik (krok C) ----------
     await require('./smoke-stress.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2857,6 +2860,7 @@ async function main() {
   } finally {
     server.close();
     await browser.close();
+    releaseLock();
   }
   console.log(`\nsmoke: ${passed} ok, ${failures} selhalo`);
   if (failures) process.exitCode = 1;

@@ -104,7 +104,7 @@ module.exports = async function smokeAi(t) {
       JSON.stringify(layoutA.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude', 'Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem']) && layoutA.input && layoutA.focus && !layoutA.install, JSON.stringify(layoutA.steps));
     check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon#v0.1.0 s aria-label a tabIndex 0',
       JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0', 0]]), JSON.stringify(layoutA.pres));
-    check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“ (UX kontrola D1, D2)',
+    check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“',
       /Ke stažení z GitHubu je potřeba i git\. Spusť:git --versionKopírovatMusí vypsat verzi \(git version 2\.…\)\.Jinak nainstaluj balíček git\./.test(layoutA.text) &&
       /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
     check('AI: A – tlačítka Kopírovat mají vlastní popisky (ne 4× jen „Kopírovat“)', layoutA.copies.length === layoutA.pres.length && new Set(layoutA.copies).size === layoutA.copies.length && layoutA.copies.every((l) => /^Kopírovat \S/.test(l)), JSON.stringify(layoutA.copies));
@@ -132,7 +132,7 @@ module.exports = async function smokeAi(t) {
     check('AI: dialog obsahuje T-AI1–T-AI4 (T-AI3 i ve viditelném textu)', /Co AI z písní přečte, je součástí tvé konverzace s Claude/.test(await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-body > p')].map((p) => p.textContent).join(' ')`)) &&
       /Přihlášení k úložišti AI nedostane/.test(trust) && /127\.0\.0\.1/.test(trust) && /Příště je potřeba nový kód/.test(trust));
     await shot(page, 'ai01-neběží');
-    // Dlouhá vlastní adresa na 320 px: adresa v hlášce se zalomí, dialog nepřeteče (UX kontrola štítků 4).
+    // Dlouhá vlastní adresa na 320 px: adresa v hlášce se zalomí, dialog nepřeteče.
     await page.setViewportSize({ width: 320, height: 700 });
     const narrow = await page.evaluate(`(() => {
       const err = document.querySelector('dialog.ai-dialog .ai-notrunning');
@@ -239,7 +239,7 @@ module.exports = async function smokeAi(t) {
     await page.keyboard.press('End');
     await page.keyboard.type('.');
     check('AI: úprava řádku uživatelem zruší ✦', !(await page.evaluate(`document.querySelectorAll('#editor .line.ai').length`)));
-    // Jen nová varianta od AI (text řádku stejný) → řádek dostane ✦ (UX kontrola kroku 3, bod 4).
+    // Jen nová varianta od AI (text řádku stejný) → řádek dostane ✦.
     st = (await tool(b1, 'lyricon_get_song', { id: created.data.id, format: 'structure' })).data;
     const addV = await tool(b1, 'lyricon_edit_song', { id: created.data.id, baseHash: st.hash, ops: [{ type: 'addVariant', line: line1.id, x: 'vítr se láme' }] });
     check('AI: přidání varianty projde', !addV.isError, addV.text.slice(0, 100));
@@ -477,14 +477,14 @@ module.exports = async function smokeAi(t) {
         helpOutdated === OUTDATED_HELP + OUTDATED_DESKTOP + OUTDATED_END, JSON.stringify(helpOutdated));
       check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
         /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
-      const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
+      const settingsMenu = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
       const gitOs = os === 'mac' ? 'Když se Mac zeptá na instalaci nástrojů pro vývojáře, potvrď ji a počkej na dokončení.' : 'Když hlásí, že git nezná, nainstaluj ho z git-scm.com ↗ (otevře se v novém okně) a PowerShell otevři znovu.';
       const other = await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop a')].filter((a) => /Už mám jiné nástroje/.test(a.textContent)).map((a) => a.href)`);
-      check(`AI: ${os} – D1 věta o gitu pro systém, D4 menu Settings…, D3 odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', D5 PowerShell' : ''),
-        all.text.includes(gitOs) && all.text.includes(D4) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
+      check(`AI: ${os} – věta o gitu pro systém, menu Settings…, odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', PowerShell' : ''),
+        all.text.includes(gitOs) && all.text.includes(settingsMenu) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
         (os !== 'win' || all.text.includes('V PowerShellu (Start → napiš PowerShell) spusť:')), JSON.stringify(other));
       check(`AI: ${os} – žádné placeholder cesty`, !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\Users/i.test(all.text), (all.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
-      // Kopírovat zkopíruje přesný text bez zalomení (P1, P2, P3).
+      // Kopírovat zkopíruje přesný text bez zalomení.
       for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows', 'Kopírovat příkaz pro odebrání lyricon z Claude Code']) {
         await q.evaluate(`navigator.clipboard.writeText('')`);
         await q.click(`dialog.ai-dialog .ai-code button[aria-label="${label}"]`);
@@ -529,7 +529,7 @@ module.exports = async function smokeAi(t) {
       await shot(q, `ai15-navod-A-390-${os}-${scheme}`);
       check(`AI: ${os} – bez chyb stránky`, qe.filter((e) => !/ERR_CONNECTION_REFUSED|WebSocket connection to/.test(e)).length === 0, qe.join(' | ').slice(0, 300));
     }
-    // Zastaralý most (UX kontrola kola 2): most odmítne protokol → krátká hláška, Řešení potíží se rozbalí.
+    // Zastaralý most: most odmítne protokol → krátká hláška, Řešení potíží se rozbalí.
     const oc = await newContext();
     await oc.routeWebSocket(/^ws:\/\/127\.0\.0\.1:\d+\/$/, (ws) => {
       ws.onMessage((m) => {

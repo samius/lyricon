@@ -149,7 +149,7 @@ test('dokončení: platný state → tokeny až po saveApp jen v lyricon:gh-auth
   const code = fake.authorize('tomas-pise', Object.fromEntries(url.searchParams));
   const got = await A.finish({ session, storage, config: CONFIG, origin: ORIGIN, ret: { code, state: url.searchParams.get('state') }, fetch, now: () => 6000 });
   assert.equal(session.getItem(A.LOGIN_KEY), null);
-  assert.equal(storage.getItem(A.KEY), null, 'finish sám nic neukládá (B1: zrušený tok token zahodí)');
+  assert.equal(storage.getItem(A.KEY), null, 'finish sám nic neukládá (zrušený tok token zahodí)');
   A.saveApp(storage, got);
   assert.deepEqual(calls, [ORIGIN + '/auth/github/token']);
   const rec = JSON.parse(storage.getItem(A.KEY));
@@ -288,7 +288,7 @@ test('obnova odmítnuta (zrušeno na GitHubu) nebo refresh token vypršel → gh
   await assert.rejects(A.createAuth(s3, undefined, { fetch, now: () => r3.ae, config: CONFIG, origin: ORIGIN }).token(), (e) => e.code === 'gh-offline');
 });
 
-test('B1: odhlášení během obnovy – nový pár z čekající obnovy se nezapíše; ani „vypršelo“ po odhlášení', async () => {
+test('odhlášení během obnovy – nový pár z čekající obnovy se nezapíše; ani „vypršelo“ po odhlášení', async () => {
   for (const locks of [fakeLocks(), null]) {
     const { fake, fetch } = await setup();
     const storage = memStorage();
