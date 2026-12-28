@@ -1,9 +1,11 @@
 // Smoke 31 – přepnutí kombinace nechá stránku na místě (chyba: na telefonu po přepnutí skok na začátek).
 // Delší testovací píseň jen pro tento test: 6 slok po 6 dlouhých řádcích, v každé sloce šest kombinací
-// nad 1. a 2. řádkem (na telefonu se řádek čipů posouvá do strany). Odscrollováno na 3. sloku: přepnutí
+// (poslední sloka jen 2) nad 1. a 2. řádkem (na telefonu se řádek čipů posouvá do strany). Odscrollováno na 3. sloku: přepnutí
 // čipem nad slokou, z panelu řádku (⋯ → V kombinacích → Použít) a z karty kombinace (výběr varianty,
 // Použít) na 390 px s dotykem, čip a karta na počítači 1280 px. Přepnutý čip se na obrazovce nesmí
-// posunout svisle ani vodorovně o víc než 4 px. Jen sekce 31: SMOKE_ONLY=31.
+// posunout svisle ani vodorovně o víc než 4 px. Enter na čipu (390 px) a klik (1280 px) vrátí fokus na přepnutý
+// čip (po Enter bez náhledu, editor bez .previewing). Poslední sloka se stránkou odscrollovanou na dno (obě šířky):
+// čip po přepnutí do 4 px. Jen sekce 31: SMOKE_ONLY=31.
 'use strict';
 
 const PARTS = 6;
@@ -13,7 +15,7 @@ const TOL = 4;
 const COMBOS = [['A', 0, 0], ['B', 1, 1], ['C', 2, 2], ['D', 0, 1], ['E', 1, 2], ['F', 2, 0]];
 
 /**
- * Nahradí otevřenou píseň delší testovací písní. Vrací 3. sloku: id části, řádky, id kombinací podle názvu.
+ * Nahradí otevřenou píseň delší testovací písní. Vrací všechny sloky: id části, řádky, id kombinací podle názvu.
  * @param {any} page
  */
 async function setup(page) {
@@ -21,9 +23,10 @@ async function setup(page) {
   return page.evaluate(({ PARTS, LINES, COMBOS }) => {
     const D = /** @type {any} */ (globalThis).lyriconDebug;
     const old = D.song().p.map((/** @type {any} */ p) => p.i);
+    // Poslední sloka jen se dvěma řádky: i na telefonu je na dně stránky vidět její řádek čipů.
     const parts = Array.from({ length: PARTS }, (_, k) => ({
       t: 'Sloka ' + (k + 1),
-      lines: Array.from({ length: LINES }, (_, j) => 'Sloka ' + (k + 1) + ', řádek ' + (j + 1) + ' – delší text, který se na telefonu zalomí do dvou řádků'),
+      lines: Array.from({ length: k === PARTS - 1 ? 2 : LINES }, (_, j) => 'Sloka ' + (k + 1) + ', řádek ' + (j + 1) + ' – delší text, který se na telefonu zalomí do dvou řádků'),
     }));
     D.act({ type: 'insertParts', index: 0, parts });
     for (const pid of old) D.act({ type: 'deletePart', part: pid });
@@ -44,7 +47,7 @@ async function setup(page) {
       out.push({ part: part.i, lines: part.r, c: ids });
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return out[2];
+    return out;
   }, { PARTS, LINES, COMBOS });
 }
 
@@ -89,6 +92,42 @@ async function rowTo(page, sel) {
   await page.waitForTimeout(100);
 }
 
+/**
+ * Fokus je na čipu `cid`; s `noPreview` editor navíc neukazuje náhled kombinace (po kliku myší náhled
+ * zapne najetí myši na nový čip, stejně jako před opravou).
+ * @param {any} page @param {string} cid @param {boolean} [noPreview]
+ */
+function focusOn(page, cid, noPreview = false) {
+  return page.evaluate(({ c, np }) => {
+    const a = document.activeElement;
+    return !!a && a.matches(`.chip[data-combo="${c}"]`) && !(np && document.getElementById('editor').classList.contains('previewing'));
+  }, { c: cid, np: noPreview });
+}
+
+/**
+ * Poslední sloka, stránka odscrollovaná na dno: přepnutí čipem nechá čip na místě (≤ TOL).
+ * @param {any} page @param {any} last poslední sloka ze setup @param {(p: any, sel: string) => Promise<void>} press
+ * @returns {Promise<{ ok: boolean, info: string }>}
+ */
+async function bottomCase(page, last, press) {
+  const sel = chip(last.c.E);
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  await page.waitForTimeout(100);
+  await rowTo(page, sel);
+  const before = await posOf(page, sel);
+  const atBottom = await page.evaluate(() => Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <= 1);
+  await press(page, sel);
+  await waitForOn(page, sel);
+  await settle(page);
+  const after = await posOf(page, sel);
+  return { ok: atBottom && !!before && before.inView && same(before, after), info: JSON.stringify({ atBottom, before, after }) };
+}
+
+/** Čeká, až je čip použitý. @param {any} page @param {string} sel */
+async function waitForOn(page, sel) {
+  await page.waitForSelector(sel + '.on', { state: 'attached', timeout: 5000 });
+}
+
 /** Dva snímky a chvíle navíc, ať doběhnou requestAnimationFrame po překreslení. @param {any} page */
 async function settle(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -104,7 +143,8 @@ module.exports = async function smokeComboScroll(t) {
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const { page: p, errors } = await open(ctx, fileUrl);
-    const s3 = await setup(p);
+    const all = await setup(p);
+    const s3 = all[2];
     const geo = await p.evaluate((pid) => {
       const row = /** @type {HTMLElement} */ (document.querySelector(`#editor .part[data-part="${pid}"] .chips`));
       return { tall: document.documentElement.scrollHeight > 3 * innerHeight, rowScrolls: row.scrollWidth > row.clientWidth + 40 };
@@ -123,6 +163,22 @@ module.exports = async function smokeComboScroll(t) {
       check(`31: 390 px: klepnutí na čip ${name} nad 3. slokou použije kombinaci, čip zůstane na místě a vidět (≤ ${TOL} px)`,
         same(before, after) && after.inView, JSON.stringify({ before, after }));
       if (name === 'F') await shot(p, 'ks1-telefon-cip');
+    }
+
+    // 1b. Enter na čipu C (klávesnice): fokus zůstane na přepnutém čipu, bez náhledu, stránka i čip na místě.
+    {
+      const sel = chip(s3.c.C);
+      await bring(p, sel, 400);
+      await p.focus(sel);
+      const before = await posOf(p, sel);
+      await p.keyboard.press('Enter');
+      await waitFor(p, `document.querySelector('${sel}.on') !== null`);
+      await settle(p);
+      const after = await posOf(p, sel);
+      const focused = await focusOn(p, s3.c.C, true);
+      check(`31: 390 px: Enter na čipu C použije kombinaci, fokus zůstane na čipu C (bez náhledu), stránka i čip na místě (≤ ${TOL} px)`,
+        focused && same(before, after) && Math.abs(before.scrollY - after.scrollY) <= TOL, JSON.stringify({ focused, before, after }));
+      await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
     }
 
     // 2. panel řádku: ⋯ u 1. řádku 3. sloky → V kombinacích → Kombinace D → Použít (řádek čipů posunutý k D).
@@ -170,6 +226,14 @@ module.exports = async function smokeComboScroll(t) {
     const afterK = await posOf(p, selD);
     check(`31: 390 px: Použít v kartě kombinace – čip zůstane na místě (≤ ${TOL} px)`, same(beforeC, afterK), JSON.stringify({ beforeC, afterK }));
     await shot(p, 'ks3-telefon-karta');
+    // 4. poslední sloka, stránka na dně (karta zavřená – otevřený sheet přidává editoru místo dole).
+    {
+      await p.tap('#panel .combo-close');
+      await waitFor(p, `!document.body.classList.contains('sheet-open')`);
+      const r = await bottomCase(p, all[PARTS - 1], (pg, sel) => pg.tap(sel));
+      check(`31: 390 px: poslední sloka, stránka odscrollovaná na dno – čip po přepnutí na místě (≤ ${TOL} px)`, r.ok, r.info);
+      await shot(p, 'ks5-telefon-dno');
+    }
     check('31: 390 px: bez chyb konzole', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -178,7 +242,8 @@ module.exports = async function smokeComboScroll(t) {
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const { page: p, errors } = await open(ctx, fileUrl);
-    const s3 = await setup(p);
+    const all = await setup(p);
+    const s3 = all[2];
     const selF = chip(s3.c.F);
     await bring(p, selF, 400);
     const before = await posOf(p, selF);
@@ -186,7 +251,9 @@ module.exports = async function smokeComboScroll(t) {
     await waitFor(p, `document.querySelector('${selF}.on') !== null`);
     await settle(p);
     const after = await posOf(p, selF);
-    check(`31: 1280 px: klik na čip F nad 3. slokou – čip zůstane na místě (≤ ${TOL} px)`, same(before, after), JSON.stringify({ before, after }));
+    const focusedF = await focusOn(p, s3.c.F);
+    check(`31: 1280 px: klik na čip F nad 3. slokou – čip zůstane na místě (≤ ${TOL} px), fokus na čipu F`, same(before, after) && focusedF,
+      JSON.stringify({ before, after, focusedF }));
     // Karta z pravého panelu řádku: Použít Kombinaci A.
     await p.click(`#editor [data-line="${s3.lines[0]}"] .text`);
     await p.click(`#panel .combo-open[data-combo="${s3.c.A}"]`);
@@ -199,6 +266,10 @@ module.exports = async function smokeComboScroll(t) {
     const afterK = await posOf(p, chip(s3.c.A));
     check(`31: 1280 px: Použít v kartě kombinace z panelu řádku – čip zůstane na místě (≤ ${TOL} px)`, same(beforeK, afterK), JSON.stringify({ beforeK, afterK }));
     await shot(p, 'ks4-pocitac');
+    {
+      const r = await bottomCase(p, all[PARTS - 1], (pg, sel) => pg.click(sel));
+      check(`31: 1280 px: poslední sloka, stránka odscrollovaná na dno – čip po přepnutí na místě (≤ ${TOL} px)`, r.ok, r.info);
+    }
     check('31: 1280 px: bez chyb konzole', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }

@@ -78,7 +78,8 @@
 //     dialogu, loga Googlu, Google Disku a GitHubu u úložišť (tools/smoke-svc-icons.js: světlý, tmavý, vysoký
 //     kontrast, připojeno, 390/320). Jen sekce 30: SMOKE_ONLY=30.
 //  31. Přepnutí kombinace nechá stránku na místě (tools/smoke-combo-scroll.js): delší testovací píseň, 3. sloka,
-//     čip nad slokou, panel řádku, karta kombinace na 390 px a čip na 1280 px – posun ≤ 4 px. SMOKE_ONLY=31.
+//     čip nad slokou, panel řádku, karta kombinace na 390 px a čip na 1280 px – posun ≤ 4 px; fokus po Enter/kliku
+//     na přepnutém čipu; poslední sloka se stránkou na dně (390 i 1280). SMOKE_ONLY=31.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
