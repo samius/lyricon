@@ -2,7 +2,7 @@
 // sólo píseň bez akordů nic navíc (tlačítko, vrstva, klíče v localStorage); štítek nad svým písmenem
 // (±1 px) i v zalomeném řádku, v písni s důrazem s fokusem i bez; srážky štítků se posunou; popis pro
 // čtečku (aria-describedby); nabídka Akordy: transpozice, capo, ♯/♭, zápis H/B, odznak, poznámka ve Čtení;
-// Tab / Shift+Tab z kraje nabídky ji zavře; Přepsat akordy a jedno Zpět;
+// Tab / Shift+Tab z kraje nabídky ji zavře, klik / ťuk dovnitř ne; Přepsat akordy a jedno Zpět;
 // reload nastavení drží, adresa písně se transpozicí nemění, odkaz v novém profilu transpozici nenese;
 // TXT Text s akordy / Jen text; Alt+Shift+K (jen v písni s akordy); Čtení (sloupce „akord nad textem“,
 // spojovník u slova roztaženého akordem, prázdný řádek s akordy, „akord a moll:“ pro čtečku), Oblíbené
@@ -270,6 +270,39 @@ module.exports = async function smokeChords(t) {
     const shiftOut = await popClosedOnChords();
     check('34: nabídka: Tab z posledního (Přepsat) i Shift+Tab z prvního prvku ji zavře, fokus na tlačítku Akordy',
       tabOut && shiftOut && lastPk === 'rewrite' && firstPk === 'show', JSON.stringify({ tabOut, shiftOut, lastPk, firstPk }));
+    // Klik na neinteraktivní místo uvnitř nabídky (nadpis, číslo transpozice, popisky, poznámka) ji nezavře.
+    const inside = ['.chord-pop .cp-title', '.chord-pop .cp-t', '.chord-pop .cp-row:not(.cp-switch) > span.cp-lab', '.chord-pop #cp-acc', '.chord-pop > .hint'];
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    /** @type {string[]} */
+    const closedBy = [];
+    for (const sel of inside) {
+      await p.click(sel);
+      await p.waitForTimeout(50);
+      if (!(await p.evaluate(() => !!document.querySelector('.chord-pop')))) {
+        closedBy.push(sel);
+        await p.focus('#chords');
+        await p.keyboard.press('Enter');
+        await waitFor(p, `!!document.querySelector('.chord-pop')`);
+      }
+    }
+    const popFocus = await p.evaluate(() => {
+      const pop = document.querySelector('.chord-pop');
+      return { onPop: !!pop && document.activeElement === pop, outline: pop ? getComputedStyle(pop).outlineStyle : '' };
+    });
+    check('34: nabídka: klik myší na nadpis, číslo transpozice, popisky a poznámku ji nechá otevřenou (fokus na nabídce, bez rámečku)',
+      closedBy.length === 0 && popFocus.onPop && popFocus.outline === 'none', JSON.stringify({ closedBy, popFocus }));
+    await p.keyboard.press('Tab');
+    const afterClickTab = await p.evaluate(() => {
+      const a = /** @type {HTMLElement} */ (document.activeElement);
+      return { pk: a.dataset.pk || a.tagName, visible: a.matches(':focus-visible') && getComputedStyle(a).outlineStyle !== 'none' };
+    });
+    await p.click('.chord-pop .cp-title');
+    await p.keyboard.press('Shift+Tab');
+    await p.waitForTimeout(50);
+    const afterClickShift = await popClosedOnChords();
+    check('34: nabídka: po kliku dovnitř Tab na „Zobrazit akordy“ (rámeček fokusu vidět), Shift+Tab z nabídky ji zavře, fokus na tlačítku Akordy',
+      afterClickTab.pk === 'show' && afterClickTab.visible && afterClickShift, JSON.stringify({ afterClickTab, afterClickShift }));
     // Průchod opravdu klávesou Tab / Shift+Tab od otevření až ven z nabídky: vždy zavřená, fokus na tlačítku Akordy
     // (okrajem může být skupina přepínačů – Tab se zastaví na zaškrtnutém, ne na posledním v DOM).
     /** @param {boolean} back */
@@ -505,6 +538,35 @@ module.exports = async function smokeChords(t) {
     });
     check('34: telefon: nabídka Akordy celá na obrazovce, ovládání aspoň 44 px', pop.left >= 0 && pop.right <= 390 && pop.small.length === 0, JSON.stringify(pop));
     await shot(p, 'ch08-nabidka-390');
+    // Ťuknutí na neinteraktivní místo uvnitř nabídky a těsně vedle − a + ji nezavře.
+    /** @type {string[]} */
+    const tapClosed = [];
+    for (const sel of ['.chord-pop .cp-title', '.chord-pop .cp-t', '.chord-pop .cp-row:not(.cp-switch) > span.cp-lab', '.chord-pop #cp-acc']) {
+      await p.tap(sel);
+      await p.waitForTimeout(50);
+      if (!(await p.evaluate(() => !!document.querySelector('.chord-pop')))) {
+        tapClosed.push(sel);
+        await p.tap('#chords');
+        await waitFor(p, `!!document.querySelector('.chord-pop')`);
+      }
+    }
+    const tBefore = await p.textContent('.chord-pop .cp-t');
+    for (const [sel, side] of /** @type {[string, number][]} */ ([['.cp-minus', -1], ['.cp-plus', 1]])) {
+      const b = await p.evaluate((q) => {
+        const r = /** @type {HTMLElement} */ (document.querySelector(q)).getBoundingClientRect();
+        return { left: r.left, right: r.right, y: r.top + r.height / 2 };
+      }, sel);
+      await p.touchscreen.tap(side < 0 ? b.left - 3 : b.right + 3, b.y);
+      await p.waitForTimeout(50);
+      if (!(await p.evaluate(() => !!document.querySelector('.chord-pop')))) {
+        tapClosed.push('vedle ' + sel);
+        await p.tap('#chords');
+        await waitFor(p, `!!document.querySelector('.chord-pop')`);
+      }
+    }
+    const tAfter = await p.textContent('.chord-pop .cp-t');
+    check('34: telefon: ťuknutí na nadpis, číslo transpozice, popisky i těsně vedle − a + nabídku nechá otevřenou (transpozice beze změny)',
+      tapClosed.length === 0 && tBefore === tAfter, JSON.stringify({ tapClosed, tBefore, tAfter }));
     await p.tap('.cp-plus');
     await p.keyboard.press('Escape');
     await view(p, 'r');

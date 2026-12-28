@@ -1665,6 +1665,7 @@ button.decide .ico { width: 16px; height: 16px; }
 .cp-sep { margin: var(--space-3) 0; border-top: 1px solid var(--separator); }
 .cp-reset, .cp-rewrite { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 500; }
 .cp-reset:hover, .cp-rewrite:hover { background: var(--primary-tint-hover); }
+.chord-pop:focus { outline: none; }
 .chord-pop .hint { margin: var(--space-2) 0; }
 .chord-pop :disabled, .chord-pop .seg-opt:has(:disabled) { opacity: 0.45; cursor: default; }
 @media (max-width: 759px), (pointer: coarse) {

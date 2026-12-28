@@ -2091,7 +2091,8 @@
   function openChordPop() {
     if (closeChordPop(true)) return;
     LC.dom.closeMenu();
-    chordPop = h('div', { className: 'chord-pop', role: 'dialog', 'aria-label': 'Akordy' });
+    // tabindex -1: klik na neinteraktivní místo uvnitř přesune fokus na nabídku, ne na body (jinak by ji pojistka focusout zavřela).
+    chordPop = h('div', { className: 'chord-pop', role: 'dialog', 'aria-label': 'Akordy', tabindex: '-1' });
     chordPop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -2104,7 +2105,8 @@
         const at = document.activeElement;
         // Skupina přepínačů je pro Tab jedna zastávka (fokus na zaškrtnutém), okrajem je tedy celá skupina.
         const radio = (/** @type {Element | null | undefined} */ x) => x instanceof HTMLInputElement && x.type === 'radio';
-        const isEdge = at === edge || (radio(edge) && radio(at) && /** @type {HTMLInputElement} */ (at).name === /** @type {HTMLInputElement} */ (edge).name);
+        // Fokus na samotné nabídce (po kliku dovnitř): Shift+Tab z ní je také kraj.
+        const isEdge = at === edge || (e.shiftKey && at === chordPop) || (radio(edge) && radio(at) && /** @type {HTMLInputElement} */ (at).name === /** @type {HTMLInputElement} */ (edge).name);
         if (!els.length || isEdge) {
           e.preventDefault();
           closeChordPop(true);
