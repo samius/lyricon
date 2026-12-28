@@ -599,6 +599,18 @@ module.exports = async function smokeDesign(t) {
           const r = await p.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { y: Math.floor(r.top), h: Math.ceil(r.bottom) - Math.floor(r.top) }; })()`);
           return p.screenshot({ clip: { x: 0, y: r.y, width: vp.width, height: r.h }, mask, animations: 'disabled', caret: 'hide' });
         };
+        /** Pruh až po ustálení: 0,5 s (5 snímků po 100 ms) bajt po bajtu beze změny, nejvýš 5 s. Po přepnutí pohledu
+         *  se pod zátěží přechod pozadí tlačítek přepínače (120 ms) rozběhne až se zpožděním a pruh se ještě jednou změní. */
+        const settled = async (sel) => {
+          let prev = await strip(sel);
+          for (let same = 0, i = 0; same < 5 && i < 50; i++) {
+            await p.waitForTimeout(100);
+            const cur = await strip(sel);
+            same = Buffer.compare(prev, cur) === 0 ? same + 1 : 0;
+            prev = cur;
+          }
+          return prev;
+        };
         const scrollTo = async (y) => { await p.evaluate(`scrollTo(0, ${y})`); await p.waitForTimeout(80); };
         await scrollTo(0);
         const top0 = await strip('.top');
@@ -621,12 +633,11 @@ module.exports = async function smokeDesign(t) {
           await scrollTo(0);
           await p.click('.top .views [data-view="r"]');
           await waitFor(p, `document.body.dataset.mode === 'r' && document.querySelector('#reader').textContent.includes('Řádek 25')`);
-          await p.waitForTimeout(150);
-          const r0 = await strip('.top');
+          const r0 = await settled('.top');
           const tall = await p.evaluate(`document.documentElement.scrollHeight - innerHeight`);
           await scrollTo(Math.min(200, tall));
           const moved = await p.evaluate(`scrollY`);
-          check(tag + ' Čtení: pruh hlavičky s dlouhou písní pod ní stejný jako bez scrollu', moved > 40 && Buffer.compare(r0, await strip('.top')) === 0, 'scrollY ' + moved);
+          check(tag + ' Čtení: pruh hlavičky s dlouhou písní pod ní stejný jako bez scrollu', moved > 40 && Buffer.compare(r0, await settled('.top')) === 0, 'scrollY ' + moved);
         }
         const k = await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); const c = (n) => { const d = document.createElement('i'); d.style.color = s.getPropertyValue(n).trim(); document.body.appendChild(d); const v = getComputedStyle(d).color.match(/\\d+/g).slice(0, 3).map(Number); d.remove(); return v; };
           const lum = (v) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
@@ -808,8 +819,10 @@ module.exports = async function smokeDesign(t) {
       await g.evaluate('lyriconDebug.flush()');
       await g.evaluate(`(() => { localStorage.setItem('lyricon:gh-auth', JSON.stringify({ k: 'pat', at: ${JSON.stringify(PAT)} }));
         localStorage.setItem('lyricon:sync', JSON.stringify({ p: 'github', owner: 'tomas-pise', repo: 'lyricon-fokus', branch: '', dir: 'lyricon', rid: ${repo.id}, etag: null, at: 0, via: 'pat', txt: 0 })); })()`);
-      await g.reload();
-      await waitFor(g, `document.documentElement.dataset.ready === '1' && !!lyriconDebug.cloud() && !lyriconDebug.cloud().syncing && !!lyriconDebug.cloud().last`, 10000);
+      // Pod zátěží stroje (souběžné procesy) načtení až do události load trvalo i přes 30 s: stačí DOMContentLoaded,
+      // připravenost aplikace a první synchronizaci hlídá waitFor s delším limitem.
+      await g.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+      await waitFor(g, `document.documentElement.dataset.ready === '1' && !!lyriconDebug.cloud() && !lyriconDebug.cloud().syncing && !!lyriconDebug.cloud().last`, 30000);
       await g.evaluate(`lyriconDebug.syncTiming({ idle: 1e7, max: 1e7, pull: 1e7, transient: 1e7 })`);
       const gat = () => g.evaluate(`(() => { const el = document.activeElement; return { k: (el && el.dataset.lfocus) || (el ? el.tagName : ''), fv: !!el && el.matches(':focus-visible') }; })()`);
       /** @type {any[]} */
