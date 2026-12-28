@@ -430,3 +430,136 @@ Proti skutečnému GitHubu na `https://app.lyricon.cz` (Chrome, pak telefon):
   nefunguje…“, *Pokročilé* otevřené.
 - **B11** iPhone: Safari i nainstalovaná PWA (návrat z GitHubu v PWA může skončit v Safari – zapsat, jak se
   chová).
+
+## 7. Google Disk (app.lyricon.cz)
+
+Druhé úložiště vedle GitHubu: **Přihlásit přes Google** uloží písně do složky **Lyricon** na Disku
+uživatele. Oprávnění je jen `https://www.googleapis.com/auth/drive.file` – Lyricon vidí jen soubory, které
+sám vytvořil (složku Lyricon a písně v ní), účet Google (e-mail, jméno) nezná. Aktivní je vždy jedno
+úložiště: GitHub, nebo Google Disk. Na `file://` a ve vlastních instalacích bez OAuth klienta se Google
+nenabízí (na `file://` oficiální verze jen věta „Přihlášení přes Google funguje jen na webu app.lyricon.cz.“).
+
+### 7.1 Jak to funguje
+
+- **Přihlášení** (`src/gauth.js`): OAuth 2.0 Authorization Code + PKCE S256, stejný vzor jako GitHub
+  (kap. 6.1). Aplikace přejde na `accounts.google.com/o/oauth2/v2/auth` (`scope=drive.file`,
+  `access_type=offline`, `prompt=consent`, `state`, `code_challenge`), Google se vrátí na
+  **`/auth/google/callback`** (Pages Function `functions/auth/google/[[path]].js`, logika
+  `server/google-auth.mjs`), ta kód jen předá `303` na `/#gd-code=…&gd-state=…` a aplikace pošle
+  `POST /auth/google/token {client_id, code, code_verifier}`. Function přidá secret a `redirect_uri`
+  a zavolá `oauth2.googleapis.com/token`. Obnova: `POST /auth/google/refresh {client_id, refresh_token}`
+  5 min před vypršením (access token platí 1 h) a po 401, pod zámkem `lyricon-gauth`. Odpověď služby má
+  jen `access_token`, `expires_in`, `refresh_token` a `scope` (jen `drive.file`, nebo `""`, když uživatel
+  přístup k souborům na Googlu odškrtl – aplikace pak ukáže „Lyricon nemá přístup k souborům na Disku.“).
+  Tokeny jsou jen v localStorage `lyricon:gd-auth` (čte ho jen `src/gauth.js`, hlídá lint); odvolaný
+  přístup (`invalid_grant`) = „Přihlášení ke Google Disku vypršelo.“ s *Přihlásit znovu*.
+- **Úložiště** (`src/gdrive.js`, rozhraní poskytovatele jako `src/gh.js`): prohlížeč volá přímo
+  `https://www.googleapis.com` (jediná nová položka CSP `connect-src`; souhlas na accounts.google.com je
+  navigace, výměna kódu jde přes vlastní původ). Složka `Lyricon` v kořeni Disku s
+  `appProperties {lyricon: "library"}`, v ní `<id>.lyricon` (stejný formát jako v repu GitHubu). Nové
+  zařízení složku najde podle `appProperties` (i přejmenovanou nebo přesunutou; víc složek = nejstarší).
+  Smazaná nebo v koši = při synchronizaci nová složka a písně ze zařízení se do ní nahrají (místně se nic
+  nemaže). Smazání písně = soubor do **koše** Disku, nikdy trvale.
+- **Podmíněný zápis (CAS) přes Drive API v2.** Drive API v3 podmíněný zápis nemá, proto obsah písní
+  a přesun do koše jdou přes **v2 s `If-Match`**: nejdřív `GET /drive/v2/files/<id>?fields=etag,headRevisionId,labels/trashed`
+  (verze = `headRevisionId` z posledního výpisu, jinak konflikt), pak `PUT /upload/drive/v2/files/<id>?uploadType=media`
+  nebo `PATCH /drive/v2/files/<id>` s `If-Match: <etag z v2>`. Mezitím jiný zápis = `412` = souběh: stejně
+  jako u GitHubu se písně sloučí, nebo vznikne kopie „… (souběžná úprava D. M.)“. 412 jen po změně metadat
+  (stejná `headRevisionId`) zápis zopakuje bez kopie. Všechno ostatní (výpis, čtení revizí, nové soubory,
+  složka) jde přes v3. Etagy v2 a v3 se nemíchají.
+  **Co sledovat:** Google může v2 jednou ukončit. Pak v2 vrací 404/410 a zápis skončí chybou „Google Disk
+  teď neodpovídá.“ – nic se nepřepíše naslepo (žádný přechod na v3 bez kontroly verze), změny počkají
+  v zařízení. Při oznámení o ukončení v2 (Google Workspace Updates, stránka Drive API v2) je potřeba přejít
+  na jiný mechanismus CAS. Testy (`test/gdrive.test.js`, smoke 30) to hlídají proti falešnému API
+  (`test/fake-google.js`), skutečné chování ověřuje ruční kontrola C (kap. 7.4).
+
+### 7.2 OAuth klient na Google Cloud
+
+| Pole | Hodnota |
+|---|---|
+| Typ | OAuth client ID → **Web application** |
+| Client ID | **`132446915842-6nclae9a6b3tk3qdm2kb23a0ehanaq3n.apps.googleusercontent.com`** (veřejné; jediné místo v kódu je `config.js` → `google.clientId`) |
+| Authorized JavaScript origins | `https://app.lyricon.cz` (nepovinné – aplikace Google nevolá z JS kvůli přihlášení) |
+| Authorized redirect URIs | **`https://app.lyricon.cz/auth/google/callback`** (jediná) |
+| Scope (OAuth consent screen → Data access) | **jen `https://www.googleapis.com/auth/drive.file`** (nesenzitivní; nic dalšího – ani `openid`, `email`, `profile`) |
+| API | **Google Drive API** zapnuté v projektu (APIs & Services → Library) |
+
+`origins` v `config.js` (`['https://app.lyricon.cz']`) musí odpovídat redirect URI: aplikace nabízí Google
+jen na původu, pro který je callback zaregistrovaný.
+
+### 7.3 Cloudflare: secret a proměnné
+
+- **Client secret** patří **jen** do Pages secret projektu `lyricon-app`, prostředí *Production*, nikdy do
+  repa, chatu ani logu:
+
+  ```sh
+  npx wrangler@4.177.0 pages secret put GOOGLE_CLIENT_SECRET --project-name lyricon-app
+  ```
+
+  Bez něj služba odpovídá `500 {"error":"config"}` a aplikace ukáže „Přihlášení teď nejde dokončit.“
+- **`GOOGLE_CLIENT_ID`** (doporučené, obyčejná proměnná typu *Text*) = Client ID z tabulky. Function pak
+  odmítne jiné Client ID (`400 {"error":"config"}`). `ALLOWED_ORIGINS` a `AUTH_RATE_LIMIT` platí společně
+  s GitHubem (kap. 6.3).
+- **Logy:** stejně jako u GitHubu nezapínat Logpush ani Workers Logs – `/auth/google/callback?code=…` nese
+  v URL jednorázový kód. Služba sama nic neloguje ani neukládá.
+- Kontrola po nasazení:
+  `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.lyricon.cz/auth/google/token` → `403` (bez Origin);
+  `curl -sI 'https://app.lyricon.cz/auth/google/callback?error=access_denied'` → `303`, `location: https://app.lyricon.cz/#gd-error=denied`.
+- **Vlastní instalace:** vlastní OAuth klient s redirect URI `https://<tvoje-doména>/auth/google/callback`,
+  do `config.js` `google: { clientId, origins: ['https://<tvoje-doména>'] }`, secret `GOOGLE_CLIENT_SECRET`,
+  `npm run sw`. Bez klienta nech `google: null` – Google Disk se nenabízí.
+
+### 7.4 Ruční kontrola C – skutečný Google (po nasazení)
+
+Automatické testy běží proti falešnému Google API (`test/gdrive.test.js`, `test/google-auth-functions.test.js`,
+smoke 30). Proti skutečnému Googlu na `https://app.lyricon.cz`:
+
+- **C1** Prázdný prohlížeč: *Přihlásit přes Google* → souhlas (jen „soubory, které tato aplikace vytvořila“)
+  → zpět „✓ Písně se ukládají do složky Lyricon na tvém Google Disku.“; na drive.google.com složka Lyricon
+  s `<id>.lyricon`. Adresa po návratu je adresa písně (žádné `gd-code`), token jen v `lyricon:gd-auth`.
+- **C2** Na souhlasu odškrtnout přístup k souborům → „Lyricon nedostal přístup k souborům na Disku. Přihlas se znovu
+  a přístup povol.“, nic uloženo.
+- **C3** Druhé zařízení (telefon): *Přihlásit přes Google* → „Načteno N písní z Google Disku.“ (stejná složka,
+  žádná druhá složka Lyricon).
+- **C4 Souběžná úprava (CAS)** – dvě zařízení A a B se stejnou písní, obě synchronizovaná:
+  1. Na B zapnout režim letadlo (nebo DevTools → Network → *Offline*), upravit poznámku písně na „z B“.
+  2. Na A upravit tutéž poznámku na „z A“ a počkat na „Uloženo ☁✓“ (nebo *Synchronizovat teď*).
+  3. B vrátit online → *Synchronizovat teď*.
+  Očekávané: B má pod původní písní verzi „z A“ a vedle ní kopii „… (souběžná úprava D. M.)“ s „z B“
+  (lišta *Otevřít verzi z jiného zařízení*); na Disku jsou oba soubory. Kdyby obě zařízení jen přidávala
+  řádky (žádné přepsání), změny se sloučí bez kopie. V DevTools → Network na B: `GET …/drive/v2/files/<id>`
+  a `PUT …/upload/drive/v2/files/<id>` s hlavičkou `If-Match` (u souběhu odpověď `412`, nikdy zápis bez `If-Match`).
+- **C4b Google opravdu vynucuje `If-Match` (v2).** C4 to neprověří – souběh tam zachytí už porovnání
+  `headRevisionId` před zápisem. Jen na **testovací písni** (ne skutečné): v Network zjistit ID jejího souboru
+  (`GET …/drive/v2/files/<id>`) a v konzoli `https://app.lyricon.cz` spustit:
+
+  ```js
+  const at = JSON.parse(localStorage['lyricon:gd-auth']).at;
+  fetch('https://www.googleapis.com/upload/drive/v2/files/<ID souboru testovací písně>?uploadType=media', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + at, 'If-Match': '"neplatny"', 'Content-Type': 'application/json' },
+    body: '{}',
+  }).then((r) => r.status);
+  ```
+
+  Očekávané `412`. `200` = Google `If-Match` nevynucuje (testovací soubor je přepsaný na `{}`) → zápis na Disk
+  nemá ochranu proti souběhu, je potřeba jiný CAS a Google Disk do té doby nepoužívat.
+  CORS preflight pro `If-Match` u v2 `PUT` i `PATCH` ověřen curlem 28. 12. 2026: pro origin
+  `https://app.lyricon.cz` odpověď `Access-Control-Allow-Headers` obsahuje `authorization`, `if-match`,
+  `content-type`.
+- **C5 Falešný konflikt:** otevřít soubor písně na drive.google.com (změní se jen metadata), pak upravit
+  píseň v aplikaci → uloží se bez kopie.
+- **C6 Revize v2 = v3:** po synchronizaci v Network porovnat `headRevisionId` z výpisu v3
+  (`GET …/drive/v3/files?q=…`) a z `GET …/drive/v2/files/<id>` – musí být stejné. Další *Synchronizovat teď*
+  beze změn nesmí nic zapsat ani stahovat dokola.
+- **C7** Smazání písně → toast „… smazána i z Google Disku.“; soubor je v koši Disku.
+- **C8** Složku Lyricon na Disku přesunout do koše → *Synchronizovat teď* → lišta „Složka Lyricon na Google
+  Disku chybí. Vytvořila se nová…“, písně v zařízení zůstaly.
+- **C9** Obnova: v `lyricon:gd-auth` přepsat `ae` na čas za 1 minutu → *Synchronizovat teď* → nový `at`,
+  `rt` stejný (v Network jen `POST /auth/google/refresh`).
+- **C10** Odvolání: myaccount.google.com → *Aplikace a služby třetích stran* → Lyricon → odebrat přístup →
+  *Synchronizovat teď* → „Přihlášení ke Google Disku vypršelo.“ → *Přihlásit znovu* → „Znovu přihlášeno.
+  Změny jsou uložené na Google Disku.“ (stejná složka).
+- **C11** Odhlášení → „Odhlášeno z Google Disku.“, `lyricon:gd-auth` zmizel, písně zůstaly; pak přihlášení
+  přes GitHub → písně se nahrají do repa (nic se nesmaže), a zpět.
+- **C12** iPhone: Safari i nainstalovaná PWA (návrat z Googlu v PWA – zapsat, jak se chová).

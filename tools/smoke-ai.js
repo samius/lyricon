@@ -130,7 +130,7 @@ module.exports = async function smokeAi(t) {
     check('AI: po chybě neběží je hláška i příkaz kroku 2 vidět bez posouvání', step2Visible.ok, JSON.stringify(step2Visible));
     const trust = await page.evaluate(`document.querySelector('dialog.ai-dialog').textContent`);
     check('AI: dialog obsahuje T-AI1–T-AI4 (T-AI3 i ve viditelném textu)', /Co AI z písní přečte, je součástí tvé konverzace s Claude/.test(await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-body > p')].map((p) => p.textContent).join(' ')`)) &&
-      /Přihlášení ke GitHubu AI nedostane/.test(trust) && /127\.0\.0\.1/.test(trust) && /Příště je potřeba nový kód/.test(trust));
+      /Přihlášení k úložišti AI nedostane/.test(trust) && /127\.0\.0\.1/.test(trust) && /Příště je potřeba nový kód/.test(trust));
     await shot(page, 'ai01-neběží');
     // Dlouhá vlastní adresa na 320 px: adresa v hlášce se zalomí, dialog nepřeteče (UX kontrola štítků 4).
     await page.setViewportSize({ width: 320, height: 700 });

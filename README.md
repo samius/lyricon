@@ -2,8 +2,9 @@
 
 Psaní textů písní s variantami řádků, kombinacemi a sdílením celého stavu přes odkaz.
 Statická aplikace bez serveru a bez sestavení: stačí otevřít `index.html`. Přes localhost nebo HTTPS
-se dá nainstalovat jako aplikace (PWA) a funguje i offline. Jen volitelné přihlášení přes GitHub potřebuje
-malou přihlašovací službu (viz [Ukládání do GitHubu](#ukládání-do-githubu)); písně přes ni nejdou.
+se dá nainstalovat jako aplikace (PWA) a funguje i offline. Jen volitelné přihlášení přes GitHub nebo Google
+potřebuje malou přihlašovací službu (viz [Ukládání do GitHubu](#ukládání-do-githubu) a
+[Ukládání na Google Disk](#ukládání-na-google-disk)); písně přes ni nejdou.
 
 Stav: **první verze (kroky 1–6)** – knihovna písní, psaní jako v textovém editoru, varianty řádků
 (● používám, ♥ líbí se mi), kombinace, pohled Oblíbené, Čtení a TXT, poznámky s iniciálami, sdílení
@@ -11,7 +12,8 @@ odkazem a souborem, rozložení pro telefon, instalace a offline, ukázková pí
 **v1.1:** záloha celé knihovny do souboru a obnovení se sloučením, trvalé úložiště prohlížeče a ukládání
 do vlastního GitHub repa s automatickou synchronizací (`src/sync.js`, `src/ghui.js`): na https://app.lyricon.cz
 **Přihlásit přes GitHub** (GitHub App, výběr repa, obnova tokenu, Přihlásit znovu po vypršení, odhlášení),
-všude vlastní token pod *Pokročilé*. Souběžné přídavky ze dvou zařízení se při synchronizaci sloučí.
+všude vlastní token pod *Pokročilé*. Druhé úložiště: **Přihlásit přes Google** ukládá písně do složky
+Lyricon na Google Disku (`src/gauth.js`, `src/gdrive.js`). Souběžné přídavky ze dvou zařízení se při synchronizaci sloučí.
 **Sloučení vráceného odkazu:** když autor otevře odkaz na svou píseň s cizími úpravami, lišta nabídne
 **Sloučit do mé verze** nebo Otevřít jako kopii.
 **v1.2:** akce knihovny pro AI (`src/actions.js`, nástroje `lyricon_*`), štítky písně (pole `g`) a formát
@@ -40,8 +42,8 @@ Nasazení na web: [DEPLOY.md](DEPLOY.md).
 ## Spuštění
 
 Aplikace písně neposílá na žádný server: píseň je v adrese za `#` a v úložišti prohlížeče. Výjimky jen na
-tvůj pokyn: připojený GitHub (písně jdou z prohlížeče přímo na `api.github.com`; při **Přihlásit přes GitHub**
-jde přes přihlašovací službu na stejné adrese jen kód a tokeny GitHubu, ne písně), připojená AI (most
+tvůj pokyn: připojený GitHub nebo Google Disk (písně jdou z prohlížeče přímo na `api.github.com`, resp.
+`www.googleapis.com`; při přihlášení jde přes přihlašovací službu na stejné adrese jen kód a tokeny, ne písně), připojená AI (most
 lyricon-mcp jen na tomto počítači, `ws://127.0.0.1`; co AI přečte, je součástí tvé konverzace s ní) a odkaz
 **Rýmy**, který otevře rymovac.cz v nové kartě s tím jedním slovem.
 
@@ -194,6 +196,17 @@ jeden soubor na píseň, stejný formát jako soubor ze Sdílet. Každé uložen
 souboru `.lyricon`, záloze knihovny, v repu, v adrese požadavku ani v hláškách a konzoli (hlídá lint
 a smoke 19). Kdo má přístup k profilu prohlížeče, token přečte – nepřipojuj GitHub na cizím počítači.
 Z `file://` ho může přečíst i jiný soubor otevřený z disku; bezpečnější je Lyricon na webu.
+
+### Ukládání na Google Disk
+
+Na https://app.lyricon.cz: ☁ Úložiště a záloha → **Přihlásit přes Google** → souhlas na Googlu → písně se
+ukládají do složky **Lyricon** na tvém Disku (první zařízení ji založí, další ji najdou a písně stáhnou).
+Lyricon má jen oprávnění `drive.file`: vidí jen soubory, které sám vytvořil, ostatní soubory ani účet Google
+nevidí. Synchronizace, ukazatel, souběžné úpravy (sloučení nebo kopie) a offline fungují stejně jako
+u GitHubu; smazaná píseň jde na Disku do koše. Aktivní je jedno úložiště – přechod GitHub ↔ Disk = odhlásit
+se a přihlásit k druhému, písně v zařízení zůstanou a do nového úložiště se nahrají. Tokeny jsou jen
+v `localStorage` `lyricon:gd-auth`, výměnu kódu dělá služba `/auth/google/*` (Pages Function, client secret
+jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontrola: [DEPLOY.md](DEPLOY.md) kap. 7.
 
 ### Soukromí odkazu
 

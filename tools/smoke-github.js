@@ -121,8 +121,8 @@ module.exports = async function smokeGithub(t) {
     await waitFor(a, `document.querySelectorAll('#library .song').length === 2`);
     await openDialog(a);
     const startA = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { h3: [...d.querySelectorAll('h3')].map((x) => x.textContent), text: d.querySelector('.gh-section').textContent, focus: document.activeElement.className }; })()`);
-    check('GitHub (bez konfigurace): sekce Uložit do GitHubu s jediným tlačítkem Připojit GitHub, bez Přihlásit přes GitHub',
-      startA.h3[0] === 'Uložit do GitHubu' && /Připojit GitHub/.test(startA.text) && !/Přihlásit přes GitHub|Google/.test(startA.text) && startA.focus === 'primary gh-start', JSON.stringify(startA));
+    check('GitHub (bez konfigurace): sekce Uložit do GitHubu s jediným tlačítkem Připojit GitHub, bez Přihlásit přes GitHub (nad ní na file:// jen věta o Google Disku)',
+      startA.h3.join('|').startsWith('Uložit na Google Disk|Uložit do GitHubu') && /Připojit GitHub/.test(startA.text) && !/Přihlásit přes (GitHub|Google)/.test(startA.text) && startA.focus === 'primary gh-start', JSON.stringify(startA));
     await shot(a, 'g01-dialog-nepripojeno');
     await a.click('.gh-start');
     await a.waitForSelector('#gh-repo');

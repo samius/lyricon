@@ -54,6 +54,28 @@
   const SHORT_T1 = 'Lyricon čte a zapisuje jen do repa, které vybereš.';
   const SHORT_T2 = 'Písně jdou přímo do tvého GitHubu, u nás se písně neukládají.';
 
+  /** Texty o důvěře pro Google Disk (UX Google Disk kap. 3). */
+  const G_T1 = 'Lyricon vidí jen soubory, které sám vytvořil – složku Lyricon a písně v ní. Tvoje ostatní soubory na Disku neuvidí, nepřečte ani nezmění. K e-mailu, kontaktům ani jiným službám Google přístup nemá.';
+  const G_T2 = 'Písně jdou z tohoto prohlížeče přímo na tvůj Google Disk. Lyricon je u sebe neukládá a nevidí je.';
+  const G_T3 = 'Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou.';
+  const G_T4 = 'Přihlášení se pamatuje jen v tomto prohlížeči. Na cizím nebo sdíleném počítači se po práci odhlas.';
+  const SHORT_G1 = 'Lyricon uvidí jen soubory, které sám vytvoří.';
+  const SHORT_G2 = 'Písně jdou přímo na tvůj Disk, u nás se nic neukládá.';
+  /** Aplikace a služby třetích stran v účtu Google (zrušení přístupu). */
+  const GOOGLE_CONNECTIONS_URL = 'https://myaccount.google.com/connections';
+
+  /**
+   * Název úložiště ve tvarech pro věty (UX Google Disk kap. 7): nom „GitHub“, loc „v GitHubu“,
+   * from „z GitHubu“, to „do GitHubu“, dat „k GitHubu“.
+   * @typedef {'github' | 'gdrive'} Kind
+   * @typedef {{ nom: string, loc: string, from: string, to: string, dat: string }} Names
+   * @type {Record<Kind, Names>}
+   */
+  const NAMES = {
+    github: { nom: 'GitHub', loc: 'v GitHubu', from: 'z GitHubu', to: 'do GitHubu', dat: 'k GitHubu' },
+    gdrive: { nom: 'Google Disk', loc: 'na Google Disku', from: 'z Google Disku', to: 'na Google Disk', dat: 'ke Google Disku' },
+  };
+
   const GUIDE_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
   const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
 
@@ -166,6 +188,36 @@
   }
 
   /**
+   * Hláška v provozu pro Google Disk (UX Google Disk kap. 4, tabulka chyb): nadpis, věta a akce
+   * ('login' = Přihlásit znovu, 'web' = Otevřít na Google Disku, 'confirm' = potvrdit mazání).
+   * Offline není chyba (warn: false). Kódy chyb jsou společné se synchronizací (gh-*), navíc gd-scope
+   * (bez přístupu k souborům) a gd-quota (plný Disk).
+   * @param {string} code @param {{ retryAt?: number, massDelete?: number }} [x]
+   * @returns {{ title: string, text: string, actions: ('confirm' | 'web' | 'login')[], warn: boolean }}
+   */
+  function driveError(code, x = {}) {
+    switch (code) {
+      case 'gh-auth':
+      case 'gh-login-expired': return { title: 'Přihlášení ke Google Disku vypršelo.', text: 'Dokud se nepřihlásíš znovu, jsou nové změny jen v tomto zařízení.', actions: ['login'], warn: true };
+      case 'gd-scope': return { title: 'Lyricon nemá přístup k souborům na Disku.', text: 'Přihlas se znovu a přístup k souborům povol.', actions: ['login'], warn: true };
+      case 'gd-quota': return { title: 'Google Disk je plný.', text: 'Uvolni místo na Disku. Změny zatím počkají v zařízení.', actions: ['web'], warn: true };
+      case 'gh-offline': return { title: 'Jsi offline.', text: 'Změny počkají v zařízení, synchronizovat půjde po připojení k internetu.', actions: [], warn: false };
+      case 'gh-auth-server': return { title: 'Přihlášení teď nejde dokončit.', text: 'Zkus to za chvíli.', actions: [], warn: true };
+      case 'gh-mass-delete': {
+        const n = x.massDelete || 0;
+        return {
+          title: 'Na Google Disku chybí ' + songs(n) + '.',
+          text: 'Aby se nic nesmazalo omylem, zůstaly v zařízení. Zkontroluj složku Lyricon na Disku, nebo smazání potvrď.',
+          actions: ['confirm'], warn: true,
+        };
+      }
+      case 'quota': return { title: 'Úložiště prohlížeče je plné.', text: 'Písně z Google Disku se nepodařilo uložit do zařízení.', actions: [], warn: true };
+      case 'busy': return { title: 'Synchronizace už běží v jiné kartě.', text: '', actions: [], warn: false };
+      default: return { title: 'Google Disk teď neodpovídá.', text: 'Zkus to za chvíli.', actions: [], warn: true };
+    }
+  }
+
+  /**
    * Rozdělení stažených písní na nové a aktualizované (podle písní v knihovně před synchronizací).
    * @param {SyncResult} res @param {Set<string>} before
    */
@@ -193,17 +245,17 @@
 
   /**
    * Hláška o poškozených souborech (UX v1.0 6.2): začátek (v rámečku tučně) a zbytek.
-   * @param {string[]} names @returns {{ title: string, text: string }}
+   * @param {string[]} names @param {Kind} [kind] @returns {{ title: string, text: string }}
    */
-  function brokenParts(names) {
+  function brokenParts(names, kind = 'github') {
     const shown = names.slice(0, 2).join(', ') + (names.length > 2 ? ', …' : '');
-    return { title: count(names.length, ['soubor', 'soubory', 'souborů']) + ' v repu se nepodařilo přečíst', text: '(' + shown + '). Ostatní písně jsou v pořádku.' };
+    return { title: count(names.length, ['soubor', 'soubory', 'souborů']) + (kind === 'gdrive' ? ' ve složce Lyricon' : ' v repu') + ' se nepodařilo přečíst', text: '(' + shown + '). Ostatní písně jsou v pořádku.' };
   }
 
-  /** Věta o poškozených souborech. @param {string[]} names */
-  function brokenText(names) {
+  /** Věta o poškozených souborech. @param {string[]} names @param {Kind} [kind] */
+  function brokenText(names, kind = 'github') {
     if (!names.length) return '';
-    const b = brokenParts(names);
+    const b = brokenParts(names, kind);
     return b.title + ' ' + b.text;
   }
 
@@ -213,29 +265,38 @@
   }
 
   /**
-   * Řádky výsledku první synchronizace (UX v1.0 3.2; řádky s nulou se nevypisují).
-   * @param {SyncResult} res @param {Set<string>} before
+   * Řádky výsledku první synchronizace (UX v1.0 3.2; řádky s nulou se nevypisují). Google Disk
+   * (UX Google Disk kap. 4): „Načteno 12 písní z Google Disku.“, „Na Google Disk se nahrálo 5 písní.“,
+   * bez písní na obou stranách „Složka Lyricon je připravená. …“.
+   * @param {SyncResult} res @param {Set<string>} before @param {Kind} [kind]
    */
-  function resultLines(res, before) {
+  function resultLines(res, before, kind = 'github') {
     const s = split(res, before);
     const out = [];
-    if (s.added + s.updated) out.push('Z GitHubu ' + verb(s.added + s.updated, 'přidán') + ' ' + songs(s.added + s.updated) + '.');
-    if (s.uploaded) out.push('Z tohoto zařízení ' + verb(s.uploaded, 'uložen') + ' ' + songs(s.uploaded) + '.');
+    const down = s.added + s.updated;
+    if (kind === 'gdrive') {
+      if (down) out.push(verb(down, 'Načten') + ' ' + songs(down) + ' z Google Disku.');
+      if (s.uploaded) out.push('Na Google Disk se ' + verb(s.uploaded, 'nahrál') + ' ' + songs(s.uploaded) + '.');
+    } else {
+      if (down) out.push('Z GitHubu ' + verb(down, 'přidán') + ' ' + songs(down) + '.');
+      if (s.uploaded) out.push('Z tohoto zařízení ' + verb(s.uploaded, 'uložen') + ' ' + songs(s.uploaded) + '.');
+    }
     if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
     if (res.copies.length) out.push(songsDid(res.copies.length, 'lišil') + ' – máš obě verze (souběžná úprava).');
-    if (res.broken.length) out.push(brokenText(res.broken));
+    if (res.broken.length) out.push(brokenText(res.broken, kind));
+    if (kind === 'gdrive' && !out.length && !res.error) out.push('Složka Lyricon je připravená. Nové písně se do ní budou ukládat samy.');
     return out;
   }
 
   /**
    * Lišta po Synchronizovat teď (UX v1.0 4.2): „Synchronizováno.“ / „Z GitHubu přidány 2 písně.“ /
    * „Aktualizovány 3 písně.“ + kopie, smazání a poškozené soubory.
-   * @param {SyncResult} res @param {Set<string>} before
+   * @param {SyncResult} res @param {Set<string>} before @param {Kind} [kind]
    */
-  function summary(res, before) {
+  function summary(res, before, kind = 'github') {
     const s = split(res, before);
     const out = [];
-    if (s.added) out.push('Z GitHubu ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
+    if (s.added) out.push(NAMES[kind].from.replace(/^z/, 'Z') + ' ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
     if (s.updated) out.push(verb(s.updated, 'Aktualizován') + ' ' + songs(s.updated) + '.');
     if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
     if (res.copies.length) out.push(songsDid(res.copies.length, 'změnil') + ' na dvou zařízeních – máš obě verze.');
@@ -243,7 +304,7 @@
     if (gone) out.push((gone === 1 ? '1 píseň byla smazána' : songs(gone) + (gone <= 4 ? ' byly smazány' : ' bylo smazáno')) + ' na jiném zařízení.');
     if (res.kept.length) out.push(keptText(res.kept.length));
     if (res.restored.length) out.push(restoredText(res.restored.length));
-    if (res.broken.length) out.push(brokenText(res.broken));
+    if (res.broken.length) out.push(brokenText(res.broken, kind));
     return out.length ? out.join(' ') : 'Synchronizováno.';
   }
 
@@ -318,7 +379,7 @@
    *   now?: () => number,
    *   setTimer?: (fn: () => void, ms: number) => any,
    *   clearTimer?: (t: any) => void,
-   *   config?: { github?: any } | null,
+   *   config?: { github?: any, google?: any } | null,
    *   origin?: string,
    *   session?: StorageLike | null,
    *   assign?: (url: string) => void,
@@ -333,6 +394,7 @@
   /** @param {Deps} deps */
   function create(deps) {
     const G = LC.gh;
+    const D = LC.gdrive;
     const storage = deps.storage;
     const now = deps.now || (() => Date.now());
     // Časovače synchronizace nesmí držet naživu proces v Node testech (unref); v prohlížeči nic.
@@ -345,7 +407,31 @@
     const visible = deps.visible || (() => true);
     let cfg = G.readConfig(storage);
     if (cfg && !LC.auth.has(storage)) cfg = null;
+    /** Připojený Google Disk (jedno aktivní úložiště: cfg a dcfg nejsou nikdy obě). */
+    let dcfg = D.readConfig(storage);
+    if (dcfg && !LC.gauth.has(storage)) dcfg = null;
+    /** Aktivní připojení (GitHub nebo Google Disk), null = písně jen v prohlížeči. */
+    const conn = () => cfg || dcfg;
+    /** @returns {Kind} */
+    const kindNow = () => (dcfg ? 'gdrive' : 'github');
+    const nm = () => NAMES[kindNow()];
     const origin = deps.origin || '';
+    /** Přihlášení přes Google se nabízí (konfigurace + zaregistrovaný původ), jinak null. */
+    const glogin = LC.gauth.loginConfig(deps.config, { protocol: deps.protocol, origin });
+    /** Konfigurace Googlu i mimo zaregistrovaný původ (obnova tokenu, věta na file://). */
+    const gconf = LC.gauth.configured(deps.config);
+    /** Přihlášení pro gdrive.js (obnova tokenu pod zámkem). */
+    const gAuthFor = () => LC.gauth.createAuth(storage, { fetch: deps.fetch, locks: deps.locks, now, config: gconf, origin });
+    /**
+     * Přihlašování ke Google Disku: fáze (finishing = výměna kódu, finding = hledání složky, syncing =
+     * první synchronizace, result = výsledek) a hláška v úvodním pohledu (denied = zrušeno na Googlu,
+     * failed, scope = bez přístupu k souborům, server, offline).
+     * @type {{ phase: 'idle' | 'finishing' | 'finding' | 'syncing' | 'result', notice: '' | 'denied' | 'failed' | 'scope' | 'server' | 'offline', slow: boolean, result: { res: SyncResult, before: Set<string> } | null }}
+     */
+    const gflow = { phase: 'idle', notice: '', slow: false, result: null };
+    let gflowGen = 0;
+    let gstarting = false;
+    let gredirecting = false;
     /** Přihlášení přes GitHub App se nabízí (konfigurace + zaregistrovaný původ), jinak null. */
     const login = LC.auth.loginConfig(deps.config, { protocol: deps.protocol, origin });
     /** Konfigurace aplikace pro obnovu tokenu (i když se tu přihlášení zrovna nenabízí). */
@@ -424,7 +510,23 @@
     /** Probíhá odpojení (čeká na doběhnutí průchodu a mazání písní). */
     let leaving = false;
 
+    /** Poskytovatel Google Disku pro aktuální připojení. */
+    function driveProvider() {
+      const c = /** @type {NonNullable<typeof dcfg>} */ (dcfg);
+      const g = gen;
+      return D.createDrive({
+        fetch: deps.fetch, auth: gAuthFor(), fid: c.fid, now,
+        // Složka chyběla (smazaná, v koši): nová / jiná se uloží do nastavení, jen když pořád patří tomuto připojení.
+        onFolder: (fid) => {
+          if (g !== gen || leaving || dcfg !== c) return;
+          c.fid = fid;
+          D.patchConfig(storage, { fid });
+        },
+      });
+    }
+
     function provider() {
+      if (dcfg) return driveProvider();
       const c = /** @type {GhConfig} */ (cfg);
       const g = gen;
       /** Nastavení v úložišti, pokud pořád patří tomuto připojení (jinak null). */
@@ -462,11 +564,12 @@
       shownErr = '';
       shownBroken = '';
       clearPush();
-      syncer = cfg ? LC.sync.createSync({
+      const drive = !!dcfg;
+      syncer = conn() ? LC.sync.createSync({
         storage, provider: provider(), getHref: deps.getHref, locks: deps.locks, online: deps.online,
-        connected: () => LC.auth.has(storage),
-        // Čitelný TXT vedle písně jen se zaškrtnutým nastavením (tech kap. 2, výchozí vypnuto).
-        txt: (song) => (cfg && cfg.txt && deps.txt ? (song ? deps.txt(song) : '') : null),
+        connected: () => (drive ? LC.gauth.has(storage) : LC.auth.has(storage)),
+        // Čitelný TXT vedle písně jen se zaškrtnutým nastavením (tech kap. 2, výchozí vypnuto; jen GitHub).
+        txt: (song) => (!drive && cfg && cfg.txt && deps.txt ? (song ? deps.txt(song) : '') : null),
       }) : null;
       schedulePull();
     }
@@ -478,14 +581,24 @@
      * @param {boolean} [delayed]
      */
     function currentError(delayed) {
-      if (!last || !cfg) return null;
+      if (!last || !conn()) return null;
       if (last.busy) return null;
       if (last.error) {
         if (delayed && TRANSIENT.includes(last.error.code) && (!failSince || now() - failSince < timing.transient)) return null;
-        return runError(last.error.code, cfg, { retryAt: last.error.retryAt });
+        return errorFor(last.error.code, { retryAt: last.error.retryAt });
       }
-      if (last.massDelete) return runError('gh-mass-delete', cfg, { massDelete: last.massDelete });
+      if (last.massDelete) return errorFor('gh-mass-delete', { massDelete: last.massDelete });
       return null;
+    }
+
+    /**
+     * Hláška pro aktivní úložiště (GitHub: runError, Google Disk: driveError).
+     * @param {string} code @param {{ retryAt?: number, massDelete?: number }} [x]
+     * @returns {ReturnType<typeof runError>}
+     */
+    function errorFor(code, x = {}) {
+      if (dcfg) return driveError(code, x);
+      return runError(code, /** @type {any} */ (cfg || { owner: '', repo: '', branch: '' }), x);
     }
 
     /**
@@ -494,7 +607,7 @@
      */
     function authBroken() {
       const code = currentError(true) && last && last.error ? last.error.code : '';
-      return code === 'gh-login-expired' || code === 'gh-auth';
+      return code === 'gh-login-expired' || code === 'gh-auth' || (!!dcfg && code === 'gd-scope');
     }
 
     /** Odpojeno od internetu, nebo GitHub krátce neodpovídá (= jako offline). */
@@ -517,7 +630,7 @@
     function schedulePull(ms) {
       if (pullTimer !== null) clearTimer(pullTimer);
       pullTimer = null;
-      if (!cfg) return;
+      if (!conn()) return;
       pullTimer = setTimer(() => {
         pullTimer = null;
         // Neviditelná karta nestahuje (návrat do karty stáhne hned); čekající odeslání proběhne samo
@@ -576,7 +689,8 @@
       syncingSince = now();
       progress = null;
       // První synchronizace (v GitHubu ještě nic není) hned „Ukládám…“ (D2), jinak ruční hned, automatická až po ~1 s.
-      if (!isAuto || !(cfg && cfg.at)) {
+      const c0 = conn();
+      if (!isAuto || !(c0 && c0.at)) {
         syncVisible = true;
         changed();
       }
@@ -643,6 +757,9 @@
       if (!res.error && !res.busy && cfg) {
         cfg.at = now();
         G.patchConfig(storage, { at: cfg.at });
+      } else if (!res.error && !res.busy && dcfg) {
+        dcfg.at = now();
+        D.patchConfig(storage, { at: dcfg.at });
       }
       // Otevřená píseň před tím, než ji aplikace přepne (kopie, smazání): její lištu dává aplikace.
       const openId = deps.openId ? deps.openId() : null;
@@ -650,23 +767,28 @@
       changed();
       const err = res.busy ? null : currentError(isAuto);
       const errKey = err && err.warn ? err.title : '';
-      if (isAuto) {
+      const kind = kindNow();
+      // Složka Lyricon chyběla a založila se nová (UX Google Disk kap. 4): lišta místo souhrnu.
+      if (res.recreated && !errKey) {
+        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
+        if (!res.error) shownBroken = res.broken.join('|');
+      } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
         const broken = res.broken.join('|');
         if (errKey && errKey !== shownErr) toastError(/** @type {NonNullable<typeof err>} */ (err));
         else if (!errKey) {
           const sum = autoSummary(res, openId);
-          const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken) : '';
+          const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken, kind) : '';
           const text = [sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
           if (text) deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
         }
         if (!res.error) shownBroken = broken;
       } else if (!opts.quiet) {
-        const bad = res.busy ? runError('busy', /** @type {any} */ (cfg)) : err;
+        const bad = res.busy ? errorFor('busy') : err;
         if (bad) toastError(bad);
         else {
           const sum = autoSummary(res, openId);
-          deps.toast(summary(res, before), sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
+          deps.toast(summary(res, before, kind), sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : []);
         }
         if (!res.error) shownBroken = res.broken.join('|');
       }
@@ -681,10 +803,11 @@
 
     /** Lišta s chybou a akcí (Vyměnit token, Smazat i tady). @param {ReturnType<typeof runError>} err */
     function toastError(err) {
+      const relogin = dcfg ? (glogin ? () => void startGoogle() : null) : login ? () => void startLogin() : null;
       deps.toast(err.title + (err.text ? ' ' + err.text : ''), err.actions.includes('confirm')
         ? [{ label: 'Smazat i tady', run: () => void syncNow({ confirmMassDelete: true }) }]
         : err.actions.includes('token') ? [{ label: 'Vyměnit token', run: () => deps.openDialog('token') }]
-          : err.actions.includes('login') && login ? [{ label: 'Přihlásit znovu', run: () => void startLogin() }]
+          : err.actions.includes('login') && relogin ? [{ label: 'Přihlásit znovu', run: relogin }]
             : err.actions.includes('change') ? [{ label: 'Změnit repo', run: () => changeRepo() }] : []);
     }
 
@@ -712,7 +835,7 @@
      * druhé písně (review kroku 4). Překreslí se jen při změně počtu.
      */
     function localSaved() {
-      if (cfg && !leaving && isOffline()) countWaiting();
+      if (conn() && !leaving && isOffline()) countWaiting();
     }
 
     /** Odchod z písně (jiná píseň, odchod ze stránky): čekající úpravy odeslat hned. */
@@ -729,15 +852,24 @@
       leaving = true;
       const old = syncer;
       const wasApp = LC.auth.via(storage) === 'app';
+      const wasDrive = !!dcfg;
       flowGen++;
+      gflowGen++;
       pendingApp = null;
       resetFlow();
+      resetG();
       try {
-        // Běžící průchod od teď nic nezapíše (stop v rebuild) a token je pryč hned.
+        // Běžící průchod od teď nic nezapíše (stop v rebuild) a token je pryč hned. Jedno aktivní
+        // úložiště: odhlášení maže přihlášení ke GitHubu i ke Googlu.
         LC.sync.forget(storage);
         LC.auth.forget(storage);
-        if (session) LC.auth.forgetLogin(session);
+        LC.gauth.forget(storage);
+        if (session) {
+          LC.auth.forgetLogin(session);
+          LC.gauth.forgetLogin(session);
+        }
         cfg = null;
+        dcfg = null;
         last = null;
         rebuild();
         changed();
@@ -748,11 +880,12 @@
         // čekala na službu), pryč (review kola 1, B1).
         LC.sync.forget(storage);
         LC.auth.forget(storage);
+        LC.gauth.forget(storage);
       } finally {
         leaving = false;
       }
       changed();
-      if (!opts.quiet) deps.toast(wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
+      if (!opts.quiet) deps.toast(wasDrive ? 'Odhlášeno z Google Disku.' : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
     }
 
     /**
@@ -761,8 +894,32 @@
      * stejné připojení, jen se překreslí. @param {string | null} key
      */
     function storageChanged(key) {
-      if (key !== null && key !== LC.sync.CONFIG_KEY && key !== LC.auth.KEY) return;
+      if (key !== null && key !== LC.sync.CONFIG_KEY && key !== LC.auth.KEY && key !== LC.gauth.KEY) return;
       if (leaving) return;
+      let dnext = D.readConfig(storage);
+      if (dnext && !LC.gauth.has(storage)) dnext = null;
+      if (dcfg || dnext) {
+        // Google Disk (připojený teď, nebo dřív): stejná složka = jen čas / obnovený token.
+        if (dcfg && dnext && dcfg.fid === dnext.fid) {
+          dcfg.at = dnext.at;
+          if (key !== LC.sync.CONFIG_KEY) {
+            last = null;
+            shownErr = '';
+          }
+        } else {
+          dcfg = dnext;
+          cfg = null;
+          if (!dnext) {
+            let gnext = G.readConfig(storage);
+            if (gnext && !LC.auth.has(storage)) gnext = null;
+            cfg = gnext;
+          }
+          last = null;
+          rebuild();
+        }
+        changed();
+        return;
+      }
       let next = G.readConfig(storage);
       if (next && !LC.auth.has(storage)) next = null;
       const same = !!(cfg && next && cfg.rid === next.rid && cfg.owner === next.owner && cfg.repo === next.repo &&
@@ -788,14 +945,19 @@
 
     /** „Načítám písně z GitHubu… 8 z 40“ (UX 3.5; průběh jen u víc než jedné písně). */
     function loadingText() {
-      return 'Načítám písně z GitHubu…' + (progress && progress.total > 1 ? ' ' + progress.done + ' z ' + progress.total : '');
+      return 'Načítám písně ' + nm().from + '…' + (progress && progress.total > 1 ? ' ' + progress.done + ' z ' + progress.total : '');
+    }
+
+    /** První synchronizace s Diskem: „Hledám písně na Disku…“, s průběhem stahování „Načítám… 8 z 40“. */
+    function gLoadingText() {
+      return progress && progress.total > 1 ? loadingText() : 'Hledám písně na Disku…';
     }
 
     /** Ostatní části aplikace (patička knihovny, otevřený dialog) se překreslí. */
     function changed() {
       for (const fn of watchers) fn();
       deps.onChange();
-      if (cfg && isOffline()) countWaiting();
+      if (conn() && isOffline()) countWaiting();
     }
 
     /** Spočítá změny čekající na odeslání (patička offline, D5); při změně počtu překreslí. */
@@ -814,7 +976,7 @@
         if (s === syncer && n !== null && n !== waitingN) {
           waitingN = n;
           changed();
-        } else if (recountWaiting && cfg && isOffline()) countWaiting();
+        } else if (recountWaiting && conn() && isOffline()) countWaiting();
       };
       s.pending().then(done, () => done(null));
     }
@@ -843,7 +1005,7 @@
 
     /** Přihlášení přes GitHub App rozpracované nebo hotové bez vybraného repa (výběr repa). */
     function loggedInNoRepo() {
-      return !cfg && LC.auth.via(storage) === 'app' && !LC.auth.expired(storage);
+      return !cfg && !dcfg && LC.auth.via(storage) === 'app' && !LC.auth.expired(storage);
     }
 
     /**
@@ -851,7 +1013,7 @@
      * (state + PKCE v sessionStorage, tech 5.2).
      */
     async function startLogin() {
-      if (!login || !session || !deps.assign || starting) return;
+      if (!login || !session || !deps.assign || starting || dcfg) return;
       if (!deps.online()) return;
       starting = true;
       redirecting = true;
@@ -879,13 +1041,19 @@
      * Start aplikace: návrat z GitHubu (fragment #gh-code / #gh-error od Pages Function) nebo ze
      * Setup URL (?gh=installed). Vrátí adresu, kterou má aplikace hned nastavit (replaceState – kód
      * nezůstane v adrese ani historii), a podnět pro resumeLogin. Jinak null.
-     * @param {string} href @returns {{ url: string, ret: ReturnType<typeof LC.auth.parseReturn>, installed: boolean } | null}
+     * Návrat z Googlu (#gd-code / #gd-error od /auth/google/callback) nese `gret`.
+     * @param {string} href @returns {{ url: string, ret: ReturnType<typeof LC.auth.parseReturn>, gret: ReturnType<typeof LC.gauth.parseReturn>, installed: boolean } | null}
      */
     function takeReturn(href) {
+      const gret = LC.gauth.parseReturn(href);
+      if (gret) {
+        const url = session ? LC.gauth.backUrl(session, origin) : origin + '/';
+        return { url, ret: null, gret, installed: false };
+      }
       const ret = LC.auth.parseReturn(href);
       if (ret) {
         const url = session ? LC.auth.backUrl(session, origin) : origin + '/';
-        return { url, ret, installed: false };
+        return { url, ret, gret: null, installed: false };
       }
       let u;
       try {
@@ -895,7 +1063,7 @@
       }
       if (u.searchParams.get('gh') !== 'installed') return null;
       // installation_id z adresy jde podvrhnout: jen podnět, pravda je z /user/installations (tech 5.4).
-      return { url: u.origin + u.pathname + u.hash, ret: null, installed: true };
+      return { url: u.origin + u.pathname + u.hash, ret: null, gret: null, installed: true };
     }
 
     /**
@@ -904,7 +1072,16 @@
      * @param {NonNullable<ReturnType<typeof takeReturn>>} t
      */
     async function resumeLogin(t) {
+      if (t.gret) {
+        await resumeGoogle(t.gret);
+        return;
+      }
       if (!login || !session) return;
+      // Připojený Google Disk: jedno aktivní úložiště, návrat z GitHubu se zahodí.
+      if (dcfg) {
+        LC.auth.forgetLogin(session);
+        return;
+      }
       if (t.installed) {
         if (LC.auth.via(storage) === 'app' && !LC.auth.expired(storage)) {
           deps.openDialog('login');
@@ -1191,6 +1368,171 @@
       changed();
     }
 
+    // ---------- Přihlášení ke Google Disku (UX Google Disk kap. 1, 2, 4) ----------
+
+    function resetG() {
+      Object.assign(gflow, { phase: 'idle', slow: false, result: null });
+    }
+
+    /** @param {'idle' | 'finishing' | 'finding' | 'syncing' | 'result'} phase */
+    function setG(phase) {
+      gflow.phase = phase;
+      changed();
+    }
+
+    /**
+     * Přihlásit přes Google (i Přihlásit znovu): rozepsaná píseň se uloží, pak ve stejné kartě na
+     * accounts.google.com (state + PKCE v sessionStorage).
+     */
+    async function startGoogle() {
+      if (!glogin || !session || !deps.assign || gstarting || cfg) return;
+      if (!deps.online()) return;
+      gstarting = true;
+      gredirecting = true;
+      gflow.notice = '';
+      changed();
+      try {
+        await deps.flush();
+        const url = await LC.gauth.begin({ session, config: glogin, origin, back: deps.getHref() });
+        deps.assign(url);
+        // Kdyby se stránka neodnesla (Zpět z Googlu z bfcache), tlačítko zase ožije.
+        setTimer(() => {
+          gredirecting = false;
+          changed();
+        }, 3000);
+      } catch {
+        gredirecting = false;
+        gflow.notice = 'failed';
+        changed();
+      } finally {
+        gstarting = false;
+      }
+    }
+
+    /**
+     * Návrat z Googlu: výměna kódu (Dokončuji přihlášení…), uložení přihlášení, složka (Hledám písně
+     * na Disku…), první synchronizace a výsledek. Zrušení na Googlu = věta bez ⚠ v úvodním pohledu.
+     * @param {NonNullable<ReturnType<typeof LC.gauth.parseReturn>>} ret
+     */
+    async function resumeGoogle(ret) {
+      if (!glogin || !session) return;
+      if (!LC.gauth.readLogin(session)) return;
+      // Připojený GitHub: jedno aktivní úložiště, kód se zahodí.
+      if (cfg) {
+        LC.gauth.forgetLogin(session);
+        return;
+      }
+      const my = ++gflowGen;
+      resetG();
+      gflow.notice = '';
+      gflow.phase = 'finishing';
+      deps.openDialog('glogin');
+      const slow = setTimer(() => {
+        if (my === gflowGen && gflow.phase === 'finishing') {
+          gflow.slow = true;
+          changed();
+        }
+      }, LOGIN_SLOW_MS);
+      /** @type {Awaited<ReturnType<typeof LC.gauth.finish>>} */
+      let rec;
+      try {
+        rec = await LC.gauth.finish({ session, config: glogin, origin, ret, fetch: deps.fetch, now });
+      } catch (e) {
+        clearTimer(slow);
+        if (my !== gflowGen) return;
+        const code = e instanceof LC.sync.SyncError ? e.code : 'gh-login-failed';
+        resetG();
+        gflow.notice = code === 'gh-login-denied' ? 'denied' : code === 'gd-scope' ? 'scope' : code === 'gh-auth-server' ? 'server' : code === 'gh-offline' ? 'offline' : 'failed';
+        changed();
+        return;
+      }
+      clearTimer(slow);
+      if (my !== gflowGen) return;
+      try {
+        LC.gauth.save(storage, rec);
+      } catch {
+        resetG();
+        gflow.notice = 'failed';
+        changed();
+        return;
+      }
+      await connectDrive(my);
+    }
+
+    /**
+     * Po přihlášení: složka Lyricon (najít nejstarší, nebo založit; při Přihlásit znovu ověřit
+     * uloženou), uložení připojení a první synchronizace. Stejná složka jako dosud = jen dorovnat.
+     * @param {number} my
+     */
+    async function connectDrive(my) {
+      setG('finding');
+      const relogin = !!dcfg;
+      const drive = D.createDrive({ fetch: deps.fetch, auth: gAuthFor(), fid: dcfg ? dcfg.fid : null, now });
+      /** @type {string} */
+      let fid;
+      try {
+        if (relogin) {
+          await drive.prepare();
+          fid = /** @type {string} */ (drive.folder());
+        } else fid = (await drive.locate()).fid;
+      } catch (e) {
+        if (my !== gflowGen) return;
+        const code = e instanceof LC.sync.SyncError ? e.code : 'gh-server';
+        resetG();
+        gflow.notice = code === 'gh-offline' ? 'offline' : code === 'gd-scope' ? 'scope' : code === 'gh-auth' || code === 'gh-login-expired' ? 'failed' : 'server';
+        // Nepřipojeno: přihlášení bez složky nemá smysl, zahodit (Přihlásit znovu nechá vypršelé).
+        if (!relogin) LC.gauth.forget(storage);
+        changed();
+        return;
+      }
+      if (my !== gflowGen) return;
+      const same = !!(dcfg && dcfg.fid === fid);
+      try {
+        /** @type {NonNullable<typeof dcfg>} */
+        const next = { p: 'gdrive', fid, at: same && dcfg ? dcfg.at : 0 };
+        D.writeConfig(storage, next);
+        dcfg = next;
+      } catch {
+        resetG();
+        gflow.notice = 'failed';
+        if (!relogin) LC.gauth.forget(storage);
+        changed();
+        return;
+      }
+      last = null;
+      rebuild();
+      if (relogin && same) {
+        // Přihlásit znovu po vypršení: záznamy platí dál, jen se odešlou čekající změny.
+        resetG();
+        changed();
+        const open = dialogOpen();
+        const out = await syncNow({ quiet: true });
+        if (my !== gflowGen) return;
+        const bad = out && out.res.error ? driveError(out.res.error.code) : null;
+        if (bad && bad.warn) toastError(bad);
+        else deps.toast('Znovu přihlášeno. Změny jsou uložené na Google Disku.');
+        if (!open) changed();
+        return;
+      }
+      setG('syncing');
+      const out = await syncNow({ quiet: true });
+      if (my !== gflowGen) return;
+      if (!dcfg || !out) {
+        resetG();
+        changed();
+        return;
+      }
+      gflow.result = out;
+      if (!dialogOpen()) {
+        // Dialog mezitím zavřený: výsledek jako lišta.
+        resetG();
+        changed();
+        deps.toast(out.res.error ? 'Přihlášeno ke Google Disku. ' + driveError(out.res.error.code).title : 'Přihlášeno ke Google Disku. Písně se ukládají do složky Lyricon.');
+        return;
+      }
+      setG('result');
+    }
+
     /** @type {Set<() => void>} */
     const watchers = new Set();
 
@@ -1205,7 +1547,10 @@
       // Přihlášený přes GitHub App bez vybraného repa (třeba po obnovení stránky): zase výběr repa.
       if (login && flow.phase === 'idle' && loggedInNoRepo()) void afterToken(false);
       /** @type {string} */
-      let view = start === 'token' && cfg ? 'form' : start === 'login' || flow.phase !== 'idle' ? 'login' : cfg ? 'connected' : 'start';
+      let view = start === 'token' && cfg ? 'form' : start === 'glogin' || gflow.phase !== 'idle' ? 'glogin'
+        : start === 'login' || flow.phase !== 'idle' ? 'login' : conn() ? 'connected' : 'start';
+      /** Fáze přihlašování ke Googlu, kterou pohled glogin naposledy vykreslil. */
+      let gPainted = '';
       /** Fáze toku, kterou pohled login naposledy vykreslil (výběr repa se nepřekresluje pod rukama). */
       let paintedPhase = '';
       /** Hledání ve výběru repa (UX 3.3, nad 8 repy). */
@@ -1238,12 +1583,33 @@
           if (busyEl) busyEl.textContent = loadingText();
           return;
         }
+        if (view === 'glogin' && gflow.phase === 'syncing' && gPainted === 'syncing') {
+          const busyEl = sec.querySelector('.gh-busy');
+          if (busyEl) busyEl.textContent = gLoadingText();
+          return;
+        }
+        // Přihlašování ke Googlu: pohled glogin sleduje fázi toku.
+        if (view === 'glogin') {
+          if (gflow.phase === 'idle') {
+            view = conn() ? 'connected' : 'start';
+            paint(true);
+            return;
+          }
+          if (gflow.phase === gPainted && gflow.phase !== 'finishing') return;
+          paint(gflow.phase !== gPainted);
+          return;
+        }
+        if (gflow.phase !== 'idle' && (view === 'start' || view === 'connected')) {
+          view = 'glogin';
+          paint(true);
+          return;
+        }
         // Rozepsaný formulář se nepřekresluje (fokus a kurzor by se ztratily).
         if (view === 'form' || view === 'confirm') return;
         // Přihlašování přes GitHub App: pohled login sleduje fázi toku.
         if (view === 'login') {
           if (flow.phase === 'idle') {
-            view = cfg ? 'connected' : 'start';
+            view = conn() ? 'connected' : 'start';
             paint(true);
             return;
           }
@@ -1258,8 +1624,8 @@
           return;
         }
         // Odpojeno / připojeno (i v jiné kartě).
-        if (!cfg && (view === 'connected' || view === 'disconnect' || view === 'result')) view = 'start';
-        else if (cfg && view === 'start') view = 'connected';
+        if (!conn() && (view === 'connected' || view === 'disconnect' || view === 'result')) view = 'start';
+        else if (conn() && view === 'start') view = 'connected';
         paint();
       };
       watchers.add(watch);
@@ -1275,14 +1641,17 @@
 
       function sub() {
         return view === 'form' || view === 'confirm' || view === 'disconnect' || view === 'result' || view === 'create' ||
-          (view === 'login' && flow.phase !== 'idle');
+          (view === 'login' && flow.phase !== 'idle') || (view === 'glogin' && gflow.phase !== 'idle');
       }
 
-      /** Tlačítko Přihlásit přes GitHub (UX 3.1, 10). @param {string} [cls] */
-      function loginButton(cls) {
+      /**
+       * Tlačítko Přihlásit přes GitHub (UX 3.1, 10). Vedle Google Disku obyčejné (jediné hlavní je
+       * Přihlásit přes Google, UX Google Disk kap. 1). @param {string} [cls] @param {boolean} [primary]
+       */
+      function loginButton(cls, primary = true) {
         const off = !deps.online();
         return h('button', {
-          type: 'button', className: 'primary gh-login' + (cls ? ' ' + cls : ''), text: redirecting ? 'Přesměrovávám na GitHub…' : 'Přihlásit přes GitHub',
+          type: 'button', className: (primary ? 'primary ' : '') + 'gh-login' + (cls ? ' ' + cls : ''), text: redirecting ? 'Přesměrovávám na GitHub…' : 'Přihlásit přes GitHub',
           'aria-label': redirecting ? 'Přesměrovávám na GitHub' : 'Přihlásit přes GitHub – přejde na stránku GitHubu',
           disabled: off || redirecting, onclick: () => void startLogin(),
         });
@@ -1296,6 +1665,105 @@
           h('p', {}, [h('strong', { text: 'Jak přístup zrušit: ' }), document.createTextNode('na GitHubu ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')]),
           h('p', { className: 'muted' }, [ext(PRIVACY_URL, 'Zásady ochrany soukromí')]),
         ]);
+      }
+
+      /** Tlačítko Přihlásit přes Google (naše tlačítko v našem stylu, UX Google Disk kap. 1, 6). */
+      function googleButton() {
+        const off = !deps.online();
+        return h('button', {
+          type: 'button', className: 'primary gd-login', text: gredirecting ? 'Přesměrovávám na Google…' : 'Přihlásit přes Google',
+          'aria-label': gredirecting ? 'Přesměrovávám na Google' : 'Přihlásit přes Google – přejde na stránku Googlu',
+          disabled: off || gredirecting, onclick: () => void startGoogle(),
+        });
+      }
+
+      /** Rozbalovací Co Lyricon na Google Disku smí? (G_T1–G_T4, jak přístup zrušit; UX Google Disk kap. 3). */
+      function gtrust() {
+        return h('details', { className: 'gh-trust gd-trust' }, [
+          h('summary', { text: 'Co Lyricon na Google Disku smí?' }),
+          h('p', { text: G_T1 }), h('p', { text: G_T2 }), h('p', { text: G_T3 }), h('p', { text: G_T4 }),
+          h('p', {}, [document.createTextNode('Přístup kdykoli zrušíš ve svém účtu Google v části Aplikace a služby třetích stran. '), ext(GOOGLE_CONNECTIONS_URL, 'Otevřít účet Google')]),
+          h('p', { className: 'muted' }, [ext(PRIVACY_URL, 'Zásady ochrany soukromí')]),
+        ]);
+      }
+
+      /** Hláška v úvodním pohledu po nepovedeném přihlášení ke Googlu (UX Google Disk kap. 2, 4). */
+      function googleNotice() {
+        const n = gflow.notice;
+        if (!n) return null;
+        // Zrušení na Googlu není chyba: věta bez rámečku a bez ⚠.
+        if (n === 'denied') return h('p', { className: 'muted gd-notice', role: 'status', text: 'Přihlášení se nepodařilo dokončit. Zkus to znovu.' });
+        const text = n === 'scope' ? 'Lyricon nedostal přístup k souborům na Disku. Přihlas se znovu a přístup povol.'
+          : n === 'server' ? 'Přihlášení teď nejde dokončit. Zkus to za chvíli.'
+            : n === 'offline' ? 'Jsi offline. Přihlásit půjde po připojení k internetu.' : 'Přihlášení se nepodařilo dokončit. Zkus to znovu.';
+        return h('div', { className: 'gh-problem gd-notice', role: 'alert' }, [h('p', { text })]);
+      }
+
+      /** Sekce Uložit na Google Disk v nepřipojeném stavu (UX Google Disk kap. 1), nebo null. */
+      function driveStart() {
+        if (!gconf) return null;
+        const head = h('h3', { text: 'Uložit na Google Disk' });
+        if (!glogin) {
+          // file:// oficiální verze: jen věta, bez tlačítka. Vlastní instalace jinde: Disk se nenabízí.
+          if (deps.protocol !== 'file:') return null;
+          const host = gconf.origins[0] ? String(gconf.origins[0]).replace(/^https?:\/\//, '') : '';
+          return h('div', { className: 'gd-block' }, [head, h('p', { className: 'muted gd-file-note', text: 'Přihlášení přes Google funguje jen na webu ' + host + '.' })]);
+        }
+        const off = !deps.online();
+        return h('div', { className: 'gd-block' }, [
+          head,
+          h('p', { text: 'Písně se budou ukládat do složky Lyricon na tvém Google Disku. Budeš je mít na všech zařízeních.' }),
+          googleNotice(),
+          googleButton(),
+          off ? h('p', { className: 'muted gd-offline-note', text: 'Jsi offline. Přihlásit půjde po připojení k internetu.' }) : null,
+          h('p', { className: 'muted gd-trust-short' }, [document.createTextNode(SHORT_G1), h('br'), document.createTextNode(SHORT_G2)]),
+          gtrust(),
+        ]);
+      }
+
+      /** Přihlašování ke Googlu podle fáze (UX Google Disk kap. 1 Připojuje se, kap. 2 bod 4). */
+      function driveLoginView() {
+        const ph = gflow.phase;
+        if (ph === 'finishing') {
+          return [
+            h('p', { className: 'gh-busy gh-spin', role: 'status', text: 'Dokončuji přihlášení…' }),
+            gflow.slow ? h('p', { className: 'muted' }, [document.createTextNode('Trvá to déle než obvykle… '), h('button', { type: 'button', className: 'gh-retry', text: 'Zkusit znovu', onclick: () => void startGoogle() })]) : null,
+          ];
+        }
+        if (ph === 'finding') return [h('p', { className: 'gh-busy gh-spin', role: 'status', text: 'Hledám písně na Disku…' })];
+        if (ph === 'syncing') return [h('p', { className: 'gh-busy gh-spin', role: 'status', text: gLoadingText() })];
+        if (ph !== 'result') return [];
+        const r = gflow.result;
+        const err = r && r.res.error ? driveError(r.res.error.code, { retryAt: r.res.error.retryAt }) : null;
+        return [
+          h('p', { className: 'gh-ok', text: '✓ Písně se ukládají do složky Lyricon na tvém Google Disku.' }),
+          ...(r ? resultLines(r.res, r.before, 'gdrive') : []).map((t) => h('p', { className: 'gh-line', text: t })),
+          err ? errorBox(err) : null,
+          h('p', { className: 'muted', text: 'Na dalším zařízení otevři Lyricon a zvol ☁ Úložiště a záloha → Přihlásit přes Google.' }),
+          h('div', { className: 'gh-actions' }, [h('button', { type: 'button', className: 'primary gh-done gd-done', text: 'Hotovo', onclick: () => {
+            // Trvalé úložiště až z klepnutí na Hotovo (návrat z Googlu není akce uživatele).
+            deps.requestPersist();
+            resetG();
+            view = 'connected';
+            dlg.close();
+            changed();
+          } })]),
+        ];
+      }
+
+      /** Připojený Google Disk (UX Google Disk kap. 1 Připojeno). @param {NonNullable<typeof dcfg>} c */
+      function driveConnected(c) {
+        return [
+          h('h3', { text: 'Google Disk' }),
+          h('p', { className: 'gd-who', text: 'Přihlášeno přes Google' }),
+          h('p', { className: 'gd-where', text: 'Písně jsou ve složce Lyricon na tvém Disku.' }),
+          h('div', { className: 'gh-row gd-row' }, [
+            ext(D.folderUrl(c.fid), 'Otevřít na Google Disku', 'gd-web'),
+            h('button', { type: 'button', className: 'gh-disconnect gd-disconnect', text: 'Odhlásit z Google Disku', disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
+          ]),
+          h('p', { className: 'muted gd-switch-note', text: 'Chceš místo Google Disku GitHub? Odhlas se – písně v zařízení zůstanou.' }),
+          gtrust(),
+        ];
       }
 
       /** Odkaz Vytvořit repo ↗ (nová karta s předvyplněným repem a zároveň dvoukrokový návod, UX 3.4). */
@@ -1578,7 +2046,7 @@
         if (formErr && formErr.field === 'form') parts.push(h('p', { className: 'gh-error gh-form-error', role: 'alert', text: formErr.text }));
         const label = isToken || isEdit ? 'Uložit' : 'Připojit tokenem';
         parts.push(h('div', { className: 'gh-actions' }, [
-          h('button', { type: 'button', className: 'gh-cancel', text: 'Zrušit', disabled: busy, onclick: () => go(cfg ? 'connected' : 'start') }),
+          h('button', { type: 'button', className: 'gh-cancel', text: 'Zrušit', disabled: busy, onclick: () => go(conn() ? 'connected' : 'start') }),
           h('button', { type: 'button', className: 'primary gh-submit', text: busy ? 'Ověřuji…' : label, disabled: true, onclick: () => void submit() }),
         ]));
         setTimeout(fill, 0);
@@ -1659,7 +2127,7 @@
         result = out;
         if (!cfg || !out) {
           // Mezitím odpojeno (i v jiné kartě), nebo synchronizace nedoběhla: stav místo výsledku.
-          if (sec.isConnected) go(cfg ? 'connected' : 'start');
+          if (sec.isConnected) go(conn() ? 'connected' : 'start');
           return;
         }
         if (!sec.isConnected) {
@@ -1724,12 +2192,14 @@
           token: () => h('button', { type: 'button', text: 'Vyměnit token', onclick: () => go('form', 'token') }),
           edit: () => h('button', { type: 'button', text: 'Upravit připojení', onclick: () => editForm() }),
           confirm: () => h('button', { type: 'button', className: 'danger', text: 'Smazat i tady', onclick: () => void syncNow({ confirmMassDelete: true }) }),
-          web: () => ext(G.webUrl(/** @type {any} */ (cfg)), 'Otevřít na GitHubu'),
-          login: () => h('button', { type: 'button', className: 'primary gh-relogin', text: 'Přihlásit znovu', disabled: !login || !deps.online(), onclick: () => void startLogin() }),
+          web: () => (dcfg ? ext(D.folderUrl(dcfg.fid), 'Otevřít na Google Disku') : ext(G.webUrl(/** @type {any} */ (cfg)), 'Otevřít na GitHubu')),
+          login: () => (dcfg
+            ? h('button', { type: 'button', className: 'primary gh-relogin gd-relogin', text: 'Přihlásit znovu', disabled: !glogin || !deps.online(), onclick: () => void startGoogle() })
+            : h('button', { type: 'button', className: 'primary gh-relogin', text: 'Přihlásit znovu', disabled: !login || !deps.online(), onclick: () => void startLogin() })),
           access: () => ext(login ? LC.auth.installUrl(login) : 'https://github.com/settings/installations', 'Upravit přístup na GitHubu'),
           change: () => h('button', { type: 'button', className: 'gh-change', text: 'Změnit repo', disabled: !login, onclick: () => changeRepo() }),
         };
-        const actions = err.actions.filter((a) => (a !== 'login' && a !== 'change') || !!login);
+        const actions = err.actions.filter((a) => (a !== 'login' && a !== 'change') || (dcfg ? a === 'login' && !!glogin : !!login));
         return h('div', { className: 'gh-problem' + (err.warn ? '' : ' calm'), role: err.warn ? 'alert' : 'status' }, [
           h('p', {}, [h('strong', { text: (err.warn ? '⚠ ' : '') + err.title }), document.createTextNode(err.text ? ' ' + err.text : '')]),
           actions.length ? h('div', { className: 'gh-row' }, actions.map((a) => acts[a]())) : null,
@@ -1748,30 +2218,39 @@
 
       function connectedView() {
         const c = /** @type {GhConfig} */ (cfg);
+        const any = /** @type {{ at: number }} */ (conn());
+        const names = nm();
         const n = deps.songCount();
-        const when = c.at ? LC.text.libraryDate(c.at) : '';
+        const when = any.at ? LC.text.libraryDate(any.at) : '';
         // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
         const err = currentError(true);
         // Přihlášení vypršelo / token nefunguje: bez ✓ a bez Synchronizovat teď, které projít nemůže
         // (kontrola přihlášení D2; rámeček s Přihlásit znovu / Vyměnit token nahrazuje „uloženo“).
         const authBad = authBroken();
         const head = syncVisible ? (progress ? loadingText() : 'Synchronizuji…')
-          : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu' + (when ? ' · synchronizováno ' + when : '')
-            : authBad ? (when ? '☁ Naposledy uloženo v GitHubu ' + when : '☁ Zatím nesynchronizováno')
-              : when ? '☁✓ Uloženo v GitHubu ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
-        const broken = last && !last.error && last.broken.length ? brokenText(last.broken) : '';
+          : pending > 0 ? '☁ ' + count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + names.loc + (when ? ' · synchronizováno ' + when : '')
+            : authBad ? (when ? '☁ Naposledy uloženo ' + names.loc + ' ' + when : '☁ Zatím nesynchronizováno')
+              : when ? '☁✓ Uloženo ' + names.loc + ' ' + when + ' · ' + songs(n) : '☁ Zatím nesynchronizováno';
+        const broken = last && !last.error && last.broken.length ? brokenText(last.broken, kindNow()) : '';
         return [
           h('div', { className: 'gh-state' }, [
             h('p', { className: 'gh-when', text: head }),
             h('button', {
               type: 'button', className: 'gh-sync', text: syncVisible ? 'Synchronizuji…' : 'Synchronizovat teď',
               disabled: syncVisible || !deps.online() || authBad,
-              title: !deps.online() ? 'Jsi offline' : authBad ? (c.via === 'app' ? 'Nejdřív se přihlas znovu' : 'Nejdřív vyměň token') : '',
+              title: !deps.online() ? 'Jsi offline' : authBad ? (dcfg || c.via === 'app' ? 'Nejdřív se přihlas znovu' : 'Nejdřív vyměň token') : '',
               onclick: () => void syncNow(),
             }),
           ]),
           err ? errorBox(err) : null,
-          broken ? errorBox({ ...brokenParts(/** @type {SyncResult} */ (last).broken), actions: ['web'], warn: true }) : null,
+          broken ? errorBox({ ...brokenParts(/** @type {SyncResult} */ (last).broken, kindNow()), actions: ['web'], warn: true }) : null,
+          ...(dcfg ? driveConnected(dcfg) : githubConnected(c)),
+        ];
+      }
+
+      /** GitHub v připojeném stavu (vlastní token nebo GitHub App). @param {GhConfig} c */
+      function githubConnected(c) {
+        return [
           h('h3', { text: 'GitHub' }),
           ...(c.via === 'app' ? appConnected(c) : [
           h('p', { text: 'Připojeno vlastním tokenem' }),
@@ -1785,6 +2264,8 @@
             h('button', { type: 'button', className: 'gh-disconnect', text: 'Odpojit a zapomenout token', disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '', onclick: () => go('disconnect') }),
           ]),
           ]),
+          // Jedno aktivní úložiště (UX Google Disk kap. 1): přepnutí = odhlásit a přihlásit.
+          glogin ? h('p', { className: 'muted gd-switch-note', text: 'Chceš místo GitHubu Google Disk? Odhlas se – písně v zařízení zůstanou.' }) : null,
         ];
       }
 
@@ -1806,7 +2287,8 @@
       }
 
       function disconnectView() {
-        const app = !!cfg && cfg.via === 'app';
+        const drive = !!dcfg;
+        const app = drive || (!!cfg && cfg.via === 'app');
         const verb = app ? 'Odhlásit' : 'Odpojit';
         const btn = h('button', {
           type: 'button', className: 'primary gh-do-disconnect' + (delSongs ? ' danger' : ''), text: delSongs ? verb + ' a smazat' : verb,
@@ -1825,20 +2307,21 @@
           btn.classList.toggle('danger', v);
         };
         return [
-          h('p', { text: app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
+          h('p', { text: drive ? 'Přihlášení se z tohoto prohlížeče smaže. Písně na Google Disku zůstanou.' : app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení (cizí nebo sdílený počítač)')]),
           ]),
           pending > 0 ? h('div', { className: 'gh-problem' }, [
-            h('p', { text: count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' v GitHubu. Po ' + (app ? 'odhlášení' : 'odpojení') + ' zůstanou jen v tomto zařízení.' }),
+            h('p', { text: count(pending, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + nm().loc + '. Po ' + (app ? 'odhlášení' : 'odpojení') + ' zůstanou jen v tomto zařízení.' }),
             h('button', { type: 'button', className: 'gh-sync-first', text: 'Nejdřív synchronizovat', disabled: syncVisible, onclick: async () => {
               await syncNow();
               await refreshPending();
             } }),
           ]) : null,
-          app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš na GitHubu: ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
+          drive ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš ve svém účtu Google: Aplikace a služby třetích stran. '), ext(GOOGLE_CONNECTIONS_URL, 'Otevřít účet Google')])
+            : app ? h('p', { className: 'muted' }, [document.createTextNode('Ostatní zařízení zůstanou přihlášená. Úplně zakázat Lyriconu přístup můžeš na GitHubu: ' + uninstallPath() + '. '), ext(INSTALLATIONS_URL, 'Otevřít na GitHubu')])
             : h('p', { className: 'muted' }, [document.createTextNode('Token platí dál, dokud ho nezrušíš na GitHubu: '), ext(TOKENS_URL, 'github.com/settings/personal-access-tokens')]),
           h('div', { className: 'gh-actions' }, [h('button', { type: 'button', text: 'Zrušit', onclick: () => go('connected') }), btn]),
         ];
@@ -1861,7 +2344,8 @@
           lead,
           loginNotice(),
           // Služba přihlášení nejde: jen Zkusit znovu v rámečku, ne ještě stejné hlavní tlačítko (D3).
-          flow.notice === 'server' ? null : loginButton(),
+          // Vedle Google Disku je hlavní jen Přihlásit přes Google (UX Google Disk kap. 1).
+          flow.notice === 'server' ? null : loginButton('', !glogin),
           off ? h('p', { className: 'muted gh-offline-note', text: 'Jsi offline. Přihlásit půjde po připojení k internetu.' }) : null,
           h('p', { className: 'gh-create-row' }, [document.createTextNode('Nemáš repo? '), createLink()]),
           h('p', { className: 'muted gh-trust-short' }, [document.createTextNode(SHORT_T1), h('br'), document.createTextNode(SHORT_T2)]),
@@ -1888,7 +2372,8 @@
         dlg.classList.toggle('gh-sub', sub());
         const ph = view === 'login' ? flow.phase : '';
         title.textContent = view === 'form' ? (mode === 'token' ? 'Vyměnit token' : mode === 'edit' ? 'Upravit připojení' : 'Připojit GitHub')
-          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? (cfg && cfg.via === 'app' ? 'Odhlásit z GitHubu?' : 'Odpojit GitHub?')
+          : view === 'confirm' ? 'Připojit GitHub' : view === 'disconnect' ? (dcfg ? 'Odhlásit z Google Disku?' : cfg && cfg.via === 'app' ? 'Odhlásit z GitHubu?' : 'Odpojit GitHub?')
+            : view === 'glogin' && gflow.phase === 'result' ? 'Google Disk je připojený'
             : view === 'result' || ph === 'result' ? 'GitHub je připojený' : view === 'create' ? 'Vytvořit repo pro písně'
               : ph === 'pick' ? 'Kam ukládat písně?' : ph === 'public' ? 'Přihlásit přes GitHub' : 'Úložiště a záloha';
         /** @type {(Node | null)[]} */
@@ -1903,23 +2388,31 @@
           body = loginView();
           paintedPhase = flow.phase;
         }
-        else if (view === 'connected' && cfg) body = connectedView();
+        else if (view === 'glogin') {
+          body = driveLoginView();
+          gPainted = gflow.phase;
+        }
+        else if (view === 'connected' && conn()) body = connectedView();
         else body = startView();
-        const lead = !cfg && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
+        const lead = !conn() && !sub() ? h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }) : null;
         // Potvrzovací dialog odhlášení / odpojení má jen Zrušit, bez ‹ Zpět (kontrola přihlášení D6).
-        const back = sub() && view !== 'result' && view !== 'login' && view !== 'disconnect' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(cfg ? 'connected' : 'start') }) : null;
-        const heading = view === 'connected' || view === 'result' || sub() ? null : h('h3', { text: 'Uložit do GitHubu' });
-        sec.replaceChildren(...[back, lead, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
+        const back = sub() && view !== 'result' && view !== 'login' && view !== 'glogin' && view !== 'disconnect' ? h('button', { type: 'button', className: 'linklike gh-back', text: '‹ Zpět', onclick: () => go(conn() ? 'connected' : 'start') }) : null;
+        const isStart = !(view === 'connected' || view === 'result' || sub());
+        // Nepřipojeno: Google Disk první, pod ním GitHub (UX Google Disk kap. 1).
+        const drive = isStart ? driveStart() : null;
+        const heading = isStart ? h('h3', { text: 'Uložit do GitHubu' }) : null;
+        sec.replaceChildren(...[back, lead, drive, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
         if (focus) {
           dlg.scrollTop = 0;
           // Přihlašování (UX 10): čekání = nadpis dialogu, výběr = první volba, výsledek = Hotovo.
           const sel = view === 'login' ? (ph === 'pick' ? 'input[name="gh-repo-pick"]:checked, input[name="gh-repo-pick"]' : ph === 'result' ? '.gh-done'
             : ph === 'public' ? '.gh-confirm' : ph === 'norepo' ? '.gh-install' : '')
+            : view === 'glogin' ? (gflow.phase === 'result' ? '.gd-done' : '')
             : view === 'form' ? (mode === 'token' ? '#gh-token' : '#gh-repo') : view === 'confirm' ? '.gh-confirm' : view === 'result' ? '.gh-done'
-              : view === 'disconnect' ? 'input[value="keep"]' : view === 'connected' ? '.gh-sync' : view === 'create' ? '.gh-steps a' : '.gh-login, .gh-start';
+              : view === 'disconnect' ? 'input[value="keep"]' : view === 'connected' ? '.gh-sync' : view === 'create' ? '.gh-steps a' : '.gd-login:not([disabled]), .gh-login, .gh-start';
           const first = /** @type {HTMLElement | null} */ (sel ? sec.querySelector(sel) : null);
           if (first) first.focus();
-          else if (view === 'login') {
+          else if (view === 'login' || view === 'glogin') {
             title.tabIndex = -1;
             title.focus();
           }
@@ -1932,8 +2425,16 @@
     }
 
     return {
-      /** Je GitHub připojený (token i nastavení)? */
-      connected: () => !!cfg,
+      /** Je připojené úložiště (GitHub nebo Google Disk, token i nastavení)? */
+      connected: () => !!conn(),
+      /** Druh připojeného úložiště, nebo null. @returns {Kind | null} */
+      kind: () => (conn() ? kindNow() : null),
+      /** Název připojeného úložiště ve tvarech pro věty (UX Google Disk kap. 7), nebo null. */
+      names: () => (conn() ? nm() : null),
+      /** Nabízí se přihlášení přes Google (konfigurace + zaregistrovaný původ)? */
+      googleAvailable: () => !!glogin,
+      /** Přihlásit přes Google (i Přihlásit znovu). */
+      startGoogle,
       section,
       /** Překreslit (změna online/offline). */
       refresh: () => changed(),
@@ -1945,12 +2446,14 @@
       },
       /** Patička knihovny (UX 2.1, v1.0 4.2): nadpis a věta. */
       footer() {
-        if (!cfg) return null;
+        const c = conn();
+        if (!c) return null;
         const err = currentError(true);
+        const name = nm().nom;
         return {
-          title: '☁ GitHub' + (cfg.at ? ' · uloženo ' + LC.text.libraryDate(cfg.at) : ''),
-          sub: syncVisible ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ GitHub neukládá' : !isOffline() ? ''
-            : transientNow() ? 'GitHub teď neodpovídá. Změny se odešlou samy později.'
+          title: '☁ ' + name + (c.at ? ' · uloženo ' + LC.text.libraryDate(c.at) : ''),
+          sub: syncVisible ? (progress ? loadingText() : 'Synchronizuji…') : err && err.warn ? '⚠ ' + name + ' neukládá' : !isOffline() ? ''
+            : transientNow() ? name + ' teď neodpovídá. Změny se odešlou samy později.'
               : waitingN > 0 ? count(waitingN, ['změna čeká', 'změny čekají', 'změn čeká']) + ' na připojení' : 'Offline',
           error: !!(err && err.warn),
           /** Synchronizovat teď nemá smysl (přihlášení vypršelo / token nefunguje, D2). */
@@ -1966,28 +2469,31 @@
        * @returns {{ kind: 'ok' | 'waiting' | 'saving' | 'offline' | 'error', text: string, title: string, label: string, transient?: boolean } | null}
        */
       status() {
-        if (!cfg) return null;
+        const c = conn();
+        if (!c) return null;
+        const n = nm();
         const err = currentError(true);
-        if (err && err.warn) return { kind: 'error', text: '⚠ GitHub neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: 'GitHub neukládá' };
+        if (err && err.warn) return { kind: 'error', text: '⚠ ' + n.nom + ' neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: n.nom + ' neukládá' };
         if (isOffline()) {
           // GitHub neodpovídá / limit (internet je): jiný popisek než offline (D6).
           // UX kontrola kroku 4 R2-2: GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
           const tr = transientNow();
-          const title = tr ? 'GitHub teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží do GitHubu po připojení k internetu.';
-          return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: tr ? 'Uloženo v zařízení, GitHub teď neodpovídá' : 'Uloženo v zařízení, offline', transient: tr };
+          const title = tr ? n.nom + ' teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží ' + n.to + ' po připojení k internetu.';
+          return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: tr ? 'Uloženo v zařízení, ' + n.nom + ' teď neodpovídá' : 'Uloženo v zařízení, offline', transient: tr };
         }
         // První synchronizace (v GitHubu ještě nic není): „Ukládám…“ hned, ne ☁✓ (D2).
-        if (syncVisible && (!cfg.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám do GitHubu', label: 'Ukládám do GitHubu' };
-        const when = cfg.at ? 'Uloženo v GitHubu ' + LC.text.libraryDate(cfg.at) : 'Zatím nesynchronizováno';
-        if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli. ' + when, label: 'Uloženo v zařízení, do GitHubu se odešle za chvíli' };
-        return { kind: 'ok', text: 'Uloženo ☁✓', title: when, label: cfg.at ? 'Uloženo v GitHubu' : 'Uloženo v zařízení, zatím nesynchronizováno' };
+        if (syncVisible && (!c.at || now() - syncingSince >= SAVING_AFTER_MS)) return { kind: 'saving', text: 'Ukládám… ☁', title: progress ? loadingText() : 'Ukládám ' + n.to, label: 'Ukládám ' + n.to };
+        const when = c.at ? 'Uloženo ' + n.loc + ' ' + LC.text.libraryDate(c.at) : 'Zatím nesynchronizováno';
+        if (pushTimer !== null) return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, ' + n.to + ' za chvíli. ' + when, label: 'Uloženo v zařízení, ' + n.to + ' se odešle za chvíli' };
+        return { kind: 'ok', text: 'Uloženo ☁✓', title: when, label: c.at ? 'Uloženo ' + n.loc : 'Uloženo v zařízení, zatím nesynchronizováno' };
       },
       /**
        * Knihovna při první synchronizaci (v GitHubu ještě nebylo nic staženo): „Načítám písně
        * z GitHubu… 3 z 40“ místo prázdného stavu (D3). null = neplatí.
        */
       loading() {
-        return cfg && !cfg.at && syncVisible ? loadingText() : null;
+        const c = conn();
+        return c && !c.at && syncVisible ? loadingText() : null;
       },
       /** Úprava písně: odeslat po klidu (tech 3.2). */
       edited,
@@ -2006,6 +2512,10 @@
       /** Stav přihlašování (smoke). */
       get flow() {
         return { phase: flow.phase, notice: flow.notice, user: flow.user, repos: flow.repos.length, all: flow.all };
+      },
+      /** Stav přihlašování ke Googlu (smoke). */
+      get gflow() {
+        return { phase: gflow.phase, notice: gflow.notice };
       },
       /** Odchod z písně nebo ze stránky: čekající úpravy odeslat hned. */
       flushPending,
@@ -2035,7 +2545,7 @@
     };
   }
 
-  const api = { create, formError, runError, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
+  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

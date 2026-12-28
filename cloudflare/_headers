@@ -4,7 +4,7 @@
 # Platí jen pro statické soubory; odpovědi Pages Functions (/auth/*) si hlavičky nastavují samy.
 /*
   Cache-Control: no-cache
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com ws://127.0.0.1:47815 ws://127.0.0.1:47816 ws://127.0.0.1:47817 ws://127.0.0.1:47818 ws://127.0.0.1:47819; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com https://www.googleapis.com ws://127.0.0.1:47815 ws://127.0.0.1:47816 ws://127.0.0.1:47817 ws://127.0.0.1:47818 ws://127.0.0.1:47819; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
