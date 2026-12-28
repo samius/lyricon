@@ -30,7 +30,7 @@
    *   lines: string[] }} MergeItem
    *   `needs`: položky, bez kterých tahle nejde (kombinace bez potřebného znění), `lines`: řádky mé
    *   písně, kterých se týká (pro záblesk po sloučení; nové řádky dostanou ID až při apply).
-   * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables', legend: string, mine: string, theirs: string,
+   * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables' | 'chords', legend: string, mine: string, theirs: string,
    *   theirsNew: boolean, needs?: string, theirsDecided?: boolean }} MergeConflict
    *   `theirsDecided`: u spoluautora je řádek rozhodnutý (volba Z odkazu převezme i Rozhodnuto).
    * @typedef {{ items: MergeItem[], conflicts: MergeConflict[], lineConflicts: number, empty: boolean }} MergePlan
@@ -159,6 +159,19 @@
   /** Platná ruční oprava počtu slabik varianty (otisk sedí s textem), jinak null. @param {Song} s @param {Variant} v */
   function manualSy(s, v) {
     return LC.stress.manualCount(v, s.st === 1);
+  }
+
+  /** Akordy platné pro variantu (vlastní `k`, jinak `k` řádku). @param {Song} s @param {string} lid @param {string} vid */
+  function chordsAt(s, lid, vid) {
+    const v = s.a[vid];
+    if (v.k && v.k.length) return v.k;
+    const line = s.r[lid];
+    return line.k && line.k.length ? line.k : undefined;
+  }
+
+  /** Náhled akordů „Am · G · C“ (UX akordů kap. 7). @param {Chords} k */
+  function chordNames(k) {
+    return k.map((c) => c[1]).join(' · ');
   }
 
   /**
@@ -460,6 +473,15 @@
             lineItem('n:' + tv, 'note', ml, 0.4 + k / 1e4, 'Poznámka' + from(tvar.nb) + at, 'Poznámka' + from(tvar.nb) + atFull, { meta, disabled });
           }
           // Ruční počet slabik (kap. 2b): u mě žádný (nebo neplatný) → položka, oba jiný → spor.
+          // Akordy (UX akordů kap. 7): u mě žádné → položka, oba jiné → spor. Porovnávají se akordy platné
+          // pro variantu (vlastní, jinak řádku); texty spárovaných variant jsou stejné, takže i pozice sedí.
+          const tk = chordsAt(theirs, tl, tv);
+          const mk = chordsAt(mine, ml, mv);
+          if (tk && !mk) {
+            lineItem('k:' + tv, 'chords', ml, 0.45 + k / 1e4, 'Akordy' + at, 'Akordy' + atFull, { meta: [chordNames(tk)] });
+          } else if (tk && mk && same(tk) !== same(mk)) {
+            conflicts.push({ id: 'k:' + tv, kind: 'chords', legend: 'Akordy' + at, mine: chordNames(mk), theirs: chordNames(tk), theirsNew: false });
+          }
           const tsy = manualSy(theirs, tvar);
           const msy = manualSy(mine, myv);
           if (tsy !== null && msy === null) {
@@ -773,7 +795,11 @@
           const mv = A.varMap.get(tv);
           if (mv === undefined) {
             if (!sel.has('v:' + tv)) continue;
-            line.v.push(copyVariant(tv));
+            const nv = copyVariant(tv);
+            // Nové znění bez vlastních akordů nese akordy svého řádku.
+            const lk = chordsAt(theirs, tl, tv);
+            if (lk && !theirs.a[tv].k) s.a[nv].k = clone(lk);
+            line.v.push(nv);
             touched.add(ml);
             continue;
           }
@@ -801,10 +827,14 @@
             v.sy = [tvar.sy[0], tvar.sy[1]];
             touched.add(ml);
           }
-          // Akordy (krok c) zatím bez UI: moje varianta bez akordů je převezme.
-          if (tvar.k && tvar.k.length && !(v.k && v.k.length)) v.k = clone(tvar.k);
+          if (sel.has('k:' + tv) || take.has('k:' + tv)) {
+            const tk = chordsAt(theirs, tl, tv);
+            if (tk) {
+              v.k = clone(tk);
+              touched.add(ml);
+            }
+          }
         }
-        if (tline.k && tline.k.length && !(line.k && line.k.length)) line.k = clone(tline.k);
         if (takenMain.has(tl)) {
           const m = A.varMap.get(tline.m) || newVar.get(tline.m);
           if (m) {
@@ -956,11 +986,11 @@
 
   /**
    * Je `song` jen doplněná `base` (stejná linie písně, porovnání podle ID)? Všechno z base zůstává
-   * se stejným textem, názvem, hlavní volbou, akordy, Rozhodnuto i neznámými poli; části a řádky
+   * se stejným textem, názvem, hlavní volbou, Rozhodnuto i neznámými poli; části a řádky
    * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, Rozhodnuto, štítky a text na konci
    * poznámek a ruční počet slabik tam, kde base žádný neměl. Stav prohlížeče (ui, f), čas a čítač se
-   * neporovnávají. Režim důrazných slabik `st`, počet slabik u řádků `sy` a jazyk `lg` taky ne: forSync je dorovná zvlášť
-   * (změna na jedné straně se přijme, dvě různé = spor).
+   * neporovnávají. Režim důrazných slabik `st`, počet slabik u řádků `sy`, jazyk `lg` a akordy `k` (varianta i řádek)
+   * taky ne: forSync je dorovná zvlášť (změna na jedné straně se přijme, dvě různé = spor).
    * @param {Song} base @param {Song} song
    */
   function grows(base, song) {
@@ -978,12 +1008,12 @@
         const bl = base.r[lid];
         const sl = song.r[lid];
         // Rozhodnuto smí přibýt (sloučí se jako položka), zrušené = ubráno.
-        if (!sl || sl.m !== bl.m || (bl.d && !sl.d) || chordsOf(sl.k) !== chordsOf(bl.k)) return false;
+        if (!sl || sl.m !== bl.m || (bl.d && !sl.d)) return false;
         if (extrasOf(sl, C.LINE_KEYS) !== extrasOf(bl, C.LINE_KEYS) || !subseq(bl.v, sl.v)) return false;
         for (const vid of bl.v) {
           const bv = base.a[vid];
           const sv = song.a[vid];
-          if (!sv || sv.x !== bv.x || chordsOf(sv.k) !== chordsOf(bv.k) || extrasOf(sv, C.VARIANT_KEYS) !== extrasOf(bv, C.VARIANT_KEYS)) return false;
+          if (!sv || sv.x !== bv.x || extrasOf(sv, C.VARIANT_KEYS) !== extrasOf(bv, C.VARIANT_KEYS)) return false;
           if (!heartGrows(bv, sv) || !noteGrows(bv.n, bv.nb, sv.n, sv.nb)) return false;
           if (bv.sy !== undefined && same(sv.sy) !== same(bv.sy)) return false;
         }
@@ -1080,12 +1110,44 @@
   }
 
   /**
+   * Akordy po souběžné změně (třícestně proti base, jako `st`): pro každý řádek a variantu z base, který
+   * je na obou stranách, platí změněná strana; dvě různé změny = spor (null). Obě vrácené písně nesou
+   * výsledné akordy, takže plan ani ověření rozdíl nevidí. Nové entity nesou své akordy samy.
+   * @param {Song} base @param {Song} mine @param {Song} theirs @returns {[Song, Song] | null}
+   */
+  function syncChords(base, mine, theirs) {
+    const m = { ...mine, r: { ...mine.r }, a: { ...mine.a } };
+    const t = { ...theirs, r: { ...theirs.r }, a: { ...theirs.a } };
+    for (const key of /** @type {const} */ (['r', 'a'])) {
+      for (const id of Object.keys(base[key])) {
+        const b = /** @type {Record<string, Line | Variant>} */ (base[key])[id];
+        const mo = /** @type {Record<string, Line | Variant>} */ (m[key])[id];
+        const to = /** @type {Record<string, Line | Variant>} */ (t[key])[id];
+        if (!mo || !to) continue;
+        const sb = chordsOf(b.k);
+        const sm = chordsOf(mo.k);
+        const st = chordsOf(to.k);
+        if (sm === st) continue;
+        if (sm !== sb && st !== sb) return null;
+        const k = sm === sb ? to.k : mo.k;
+        for (const side of [m, t]) {
+          const o = { .../** @type {Record<string, Line | Variant>} */ (side[key])[id] };
+          if (k && k.length) o.k = clone(k);
+          else delete o.k;
+          /** @type {Record<string, Line | Variant>} */ (side[key])[id] = o;
+        }
+      }
+    }
+    return [m, t];
+  }
+
+  /**
    * Sloučení souběžných úprav při synchronizaci. `theirs` (verze v repu, sdílená ostatními
    * zařízeními) zůstává základem i s ID, doplní se všechno, co přidala místní verze (`mine`; její
    * nové entity se nejdřív přečíslují, aby se nespárovaly s jinými novými entitami podle id).
    * Vrací null s důvodem, když to bezpečně nejde:
    *  - 'changed'  některá strana oproti base něco ubrala nebo přepsala (sloučení by muselo odebrat),
-   *  - 'conflict' spor hlavní volby, názvu, jazyka písně nebo ručního počtu slabik,
+   *  - 'conflict' spor hlavní volby, názvu, jazyka písně, ručního počtu slabik nebo akordů,
    *  - 'limit'    něco by se nevešlo do limitů písně (něco by chybělo),
    *  - 'unstable' výsledek nepokrývá obě strany nebo by druhé sloučení ještě něco přidalo (párování
    *               řádků není jednoznačné) – kopie místo opakovaných zápisů.
@@ -1103,6 +1165,9 @@
     if (st === null || sy === null || lg === null) return { song: null, reason: 'conflict' };
     mine = withFlags(mine, { st, sy, lg });
     theirs = withFlags(theirs, { st, sy, lg });
+    const chords = syncChords(base, mine, theirs);
+    if (!chords) return { song: null, reason: 'conflict' };
+    [mine, theirs] = chords;
     const own = renumberNew(base, mine, Math.max(mine.nx, theirs.nx));
     if (!own) return { song: null, reason: 'limit' };
     mine = own;
