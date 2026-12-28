@@ -382,7 +382,7 @@
     return d + 1;
   }
 
-  const api = { validateSong, validSy, LANG_RE, DEFAULT_LANG, SY_MAX };
+  const api = { validateSong, validSy, validChords, LANG_RE, DEFAULT_LANG, SY_MAX };
   LC.validate = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

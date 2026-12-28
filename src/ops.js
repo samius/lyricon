@@ -300,8 +300,16 @@
       if (line.v.length > 1) return OPS.insertLine(s, { part: pid, index });
       const x = s.a[line.m].x;
       const at = clampIndex(op.at, x.length);
-      const head = { ...s, a: { ...s.a, [line.m]: withText(s, s.a[line.m], x.slice(0, at)) } };
-      return OPS.insertLine(head, { part: pid, index, text: x.slice(at) });
+      // Akordy od místa rozdělení dál (i akord přesně na něm) jdou s textem na nový řádek (UX akordů 3.4).
+      const k = LC.chords.effective(s, line.m, op.line) || [];
+      const cut = Array.from(x.slice(0, at)).length;
+      const base = detachLineChords(s, op.line);
+      const head = { ...base, a: { ...base.a, [line.m]: withChords(withText(base, base.a[line.m], x.slice(0, at)), k.filter((c) => c[0] < cut)) } };
+      const res = OPS.insertLine(head, { part: pid, index, text: x.slice(at) });
+      const tail = k.filter((c) => c[0] >= cut).map(([p, c]) => /** @type {[number, string]} */ ([p - cut, c]));
+      if (!tail.length) return res;
+      const vid = /** @type {string[]} */ (res.created)[1];
+      return { ...res, song: { ...res.song, a: { ...res.song.a, [vid]: withChords(res.song.a[vid], tail) } } };
     },
     /**
      * Backspace na začátku řádku (UX 3.1): { line } – spojí řádek s předchozím řádkem části.
@@ -318,8 +326,14 @@
       if (line.v.length > 1 || prev.v.length > 1) throw fail('řádek s alternativami nejde spojit');
       if (!canJoin(s, op.line)) throw fail('spojený řádek by byl delší než limit');
       const joined = U.cleanLine(s.a[prev.m].x + s.a[line.m].x);
-      const out = removeLines(s, [op.line]);
-      return { song: { ...out, a: { ...out.a, [prev.m]: withText(s, out.a[prev.m], joined) } } };
+      // Akordy připojeného řádku zůstanou nad svým textem (UX akordů 3.4).
+      const off = Array.from(s.a[prev.m].x).length;
+      const k = joinChords(LC.chords.effective(s, prev.m, part.r[idx - 1]) || [], LC.chords.effective(s, line.m, op.line) || [], off);
+      if (k.length > U.LIMITS.chords || (k.length && k[k.length - 1][0] > U.LIMITS.lineText)) {
+        throw new U.LcError('limit', 'spojený řádek by měl příliš mnoho akordů');
+      }
+      const out = removeLines(detachLineChords(s, part.r[idx - 1]), [op.line]);
+      return { song: { ...out, a: { ...out.a, [prev.m]: withChords(withText(s, out.a[prev.m], joined), k) } } };
     },
     /**
      * Enter na prázdném řádku (UX 3.1): { part, at } – řádky od `at` dál přejdou do nové části
@@ -364,7 +378,94 @@
     },
 
     // --- varianty ---
-    setText: (s, op) => ({ song: updateVariant(s, op.variant, (v) => withText(s, v, U.cleanLine(op.x))) }),
+    /**
+     * { variant, x } – nový text varianty. Akordy jedou se svým textem (LC.chords.shiftForText): psaní
+     * před akordem ho posune, akord na smazaném textu jde na začátek smazaného úseku (UX akordů 3.4).
+     * Akordy převzaté z řádku se před posunem zkopírují do variant (detachLineChords).
+     */
+    setText: (s, op) => {
+      const v = needVariant(s, op.variant);
+      const x = U.cleanLine(op.x);
+      if (x === v.x || !LC.chords.effective(s, op.variant)) return { song: updateVariant(s, op.variant, (w) => withText(s, w, x)) };
+      const base = detachLineChords(s, lineOf(s, op.variant));
+      const nv = base.a[op.variant];
+      return { song: { ...base, a: { ...base.a, [op.variant]: withChords(withText(base, nv, x), LC.chords.shiftForText(nv.k, nv.x, x)) } } };
+    },
+    /**
+     * { variant, at, chord } – nastaví / nahradí akord na pozici `at` (kódový bod v textu varianty),
+     * prázdný `chord` ho smaže. Zápis se vyčistí (LC.chords.clean). Pozice za koncem textu (bez akordu
+     * přesně na ní) se přichytí na konec; obsazený konec = chyba `taken`. Nad 200 akordů chyba `limit`.
+     */
+    setChord: (s, op) => {
+      needVariant(s, op.variant);
+      if (!Number.isInteger(op.at) || op.at < 0) throw fail('setChord bez pozice');
+      const base = detachLineChords(s, lineOf(s, op.variant));
+      const v = base.a[op.variant];
+      const chord = LC.chords.clean(op.chord);
+      const k = (v.k || []).slice();
+      let i = k.findIndex((c) => c[0] === op.at);
+      if (i < 0) {
+        if (!chord) return { song: base };
+        const at = Math.min(op.at, LC.chords.cpLength(v.x));
+        if (k.some((c) => c[0] === at)) throw new U.LcError('taken', 'na konci řádku už akord je');
+        i = k.findIndex((c) => c[0] > at);
+        k.splice(i < 0 ? k.length : i, 0, [at, chord]);
+        if (k.length > U.LIMITS.chords) throw new U.LcError('limit', 'řádek může mít nejvýš ' + U.LIMITS.chords + ' akordů');
+      } else if (chord) k[i] = [op.at, chord];
+      else k.splice(i, 1);
+      return { song: { ...base, a: { ...base.a, [op.variant]: withChords(v, k) } } };
+    },
+    /** { variant, from, to } – přesun akordu (pozice za koncem textu se přichytí na konec); obsazené místo = chyba `taken`. */
+    moveChord: (s, op) => {
+      needVariant(s, op.variant);
+      if (!Number.isInteger(op.to) || op.to < 0) throw fail('moveChord bez cílové pozice');
+      const base = detachLineChords(s, lineOf(s, op.variant));
+      const v = base.a[op.variant];
+      const k = (v.k || []).slice();
+      const i = k.findIndex((c) => c[0] === op.from);
+      if (i < 0) throw fail('na pozici ' + op.from + ' akord není');
+      const to = Math.min(op.to, Math.max(LC.chords.cpLength(v.x), op.from));
+      if (to === op.from) return { song: base };
+      if (k.some((c) => c[0] === to)) throw new U.LcError('taken', 'na místě už akord je');
+      k[i] = [to, k[i][1]];
+      k.sort((a, b) => a[0] - b[0]);
+      return { song: { ...base, a: { ...base.a, [op.variant]: withChords(v, k) } } };
+    },
+    /** { variant, k } – všechny akordy varianty naráz (pravidla jako validace formátu); [] = bez akordů. */
+    setChords: (s, op) => {
+      needVariant(s, op.variant);
+      if (!Array.isArray(op.k) || (op.k.length && !LC.validate.validChords(op.k))) throw fail('neplatné akordy');
+      const base = detachLineChords(s, lineOf(s, op.variant));
+      /** @type {Chords} */
+      const k = op.k.map((/** @type {[number, string]} */ c) => [c[0], c[1]]);
+      return { song: { ...base, a: { ...base.a, [op.variant]: withChords(base.a[op.variant], k) } } };
+    },
+    /**
+     * { n, variant?, names?, acc? } – trvalý přepis akordů o n půltónů (sdílená změna tóniny, UX akordů
+     * 3.6): bez `variant` všechny akordy písně (varianty i řádky), jinak akordy varianty. Pravopis
+     * podle tóniny písně (LC.chords.spelling; names = zápis H/B zařízení, acc = posuvky). Nerozpoznané
+     * akordy beze změny; akord delší než 16 znaků = chyba `limit`.
+     */
+    transposeChords: (s, op) => {
+      if (!Number.isInteger(op.n)) throw fail('transposeChords bez počtu půltónů');
+      const sp = LC.chords.spelling(s, op.n, { names: op.names, acc: op.acc });
+      const tr = (/** @type {Chords} */ k) => k.map(([p, c]) => {
+        const t = LC.chords.transpose(c, op.n, sp);
+        if (t.length > U.LIMITS.chordText) throw new U.LcError('limit', 'akord by byl delší než ' + U.LIMITS.chordText + ' znaků');
+        return /** @type {[number, string]} */ ([p, t]);
+      });
+      if (op.variant !== undefined) {
+        needVariant(s, op.variant);
+        const base = detachLineChords(s, lineOf(s, op.variant));
+        const v = base.a[op.variant];
+        return { song: v.k ? { ...base, a: { ...base.a, [op.variant]: { ...v, k: tr(v.k) } } } : base };
+      }
+      const a = { ...s.a };
+      const r = { ...s.r };
+      for (const id of Object.keys(a)) if (a[id].k) a[id] = { ...a[id], k: tr(/** @type {Chords} */ (a[id].k)) };
+      for (const id of Object.keys(r)) if (r[id].k) r[id] = { ...r[id], k: tr(/** @type {Chords} */ (r[id].k)) };
+      return { song: { ...s, a, r } };
+    },
     /**
      * { variant, n: number | null } – ruční počet slabik varianty (0–200), null ji zruší (docs/url-format.md
      * kap. 2b). Uloží se s otiskem kostry textu, takže po změně slov přestane platit.
@@ -411,11 +512,15 @@
       const line = needLine(s, op.line);
       const alloc = M.allocIds(s, 1);
       const vid = alloc.ids[0];
-      const x = op.x === undefined ? s.a[line.m].x : U.cleanLine(op.x);
+      const copy = op.x === undefined;
+      const x = copy ? s.a[line.m].x : U.cleanLine(op.x);
+      // Kopie hlavního znění má i jeho akordy, nová varianta s vlastním textem je bez akordů (UX akordů 3.4).
+      const k = copy ? LC.chords.effective(s, line.m, op.line) : undefined;
+      const base = detachLineChords(alloc.song, op.line);
       const v = line.v.slice();
       v.splice(clampIndex(op.index, v.length), 0, vid);
       return {
-        song: { ...alloc.song, r: { ...s.r, [op.line]: { ...line, v } }, a: { ...s.a, [vid]: { x } } },
+        song: { ...base, r: { ...base.r, [op.line]: { ...base.r[op.line], v } }, a: { ...base.a, [vid]: withChords({ x }, k) } },
         created: [vid],
       };
     },
@@ -577,6 +682,64 @@
     const out = { ...v, x };
     if (out.sy !== undefined && x !== v.x && (!Array.isArray(out.sy) || out.sy[1] !== LC.stress.syPrint(x, song.st === 1))) delete out.sy;
     return out;
+  }
+
+  /** Řádek varianty. @param {Song} song @param {string} variantId */
+  function lineOf(song, variantId) {
+    const lid = M.lineOfVariant(song).get(variantId);
+    if (lid === undefined) throw fail('varianta bez řádku');
+    return lid;
+  }
+
+  /**
+   * Akordy spojeného řádku: akordy předchozího řádku (`head`, text délky `off` kódových bodů) a za nimi
+   * akordy připojeného řádku (`tail`) posunuté o `off`. „Čekající“ akordy předchozího řádku (pozice ≥ off,
+   * zobrazují se na jeho konci) se přichytí na jeho poslední znaky (off − n … off − 1), pokud tam je místo
+   * za posledním akordem před koncem; jinak jdou za něj. Nakonec se pozice srovnají, aby ostře rostly
+   * (akord, který by se srazil s předchozím, se posune o znak doprava) – jinak by validace zahodila
+   * všechny akordy řádku. Limity kontroluje volající.
+   * @param {Chords} head @param {Chords} tail @param {number} off @returns {Chords}
+   */
+  function joinChords(head, tail, off) {
+    const keep = head.filter((c) => c[0] < off);
+    const wait = head.filter((c) => c[0] >= off);
+    const start = Math.max(keep.length ? keep[keep.length - 1][0] + 1 : 0, off - wait.length);
+    let last = -1;
+    return keep
+      .concat(wait.map(([, c], i) => /** @type {[number, string]} */ ([start + i, c])))
+      .concat(tail.map(([p, c]) => /** @type {[number, string]} */ ([p + off, c])))
+      .map(([p, c]) => /** @type {[number, string]} */ ([(last = Math.max(p, last + 1)), c]));
+  }
+
+  /**
+   * Varianta s vlastními akordy `k` (prázdné nebo žádné = pole odstraní). Pole se kopíruje.
+   * @param {Variant} v @param {Chords | undefined} k @returns {Variant}
+   */
+  function withChords(v, k) {
+    /** @type {Variant} */
+    const out = { ...v };
+    if (k && k.length) out.k = k.map((c) => /** @type {[number, string]} */ ([c[0], c[1]]));
+    else delete out.k;
+    return out;
+  }
+
+  /**
+   * Akordy řádku (`k` řádku platí pro varianty bez vlastního `k`) předá variantám bez vlastních akordů
+   * a z řádku je odebere. Co se zobrazí, se nemění; další úprava jedné varianty už ostatní neovlivní
+   * a varianta může zůstat bez akordů (prázdné `k` formát nezapisuje). Nová aplikace `k` řádku sama
+   * nevytváří, týká se jen starších dat.
+   * @param {Song} song @param {string} lineId @returns {Song}
+   */
+  function detachLineChords(song, lineId) {
+    const line = song.r[lineId];
+    if (!line || !line.k) return song;
+    const lk = line.k.length ? line.k : undefined;
+    const a = { ...song.a };
+    for (const vid of line.v) if (!(a[vid].k && a[vid].k.length)) a[vid] = withChords(a[vid], lk);
+    /** @type {Line} */
+    const nl = { ...line };
+    delete nl.k;
+    return { ...song, a, r: { ...song.r, [lineId]: nl } };
   }
 
   /**

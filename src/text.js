@@ -139,15 +139,38 @@
    * V písni s důrazem (`st`, docs/url-format.md kap. 2b) jde výchozí TXT bez značek: důrazné verzálky
    * malými (první písmeno řádku zůstane), „+“ před písmenem zmizí, *X* → X, \+ \* \\ → znak
    * (LC.stress.readText). `marks: true` = řádky přesně se značením, jak jsou napsané.
-   * @param {Song} song @param {{ marks?: boolean }} [opts]
+   *
+   * `chords` = text s akordy (UX akordů 4.7, písmo pevné šířky): nad řádkem s akordy řádek akordů, akord ve
+   * sloupci svého znaku v textu bez značek (srážka → za předchozím s mezerou, LC.chords.chordLine). Akordy
+   * jako v zobrazení: `t` transpozice, `c` capo (zobrazí se hmaty, t − c; pod názvem „Capo c“), `names`
+   * zápis H/B, `acc` posuvky. Řádek bez textu s čekajícími akordy (UX akordů 3.4) dá jen řádek akordů, ať se
+   * akordy neztratí. Se značkami (`marks`) se akordy nepřidávají (nesedí na sloupce).
+   * @param {Song} song
+   * @param {{ marks?: boolean, chords?: boolean | { t?: number, c?: number, names?: 'cs' | 'en', acc?: 'auto' | 'sharp' | 'flat' } }} [opts]
    */
   function toTxt(song, opts = {}) {
     const clean = song.st === 1 && !opts.marks;
     const lg = typeof song.lg === 'string' ? song.lg : 'cs';
-    const blocks = [songTitle(song)];
-    for (const part of assembled(song)) {
-      const lines = clean ? part.lines.map((x) => LC.stress.readText(x, true, lg)) : part.lines;
-      blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + lines.join('\n'));
+    const co = opts.chords && !opts.marks ? (opts.chords === true ? {} : opts.chords) : null;
+    const capo = co && co.c ? co.c : 0;
+    const shift = co ? (co.t || 0) - capo : 0;
+    const sp = co ? LC.chords.spelling(song, shift, { names: co.names, acc: co.acc }) : null;
+    const blocks = [songTitle(song) + (capo ? '\nCapo ' + capo : '')];
+    for (const part of song.p) {
+      /** @type {string[]} */
+      const out = [];
+      for (const lid of part.r) {
+        const vid = song.r[lid].m;
+        const x = song.a[vid].x;
+        const empty = x.trim() === '';
+        if (empty && !sp) continue;
+        if (sp) {
+          const items = LC.chords.display(x, LC.chords.effective(song, vid, lid), { ...sp, st: song.st === 1, lg, shift });
+          if (items.length) out.push(LC.chords.chordLine(items));
+        }
+        if (!empty) out.push(clean ? LC.stress.readText(x, true, lg) : x);
+      }
+      if (out.length) blocks.push((part.t.trim() ? '[' + part.t.trim() + ']\n' : '') + out.join('\n'));
     }
     return blocks.join('\n\n') + '\n';
   }

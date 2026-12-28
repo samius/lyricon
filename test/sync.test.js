@@ -1356,9 +1356,9 @@ const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 's
 
 /**
  * Náhodné platné úpravy jednoho zařízení; additive = jen přídavky (ty se mají sloučit).
- * band = i hlasy a Rozhodnuto (jen na vyžádání, ať se náhodné řady starších seedů nemění).
+ * band = i hlasy a Rozhodnuto, chords = i akordy (jen na vyžádání, ať se náhodné řady starších seedů nemění).
  */
-function randomEdits(song, rand, n, who, additive, band = false) {
+function randomEdits(song, rand, n, who, additive, band = false, chords = false) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const word = () => pick(WORDS) + ' ' + pick(WORDS);
   for (let k = 0; k < n; k++) {
@@ -1384,6 +1384,12 @@ function randomEdits(song, rand, n, who, additive, band = false) {
         () => ({ type: 'setVote', variant: vid, by: pick(['AB', 'PM']), on: true }),
         () => ({ type: 'setDecided', line: lid, d: true }),
       ] : []),
+      // Akordy (třícestně jako st): změna akordů na jedné straně se sloučí, dvě různé změny téže varianty = kopie.
+      ...(chords ? [
+        () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 8), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        () => ({ type: 'transposeChords', n: 1 + Math.floor(rand() * 11) }),
+        () => ({ type: 'transposeChords', n: -1, variant: vid }),
+      ] : []),
     ];
     const other = [
       () => ({ type: 'setText', variant: vid, x: word() }),
@@ -1405,6 +1411,9 @@ function randomEdits(song, rand, n, who, additive, band = false) {
     } catch {
       /* neplatná operace – přeskočit */
     }
+    for (const x of [...Object.values(song.a), ...Object.values(song.r)]) {
+      if (x.k !== undefined) assert.ok(LC.validate.validChords(x.k), 'po op: platné akordy ' + JSON.stringify(x.k));
+    }
   }
   return song;
 }
@@ -1416,6 +1425,7 @@ function atoms(s) {
     out.add('x:' + v.x);
     for (const p of (v.n || '').split(/\s+/)) if (p) out.add('n:' + p);
     if (v.sy) out.add('sy:' + v.x + ':' + v.sy[0]);
+    if (v.k) out.add('k:' + v.x + ':' + JSON.stringify(v.k));
     for (const by of v.hb || []) out.add('hb:' + v.x + ':' + by);
   }
   for (const g of s.g || []) out.add('g:' + g.toLowerCase());
@@ -1424,15 +1434,17 @@ function atoms(s) {
 }
 
 test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic nezmizí, konvergence, žádné nekonečné zápisy', async () => {
-  // Víc případů: SYNC_MERGE_SEEDS=1-3000 npm test (výchozí 1-150 a 1001-1075). Seedy nad 1000 přidávají
-  // hlasy a Rozhodnuto (jako MERGE_SEEDS v test/merge.test.js), takže 1-3000 je zahrne.
+  // Víc případů: SYNC_MERGE_SEEDS=1-3000 npm test (výchozí 1-150, 1001-1075 a 2001-2075). Seedy nad 1000 přidávají
+  // hlasy a Rozhodnuto (jako MERGE_SEEDS v test/merge.test.js), nad 2000 i akordy, takže 1-3000 je zahrne.
   const [from, to] = (process.env.SYNC_MERGE_SEEDS || '1-150').split('-').map(Number);
-  const seeds = [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env.SYNC_MERGE_SEEDS ? [] : Array.from({ length: 75 }, (_, i) => 1001 + i))];
+  const extra = process.env.SYNC_MERGE_SEEDS ? [] : [1001, 2001].flatMap((f) => Array.from({ length: 75 }, (_, i) => f + i));
+  const seeds = [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...extra];
   let joined = 0;
   let copies = 0;
   for (const seed of seeds) {
     const msg = 'seed ' + seed;
     const band = seed > 1000;
+    const chords = seed > 2000;
     const rand = xorshift(seed * 7919);
     const additive = seed % 2 === 0;
     const repo = new FakeRepo();
@@ -1440,8 +1452,8 @@ test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic
     const A = await synced(repo, base);
     const B = device(repo);
     ok(await B.sync.run(), { downloaded: [base.id] });
-    const a = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'TK', additive, band);
-    const b = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'JN', additive, band);
+    const a = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'TK', additive, band, chords);
+    const b = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'JN', additive, band, chords);
     A.put(a);
     B.put(b);
     // Musí zůstat všechno ze zařízení, které píseň změnilo (nezměněná strana převezme druhou i se smazáním).
