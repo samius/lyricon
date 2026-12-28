@@ -238,10 +238,12 @@ module.exports = async function smokeVotes(t) {
       JSON.stringify(after6.hb) === '["PM","TK"]' && after6.rows[1] === 'Hlas JN odebrán.Vrátit' && after6.removed === 1 &&
       after6.focus === 'Vrátit hlas JN' && after6.live === 'Hlas JN odebrán.' && after6.toastHidden, JSON.stringify(after6));
     await p.keyboard.press('Enter');
+    await waitFor(p, `document.getElementById('live').textContent === 'Hlas JN vrácen.'`, 2000).catch(() => {});
     const back6 = await dialogState(p);
     back6.hb = (await variant(p, vb)).hb;
-    check('32: Vrátit v dialogu: JN zpět na stejné místo, dialog zůstane otevřený, fokus na Odebrat JN',
-      JSON.stringify(back6.hb) === '["JN","PM","TK"]' && back6.open && /^JN/.test(back6.rows[1]) && back6.removed === 0 && back6.focus === 'Odebrat hlas JN', JSON.stringify(back6));
+    check('32: Vrátit v dialogu: JN zpět na stejné místo, dialog zůstane otevřený, fokus na Odebrat JN, ohlášeno „Hlas JN vrácen.“',
+      JSON.stringify(back6.hb) === '["JN","PM","TK"]' && back6.open && /^JN/.test(back6.rows[1]) && back6.removed === 0 && back6.focus === 'Odebrat hlas JN' &&
+      back6.live === 'Hlas JN vrácen.', JSON.stringify(back6));
     await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
     await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
     const two6 = await dialogState(p);
@@ -287,11 +289,12 @@ module.exports = async function smokeVotes(t) {
       took6.rows[1] === 'Srdíčko bez jména je teď tvůj hlas.Vrátit' && took6.removed === 1 && took6.focus === 'Odebrat můj hlas' &&
       took6.live === tookLive && took6.toastHidden, JSON.stringify(took6));
     await p.click('dialog.votes-dialog button[aria-label="Vrátit hlas bez jména"]');
+    await waitFor(p, `document.getElementById('live').textContent === 'Hlas bez jména vrácen.'`, 2000).catch(() => {});
     const untook6 = await dialogState(p);
     const vu = await variant(p, vb);
-    check('32: Vrátit převzetí v dialogu: zase prosté srdíčko, řádek „bez jména · Odebrat“, fokus na Přidat můj hlas',
+    check('32: Vrátit převzetí v dialogu: zase prosté srdíčko, řádek „bez jména · Odebrat“, fokus na Přidat můj hlas, ohlášeno „Hlas bez jména vrácen.“',
       untook6.open && vu.h === 1 && vu.hb === undefined && untook6.rows.length === 1 && /^bez jména/.test(untook6.rows[0]) &&
-      untook6.removed === 0 && untook6.focus === 'Přidat můj hlas', JSON.stringify({ untook6, vu }));
+      untook6.removed === 0 && untook6.focus === 'Přidat můj hlas' && untook6.live === 'Hlas bez jména vrácen.', JSON.stringify({ untook6, vu }));
     await p.keyboard.press('Enter');
     await p.click('dialog.votes-dialog button:has-text("Hotovo")');
     await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);

@@ -909,6 +909,7 @@
       if (!r || song() !== r.after) return paint();
       undo();
       paint();
+      announce('Hlas ' + whoText(r.who) + ' vrácen.');
       if (r.took) focusIn('.votes-top button');
       else focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
     };

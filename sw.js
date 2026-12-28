@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '38142462f7d9';
+const VERSION = '36cb097d964b';
 const FILES = [
   './',
   'app.css',
