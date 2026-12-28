@@ -373,24 +373,26 @@ module.exports = async function smokeChords(t) {
     check('34: Alt+Shift+K akordy skryje (tlačítko zůstane) a znovu zobrazí', hidden.ch === 0 && hidden.btn && shownAgain > 5, JSON.stringify({ hidden, shownAgain }));
 
     // 11. Oblíbené: řádek a kombinace s akordy.
-    await p.evaluate(({ l1, l2 }) => {
+    await p.evaluate(({ l1, l2, l5 }) => {
       const D = /** @type {any} */ (globalThis).lyriconDebug;
       const s = D.song();
       D.act({ type: 'setHeart', variant: s.r[l1].m, h: true });
+      D.act({ type: 'setHeart', variant: s.r[l5].m, h: true });
       const c = D.act({ type: 'addCombo', t: 'Verze A', m: { [l1]: s.r[l1].m, [l2]: s.r[l2].m } }).created[0];
       D.act({ type: 'setComboHeart', combo: c, h: true });
-    }, { l1, l2 });
+    }, { l1, l2, l5 });
     await view(p, 'f');
     await waitFor(p, `!document.getElementById('favs').classList.contains('hidden')`);
     const fav = await p.evaluate(() => ({
       main: document.querySelectorAll('#favs .fav-main .cs').length,
       combo: document.querySelectorAll('#favs .fav-combo-text .cs').length,
+      empty: [...document.querySelectorAll('#favs .fav-main.empty')].map((b) => [b.querySelector('.cs .c')?.textContent || '', b.querySelector('.cs .t')?.textContent || '']),
     }));
     check('34: Oblíbené: řádek i kombinace s akordem nad textem', fav.main > 0 && fav.combo > 0, JSON.stringify(fav));
+    check('34: Oblíbené: prázdný řádek s akordy ukáže akordy nad „(prázdný řádek)“', fav.empty.length === 1 && fav.empty[0][0] === 'C G' && fav.empty[0][1] === '(prázdný řádek)', JSON.stringify(fav.empty));
     await shot(p, 'ch06-oblibene-1280');
     await view(p, 'e');
     check('34: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
-    void l5;
     await ctx.close();
   }
 

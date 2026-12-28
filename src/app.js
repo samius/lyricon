@@ -1948,10 +1948,11 @@
    * Text řádku ke čtení s akordy nad úseky (Čtení, Oblíbené, kombinace; UX akordů 4.5–4.6): sloupec
    * „akord nad textem“, slovo s akordy se nezalomí, před sloupcem akord pro čtečku. Null = varianta
    * bez akordů (nebo skryté akordy).
-   * @param {Song} s @param {string} vid @param {string | undefined} lid
+   * Řádek bez textu s akordy ukáže akordy nad zástupným textem `empty` (Oblíbené).
+   * @param {Song} s @param {string} vid @param {string | undefined} lid @param {string} [empty]
    * @returns {Node[] | null}
    */
-  function chordNodes(s, vid, lid) {
+  function chordNodes(s, vid, lid, empty) {
     const its = lineChords(s, vid, lid);
     if (!its.length) return null;
     const x = s.a[vid].x;
@@ -1984,6 +1985,11 @@
       h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x)]).filter((n) => !!n)),
       h('span', { className: 't' }, run(c.t)),
     ]);
+    if (empty !== undefined && !text.trim()) {
+      const c = col({ chords: its.map((x) => ({ chord: x.chord, known: x.known })), t: '', mid: false });
+      /** @type {HTMLElement} */ (c.lastChild).textContent = empty;
+      return [c];
+    }
     return LC.chordui.readPieces(text, its).flatMap((p) => (typeof p === 'string'
       ? run(p)
       : [h('span', { className: 'w' }, p.word.flatMap((u) => (typeof u === 'string' ? run(u) : [col(u)])))]));
@@ -3138,7 +3144,7 @@
           title: 'Upravit v Psaní', 'aria-label': where + ': ' + (main.x.trim() ? readText(s, main.x) : 'prázdný řádek') + ' – upravit v Psaní',
           dataset: { focus: 'fav-main:' + it.line },
           onclick: () => setView('e', it.line),
-        }, main.x.trim() ? chordNodes(s, it.main, it.line) || readNodes(s, main.x) : [document.createTextNode('(prázdný řádek)')]),
+        }, main.x.trim() ? chordNodes(s, it.main, it.line) || readNodes(s, main.x) : chordNodes(s, it.main, it.line, '(prázdný řádek)') || [document.createTextNode('(prázdný řádek)')]),
         it.fav ? votesButton(main, { variant: it.main }) : null,
         it.fav ? favHeart(s, it.main, it.line, 'používané varianty, ' + where) : null,
         // Místo pro ● drží srdíčka hlavní a ostatních variant pod sebou (šířka jako Používat).
@@ -3158,7 +3164,7 @@
       it.others.length && othersShown ? h('ul', { className: 'fav-others', 'aria-label': 'Další oblíbené varianty, ' + where }, it.others.map((vid) => {
         const v = s.a[vid];
         return h('li', { className: 'fav-alt', dataset: { variant: vid } }, [
-          h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty') }, v.x.trim() ? chordNodes(s, vid, it.line) || readNodes(s, v.x) : [document.createTextNode('(prázdná)')]),
+          h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty') }, v.x.trim() ? chordNodes(s, vid, it.line) || readNodes(s, v.x) : chordNodes(s, vid, it.line, '(prázdná)') || [document.createTextNode('(prázdná)')]),
           votesButton(v, { variant: vid }),
           favHeart(s, vid, it.line, 'varianty ' + (line.v.indexOf(vid) + 1) + ', ' + where),
           decided ? null : h('button', {
@@ -3252,7 +3258,7 @@
         h('div', { className: 'fav-vote-body' }, [
           h('button', {
             type: 'button', className: 'fav-vote-text' + (v.x.trim() ? '' : ' empty'), title: 'Upravit v Psaní', onclick: () => setView('e', it.line),
-          }, v.x.trim() ? chordNodes(s, it.variant, it.line) || readNodes(s, v.x) : [document.createTextNode('(prázdná)')]),
+          }, v.x.trim() ? chordNodes(s, it.variant, it.line) || readNodes(s, v.x) : chordNodes(s, it.variant, it.line, '(prázdná)') || [document.createTextNode('(prázdná)')]),
           h('span', { className: 'fav-vote-sub' }, [document.createTextNode(w.part.t + ' · řádek ' + w.k + ' · '), ...names(v)]),
         ]),
         line.d
@@ -3310,7 +3316,7 @@
             type: 'button', className: 'fav-combo-text' + (x.trim() ? '' : ' empty'),
             title: inUse ? 'Upravit v Psaní' : 'Teď se používá jiné znění – upravit v Psaní',
             onclick: () => setView('e', lid),
-          }, [...(x.trim() ? chordNodes(s, vid, lid) || [document.createTextNode(x)] : [document.createTextNode('(prázdný řádek)')]), inUse ? null : h('span', { className: 'sr-only', text: ' – teď se používá jiné znění' })]),
+          }, [...(x.trim() ? chordNodes(s, vid, lid) || [document.createTextNode(x)] : chordNodes(s, vid, lid, '(prázdný řádek)') || [document.createTextNode('(prázdný řádek)')]), inUse ? null : h('span', { className: 'sr-only', text: ' – teď se používá jiné znění' })]),
         ]);
       })),
       c.n ? noteView(c, false) : null,
