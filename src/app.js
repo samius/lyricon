@@ -4530,7 +4530,7 @@
       }
     } else if (e.code === 'KeyL' && e.altKey && !mod) {
       e.preventDefault();
-      toggleVote({ variant: line.m });
+      toggleVote({ variant: line.m }, 'line:' + lid);
     } else if (e.code === 'KeyP' && e.altKey && !mod && !e.shiftKey) {
       // Přepnout důraz na slabice u kurzoru nebo ve výběru (UX přízvuků 3.4, 5).
       e.preventDefault();
