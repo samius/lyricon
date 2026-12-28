@@ -2187,7 +2187,12 @@
         render();
       }),
       h('div', { className: 'cp-sep', role: 'separator' }),
-      ...(t || c ? [h('button', { type: 'button', className: 'cp-reset', text: 'Vrátit původní tóninu', disabled: dis, dataset: { pk: 'reset' }, onclick: () => setChordKey({ t: 0, c: 0 }) })] : []),
+      ...(t || c ? [h('button', { type: 'button', className: 'cp-reset', text: 'Vrátit původní tóninu', disabled: dis, dataset: { pk: 'reset' }, onclick: () => {
+        setChordKey({ t: 0, c: 0 });
+        // Tlačítko zmizí: fokus na krokovač transpozice, kde se pokračuje.
+        const plus = /** @type {HTMLElement | null} */ (chordPop && chordPop.querySelector('.cp-plus'));
+        if (plus) plus.focus();
+      } })] : []),
       h('p', { className: 'hint', text: 'Transpozice a capo platí jen na tomto zařízení.' }),
       ...(t ? [h('button', { type: 'button', className: 'cp-rewrite', text: 'Přepsat akordy v písni o ' + LC.chordui.semitones(t), disabled: dis, dataset: { pk: 'rewrite' }, onclick: () => rewriteChords() })] : []),
     );

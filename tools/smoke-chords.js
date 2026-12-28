@@ -360,6 +360,36 @@ module.exports = async function smokeChords(t) {
     await p.click('.chord-pop [data-pk="names:cs"]');
     await p.click('.chord-pop [data-pk="acc:auto"]');
     await p.click('.cp-reset');
+    check('34: po „Vrátit původní tóninu“ fokus na krokovači transpozice (+)', await p.evaluate(() => document.activeElement?.classList.contains('cp-plus')));
+
+    // Přepsat akordy v písni: akordy v písni o +2, transpozice zobrazení 0, capo zůstane, toast, jedno Zpět vrátí vše.
+    const kAll = () => p.evaluate(() => {
+      const s = /** @type {any} */ (globalThis).lyriconDebug.song();
+      return Object.keys(s.a).sort().map((v) => (s.a[v].k || []).map((/** @type {any} */ x) => x[1]).join(' ')).filter((x) => x).join(' | ');
+    });
+    const kBefore = await kAll();
+    await p.click('.cp-plus');
+    await p.click('.cp-plus');
+    await p.selectOption('.cp-capo', '2');
+    await p.click('.cp-rewrite');
+    await p.waitForTimeout(100);
+    const kAfter = await kAll();
+    const rw = await p.evaluate((l1) => ({
+      l1: (() => { const s = /** @type {any} */ (globalThis).lyriconDebug.song(); return (s.a[s.r[l1].m].k || []).map((/** @type {any} */ x) => x[1]).join(' '); })(),
+      toast: document.getElementById('toast')?.textContent || '',
+      t: document.querySelector('.cp-t')?.textContent, capo: /** @type {HTMLSelectElement | null} */ (document.querySelector('.cp-capo'))?.value,
+    }), l1);
+    check('34: Přepsat akordy: Am G C → Hm A D v písni, transpozice 0, capo 2 zůstane, toast s Vrátit',
+      rw.l1 === 'Hm A D' && kAfter !== kBefore && rw.t === '0' && rw.capo === '2' && /Akordy jsou přepsané o \+2 půltóny\./.test(rw.toast),
+      JSON.stringify({ kBefore, kAfter, rw }));
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    await p.keyboard.press('Control+z');
+    await p.waitForTimeout(100);
+    check('34: Přepsat akordy: jedno Zpět vrátí všechny akordy v písni', (await kAll()) === kBefore, await kAll());
+    await p.click('#chords');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.click('.cp-reset');
     await p.keyboard.press('Escape');
 
     // 10. Alt+Shift+K skryje a zobrazí akordy.
