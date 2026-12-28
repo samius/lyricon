@@ -922,3 +922,36 @@ test('Disk, dvě složky: chyba výpisu složek neshodí průchod, výpis se zku
   assert.equal(D.readConfig(b.storage).fid, older);
 });
 
+test('Disk, dvě složky v aplikaci (ghui): průchod s přechodem skončí chybou → lišta o sloučení až po prvním úspěšném', async () => {
+  const fake = setup();
+  const { b, older } = await twoFolders(fake, undefined);
+  assert.equal((await b.sync.run()).error, null);
+  const toasts = [];
+  const googleFetch = appFetch(fake);
+  const cloud = LC.ghui.create({
+    storage: b.storage,
+    fetch: (url, init) => (String(url).startsWith(D.API) ? fake.fetch(url, init) : googleFetch(url, init)),
+    config: { google: CONFIG }, protocol: 'https:', origin: ORIGIN,
+    online: () => true, getHref: () => HREF, locks: null, now: () => Date.now(),
+    flush: async () => {}, localIds: () => new Set(), songCount: () => 0, requestPersist: () => {},
+    toast: (x) => toasts.push(x), onSynced: () => {}, onChange: () => {}, deleteAllSongs: async () => {}, openDialog: () => {},
+  });
+  // Nahrávání do nejstarší složky selže (502) → průchod s přechodem skončí chybou.
+  const orig = fake.handle.bind(fake);
+  let fail = true;
+  fake.handle = (req) => {
+    if (fail && new URL(req.url).pathname.startsWith('/upload/')) {
+      return { status: 502, headers: { 'content-type': 'application/json; charset=UTF-8', 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: { code: 502, message: 'Bad Gateway' } }) };
+    }
+    return orig(req);
+  };
+  await cloud.syncNow();
+  assert.equal(D.readConfig(b.storage).fid, older, 'přechod proběhl');
+  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 0, 'po chybě lišta o sloučení není');
+  fail = false;
+  await cloud.syncNow();
+  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 1, 'lišta po prvním úspěšném průchodu');
+  assert.equal(toasts.at(-1), LC.ghui.UNIFIED_TEXT);
+  await cloud.syncNow();
+  assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 1, 'jen jednou');
+});

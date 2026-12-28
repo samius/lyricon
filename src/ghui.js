@@ -495,6 +495,8 @@
     let shownErr = '';
     /** Poškozené soubory, které už lišta ohlásila. */
     let shownBroken = '';
+    /** Přešlo se na starší složku Disku, lišta o sloučení čeká na první průchod bez chyby. */
+    let unifiedPending = false;
     /** Odeslání po klidu (tech 3.2): časovač a čas první neodeslané úpravy. @type {any} */
     let pushTimer = null;
     let firstEdit = 0;
@@ -576,6 +578,7 @@
       failSince = 0;
       shownErr = '';
       shownBroken = '';
+      unifiedPending = false;
       clearPush();
       const drive = !!dcfg;
       syncer = conn() ? LC.sync.createSync({
@@ -780,14 +783,17 @@
       const err = res.busy ? null : currentError(isAuto);
       const errKey = err && err.warn ? err.title : '';
       const kind = kindNow();
+      if (res.unified) unifiedPending = true;
       // Složka Lyricon chyběla a založila se nová (UX Google Disk kap. 4): lišta místo souhrnu.
       if (res.recreated && !errKey) {
         deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
         if (!res.error) shownBroken = res.broken.join('|');
-      } else if (res.unified && !errKey) {
+      } else if (unifiedPending && !res.error && !res.busy) {
         // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
+        // Lišta až po průchodu bez chyby (sloučení do starší složky doběhlo).
+        unifiedPending = false;
         deps.toast(UNIFIED_TEXT);
-        if (!res.error) shownBroken = res.broken.join('|');
+        shownBroken = res.broken.join('|');
       } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
         const broken = res.broken.join('|');
