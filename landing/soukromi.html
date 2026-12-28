@@ -115,10 +115,8 @@
   footer li { min-height: 44px; display: flex; align-items: center; }
   footer a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   footer p { margin-top: 8px; max-width: 44rem; }
-  /* Od 1100 px hlavička a patička stejně široké jako text zásad, ať okraje lícují. */
-  @media (min-width: 1100px) {
-    .top .wrap, footer .wrap { max-width: 44rem; }
-  }
+  /* Hlavička a patička stejně široké jako text zásad, ať okraje lícují. */
+  .top .wrap, footer .wrap { max-width: 44rem; }
 
   @media (min-width: 760px) {
     .wrap { padding-left: 24px; padding-right: 24px; }
