@@ -8,7 +8,7 @@
   const api = {
     TITLE: "Důraz a slabiky",
     BLOCKS: [
-    {"p":[["V písni si můžeš vyznačit ",""],["přízvučné slabiky","b"],[" (kam padá doba) a nechat si ",""],["spočítat slabiky","b"],[" v každém řádku. Zapíná se to zvlášť u každé písně a nastavení putuje s písní (odkaz, soubor, GitHub).",""]]},
+    {"p":[["V písni si můžeš vyznačit ",""],["přízvučné slabiky","b"],[" (kam padá doba) a nechat si ",""],["spočítat slabiky","b"],[" v každém řádku. Zapíná se to zvlášť u každé písně a nastavení putuje s písní (odkaz, soubor, GitHub, Google Disk).",""]]},
     {"h":"Zapnout a vypnout"},
     {"ul":[[["💬 → Píseň → RYTMUS","b"],[": přepínače ",""],["Důrazné slabiky","b"],[" a ",""],["Počet slabik u řádků","b"],[".",""]],[["Ikona ",""],["A̲","b"],[" v liště editoru (",""],["Alt+Shift+P","b"],[") jen rychle schová nebo ukáže důraz, když chceš text vidět čistý. Na textu nic nemění.",""]]]},
     {"h":"Jak zapsat důraz"},

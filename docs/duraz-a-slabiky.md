@@ -1,6 +1,6 @@
 # Důraz a slabiky
 
-V písni si můžeš vyznačit **přízvučné slabiky** (kam padá doba) a nechat si **spočítat slabiky** v každém řádku. Zapíná se to zvlášť u každé písně a nastavení putuje s písní (odkaz, soubor, GitHub).
+V písni si můžeš vyznačit **přízvučné slabiky** (kam padá doba) a nechat si **spočítat slabiky** v každém řádku. Zapíná se to zvlášť u každé písně a nastavení putuje s písní (odkaz, soubor, GitHub, Google Disk).
 
 ## Zapnout a vypnout
 
