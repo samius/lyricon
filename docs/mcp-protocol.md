@@ -27,7 +27,7 @@ Kdo napíše druhou stranu, drží se tohoto dokumentu; testy mostu jsou v `mcp/
 
 ```
 app → {type:'hello', app:'lyricon', version:'<verze aplikace>', protocol:1, toolsHash:'<hex>'}
-most → {type:'hello', bridge:'lyricon-mcp', version:'0.1.0', protocol:1, client:'Claude Desktop',
+most → {type:'hello', bridge:'lyricon-mcp', version:'0.2.0', protocol:1, client:'Claude Desktop',
         pairing:true|false, toolsMatch:true|false}
 ```
 
@@ -135,3 +135,16 @@ Text = česká věta pro AI + řádek `(kód chyby: <kód>)`. Kódy z aplikace (
 | `no_port` | most nemohl otevřít žádný port |
 | `app_error` | neplatná odpověď aplikace |
 | `too_big` | výsledek nad 4 MiB znaků |
+
+## 5. Verze mostu a kompatibilita
+
+Protokol zůstává `protocol: 1`; nové nástroje nebo op mění jen `mcp/tools.json`, a tím `toolsHash`.
+Most se instaluje připnutý na vydanou verzi (instalační odkaz končí `#v<verze>`, verze = `package.json`).
+
+| Most | Aplikace | Co se stane |
+|---|---|---|
+| 0.1.0 | nová (s `setDecided`) | spojení funguje, `toolsMatch:false` a `lyricon_status` vrátí varování `toolsMismatch`; AI zná jen starý popis nástrojů, takže `setDecided` nepoužije. Všechny op mostu 0.1.0 aplikace bere se stejným schématem. |
+| 0.2.0 | stará (bez `setDecided`) | `toolsMatch:false` a varování; `setDecided` aplikace odmítne jako neznámou op (`invalid`, nic se nezmění). |
+
+Aktualizace mostu: přidat lyricon do Claude znovu s novým odkazem ([mcp/README.md](../mcp/README.md#aktualizace)).
+Obě kombinace hlídá `test/actions.test.js` (tag `v0.1.0`, v mělkém klonu se testy s tagem přeskočí).
