@@ -1688,3 +1688,56 @@ button.decide .ico { width: 16px; height: 16px; }
   .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
   .seg-opt.on { outline: 2px solid Highlight; }
 }
+
+/* ---------- akordy: zápis (UX akordů kap. 3.2, 3.3, 4.2, 4.3, 11) ---------- */
+/* Štítek v poli bere myš jen na počítači (klik = úprava v bublině); dotyk upravuje v panelu Řádek. */
+@media (pointer: fine) {
+  .stress-layer .ch[data-pos] { pointer-events: auto; cursor: pointer; }
+  .stress-layer .ch[data-pos]:hover { background: var(--hover); }
+}
+/* Značka místa bubliny: svislá čárka nad písmenem, akord v úpravě v rámečku. */
+.ch-mark { position: absolute; left: -1px; bottom: 100%; width: 2px; height: 18px; background: var(--focus); pointer-events: none; }
+.stress-layer .ch.ed { box-shadow: 0 0 0 2px var(--focus); background: var(--surface); }
+.chord-ed { position: fixed; z-index: 60; width: 248px; max-width: calc(100vw - 16px); padding: var(--space-2); background: var(--surface-raised); border: 1px solid var(--separator); border-radius: var(--radius-l); box-shadow: var(--shadow-2); }
+.chord-ed:focus { outline: none; }
+.ce-cap { margin: 0 0 var(--space-1); font: var(--text-caption); color: var(--text-muted); }
+.ce-hint { margin: var(--space-1) 0 0; font: var(--text-caption); color: var(--text-muted); }
+.ce-warn { margin: var(--space-1) 0 0; font: var(--text-caption); color: var(--warning-ink); }
+.ce-in, .cband-in { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--text); font: 600 1rem/1.5rem var(--font-sans); }
+/* Panel Řádek: pás slabik s akordy, pole, ◀ ▶, čipy akordů písně. */
+.cband { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin: var(--space-2) 0 var(--space-3); }
+.cband-word { display: inline-flex; }
+.cband-seg { flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; min-width: 32px; min-height: 52px; padding: var(--space-1) var(--space-2); border-radius: 0; background: var(--fill); color: var(--text); }
+.cband-seg + .cband-seg { border-left: 1px solid var(--separator); }
+.cband-seg:first-child { border-top-left-radius: var(--radius-m); border-bottom-left-radius: var(--radius-m); }
+.cband-seg:last-child { border-top-right-radius: var(--radius-m); border-bottom-right-radius: var(--radius-m); }
+.cband-seg.has { background: var(--primary-tint); }
+.cband-seg[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
+.cband-seg:focus-visible { position: relative; z-index: 1; }
+.cband-ch { min-height: 1rem; font: 600 0.8125rem/1rem var(--font-sans); color: var(--primary); white-space: nowrap; }
+.cband-t { font: var(--text-lyric-s); white-space: nowrap; }
+.cband-edit { display: flex; align-items: center; gap: var(--space-2); }
+.cband-edit .cband-in { flex: 1; }
+.cband-move { flex: none; }
+.cband-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.cband-chip { font-weight: 600; }
+.cband-del { color: var(--danger); }
+.chord-block { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+.chord-block .hint { margin: 0; }
+.add-chords, .chord-unblock { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 500; }
+.add-chords:hover, .chord-unblock:hover { background: var(--primary-tint-hover); }
+.add-chords { display: flex; margin-top: var(--space-3); }
+@media (max-width: 759px), (pointer: coarse) {
+  .chord-ed { width: 232px; }
+  .ce-hint { display: none; }
+  .ce-in, .cband-in { min-height: 44px; }
+  .cband-seg { min-width: 44px; min-height: 56px; }
+  .cband-move { min-width: 44px; min-height: 44px; }
+  .add-chords, .chord-unblock { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .ch-mark { background: Highlight; forced-color-adjust: none; }
+  .stress-layer .ch.ed { outline: 2px solid Highlight; box-shadow: none; }
+  .stress-layer .ch[data-pos] { z-index: 2; }
+  .cband-seg[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
