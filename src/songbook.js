@@ -102,11 +102,14 @@
 
   /**
    * Nové `o` po změně zobrazeného pořadí: místa id, které se nezobrazují (píseň bez štítku), zůstanou,
-   * zobrazená id se do svých míst doplní v novém pořadí, nová na konec.
+   * zobrazená id se do svých míst doplní v novém pořadí, nová na konec. Nad MAX_IDS vypadnou nejdřív
+   * nezobrazená id, která nejsou ani v knihovně (`known`), pak nejstarší nezobrazená (od začátku),
+   * takže se nové pořadí zobrazených písní neztratí.
    * @param {Setlist | null | undefined} saved @param {string[]} visible zobrazené id v novém pořadí
+   * @param {Iterable<string>} [known] id všech písní knihovny
    * @returns {Setlist}
    */
-  function withOrder(saved, visible) {
+  function withOrder(saved, visible, known = []) {
     const list = clean(saved);
     const vis = new Set(visible);
     const queue = visible.slice();
@@ -117,16 +120,34 @@
       else if (queue.length) o.push(/** @type {string} */ (queue.shift()));
     }
     o.push(...queue);
-    return { ...list, o: idList(o) };
+    return { ...list, o: idList(fit(o, vis, new Set(known))) };
+  }
+
+  /**
+   * Zkrátí pořadí na MAX_IDS: nejdřív vyhodí nezobrazená id mimo knihovnu, pak nezobrazená od začátku.
+   * @param {string[]} o @param {Set<string>} vis @param {Set<string>} known @returns {string[]}
+   */
+  function fit(o, vis, known) {
+    let extra = o.length - MAX_IDS;
+    if (extra <= 0) return o;
+    for (const keep of [(/** @type {string} */ id) => known.has(id), () => false]) {
+      o = o.filter((id) => {
+        if (extra <= 0 || vis.has(id) || keep(id)) return true;
+        extra -= 1;
+        return false;
+      });
+    }
+    return o;
   }
 
   /**
    * Přesune píseň o `delta` míst v zobrazeném pořadí (na krajích beze změny).
    * Vrací nový seznam a novou pozici (od 0), nebo null, když se nic nepohne.
    * @param {Setlist | null | undefined} saved @param {Item[]} items @param {string} id @param {number} delta
+   * @param {Iterable<string>} [known] id všech písní knihovny (viz withOrder)
    * @returns {{ list: Setlist, at: number } | null}
    */
-  function move(saved, items, id, delta) {
+  function move(saved, items, id, delta, known) {
     const ids = items.map((it) => it.song.id);
     const from = ids.indexOf(id);
     if (from < 0) return null;
@@ -134,7 +155,7 @@
     if (to === from) return null;
     ids.splice(from, 1);
     ids.splice(to, 0, id);
-    return { list: withOrder(saved, ids), at: to };
+    return { list: withOrder(saved, ids, known), at: to };
   }
 
   /**
@@ -152,11 +173,12 @@
   /**
    * Seřadí zobrazené písně jednorázově (podle názvu / nejnovější první); vynechané zůstanou vynechané.
    * @param {Setlist | null | undefined} saved @param {Item[]} items @param {'title' | 'new'} by
+   * @param {Iterable<string>} [known] id všech písní knihovny (viz withOrder)
    * @returns {Setlist}
    */
-  function sort(saved, items, by) {
+  function sort(saved, items, by, known) {
     const songs = items.map((it) => it.song).sort(by === 'new' ? byNewest : byTitle);
-    return withOrder(saved, songs.map((s) => s.id));
+    return withOrder(saved, songs.map((s) => s.id), known);
   }
 
   /** Počet zařazených písní. @param {Item[]} items */
@@ -269,7 +291,7 @@
   }
 
   const api = {
-    KEY, MAX_LISTS, ALL, title, byTitle, byNewest, select, clean, order, withOrder, move, setOn, sort, count, moved,
+    KEY, MAX_LISTS, MAX_IDS, ALL, title, byTitle, byNewest, select, clean, order, withOrder, move, setOn, sort, count, moved,
     copyText, toc, pageStep, createStore,
   };
   LC.songbook = api;

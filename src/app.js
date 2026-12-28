@@ -3579,7 +3579,7 @@
 
     /** Přesune píseň o `delta`; fokus zůstane na stejném prvku přesunuté písně. @param {string} id @param {number} delta */
     const moveSong = (id, delta) => {
-      const r = SB.move(setlists.get(key), items(), id, delta);
+      const r = SB.move(setlists.get(key), items(), id, delta, libSongs().map((x) => x.id));
       if (!r) return;
       store(r.list);
       msg.replaceChildren();
@@ -3590,7 +3590,7 @@
     /** @param {'title' | 'new'} by */
     const sortBy = (by) => {
       const before = setlists.get(key);
-      store(SB.sort(before, items(), by));
+      store(SB.sort(before, items(), by, libSongs().map((x) => x.id)));
       paint();
       note(by === 'new' ? 'Seřazeno od nejnovější.' : 'Seřazeno podle názvu.', () => {
         store(before);

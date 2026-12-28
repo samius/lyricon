@@ -171,6 +171,32 @@ test('úložiště: get/set, poškozený záznam = prázdný, ořez na 50 nejdé
   assert.deepEqual(store.get('constructor'), { o: [], x: [] });
 });
 
+test('plné pořadí (MAX_IDS): přesun nové písně se neztratí, vypadnou nejdřív id mimo knihovnu', () => {
+  const N = SB.MAX_IDS;
+  // Plný seznam: polovina id smazaných písní (mimo knihovnu), polovina písní bez štítku (v knihovně).
+  const gone = Array.from({ length: N / 2 }, (_, i) => 'gone' + i);
+  const other = Array.from({ length: N / 2 }, (_, i) => 'other' + i);
+  const saved = { o: [...gone, ...other], x: [] };
+  const songs = [ref('new1', 'Nová', ['Koncert']), ref('new2', 'Další', ['Koncert'])];
+  const items = SB.order(songs, saved);
+  assert.deepEqual(items.map((it) => it.song.id), ['new2', 'new1']);
+  const known = [...other, 'new1', 'new2'];
+  const r = /** @type {NonNullable<ReturnType<typeof SB.move>>} */ (SB.move(saved, items, 'new1', -1, known));
+  assert.equal(r.list.o.length, N);
+  assert.deepEqual(SB.order(songs, r.list).map((it) => it.song.id), ['new1', 'new2'], 'přesun drží');
+  assert.ok(other.every((id) => r.list.o.includes(id)), 'písně knihovny zůstaly');
+  assert.ok(!r.list.o.includes('gone0') && !r.list.o.includes('gone1'), 'vypadla nejstarší id mimo knihovnu');
+  // Bez knihovny (nebo když jsou všechna id v knihovně) se ořezává od začátku, zobrazené zůstanou.
+  const r2 = /** @type {NonNullable<ReturnType<typeof SB.move>>} */ (SB.move(saved, items, 'new1', -1));
+  assert.equal(r2.list.o.length, N);
+  assert.deepEqual(SB.order(songs, r2.list).map((it) => it.song.id), ['new1', 'new2']);
+  assert.deepEqual(r2.list.o.slice(0, 2), ['gone2', 'gone3']);
+  // Seřadit stejně.
+  const s = SB.sort(saved, items, 'title', known);
+  assert.deepEqual(SB.order(songs, s).map((it) => it.song.id), ['new2', 'new1']);
+  assert.equal(s.o.length, N);
+});
+
 test('úložiště bez localStorage nebo plné: platí v paměti', () => {
   const store = SB.createStore(null);
   store.set('k', { o: ['a'], x: [] });
