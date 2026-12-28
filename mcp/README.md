@@ -18,6 +18,7 @@ AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Fi
 
 Který Claude máš? Píšeš Claudovi v terminálu → [Claude Code](#claude-code). Máš aplikaci Claude
 s oknem → Claude Desktop ([Mac](#claude-desktop-na-macu) / [Windows](#claude-desktop-ve-windows)).
+Jiná aplikace s MCP → [Jiné MCP klienty](#jiné-mcp-klienty).
 
 ## Než začneš
 
@@ -166,6 +167,29 @@ po přidání lyriconu (Windows; na Macu vlož blok `"lyricon"` z výpisu přík
 
 Pozor na **čárku** za `}` předchozího nástroje (řádek před `"lyricon"`) – bez ní soubor není platný
 a Claude ho nenačte. Ostatní části souboru (např. `"preferences"`) nech, jak jsou.
+
+## Jiné MCP klienty
+
+lyricon-mcp funguje s každou aplikací, která umí MCP server spouštěný přes **stdio** (třeba Codex,
+Gemini CLI, Cursor nebo VS Code). Potřebuješ Node.js 22+ a git jako v kroku [Než začneš](#než-začneš).
+
+V nastavení MCP serverů své aplikace přidej server **lyricon** s příkazem:
+
+```
+npx -y github:samius/lyricon#v0.2.0
+```
+
+- Transport: `stdio` (žádná adresa ani port se nevyplňuje, spojení s prohlížečem si lyricon-mcp otevře sám).
+- Když aplikace chce příkaz a argumenty zvlášť: příkaz `npx`, argumenty `-y` a
+  `github:samius/lyricon#v0.2.0`. Volby (např. `--allow-origin`) patří za ně, viz [Volby](#volby).
+- Mnoho aplikací bere nastavení ve tvaru JSON:
+
+  ```json
+  { "mcpServers": { "lyricon": { "command": "npx", "args": ["-y", "github:samius/lyricon#v0.2.0"] } } }
+  ```
+
+Pak aplikaci spusť znovu a připoj se kódem jako níže. Dialog v Lyriconu ukáže jméno, kterým se
+aplikace hlásí.
 
 ## Připojení (každá nová konverzace)
 
