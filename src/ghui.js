@@ -788,9 +788,10 @@
       if (res.recreated && !errKey) {
         deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
         if (!res.error) shownBroken = res.broken.join('|');
-      } else if (unifiedPending && !res.error && !res.busy) {
+      } else if (unifiedPending && !errKey && !res.error && !res.busy) {
         // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
-        // Lišta až po průchodu bez chyby (sloučení do starší složky doběhlo).
+        // Lišta až po průchodu bez chyby a bez varování (sloučení do starší složky doběhlo; zadržené
+        // hromadné mazání má přednost a lišta o sloučení počká).
         unifiedPending = false;
         deps.toast(UNIFIED_TEXT);
         shownBroken = res.broken.join('|');

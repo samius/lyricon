@@ -955,3 +955,54 @@ test('Disk, dvě složky v aplikaci (ghui): průchod s přechodem skončí chybo
   await cloud.syncNow();
   assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, 1, 'jen jednou');
 });
+
+/**
+ * ghui nad dvěma složkami (B v mladší) s úpravou výsledků průchodů: `tweak.fn(res)` upraví výsledek
+ * skutečné synchronizace dřív, než ho ghui uvidí. Vrátí lišty (text, akce, ms), aplikaci a úklid.
+ */
+async function unifiedApp(fake, tweak) {
+  const { b, older } = await twoFolders(fake, undefined);
+  assert.equal((await b.sync.run()).error, null);
+  /** @type {{ text: string, actions: any[], ms: number | undefined }[]} */
+  const toasts = [];
+  const googleFetch = appFetch(fake);
+  const orig = S.createSync;
+  S.createSync = (env) => {
+    const real = orig(env);
+    return { ...real, run: async (o) => {
+      const r = await real.run(o);
+      return tweak.fn ? tweak.fn(r) : r;
+    } };
+  };
+  const cloud = LC.ghui.create({
+    storage: b.storage,
+    fetch: (url, init) => (String(url).startsWith(D.API) ? fake.fetch(url, init) : googleFetch(url, init)),
+    config: { google: CONFIG }, protocol: 'https:', origin: ORIGIN,
+    online: () => true, getHref: () => HREF, locks: null, now: () => Date.now(),
+    flush: async () => {}, localIds: () => new Set(), songCount: () => 0, requestPersist: () => {},
+    toast: (text, actions, ms) => toasts.push({ text, actions: actions || [], ms }),
+    onSynced: () => {}, onChange: () => {}, deleteAllSongs: async () => {}, openDialog: () => {},
+    openSong: () => {},
+  });
+  return { cloud, toasts, older, storage: b.storage, restore: () => (S.createSync = orig) };
+}
+
+const unifiedShown = (toasts) => toasts.filter((x) => x.text.startsWith(LC.ghui.UNIFIED_TEXT)).length;
+
+test('Disk, dvě složky v aplikaci (ghui): zadržené hromadné mazání má přednost před lištou o sloučení', async () => {
+  const fake = setup();
+  const tweak = { fn: (r) => ({ ...r, massDelete: 3 }) };
+  const app = await unifiedApp(fake, tweak);
+  try {
+    await app.cloud.syncNow();
+    assert.equal(D.readConfig(app.storage).fid, app.older, 'přechod proběhl');
+    assert.equal(unifiedShown(app.toasts), 0, 'lišta o sloučení varování nepřebije');
+    assert.match(app.toasts.at(-1).text, /^Na Google Disku chybí 3 písně\./);
+    assert.deepEqual(app.toasts.at(-1).actions.map((a) => a.label), ['Smazat i tady']);
+    tweak.fn = null;
+    await app.cloud.syncNow();
+    assert.equal(unifiedShown(app.toasts), 1, 'lišta o sloučení po průchodu bez varování');
+  } finally {
+    app.restore();
+  }
+});
