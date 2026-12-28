@@ -1,7 +1,8 @@
 // Smoke 30 (část): loga služeb úložiště (UX ikon úložišť kap. 5, body 1–6; bod 7 hlídá test/webfiles.test.js).
 // Volá ho tools/smoke-drive.js se svým serverem a falešným Googlem/GitHubem:
 //  - nepřipojeno 1280 světlý, tmavý, vysoký kontrast: G na Přihlásit přes Google (obrázek načtený, 20 × 20,
-//    skrytý pro čtečky), GitHub mark na Přihlásit přes GitHub (20 × 20, černý / bílý / barva textu tlačítka),
+//    skrytý pro čtečky), GitHub mark na Přihlásit přes GitHub (20 × 20, černý / bílý / barva textu tlačítka;
+//    na hlavním tlačítku bílý / černý / barva textu),
 //    loga 16 × 16 v nadpisech, texty a přístupná jména beze změny, žádná chyba CSP;
 //  - připojený Disk a GitHub: logo služby 16 × 16 v patičce knihovny a v nadpisu, v hlavičce žádné logo;
 //  - telefon 390: Přihlásit přes Google i přes GitHub na jednom řádku; 320: ikona 20 px svisle na středu.
@@ -51,6 +52,16 @@ module.exports = async function smokeSvcIcons(t, d) {
     check(`ikony ${tag}: Přihlásit přes GitHub má GitHub mark (svg aria-hidden, focusable=false, bez title, 20 × 20, fill ${mode === 'forced' ? '= barva textu tlačítka' : fill})`,
       !!m.gh && m.gh.tag === 'svg' && /\bsvc-gh\b/.test(m.gh.cls || '') && m.gh.hidden === 'true' && m.gh.focusable === 'false' && !m.gh.title && Math.abs(m.gh.box.w - 20) <= 0.5 && m.gh.box.h >= 19.5 && m.gh.box.h <= 20.5 && m.gh.fill === fill && m.gh.first,
       JSON.stringify(m.gh));
+    // Hlavní (modré) tlačítko s markem: Přihlásit přes GitHub je hlavní, když Google Disk není nastavený (a Připojit GitHub
+    // bez přihlášení přes GitHub). Tady je vedle Googlu vedlejší, proto se mu třída primary přidá jen na dobu měření.
+    const prim = await p.evaluate(`(() => { const b = document.querySelector('dialog.storage-dialog[open] button.gh-login'); if (!b) return null;
+      const had = b.classList.contains('primary'); b.classList.add('primary'); const i = b.querySelector('.svc-gh');
+      const r = { fill: i && getComputedStyle(i).fill, color: getComputedStyle(b).color, bg: getComputedStyle(b).backgroundColor };
+      if (${JSON.stringify(mode === 'forced')}) { b.style.forcedColorAdjust = 'none'; b.style.color = 'rgb(1, 2, 3)'; r.probe = i && getComputedStyle(i).fill; b.style.removeProperty('color'); b.style.removeProperty('forced-color-adjust'); }
+      if (!had) b.classList.remove('primary'); return r; })()`);
+    const pfill = mode === 'light' ? 'rgb(255, 255, 255)' : mode === 'dark' ? 'rgb(0, 0, 0)' : prim && prim.color;
+    check(`ikony ${tag}: GitHub mark na hlavním tlačítku ${mode === 'light' ? 'bílý' : mode === 'dark' ? 'černý' : '= barva textu tlačítka'}`,
+      !!prim && prim.fill === pfill && (mode !== 'forced' || prim.probe === 'rgb(1, 2, 3)'), JSON.stringify(prim));
     const hd = m.heads.filter((x) => x.text === 'Uložit na Google Disk' || x.text === 'Uložit do GitHubu');
     check(`ikony ${tag}: nadpisy „Uložit na Google Disk“ (logo Disku) a „Uložit do GitHubu“ (GitHub) s ikonou 16 × 16, skrytou, text beze změny`,
       hd.length === 2 && /svc-drive/.test(hd[0].ico) && /svc-gh/.test(hd[1].ico) && hd.every((x) => near(x.box, 16, 16) || (/svc-gh/.test(x.ico) && Math.abs(x.box.w - 16) <= 0.5 && x.box.h >= 15.5)) && hd.every((x) => x.hidden === 'true'),
