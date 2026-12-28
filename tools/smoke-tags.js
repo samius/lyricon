@@ -1,7 +1,7 @@
 // Smoke 21 – štítky v UI (UX štítků kap. 2–7): řádek štítků nad první částí v Psaní, našeptávač
 // (diakritika, sjednocení tvaru, čárka, Tab, šipky, Esc, už přidaný štítek, 30 znaků, 10 štítků),
 // odebrání s Vrátit a Ctrl+Z, štítky v knihovně, filtr (A zároveň, počty, čip s 0, „N z M písní“,
-// Zrušit, otevřená píseň mimo filtr, prázdný výsledek, nepamatuje se, štítek dočasně mimo knihovnu), štítky nejsou v Čtení/TXT/Oblíbených,
+// Zrušit, otevřená píseň mimo filtr, prázdný výsledek, přežije obnovení stránky (sessionStorage lyricon:tag-filter), štítek dočasně mimo knihovnu), štítky nejsou v Čtení/TXT/Oblíbených,
 // upozornění v Sdílet, odkaz se smíšenými tvary (Hotovo/hotovo), lišty po změně štítků od AI (skutečný
 // most lyricon-mcp), telefon (44 px, našeptávač pod polem), WebMCP s falešným navigator.modelContext.
 // Jména a texty jsou vymyšlené.
