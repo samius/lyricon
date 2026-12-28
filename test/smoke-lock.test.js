@@ -135,24 +135,50 @@ test('převzetí zastaralého zámku: druhý čekající nesmaže nový zámek p
   fs.rmSync(dir, { recursive: true });
 });
 
-test('souběžné převzetí zastaralého zámku z víc procesů vyhraje právě jeden', async () => {
+test('souběžné převzetí zastaralého zámku z víc procesů vyhraje právě jeden', async (t) => {
   const { dir, file } = tmpFile();
   fs.writeFileSync(file, JSON.stringify({ pid: deadPid(), cwd: '/x' }));
   const go = path.join(dir, 'go');
-  // Každý proces počká na společný start a zkusí zámek jednou (bez uvolnění).
+  // Bariéra: každý proces po startu ohlásí „ready“, rodič vytvoří go až po ohlášení všech; pak každý
+  // zkusí zámek jednou a drží ho, dokud ho rodič neukončí (jinak by pozdě naběhlý proces oprávněně
+  // převzal zámek už skončeného vítěze).
   const code = `const fs = require('node:fs'); const { tryLock } = require(${JSON.stringify(LOCK_JS)});
+    process.stdout.write('ready\\n');
     while (!fs.existsSync(${JSON.stringify(go)})) {}
     const body = JSON.stringify({ pid: process.pid, cwd: '/p' });
-    process.stdout.write(tryLock(${JSON.stringify(file)}, body).ok ? 'ok' : 'no');
-    setTimeout(() => {}, 500);`;
-  const kids = Array.from({ length: 6 }, () => spawn(process.execPath, ['-e', code]));
-  const out = kids.map((k) => new Promise((res) => { let s = ''; k.stdout.on('data', (d) => { s += d; }); k.on('close', () => res(s)); }));
-  await new Promise((r) => setTimeout(r, 300));
+    process.stdout.write((tryLock(${JSON.stringify(file)}, body).ok ? 'ok' : 'no') + '\\n');
+    setInterval(() => {}, 60000);`;
+  const kids = Array.from({ length: 6 }, () => spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] }));
+  t.after(() => {
+    for (const k of kids) k.kill('SIGKILL');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const outs = kids.map((k) => {
+    const o = { s: '' };
+    k.stdout?.setEncoding('utf8');
+    k.stdout?.on('data', (d) => { o.s += d; });
+    return o;
+  });
+  /** Počká, až každý proces vypíše aspoň `n` řádků; vrátí jejich řádky. @param {number} n */
+  const lines = (n) => Promise.all(kids.map((k, i) => new Promise((res, rej) => {
+    const check = () => {
+      const l = outs[i].s.split('\n').filter(Boolean);
+      if (l.length >= n || k.stdout?.closed) {
+        k.stdout?.off('data', check);
+        k.off('close', check);
+        if (l.length >= n) res(l);
+        else rej(new Error(`proces skončil předčasně: ${outs[i].s}`));
+      }
+    };
+    k.stdout?.on('data', check);
+    k.on('close', check);
+    check();
+  })));
+  await lines(1);
   fs.writeFileSync(go, '');
-  const res = await Promise.all(out);
+  const res = (await lines(2)).map((l) => l[1]);
   assert.equal(res.filter((s) => s === 'ok').length, 1, res.join(','));
   const winner = kids[res.indexOf('ok')].pid;
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, winner);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['go', 'smoke.lock']);
-  fs.rmSync(dir, { recursive: true });
 });
