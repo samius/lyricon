@@ -3587,6 +3587,25 @@
       say(SB.moved(items(), id));
     };
 
+    /**
+     * Přesune píseň před / za jinou píseň (konec tahu): pořadí se mezitím mohlo změnit (synchronizace),
+     * proto podle id cílové písně, ne podle posunu spočteného na začátku tahu.
+     * @param {string} id @param {string} target @param {boolean} after
+     */
+    const moveNextTo = (id, target, after) => {
+      const ids = items().map((it) => it.song.id);
+      const from = ids.indexOf(id);
+      const rest = ids.filter((x) => x !== id);
+      const at = rest.indexOf(target);
+      if (from < 0 || at < 0) {
+        paint();
+        return;
+      }
+      const delta = at + (after ? 1 : 0) - from;
+      if (delta) moveSong(id, delta);
+      else paint();
+    };
+
     /** @param {'title' | 'new'} by */
     const sortBy = (by) => {
       const before = setlists.get(key);
@@ -3676,7 +3695,8 @@
         for (const r of rows) r.style.transform = '';
         li.classList.remove('dragging');
         list.classList.remove('dragging');
-        if (commit && to !== from) moveSong(id, to - from);
+        const target = rows[to] && rows[to].dataset.id;
+        if (commit && to !== from && target) moveNextTo(id, target, to > from);
         else paint();
       };
       const onUp = (/** @type {PointerEvent} */ ev) => {
