@@ -416,3 +416,25 @@ test('npm run dist:cloudflare: výstup = soubory pro web + _headers + _routes.js
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('Loga služeb úložiště jen z repa: v aplikaci žádná adresa gstatic.com ani obrázku GitHubu, žádný <link> na ikony, jen ./icons/brand/*.png ze složky (UX ikon úložišť kap. 5 bod 7)', () => {
+  const app = ['index.html', 'app.css', 'config.js', ...webFiles().filter((f) => /^src\/.*\.js$/.test(f))];
+  for (const f of app) {
+    const text = read(f);
+    assert.doesNotMatch(text, /gstatic\.com|googleusercontent\.com\/.*\.(png|svg)|github\.com\/[^\s'"`]*\.(svg|png)|githubassets\.com/i, f);
+    for (const m of text.matchAll(/['"(]\.\/icons\/brand\/([^'")]+)['")]/g)) {
+      assert.match(m[1], /^[\w-]+\.(png|webp)$/, f + ': ' + m[1]);
+      assert.ok(fs.existsSync(path.join(root, 'icons/brand', m[1])), f + ': chybí icons/brand/' + m[1]);
+    }
+  }
+  assert.doesNotMatch(html, /<link[^>]+icons\/brand/);
+  const dom = read('src/dom.js');
+  for (const f of ['google-g.png', 'google-drive.png']) {
+    assert.ok(dom.includes(`'./icons/brand/${f}'`), f);
+    assert.ok(webFiles().includes('icons/brand/' + f) && precacheFiles().includes('icons/brand/' + f), 'web i cache: ' + f);
+  }
+  // Oficiální soubory: G oříznuté na 112 × 112, logo Disku beze změny 128 × 128 (icons/brand/README.md).
+  const size = (f) => { const b = fs.readFileSync(path.join(root, 'icons/brand', f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  assert.deepEqual(size('google-g.png'), [112, 112]);
+  assert.deepEqual(size('google-drive.png'), [128, 128]);
+});

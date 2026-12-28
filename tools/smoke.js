@@ -75,7 +75,8 @@
 //  30. Google Disk (tools/smoke-drive.js): přihlášení přes Google proti falešnému Google API a skutečné
 //     službě /auth/google/*, prázdný Disk, nové zařízení, obnova tokenu, offline + souběh = kopie, koš,
 //     odvolaný přístup, složka v koši, odhlášení, přechod GitHub → Disk, file://, Origin, 12 screenshotů
-//     dialogu. Jen sekce 30: SMOKE_ONLY=30.
+//     dialogu, loga Googlu, Google Disku a GitHubu u úložišť (tools/smoke-svc-icons.js: světlý, tmavý, vysoký
+//     kontrast, připojeno, 390/320). Jen sekce 30: SMOKE_ONLY=30.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).

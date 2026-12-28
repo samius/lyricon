@@ -2480,7 +2480,11 @@
       h('div', { className: 'lib-foot' }, [
         h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', dataset: { lfocus: 'lib-storage' }, onclick: () => storageDialog() }, [
           LC.dom.icon(foot && foot.error ? 'warn' : foot && /✓/.test(foot.title + (foot.sub || '')) ? 'cloudok' : 'cloud', 'lib-storage-icon'),
-          h('span', { className: 'lib-storage-title', text: iconless(foot ? foot.title : '☁ Úložiště a záloha') }),
+          // Logo služby před jejím názvem, jen připojeno (UX ikon úložišť kap. 1 bod 8); stavová ikona vlevo zůstává.
+          h('span', { className: 'lib-storage-title' }, [
+            foot && cloud && cloud.kind() ? LC.dom.brandIcon(cloud.kind() === 'gdrive' ? 'drive' : 'github', 16) : null,
+            document.createTextNode(iconless(foot ? foot.title : '☁ Úložiště a záloha')),
+          ]),
           foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: iconless(foot.sub) }) : null)
             : h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
         ]),
