@@ -1541,7 +1541,9 @@
      * kdy ostatní sekce zmizí, UX v1.0 3.1). @param {HTMLDialogElement} dlg @param {string} [start]
      */
     function section(dlg, start) {
-      const { h } = LC.dom;
+      const { h, brandIcon } = LC.dom;
+      /** Nadpis sekce s logem služby (UX ikon úložišť kap. 1, 3). @param {string} text @param {'drive' | 'github'} svc */
+      const svcHead = (text, svc) => h('h3', { className: 'svc-head' }, [brandIcon(svc, 16), h('span', { text })]);
       const sec = h('section', { className: 'gh-section' });
       const title = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
       // Přihlášený přes GitHub App bez vybraného repa (třeba po obnovení stránky): zase výběr repa.
@@ -1651,10 +1653,10 @@
       function loginButton(cls, primary = true) {
         const off = !deps.online();
         return h('button', {
-          type: 'button', className: (primary ? 'primary ' : '') + 'gh-login' + (cls ? ' ' + cls : ''), text: redirecting ? 'Přesměrovávám na GitHub…' : 'Přihlásit přes GitHub',
+          type: 'button', className: (primary ? 'primary ' : '') + 'gh-login' + (cls ? ' ' + cls : ''),
           'aria-label': redirecting ? 'Přesměrovávám na GitHub' : 'Přihlásit přes GitHub – přejde na stránku GitHubu',
           disabled: off || redirecting, onclick: () => void startLogin(),
-        });
+        }, [brandIcon('github', 20), h('span', { text: redirecting ? 'Přesměrovávám na GitHub…' : 'Přihlásit přes GitHub' })]);
       }
 
       /** Rozbalovací Co lyricon na GitHubu smí? (T1–T4, jak přístup zrušit; UX 2.2). */
@@ -1667,14 +1669,17 @@
         ]);
       }
 
-      /** Tlačítko Přihlásit přes Google (naše tlačítko v našem stylu, UX Google Disk kap. 1, 6). */
+      /**
+       * Tlačítko Přihlásit přes Google (naše tlačítko v našem stylu, UX Google Disk kap. 1, 6). Ikona je G
+       * Googlu, ne logo Disku: pravidla Sign in with Google (UX ikon úložišť 2.1).
+       */
       function googleButton() {
         const off = !deps.online();
         return h('button', {
-          type: 'button', className: 'primary gd-login', text: gredirecting ? 'Přesměrovávám na Google…' : 'Přihlásit přes Google',
+          type: 'button', className: 'primary gd-login',
           'aria-label': gredirecting ? 'Přesměrovávám na Google' : 'Přihlásit přes Google – přejde na stránku Googlu',
           disabled: off || gredirecting, onclick: () => void startGoogle(),
-        });
+        }, [brandIcon('google', 20), h('span', { text: gredirecting ? 'Přesměrovávám na Google…' : 'Přihlásit přes Google' })]);
       }
 
       /** Rozbalovací Co Lyricon na Google Disku smí? (G_T1–G_T4, jak přístup zrušit; UX Google Disk kap. 3). */
@@ -1702,7 +1707,7 @@
       /** Sekce Uložit na Google Disk v nepřipojeném stavu (UX Google Disk kap. 1), nebo null. */
       function driveStart() {
         if (!gconf) return null;
-        const head = h('h3', { text: 'Uložit na Google Disk' });
+        const head = svcHead('Uložit na Google Disk', 'drive');
         if (!glogin) {
           // file:// oficiální verze: jen věta, bez tlačítka. Vlastní instalace jinde: Disk se nenabízí.
           if (deps.protocol !== 'file:') return null;
@@ -1754,7 +1759,7 @@
       /** Připojený Google Disk (UX Google Disk kap. 1 Připojeno). @param {NonNullable<typeof dcfg>} c */
       function driveConnected(c) {
         return [
-          h('h3', { text: 'Google Disk' }),
+          svcHead('Google Disk', 'drive'),
           h('p', { className: 'gd-who', text: 'Přihlášeno přes Google' }),
           h('p', { className: 'gd-where', text: 'Písně jsou ve složce Lyricon na tvém Disku.' }),
           h('div', { className: 'gh-row gd-row' }, [
@@ -2251,7 +2256,7 @@
       /** GitHub v připojeném stavu (vlastní token nebo GitHub App). @param {GhConfig} c */
       function githubConnected(c) {
         return [
-          h('h3', { text: 'GitHub' }),
+          svcHead('GitHub', 'github'),
           ...(c.via === 'app' ? appConnected(c) : [
           h('p', { text: 'Připojeno vlastním tokenem' }),
           h('p', { className: 'gh-repo', text: 'Repo: ' + repoName(c) + ' · ' + (c.dir ? 'složka ' + c.dir : 'kořen repa') + (c.branch ? ' · větev ' + c.branch : '') + (c.txt ? ' · i čitelný TXT' : '') }),
@@ -2336,7 +2341,7 @@
           return [
             lead,
             deps.protocol === 'file:' && host ? h('p', { className: 'muted gh-file-note', text: 'Přihlášení přes GitHub funguje jen na webu ' + host + '. Tady můžeš GitHub připojit vlastním tokenem.' }) : null,
-            h('button', { type: 'button', className: 'primary gh-start', text: 'Připojit GitHub', onclick: () => go('form', 'connect') }),
+            h('button', { type: 'button', className: 'primary gh-start', onclick: () => go('form', 'connect') }, [brandIcon('github', 20), h('span', { text: 'Připojit GitHub' })]),
           ];
         }
         const off = !deps.online();
@@ -2400,7 +2405,7 @@
         const isStart = !(view === 'connected' || view === 'result' || sub());
         // Nepřipojeno: Google Disk první, pod ním GitHub (UX Google Disk kap. 1).
         const drive = isStart ? driveStart() : null;
-        const heading = isStart ? h('h3', { text: 'Uložit do GitHubu' }) : null;
+        const heading = isStart ? svcHead('Uložit do GitHubu', 'github') : null;
         sec.replaceChildren(...[back, lead, drive, heading, ...body].filter(/** @returns {n is Node} */ (n) => !!n));
         if (focus) {
           dlg.scrollTop = 0;
