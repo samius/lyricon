@@ -675,6 +675,7 @@
       $('reader').classList.toggle('hidden', w !== 'r');
       $('favs').classList.toggle('hidden', w !== 'f');
       $('editor').classList.remove('previewing');
+      const chipRows = chipScroll();
       $('editor').replaceChildren();
       $('reader').replaceChildren();
       $('favs').replaceChildren();
@@ -690,6 +691,7 @@
       renderMarkbar(s);
       LC.dom.autosize($('editor').querySelectorAll('textarea.text'));
       LC.dom.fitWidth($('editor').querySelectorAll('input.part-title'));
+      restoreChipScroll(chipRows);
       renderLibrary();
       updateTools();
       updateStressTools();
@@ -698,6 +700,49 @@
     } finally {
       rendering = false;
     }
+  }
+
+  /**
+   * Vodorovný posun řádků čipů (na telefonu se čipy posouvají do strany). Překreslení řádek
+   * vytvoří znovu a posun by spadl na začátek – přepnutý čip by utekl z obrazovky.
+   * @returns {Map<string, number>} id části → scrollLeft
+   */
+  function chipScroll() {
+    const out = new Map();
+    for (const el of $('editor').querySelectorAll('.part[data-part] .chips')) {
+      const pid = /** @type {HTMLElement} */ (el.closest('.part')).dataset.part;
+      if (el.scrollLeft && pid) out.set(pid, el.scrollLeft);
+    }
+    return out;
+  }
+
+  /** @param {Map<string, number>} rows */
+  function restoreChipScroll(rows) {
+    for (const [pid, left] of rows) {
+      const el = $('editor').querySelector('.part[data-part="' + CSS.escape(pid) + '"] .chips');
+      if (el) el.scrollLeft = left;
+    }
+  }
+
+  /**
+   * Přepnutí kombinace nechá čip na stejném místě obrazovky (svisle i v řádku čipů), ať se
+   * přepíná z čipu, z karty kombinace nebo z panelu řádku. Bez scrollIntoView – jen posun
+   * o rozdíl polohy čipu před a po změně.
+   * @template T @param {string} cid @param {() => T} run @returns {T}
+   */
+  function keepChip(cid, run) {
+    const sel = '#editor .chip[data-combo="' + CSS.escape(cid) + '"]';
+    const old = document.querySelector(sel);
+    const was = old && old.getClientRects().length ? old.getBoundingClientRect() : null;
+    const res = run();
+    const el = was && document.querySelector(sel);
+    if (!was || !el || !el.getClientRects().length) return res;
+    const row = /** @type {HTMLElement | null} */ (el.closest('.chips'));
+    const now = el.getBoundingClientRect();
+    if (row && Math.abs(now.left - was.left) > 0.5) row.scrollLeft += now.left - was.left;
+    const dy = el.getBoundingClientRect().top - was.top;
+    if (Math.abs(dy) > 0.5) scrollBy({ top: dy, behavior: 'instant' });
+    return res;
   }
 
   /** @param {Song} s @param {Part} part @param {number} pi */
@@ -3647,7 +3692,7 @@
   function applyCombo(cid) {
     const c = M.combos(song()).find((x) => x.i === cid);
     if (!c || M.isComboActive(song(), c)) return;
-    if (act({ type: 'applyCombo', combo: cid })) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
+    if (keepChip(cid, () => act({ type: 'applyCombo', combo: cid }))) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
   }
 
   /** @param {string} cid */
@@ -3687,7 +3732,7 @@
     };
     const el = h('button', {
       type: 'button', className: 'chip' + (active ? ' on' : ''), 'aria-pressed': String(active), dataset: { combo: c.i },
-      onclick: () => (active ? openComboCard(c.i) : applyCombo(c.i)),
+      onclick: () => (active ? keepChip(c.i, () => openComboCard(c.i)) : applyCombo(c.i)),
       onmouseenter: () => preview(true), onmouseleave: () => preview(false),
       onfocus: () => preview(true), onblur: () => preview(false),
     }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', 'aria-hidden': 'true' }, [LC.dom.icon('heartf')]) : null]);
@@ -3798,7 +3843,7 @@
             line.v.length > 1
               ? h('select', {
                 className: 'combo-variant', 'aria-label': 'Varianta pro ' + where,
-                onchange: (/** @type {Event} */ e) => act({ type: 'setComboVariant', combo: c.i, line: lid, variant: /** @type {HTMLSelectElement} */ (e.target).value }),
+                onchange: (/** @type {Event} */ e) => keepChip(c.i, () => act({ type: 'setComboVariant', combo: c.i, line: lid, variant: /** @type {HTMLSelectElement} */ (e.target).value })),
               }, line.v.map((v, j) => h('option', {
                 value: v, selected: v === vid,
                 // Krátký popisek, ať se v otevřeném seznamu znění neusekávají (UX kontrola kroku 3).
