@@ -275,8 +275,13 @@ module.exports = async function smokeVotes(t) {
     await p.click(`#panel [data-focus="others:${l3}"]`);
     const lock = await p.evaluate((vid) => {
       const r = /** @type {HTMLInputElement} */ (document.querySelector(`#panel [data-focus="main:${vid}"]`));
-      return { dis: r.getAttribute('aria-disabled'), vis: r.offsetParent !== null };
+      const desc = document.getElementById(r.getAttribute('aria-describedby') || '-');
+      // Pořadí: používaná karta, tlačítko Ostatní varianty, pak ostatní karty (UX kontrola D4).
+      const order = [...document.querySelectorAll('#panel .variant, #panel .others-toggle')].map((e) => (e.classList.contains('others-toggle') ? 'T' : e.classList.contains('main') ? 'M' : 'v')).join('');
+      return { dis: r.getAttribute('aria-disabled'), vis: r.offsetParent !== null, desc: desc && desc.textContent, order, focus: /** @type {HTMLElement} */ (document.activeElement).dataset.focus };
     }, v3[1]);
+    check('32: rozhodnutý řádek: používaná karta, pod ní Ostatní varianty (fokus zůstane), pak ostatní; zamčený přepínač popsaný textem pruhu',
+      lock.order === 'MTvvv' && lock.focus === 'others:' + l3 && /^Rozhodnuto: používá se varianta 1\.$/.test(lock.desc || ''), JSON.stringify(lock));
     await p.click(`#panel [data-variant="${v3[1]}"] .radio`, { force: true });
     const after8 = { m: (await songOf(p)).r[l3].m, toast: await p.textContent('#toast') };
     check('32: rozbalené ostatní varianty: přepínač aria-disabled, klik nic nepřepne a ukáže „Řádek je rozhodnutý.“',

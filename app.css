@@ -958,6 +958,7 @@ body.marking .layout { padding-bottom: 96px; }
 .panel .panel-head h2 .panel-sub { font-weight: 400; color: var(--text-muted); }
 .panel h2 { margin: 0 0 var(--space-3); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
 .variants { display: grid; gap: var(--space-3); }
+.variants.others-list { margin-top: var(--space-3); }
 /* Karta varianty: text přes celou šířku, akce ♥ 💬 ✕ v řádku pod ním (redesign kap. 5). */
 .variant {
   display: grid;

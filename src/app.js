@@ -1272,6 +1272,27 @@
     // Rozhodnutý řádek (UX hlasování 4.5): pruh nahoře, ostatní varianty sbalené, přepínače zamčené.
     const decided = !!line.d;
     const othersOpen = decided && decidedOpen === lid;
+    /**
+     * Karty variant. U rozhodnutého řádku nejdřív používaná karta, pod ní Ostatní varianty (N) a teprve
+     * za tlačítkem ostatní karty – rozbalený obsah je v pořadí za tlačítkem (UX kontrola hlasování D4).
+     * @param {HTMLElement[]} cards
+     */
+    const variantCards = (cards) => {
+      const group = (/** @type {HTMLElement[]} */ list) => h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, list);
+      if (!decided || n < 2) return [group(cards)];
+      const mi = line.v.indexOf(line.m);
+      return [
+        group([cards[mi]]),
+        h('button', {
+          type: 'button', className: 'others-toggle', 'aria-expanded': String(othersOpen), dataset: { focus: 'others:' + lid },
+          onclick: () => {
+            decidedOpen = othersOpen ? null : lid;
+            render();
+          },
+        }, [LC.dom.icon(othersOpen ? 'up' : 'down'), h('span', { text: 'Ostatní varianty (' + (n - 1) + ')' })]),
+        h('div', { className: 'variants others-list' + (othersOpen ? '' : ' hidden'), role: 'group', 'aria-label': 'Ostatní varianty' }, cards.filter((_, k) => k !== mi)),
+      ];
+    };
     panel.replaceChildren(
       h('div', { className: 'panel-head' }, [
         h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
@@ -1280,10 +1301,10 @@
       ]),
       ...(decided ? [h('div', { className: 'decided-bar', role: 'status' }, [
         LC.dom.icon('check'),
-        h('span', { className: 'decided-text', text: 'Rozhodnuto: používá se varianta ' + (line.v.indexOf(line.m) + 1) + '.' }),
+        h('span', { className: 'decided-text', id: 'decided-text', text: 'Rozhodnuto: používá se varianta ' + (line.v.indexOf(line.m) + 1) + '.' }),
         h('button', { type: 'button', className: 'undecide', text: 'Zrušit rozhodnutí', dataset: { focus: 'undecide:' + lid }, onclick: () => decide(lid, false) }),
       ])] : []),
-      h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, line.v.map((vid, k) => {
+      ...variantCards(line.v.map((vid, k) => {
         const v = s.a[vid];
         const isMain = line.m === vid;
         const locked = decided && !isMain;
@@ -1292,7 +1313,7 @@
           h('label', { className: 'radio' + (locked ? ' locked' : ''), title: locked ? DECIDED_LOCK : 'Používám' }, [h('input', {
             type: 'radio', name: 'main-' + lid, checked: isMain,
             'aria-label': 'Používám, ' + T.variantOf(k + 1, n).toLowerCase(), dataset: { focus: 'main:' + vid },
-            ...(locked ? { 'aria-disabled': 'true' } : {}),
+            ...(locked ? { 'aria-disabled': 'true', 'aria-describedby': 'decided-text' } : {}),
             onclick: (/** @type {Event} */ e) => {
               if (!locked) return;
               e.preventDefault();
@@ -1374,13 +1395,6 @@
           noteEdit === 'v:' + vid || v.n ? h('div', { className: 'variant-note' }, [noteBlock(s, 'v:' + vid, v, 'Poznámka k variantě ' + (k + 1))]) : null,
         ]);
       })),
-      ...(decided && n > 1 ? [h('button', {
-        type: 'button', className: 'others-toggle', 'aria-expanded': String(othersOpen), dataset: { focus: 'others:' + lid },
-        onclick: () => {
-          decidedOpen = othersOpen ? null : lid;
-          render();
-        },
-      }, [LC.dom.icon(othersOpen ? 'up' : 'down'), h('span', { text: 'Ostatní varianty (' + (n - 1) + ')' })])] : []),
       h('p', { className: 'muted' + (n === 1 ? '' : ' hidden'), text: 'Přidej další znění tohoto řádku a porovnej je.' }),
       h('button', { type: 'button', className: 'add-variant', onclick: () => addVariant(lid) }, [LC.dom.icon('plus'), h('span', { text: 'Přidat variantu' })]),
       decided
