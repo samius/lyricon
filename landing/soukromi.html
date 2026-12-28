@@ -139,7 +139,7 @@
   <h2 id="kratce">Krátce</h2>
   <ul>
     <li>U nás se písně neukládají. Jsou v tvém prohlížeči a, když chceš, v úložišti, které si sám připojíš (třeba ve tvém GitHubu).</li>
-    <li>Připravujeme možnost ukládat písně i na tvůj Google Disk. Lyricon tam uvidí jen soubory, které sám vytvoří.</li>
+    <li>Písně můžeš ukládat i na svůj Google Disk. Lyricon tam uvidí jen soubory, které sám vytvoří.</li>
     <li>Tvoje texty nikdy neprojdou našimi servery.</li>
     <li>Nemáme účty, databázi, analytiku ani cookies.</li>
     <li>Přes servery Lyriconu jde jen načtení stránek a aplikace a přihlášení. Při tom, jako u každého webu, vznikají technické údaje o připojení, třeba IP adresa.</li>
@@ -183,12 +183,12 @@
   </ul>
   <p>Místo přihlášení můžeš použít i vlastní přístupový token z GitHubu. Ten je taky uložený jen v tvém prohlížeči. Co token smí, určuješ při jeho vytvoření ty; stačí přístup k jednomu repu.</p>
 
-  <h3 id="google-disk">Na Google Disku (připravujeme)</h3>
-  <p>Připravujeme možnost ukládat písně na tvůj Google Disk jako druhé úložiště vedle GitHubu. Až bude dostupná, bude fungovat takto:</p>
+  <h3 id="google-disk">Na Google Disku (když ho připojíš)</h3>
+  <p>Google Disk je volitelný, druhé úložiště vedle GitHubu. Když se přihlásíš přes Google, písně se synchronizují mezi tvými zařízeními. Připojené může být vždy jen jedno úložiště: GitHub, nebo Google Disk.</p>
   <ul>
-    <li><strong>Lyricon uvidí jen soubory, které sám vytvořil.</strong> Požádá jen o oprávnění Google „drive.file“ (přístup k souborům, které aplikace vytvoří nebo které jí výslovně otevřeš). Tvoje ostatní soubory na Disku neuvidí, nepřečte ani nezmění.</li>
-    <li>Písně uloží jako soubory .lyricon do složky „Lyricon“ na tvém Disku. Uvidíš je tam jako jiné své soubory.</li>
-    <li>S těmi soubory dělá Lyricon jen to, co je potřeba k synchronizaci: vytvoří je, přečte, přepíše a smaže, když píseň smažeš v aplikaci.</li>
+    <li><strong>Lyricon uvidí jen soubory, které sám vytvořil.</strong> Žádá jen o oprávnění Google „drive.file“ (přístup k souborům, které aplikace vytvoří nebo které jí výslovně otevřeš). Tvoje ostatní soubory na Disku neuvidí, nepřečte ani nezmění.</li>
+    <li>Písně ukládá jako soubory .lyricon do složky „Lyricon“ na tvém Disku. Uvidíš je tam jako jiné své soubory.</li>
+    <li>S těmi soubory dělá Lyricon jen to, co je potřeba k synchronizaci: vytvoří je, přečte, přepíše, a když píseň smažeš v aplikaci, přesune její soubor do koše na Disku.</li>
     <li>Písně jdou z tvého prohlížeče přímo na Google Disk. Lyricon je u sebe neukládá a nevidí je.</li>
     <li>Lyricon nežádá o přístup k tvému e-mailu, kontaktům ani jiným službám Google.</li>
     <li>Přihlášení ke Googlu zprostředkuje přihlašovací služba Lyricon stejně jako u GitHubu: nic si neukládá, nic nezapisuje do logů a písně přes ni nejdou. Přihlášení se pamatuje jen v tvém prohlížeči.</li>
@@ -226,7 +226,7 @@
     <tbody role="rowgroup">
       <tr role="row"><th scope="row" role="rowheader">Cloudflare (hosting)</th><td role="cell" data-label="Kdy">vždy, když otevřeš stránku nebo aplikaci, a při přihlášení</td><td role="cell" data-label="Co dostane">technické údaje o připojení, např. IP adresu; písně ne</td></tr>
       <tr role="row"><th scope="row" role="rowheader">GitHub</th><td role="cell" data-label="Kdy">jen když ho připojíš</td><td role="cell" data-label="Co dostane">písně ve tvém repu, přihlášení, technické údaje o připojení</td></tr>
-      <tr role="row"><th scope="row" role="rowheader">Google (Disk) – připravujeme</th><td role="cell" data-label="Kdy">jen když ho připojíš</td><td role="cell" data-label="Co dostane">písně ve složce „Lyricon“ na tvém Disku, přihlášení</td></tr>
+      <tr role="row"><th scope="row" role="rowheader">Google (Disk)</th><td role="cell" data-label="Kdy">jen když ho připojíš</td><td role="cell" data-label="Co dostane">písně ve složce „Lyricon“ na tvém Disku, přihlášení</td></tr>
       <tr role="row"><th scope="row" role="rowheader">rymovac.cz</th><td role="cell" data-label="Kdy">jen když klikneš na Rýmy</td><td role="cell" data-label="Co dostane">jedno slovo, technické údaje o připojení</td></tr>
       <tr role="row"><th scope="row" role="rowheader">Claude nebo jiný AI asistent (přes lyricon-mcp)</th><td role="cell" data-label="Kdy">jen když připojíš AI</td><td role="cell" data-label="Co dostane">co asistent z písní přečte, jako součást tvé konverzace</td></tr>
       <tr role="row"><th scope="row" role="rowheader">AI asistent v prohlížeči (WebMCP)</th><td role="cell" data-label="Kdy">jen když ho v prohlížeči používáš</td><td role="cell" data-label="Co dostane">co asistent z písní přečte, jako součást tvé konverzace</td></tr>
@@ -239,7 +239,7 @@
   <ul>
     <li><strong>V prohlížeči:</strong> smaž písně v knihovně, nebo v nastavení prohlížeče smaž data webu app.lyricon.cz. Tím zmizí i přihlášení. Na cizím počítači použij v Úložiště a záloha volbu Odhlásit z GitHubu (u vlastního tokenu Odpojit) a vyber Smazat písně i z tohoto zařízení.</li>
     <li><strong>Na GitHubu:</strong> smaž soubory písní nebo celé repo. Přístup Lyriconu zrušíš na GitHubu v Settings → Applications → Lyricon (lyricon.cz) → Configure → Uninstall. Vlastní přístupový token zrušíš v nastavení tokenů na GitHubu.</li>
-    <li><strong>Na Google Disku (až bude dostupný):</strong> smaž složku „Lyricon“ na Disku. Přístup Lyriconu zrušíš ve svém účtu Google v části Aplikace a služby třetích stran (myaccount.google.com/connections).</li>
+    <li><strong>Na Google Disku:</strong> smaž složku „Lyricon“ na Disku. Přístup Lyriconu zrušíš ve svém účtu Google v části Aplikace a služby třetích stran (myaccount.google.com/connections).</li>
     <li><strong>AI:</strong> lyricon-mcp odebereš z Claude příkazem <code>claude mcp remove --scope user lyricon</code>, v Claude Desktop smazáním bloku „lyricon“ v nastavení. Asistent v prohlížeči (WebMCP) má k Lyriconu přístup jen v otevřené kartě; zavřením karty přístup končí. Konverzace s asistentem spravuješ u jeho poskytovatele.</li>
     <li><strong>Odkazy a soubory, které jsi poslal:</strong> ty už jsou u příjemců a v službách, přes které šly. Smazat je za tebe neumíme.</li>
   </ul>
