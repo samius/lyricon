@@ -3537,7 +3537,7 @@
   function setlistEditor(tagKey, opts = {}) {
     const SB = LC.songbook;
     let key = tagKey;
-    const list = h('ol', { className: 'setlist', 'aria-label': 'Pořadí písní' });
+    const list = h('ol', { className: 'setlist', role: 'list', 'aria-label': 'Pořadí písní' });
     const live = h('p', { className: 'sr-only', 'aria-live': 'polite' });
     const msg = h('p', { className: 'setlist-msg', role: 'status' });
     const warn = h('p', { className: 'setlist-warn hidden' }, [LC.dom.icon('warn'), h('span', { text: 'Vyber aspoň jednu píseň.' })]);
