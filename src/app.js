@@ -785,7 +785,7 @@
       if (song().id === id) toggleVote(t, back);
     };
     const input = /** @type {HTMLInputElement} */ (h('input', {
-      type: 'text', className: 'sign-input', placeholder: 'např. TK', size: 6, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      type: 'text', className: 'sign-input', placeholder: 'např. TK', size: 8, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
       'aria-describedby': 'sign-hint',
       oninput: () => {
         const c = U.cleanSign(input.value);
@@ -838,7 +838,7 @@
     const top = h('div', { className: 'votes-top' });
     const list = h('ul', { className: 'votes-list' });
     const input = /** @type {HTMLInputElement} */ (h('input', {
-      type: 'text', className: 'sign-input', value: me(), placeholder: 'např. TK', size: 6, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      type: 'text', className: 'sign-input', value: me(), placeholder: 'např. TK', size: 8, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
       oninput: () => {
         const c = U.cleanSign(input.value);
         if (input.value !== c) input.value = c;

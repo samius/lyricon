@@ -1561,7 +1561,8 @@ button.decide .ico { width: 16px; height: 16px; }
 .votes-row.removed .votes-who { color: var(--text-muted); }
 .votes-remove { flex: none; min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-subhead); }
 .sign-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-2); font: var(--text-subhead); }
-.sign-input { width: 8ch; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); text-transform: uppercase; }
+.sign-input { min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); text-transform: uppercase; }
+.sign-input::placeholder { text-transform: none; }
 /* Oblíbené: Řadit V písni | Podle hlasů (segment jako přepínač pohledů). */
 .fav-sort { display: inline-flex; flex: none; padding: var(--space-1); border-radius: var(--radius-m); background: var(--surface-2); }
 .fav-sort button { min-height: 32px; padding: 0 var(--space-4); border-radius: 8px; background: transparent; color: var(--text-muted); font: var(--text-subhead); }

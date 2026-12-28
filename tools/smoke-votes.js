@@ -194,6 +194,28 @@ module.exports = async function smokeVotes(t) {
     await waitFor(p, `!document.querySelector('dialog.sign-dialog')`);
     check('32: varianta s jmény bez iniciál: dialog má Zrušit místo Bez jména, Esc nic nezmění',
       names.join() === 'Zrušit,Hlasovat' && JSON.stringify((await variant(p, vb)).hb) === '["JN"]', names.join());
+    // Alt+L v řádku Psaní: po dialogu Podepiš (Esc) fokus zpět do textu řádku (UX kontrola D2).
+    await p.click(`#editor [data-line="${l3}"] .text`);
+    await p.keyboard.press('Alt+KeyL');
+    await p.waitForSelector('dialog.sign-dialog[open]');
+    // Nápověda „např. TK“ se do pole vejde celá a bez verzálek (D3).
+    const ph = await p.evaluate(() => {
+      const i = /** @type {HTMLInputElement} */ (document.querySelector('dialog.sign-dialog .sign-input'));
+      const cs = getComputedStyle(i);
+      const span = document.createElement('span');
+      span.style.font = cs.font;
+      span.style.whiteSpace = 'pre';
+      span.textContent = i.placeholder;
+      document.body.appendChild(span);
+      const need = span.getBoundingClientRect().width;
+      span.remove();
+      return { need: Math.round(need), room: Math.round(i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), tt: getComputedStyle(i, '::placeholder').textTransform };
+    });
+    check('32: pole iniciál: „např. TK“ se vejde a nápověda není verzálkami', ph.need <= ph.room && ph.tt === 'none', JSON.stringify(ph));
+    await p.keyboard.press('Escape');
+    await waitFor(p, `!document.querySelector('dialog.sign-dialog')`);
+    await waitFor(p, `document.activeElement && document.activeElement.dataset.focus === ${JSON.stringify('line:' + l3)}`, 2000).catch(() => {});
+    check('32: Alt+L bez iniciál: po Esc v dialogu Podepiš fokus zpět v textu řádku', await focused(p, `line:${l3}`));
     await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.setSign('TK'));
 
     // 6. Dialog Hlasy: Odebrat JN, Vrátit na stejné místo; poslední hlas zavře dialog, fokus na srdíčko.
