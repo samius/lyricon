@@ -79,6 +79,11 @@
    * ne ke složce písní. Volá je synchronizace (háček nezávislý na poskytovateli) po odeslání / smazání
    * písně; poskytovatel bez nich TXT neumí. Chyba odvozeného souboru průchod nezastaví (TXT je jen
    * pro čtení na GitHubu, aplikace ho nikdy nečte).
+   * Nepovinné `prepare()` se volá na začátku každého průchodu ještě před `id()` (Google Disk: ověří,
+   * že složka existuje, jinak najde nebo založí jinou – `id()` se pak změní a záznamy se zahodí, viz
+   * výše „jiné úložiště“). `recreated: true` = úložiště se založilo znovu (výsledek to nese v `recreated`).
+   * `conflict` se stejnou rev, jakou měl zápis za základ, znamená, že se obsah nezměnil (jen metadata,
+   * Google Disk): zápis i smazání se jednou zopakují, kopie nevzniká.
    * @typedef {{
    *   kind: string,
    *   id(): string,
@@ -89,6 +94,7 @@
    *   remove(name: string, baseRev: string, message: string): Promise<void>,
    *   writeDerived?(path: string, text: string, message: string): Promise<void>,
    *   removeDerived?(path: string, message: string): Promise<void>,
+   *   prepare?(): Promise<{ recreated: boolean }>,
    * }} Provider
    *
    * @typedef {{ r: string, h?: string, d?: 1, t?: string }} SyncRecord
@@ -102,7 +108,7 @@
    *   copies: { id: string, from: string }[],
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
-   *   merged: { id: string, into: string }[], badLocal: string[], joined: string[],
+   *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean,
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -117,7 +123,8 @@
    *  zůstává pod původním id (into); badLocal = poškozené místní záznamy (nikdy se neodešlou ani
    *  nepřepíšou, průchod kvůli nim nezůstane nedokončený); joined = souběžné úpravy sloučené
    *  (LC.merge.forSync) místo kopie – místní píseň je sloučená verze (a je i v uploaded, pokud se
-   *  odesílala).
+   *  odesílala); recreated = poskytovatel úložiště na začátku průchodu založil znovu (Google Disk: složka
+   *  chyběla nebo byla v koši), písně z tohoto zařízení se do něj nahrály.
    */
 
   /** @param {string} id */
@@ -216,7 +223,7 @@
       busy: false, unchanged: false, error: null,
       downloaded: [], uploaded: [], adopted: [], copies: [],
       deletedLocal: [], deletedRemote: [], kept: [], restored: [],
-      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [],
+      broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [], recreated: false,
     };
   }
 
@@ -466,6 +473,8 @@
           if (depth > 1) throw new Skip();
           const rev = await currentRev(id);
           if (rev === null) return upload(id, song, h, null, url, depth + 1);
+          // Stejná verze obsahu (změnila se jen metadata, Google Disk): zkusit znovu, žádná kopie.
+          if (base !== null && rev === base) return upload(id, song, h, base, url, depth + 1);
           return resolve(id, song, h, url, rev, depth + 1);
         }
       }
@@ -730,7 +739,24 @@
             } catch (e) {
               if (!(e instanceof SyncError) || e.code !== 'conflict') throw e;
               // Mezitím upravená jinde: nemazat, stáhnout zpět.
-              const rev = await currentRev(id);
+              let rev = await currentRev(id);
+              if (rev === rec.r) {
+                // Stejná verze obsahu (jen metadata, Google Disk): smazání ještě jednou.
+                try {
+                  await provider.remove(fileName(id), rec.r, 'lyricon: smazáno – ' + (rec.t || id));
+                  rev = null;
+                } catch (e2) {
+                  if (!(e2 instanceof SyncError) || e2.code !== 'conflict') throw e2;
+                  rev = await currentRev(id);
+                  if (rev === rec.r) throw new Skip();
+                }
+                if (rev === null) {
+                  record(id, null);
+                  res.deletedRemote.push(id);
+                  await derived(id, null);
+                  return;
+                }
+              }
               expect(id, null);
               if (rev === null) return record(id, null);
               await download(id, rev, null, null);
@@ -758,6 +784,12 @@
       }
 
       try {
+        // Google Disk: složka existuje? Jinak jiná / nová – id() se změní ještě před sync-of.
+        if (provider.prepare) {
+          alive();
+          const prep = await provider.prepare();
+          if (prep && prep.recreated) res.recreated = true;
+        }
         // Jiné úložiště (repo, větev, složka) = staré záznamy neplatí, začíná se slučováním.
         const of = provider.kind + ':' + provider.id();
         // Odpojení v jiné kartě od minulého průchodu (sync-of pryč nebo jiný) = zastaveno.

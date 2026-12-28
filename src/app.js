@@ -276,6 +276,7 @@
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints || 0,
     copy: (text) => writeClipboard(text).then(() => true, () => false),
+    storageKind: () => (cloud && cloud.connected() ? cloud.kind() : null),
   });
 
   /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */
@@ -312,6 +313,8 @@
 
   /** Poslední stav ukazatele GitHubu (oznámení čtečce jen při přechodu do chyby a z ní). */
   let cloudKind = '';
+  /** Jméno úložiště v 1. pádě pro oznámení čtečce (i po odpojení, kdy cloud.names() je null). */
+  let cloudNom = 'GitHub';
   /**
    * Ukazatel stavu GitHubu u názvu (UX v1.0 4.1, v2.0 5.1): desktop text, telefon jen ☁⨯ (offline)
    * a ⚠ (chyba); klik = dialog Úložiště a záloha. Bez připojeného GitHubu skrytý.
@@ -323,10 +326,12 @@
     const quiet = store.status === 'quota' || store.status === 'no-storage';
     el.classList.toggle('hidden', !st || quiet);
     if (!st) {
-      if (cloudKind === 'error') announceCloud('GitHub odpojen.');
+      if (cloudKind === 'error') announceCloud(cloudNom + ' odpojen.');
       cloudKind = '';
       return;
     }
+    const names = cloud && cloud.names();
+    if (names) cloudNom = names.nom;
     const kind = st.kind !== 'error' && localSaving ? 'saving' : st.kind;
     const text = kind === 'saving' && st.kind !== 'saving' ? 'Ukládám… ☁' : st.text;
     el.dataset.kind = kind;
@@ -341,8 +346,8 @@
     el.replaceChildren(h('span', { className: 'cloud-icon', 'aria-hidden': 'true' }, [LC.dom.icon(icon)]), h('span', { className: 'cloud-text', text: iconless(text) }));
     // Z chyby do offline neříkat „zase ukládá“ (D7).
     if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') {
-      announceCloud(kind === 'error' ? 'GitHub neukládá. ' + st.title : kind === 'offline'
-        ? (st.transient ? 'GitHub teď neodpovídá, změny se odešlou samy později.' : 'Jsi offline, změny počkají v zařízení.') : 'GitHub zase ukládá.');
+      announceCloud(kind === 'error' ? cloudNom + ' neukládá. ' + st.title : kind === 'offline'
+        ? (st.transient ? cloudNom + ' teď neodpovídá, změny se odešlou samy později.' : 'Jsi offline, změny počkají v zařízení.') : cloudNom + ' zase ukládá.');
     }
     cloudKind = kind;
   }
@@ -459,6 +464,10 @@
    * Otevřenou píseň smazala jiná karta (smazání v knihovně, Odpojit a smazat písně): editor ji už
    * nesmí další úpravou uložit zpět. Neuložený stav se zahodí, otevře se prázdná píseň a lišta řekne proč.
    */
+  /** Kde smazaná píseň zůstala (UX Google Disk kap. 7): historie repa, nebo koš na Disku. */
+  function goneWhere() {
+    return cloud && cloud.kind() === 'gdrive' ? 'Na Google Disku je v koši.' : 'V historii repa na GitHubu zůstala.';
+  }
   function goneElsewhere() {
     const cur = song();
     const t = T.songTitle(cur);
@@ -479,7 +488,7 @@
       });
       return;
     }
-    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. V historii repa na GitHubu zůstala.', { kind: 'gone' });
+    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. ' + goneWhere(), { kind: 'gone' });
     const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone' });
     // Bez platného záznamu (nepřipojeno, Odpojit a smazat maže záznamy dřív než písně) = jiná karta.
     if (seen === null || isDeletedRec(seen)) return tab();
@@ -1742,7 +1751,7 @@
           // Během synchronizace zůstane fokusovatelné (aria-disabled, klik se ignoruje), fokus nikam neskáče (UX kontrola fokusu D2).
           'aria-disabled': cloud.syncing ? 'true' : false,
           disabled: navigator.onLine === false || foot.authBad,
-          title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení k GitHubu (☁ Úložiště a záloha)' : '',
+          title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).dat + ' (☁ Úložiště a záloha)' : '',
           onclick: () => {
             if (!cloud.syncing) void cloud.syncNow();
           },
@@ -1891,7 +1900,7 @@
       h('p', { className: 'hint', text: mac ? 'Na Windows a Linuxu Ctrl místo ⌘ a Alt místo ⌥.' : 'Na Macu ⌘ místo Ctrl a ⌥ místo Alt.' }),
       // Slib „nic neposíláme“ s jedinou výjimkou (UX Rýmy kap. 7).
       h('p', { className: 'hint help-tags', text: 'Štítky: + Štítek nad textem písně v Psaní. Enter nebo čárka štítek přidá, ↑ ↓ vybere návrh, Tab ho převezme do pole, Esc pole zavře. V knihovně je filtr podle štítků (víc štítků = písně se všemi).' }),
-      h('p', { className: 'hint help-privacy', text: 'Lyricon nic neposílá na žádný server (kromě tvého GitHubu, když ho připojíš). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
+      h('p', { className: 'hint help-privacy', text: 'Lyricon nic neposílá na žádný server (kromě úložiště, které si připojíš – GitHubu nebo Google Disku). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
     ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
   }
 
@@ -2145,7 +2154,7 @@
       void refreshLibrary().then(() => (isCur ? switchTo(id) : undefined));
     };
     if (opts.ai) aiRestore.set(id, restore);
-    else toast.show('Píseň „' + t + '“ smazána' + (inRepo ? ' i z GitHubu' : '') + '.', [{ label: 'Vrátit', run: restore }]);
+    else toast.show('Píseň „' + t + '“ smazána' + (inRepo ? ' i ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).from : '') + '.', [{ label: 'Vrátit', run: restore }]);
   }
 
   // ---------- AI (v1.2 krok 3: UX MCP kap. 4, tech kap. 1.4) ----------
@@ -2327,7 +2336,7 @@
   function aiStatus() {
     return {
       app: { version: '1.2' },
-      storage: cloud && cloud.connected() ? 'github' : 'browser',
+      storage: cloud && cloud.connected() ? cloud.kind() || 'github' : 'browser',
       sync: cloud && cloud.connected() ? (cloud.syncing ? 'syncing' : 'idle') : 'none',
     };
   }
@@ -3949,7 +3958,7 @@
     if (res !== false || !persist.tipDue(ownSongs())) return;
     if (!$('notice').classList.contains('hidden')) return;
     if (cloud && cloud.connected()) return;
-    notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je do GitHubu nebo do souboru.', {
+    notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je ' + (cloud && cloud.googleAvailable() ? 'na Google Disk, ' : '') + 'do GitHubu nebo do souboru.', {
       kind: 'persist-tip',
       actions: [{ label: 'Úložiště a záloha', run: () => {
         persist.tipDone();
@@ -3976,9 +3985,11 @@
     // S GitHubem nevadí, dokud ukládá (offline není chyba); bez něj co udělat (UX v1.0 kap. 8,
     // kontrola kroku 1 P1, kontrola přihlášení D9).
     const foot = cloud && cloud.connected() ? cloud.footer() : null;
-    hint.textContent = on ? '' : foot ? (foot.error || foot.authBad ? 'Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.' : 'Nevadí – písně jsou uložené v GitHubu.')
+    const cn = (cloud && cloud.names()) || LC.ghui.NAMES.github;
+    hint.textContent = on ? '' : foot ? (foot.error || foot.authBad ? 'Dokud ' + cn.nom + ' neukládá, jsou nové změny jen v tomto prohlížeči.' : 'Nevadí – písně jsou uložené ' + cn.loc + '.')
       : 'Prohlížeč může písně smazat, když dojde místo. ' + (!cloud ? 'Občas si stáhni zálohu knihovny.'
         // Kde je přihlášení přes GitHub, vede na něj (kontrola přihlášení D4); file:// a bez konfigurace token.
+        : cloud.googleAvailable() ? 'Přihlas se přes Google nebo GitHub, nebo si občas stáhni zálohu knihovny.'
         : cloud.loginAvailable() ? 'Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.' : 'Připoj GitHub nebo si občas stáhni zálohu knihovny.') +
         (installable && !standalone ? ' Tip: nainstaluj si Lyricon jako aplikaci.' : '');
     hint.classList.toggle('hidden', !!on);
@@ -4079,10 +4090,10 @@
     // První fokus: hlavní tlačítko (UX v1.0 9), ve Vyměnit token pole tokenu.
     // Návrat z GitHubu: fokus na nadpis dialogu (UX v2.0 10).
     const h2 = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
-    if (view === 'login' && !dlg.querySelector('.gh-login, .gh-start')) {
+    if (view === 'login' && !dlg.querySelector('.gd-login, .gh-login, .gh-start')) {
       h2.tabIndex = -1;
       h2.focus();
-    } else /** @type {HTMLElement} */ (dlg.querySelector('#gh-token, .gh-login, .gh-start, .gh-sync, .gh-change, .backup-download')).focus();
+    } else /** @type {HTMLElement} */ (dlg.querySelector('#gh-token, .gd-login, .gh-login, .gh-start, .gh-sync, .gh-change, .backup-download')).focus();
   }
 
   /**
@@ -4112,7 +4123,7 @@
       const next = library[0];
       if (next) await switchTo(next.id, { replace: true });
       else await newSong(undefined, { replace: true });
-      notice('Píseň „' + t + '“ byla smazána na jiném zařízení. V historii repa na GitHubu zůstala.', { kind: 'gone' });
+      notice('Píseň „' + t + '“ byla smazána na jiném zařízení. ' + goneWhere(), { kind: 'gone' });
     } else if (res.joined.includes(id)) await remoteUpdate(id, true);
     else if (res.downloaded.includes(id) || res.restored.includes(id)) await remoteUpdate(id);
   }

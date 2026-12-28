@@ -701,15 +701,21 @@ button.gh-login:disabled { opacity: 0.75; cursor: progress; }
 .storage-dialog .gh-steps p { margin: 0 0 var(--space-3); }
 .gh-steps a.gh-open-new { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 var(--space-4); border-radius: var(--radius-m); background: var(--fill); color: var(--text); text-decoration: none; }
 .gh-ok + .gh-line { margin-top: var(--space-2); }
+/* Google Disk nad GitHubem (UX Google Disk kap. 1): oddělený blok, hlavní tlačítko jako u GitHubu. */
+.gd-block { padding-bottom: var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--separator); }
+button.gd-login { min-height: 44px; padding: 0 var(--space-5); }
+button.gd-login:disabled { opacity: 0.75; cursor: progress; }
+.storage-dialog .gd-who, .storage-dialog .gd-where { margin: var(--space-1) 0; }
 @media (max-width: 759px) {
   /* Telefon: Úložiště na celou obrazovku, tlačítka dole přes celou šířku (UX 9, redesign kap. 7). */
   .storage-dialog button, .gh-row a, .gh-input { min-height: 44px; }
   .gh-actions button { flex: 1 1 100%; }
   /* Hlavní tlačítko přihlášení a kroky na telefonu přes celou šířku (UX v2.0 kap. 9). */
-  button.gh-login, button.gh-install, button.gh-start, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
+  button.gh-login, button.gd-login, button.gh-install, button.gh-start, .gh-steps a.gh-open-new { width: 100%; min-height: 44px; justify-content: center; }
   .gh-repos { max-height: none; }
   .gh-guide summary, .gh-adv summary, .gh-trust summary, .gh-pat summary { min-height: 44px; }
   .gh-state button { width: 100%; min-height: 44px; }
+  .gd-row a, .gd-row button { flex: 1 1 100%; justify-content: center; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; flex-direction: column; padding-top: calc(var(--space-5) + var(--safe-t)); }
   .storage-dialog[open] { display: flex; }
   .storage-dialog .dialog-buttons { margin-top: auto; padding-top: var(--space-5); }

@@ -3,6 +3,7 @@
 // v1.1 (tech v2.0 kap. 5.9, 10.1): token GitHubu (klíč lyricon:gh-auth, předpony tokenů) jen
 // v auth.js, síť (fetch) jen v gh.js, žádné console.* v src/.
 // v1.2 krok 3: WebSocket (spojení s mostem lyricon-mcp) jen v aiconnect.js.
+// Google Disk: token (lyricon:gd-auth) jen v gauth.js, Drive API jen v gdrive.js, fetch i v gdrive.js a gauth.js.
 // v1.1 kroky 5+6: fetch i v auth.js (jen /auth/github/* na vlastním původu); přihlašovací služba
 // (server/, functions/) bez console.*.
 // ⋯ jen ve vybraném řádku: LINE_MORE v src/app.js musí být doslova media query bloku s `.line .more` v app.css.
@@ -31,8 +32,11 @@ const JS_RULES = [
 /** Pravidla jen pro některé soubory: [vzor, název, soubory, kde je to dovolené]. */
 const ONLY_IN = [
   [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
-  // auth.js: jen přihlašovací služba na vlastním původu (/auth/github/*, tech 10.1).
-  [/\bfetch\s*\(/, 'fetch mimo gh.js a auth.js', ['gh.js', 'auth.js']],
+  // Google Disk: token (klíč lyricon:gd-auth) jen v gauth.js, Drive API (www.googleapis.com) jen v gdrive.js.
+  [/lyricon:gd-auth/, 'token Googlu mimo gauth.js', ['gauth.js']],
+  [/googleapis\.com\/(drive|upload)|\bAPI = 'https:\/\/www\.googleapis\.com'/, 'Drive API mimo gdrive.js', ['gdrive.js']],
+  // auth.js, gauth.js: jen přihlašovací služba na vlastním původu (/auth/github/*, /auth/google/*, tech 10.1).
+  [/\bfetch\s*\(/, 'fetch mimo gh.js, gdrive.js, auth.js a gauth.js', ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js']],
   // v1.2 krok 3: spojení s lyricon-mcp jen v aiconnect.js (a jen na 127.0.0.1).
   [/\bWebSocket\b/, 'WebSocket mimo aiconnect.js', ['aiconnect.js']],
 ];

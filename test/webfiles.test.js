@@ -312,11 +312,12 @@ test('SW: api.github.com (GET i PUT, s tokenem) neobsluhuje, nic z něj nejde do
   assert.equal(sw.store.get(sw.CACHE).size, sw.FILES.length);
 });
 
-test('CSP v repu: connect-src jen self, https://api.github.com a most lyricon-mcp na 127.0.0.1:47815–47819 (tech 3.4, 7; v1.2 3.2)', () => {
+test('CSP v repu: connect-src jen self, https://api.github.com, https://www.googleapis.com (Google Disk) a most lyricon-mcp na 127.0.0.1:47815–47819 (tech 3.4, 7; v1.2 3.2)', () => {
   const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(read('index.html'))[1];
   const connect = csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('connect-src'));
   const ports = LC.aiconnect.PORTS.map((p) => 'ws://127.0.0.1:' + p);
-  assert.equal(connect, "connect-src 'self' https://api.github.com " + ports.join(' '));
+  assert.equal(connect, "connect-src 'self' https://api.github.com https://www.googleapis.com " + ports.join(' '));
+  assert.doesNotMatch(csp, /accounts\.google\.com|oauth2\.googleapis\.com/, 'přihlášení je navigace a výměna kódu jde přes vlastní původ');
   assert.deepEqual(LC.aiconnect.PORTS, [47815, 47816, 47817, 47818, 47819]);
   assert.doesNotMatch(csp, /localhost/, 'jen IP, localhost může překládat jinam');
   assert.match(csp, /default-src 'self'/);

@@ -18,13 +18,19 @@ test('pravidla lintu opravdu chytají zakázaná API', () => {
   }
 });
 
-test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v gh.js a auth.js, žádné console.* (tech 5.9, 10.1)', () => {
-  const [token, net] = ONLY_IN;
+test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v klientech úložišť a přihlášení, žádné console.* (tech 5.9, 10.1)', () => {
+  const [token, gtoken, drive, net] = ONLY_IN;
   for (const code of ["getItem('lyricon:gh-auth')", 'x.startsWith("github_pat_")', "'ghp_abc'", 'gho_x', 'ghu_x', 'ghr_x']) assert.ok(token[0].test(code), code);
   assert.deepEqual(token[2], ['auth.js']);
   assert.ok(!token[0].test("case 'gh-auth':"), 'kód chyby gh-auth není token');
   assert.ok(net[0].test('await fetch(url)') && !net[0].test('// TypeError z fetch'));
-  assert.deepEqual(net[2], ['gh.js', 'auth.js']);
+  assert.deepEqual(net[2], ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js']);
+  // Google Disk: token jen v gauth.js, Drive API jen v gdrive.js.
+  assert.ok(gtoken[0].test("getItem('lyricon:gd-auth')") && !gtoken[0].test("'lyricon:gd-login'"));
+  assert.deepEqual(gtoken[2], ['gauth.js']);
+  for (const code of ["'https://www.googleapis.com/drive/v3/files'", "'https://www.googleapis.com/upload/drive/v2/files/x'", "const API = 'https://www.googleapis.com';"]) assert.ok(drive[0].test(code), code);
+  assert.ok(!drive[0].test("'https://www.googleapis.com/auth/drive.file'"), 'scope není volání API');
+  assert.deepEqual(drive[2], ['gdrive.js']);
   assert.ok(JS_RULES.some(([re]) => re.test('console.log(x)')));
 });
 

@@ -10,7 +10,7 @@
 
   /** Texty o důvěře (UX MCP kap. 7); T-AI3 je povinná všude, kde je T-AI2. */
   const TRUST = {
-    t1: 'AI vidí celou knihovnu v této kartě a může psát, upravovat a přejmenovávat písně. Smazání písně vždy potvrzuješ ty. Přihlášení ke GitHubu AI nedostane – ukládá aplikace jako při tvém psaní.',
+    t1: 'AI vidí celou knihovnu v této kartě a může psát, upravovat a přejmenovávat písně. Smazání písně vždy potvrzuješ ty. Přihlášení k úložišti AI nedostane – ukládá aplikace jako při tvém psaní.',
     t2: 'Claude se s Lyriconem spojí přes program lyricon-mcp na tomto počítači (127.0.0.1). Přes Lyricon ani jiný náš server nic nejde a připojit se může jen stránka Lyriconu.',
     t3: 'Co AI z písní přečte, je součástí tvé konverzace s Claude a platí pro to stejná pravidla jako pro cokoli jiného, co do Claude napíšeš.',
     t4: 'Připojení platí jen pro tuto kartu: končí tlačítkem Odpojit AI, zavřením karty nebo ukončením Claude. Příště je potřeba nový kód.',
@@ -43,6 +43,7 @@
    *   userAgent: string,
    *   maxTouchPoints: number,
    *   copy: (text: string) => Promise<boolean>,
+   *   storageKind?: () => string | null,
    * }} Env
    */
 
@@ -720,7 +721,7 @@
         const meta = '(upravena ' + when.getDate() + '. ' + (when.getMonth() + 1) + '., ' + T.lines(s.lines) + ')';
         const dlg = LC.dom.dialog('AI chce smazat píseň', [
           h('p', { text: clientNames() + ' chce smazat píseň ' + q(s.title) + ' ' + meta + '.' }),
-          h('p', { className: 'muted', text: 'Smazání půjde 10 s vrátit, potom jen ze zálohy nebo z historie v GitHubu. Bez odpovědi do ' + Math.round(LC.aiconnect.CONFIRM_MS / 1000) + ' s píseň zůstane.' }),
+          h('p', { className: 'muted', text: 'Smazání půjde 10 s vrátit, potom jen ze zálohy nebo ' + (env.storageKind && env.storageKind() === 'gdrive' ? 'z koše na Google Disku' : 'z historie v GitHubu') + '. Bez odpovědi do ' + Math.round(LC.aiconnect.CONFIRM_MS / 1000) + ' s píseň zůstane.' }),
         ], [
           { label: 'Nechat', run: (close) => close() },
           { label: 'Smazat', run: (close) => {
