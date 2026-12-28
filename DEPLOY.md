@@ -517,7 +517,8 @@ smoke 30). Proti skutečnému Googlu na `https://app.lyricon.cz`:
 - **C1** Prázdný prohlížeč: *Přihlásit přes Google* → souhlas (jen „soubory, které tato aplikace vytvořila“)
   → zpět „✓ Písně se ukládají do složky Lyricon na tvém Google Disku.“; na drive.google.com složka Lyricon
   s `<id>.lyricon`. Adresa po návratu je adresa písně (žádné `gd-code`), token jen v `lyricon:gd-auth`.
-- **C2** Na souhlasu odškrtnout přístup k souborům → „Lyricon nemá přístup k souborům na Disku.“, nic uloženo.
+- **C2** Na souhlasu odškrtnout přístup k souborům → „Lyricon nedostal přístup k souborům na Disku. Přihlas se znovu
+  a přístup povol.“, nic uloženo.
 - **C3** Druhé zařízení (telefon): *Přihlásit přes Google* → „Načteno N písní z Google Disku.“ (stejná složka,
   žádná druhá složka Lyricon).
 - **C4 Souběžná úprava (CAS)** – dvě zařízení A a B se stejnou písní, obě synchronizovaná:
@@ -528,6 +529,24 @@ smoke 30). Proti skutečnému Googlu na `https://app.lyricon.cz`:
   (lišta *Otevřít verzi z jiného zařízení*); na Disku jsou oba soubory. Kdyby obě zařízení jen přidávala
   řádky (žádné přepsání), změny se sloučí bez kopie. V DevTools → Network na B: `GET …/drive/v2/files/<id>`
   a `PUT …/upload/drive/v2/files/<id>` s hlavičkou `If-Match` (u souběhu odpověď `412`, nikdy zápis bez `If-Match`).
+- **C4b Google opravdu vynucuje `If-Match` (v2).** C4 to neprověří – souběh tam zachytí už porovnání
+  `headRevisionId` před zápisem. Jen na **testovací písni** (ne skutečné): v Network zjistit ID jejího souboru
+  (`GET …/drive/v2/files/<id>`) a v konzoli `https://app.lyricon.cz` spustit:
+
+  ```js
+  const at = JSON.parse(localStorage['lyricon:gd-auth']).at;
+  fetch('https://www.googleapis.com/upload/drive/v2/files/<ID souboru testovací písně>?uploadType=media', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + at, 'If-Match': '"neplatny"', 'Content-Type': 'application/json' },
+    body: '{}',
+  }).then((r) => r.status);
+  ```
+
+  Očekávané `412`. `200` = Google `If-Match` nevynucuje (testovací soubor je přepsaný na `{}`) → zápis na Disk
+  nemá ochranu proti souběhu, je potřeba jiný CAS a Google Disk do té doby nepoužívat.
+  CORS preflight pro `If-Match` u v2 `PUT` i `PATCH` ověřen curlem 28. 12. 2026: pro origin
+  `https://app.lyricon.cz` odpověď `Access-Control-Allow-Headers` obsahuje `authorization`, `if-match`,
+  `content-type`.
 - **C5 Falešný konflikt:** otevřít soubor písně na drive.google.com (změní se jen metadata), pak upravit
   píseň v aplikaci → uloží se bez kopie.
 - **C6 Revize v2 = v3:** po synchronizaci v Network porovnat `headRevisionId` z výpisu v3
