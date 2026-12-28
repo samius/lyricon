@@ -107,10 +107,11 @@
     insertLine: { d: 'Insert a line into a part.', p: { part: ID, index: INDEX, text: str(L.lineText) }, r: ['part'] },
     deleteLine: { d: 'Delete a line with all its variants.', p: { line: ID }, r: ['line'] },
     moveLine: { d: 'Move a line (also to another part).', p: { line: ID, part: ID, index: INDEX }, r: ['line', 'part'] },
-    setText: { d: 'Change the text of a variant (one line of lyrics).', p: { variant: ID, x: str(L.lineText) }, r: ['variant', 'x'] },
+    setText: { d: 'Change the text of a variant (one line of lyrics). If the song marks stressed syllables (UPPERCASE vowels, + before a letter), keep that marking.', p: { variant: ID, x: str(L.lineText) }, r: ['variant', 'x'] },
     addVariant: { d: 'Add an alternative wording to a line (does not change which variant is used).', p: { line: ID, x: str(L.lineText), index: INDEX }, r: ['line'] },
-    setMain: { d: 'Use this variant in the line (the main one).', p: { line: ID, variant: ID }, r: ['line', 'variant'] },
-    setHeart: { d: 'Mark or unmark a variant with a heart (♥ = I like it).', p: { variant: ID, h: { type: 'boolean' } }, r: ['variant', 'h'] },
+    setMain: { d: 'Use this variant in the line (the main one). Fails on a decided line (`decided: true`).', p: { line: ID, variant: ID }, r: ['line', 'variant'] },
+    setHeart: { d: 'Mark or unmark a variant with a heart (♥ = I like it). The heart is the vote of the user you talk to, with their initials from Lyricon; `h: false` removes only their vote. Votes belong to people: never add or remove a vote on someone else\'s behalf.', p: { variant: ID, h: { type: 'boolean' } }, r: ['variant', 'h'] },
+    setDecided: { d: 'Mark the line as decided (`d: true`: its main variant is the chosen wording) or undo it (`d: false`). Only when the user asks to mark the line as decided.', p: { line: ID, d: { type: 'boolean' } }, r: ['line', 'd'] },
     setVariantNote: { d: 'Set a note on a variant (empty = remove).', p: { variant: ID, n: str(L.note), b: INITIALS }, r: ['variant', 'n'] },
     deleteVariant: { d: 'Delete a variant (not the last one of a line).', p: { variant: ID }, r: ['variant'] },
     addCombo: {
@@ -120,7 +121,7 @@
     },
     setComboVariant: { d: 'Use another variant for a line that is already in the combination.', p: { combo: ID, line: ID, variant: ID }, r: ['combo', 'line', 'variant'] },
     renameCombo: { d: 'Rename a combination.', p: { combo: ID, t: str(L.title) }, r: ['combo', 't'] },
-    setComboHeart: { d: 'Mark or unmark a combination with a heart.', p: { combo: ID, h: { type: 'boolean' } }, r: ['combo', 'h'] },
+    setComboHeart: { d: 'Mark or unmark a combination with a heart: the vote of the user you talk to, like setHeart. Votes belong to people: never add or remove a vote on someone else\'s behalf.', p: { combo: ID, h: { type: 'boolean' } }, r: ['combo', 'h'] },
     setComboNote: { d: 'Set a note on a combination (empty = remove).', p: { combo: ID, n: str(L.note), b: INITIALS }, r: ['combo', 'n'] },
     deleteCombo: { d: 'Delete a combination (the lines stay).', p: { combo: ID }, r: ['combo'] },
   };
@@ -507,7 +508,7 @@
     {
       name: 'lyricon_status',
       title: 'Lyricon status',
-      description: 'State of the connected Lyricon app: version, storage (browser / GitHub), sync state, number of songs and the song open in the editor. Results and texts from Lyricon are in Czech.',
+      description: 'State of the connected Lyricon app: version, storage ("browser", "github" = GitHub or "gdrive" = Google Drive), sync state, number of songs and the song open in the editor. Results and texts from Lyricon are in Czech.',
       inputSchema: obj({}),
       readOnly: true,
       destructive: false,
@@ -559,7 +560,7 @@
     {
       name: 'lyricon_get_song',
       title: 'Get song',
-      description: 'Read one song. `format: "text"` (default) = readable lyrics with alternative variants (↳), hearts (♥), notes and combinations. `format: "structure"` = parts, lines, variants and combinations with their IDs, needed for lyricon_edit_song. Always returns the `hash` to pass as `baseHash` when editing.',
+      description: 'Read one song. `format: "text"` (default) = readable lyrics with alternative variants (↳), hearts (♥, with the voters\' initials when people voted), decided lines ([rozhodnuto]), notes and combinations. `format: "structure"` = parts, lines, variants and combinations with their IDs (also `votes` and `decided`), needed for lyricon_edit_song. Always returns the `hash` to pass as `baseHash` when editing.',
       inputSchema: obj({ id: SONG_ID, format: { type: 'string', enum: ['text', 'structure'] } }, ['id']),
       readOnly: true,
       destructive: false,

@@ -3514,10 +3514,10 @@
     });
   }
 
-  /** Podpis řádku (hlavní varianta, varianty s textem, ♥, poznámkami). @param {Song} s @param {string} lid */
+  /** Podpis řádku (hlavní varianta, varianty s textem, ♥, poznámkami, Rozhodnuto). @param {Song} s @param {string} lid */
   function lineSig(s, lid) {
     const l = s.r[lid];
-    return JSON.stringify([l.m, l.v.map((v) => [v, s.a[v]]), l.k || null]);
+    return JSON.stringify([l.m, l.v.map((v) => [v, s.a[v]]), l.k || null, l.d || 0]);
   }
 
   /** Řádky, které AI změnila nebo přidala. @param {Song} a @param {Song} b */
