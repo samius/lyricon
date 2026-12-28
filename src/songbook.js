@@ -211,7 +211,7 @@
 
   /**
    * Seznamy pořadí v úložišti zařízení. Bez úložiště (nebo plné) platí do obnovení stránky.
-   * @param {Storage | null} storage @param {() => number} [now]
+   * @param {{ getItem(k: string): string | null, setItem(k: string, v: string): void } | null} storage @param {() => number} [now]
    */
   function createStore(storage, now = Date.now) {
     /** @type {Record<string, Setlist> | null} */

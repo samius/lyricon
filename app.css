@@ -1041,6 +1041,49 @@ body.marking .layout { padding-bottom: 96px; }
 /* ---------- čtení ---------- */
 .reader-tools { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; margin-bottom: var(--space-6); }
 .reader-tools .ico { width: 18px; height: 18px; }
+/* Vstup do pořadí písní vlevo, Kopírovat a TXT vpravo (UX koncertu 3.1). */
+.reader-tools .reader-lead { margin-right: auto; background: var(--primary-tint); color: var(--primary); font-weight: 600; }
+.reader-tools .reader-lead:hover { background: var(--primary-tint-hover); }
+
+/* ---------- pořadí písní štítku (UX koncertu kap. 4) ---------- */
+.setlist-dialog { width: min(480px, calc(100vw - 32px)); }
+.setlist-dialog h3:first-of-type { margin-top: 0; }
+.setlist-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); font: var(--text-subhead); }
+.setlist-tag { min-height: var(--control-h); max-width: 100%; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); }
+/* Seznam: řádky 48 px, v dialogu nejvýš 6 řádků, pak se posouvá uvnitř. */
+.setlist { position: relative; list-style: none; margin: 0; padding: 0; max-height: calc(6 * 48px + 2px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--separator); border-radius: var(--radius-m); background: var(--surface); }
+.setlist-row { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-1) 0 0; border-top: 1px solid var(--separator); background: var(--surface); }
+.setlist-row:first-child { border-top: 0; }
+.setlist-grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; align-self: stretch; color: var(--text-muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.setlist-grip .ico { width: 18px; height: 18px; }
+.setlist-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-3); min-height: 44px; cursor: pointer; }
+.setlist-label input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.setlist-n { flex: none; min-width: 1.5em; text-align: right; font: 600 0.8125rem/1.25rem var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.setlist-t { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--text-callout); }
+.setlist-row.off .setlist-t { color: var(--text-muted); }
+.setlist-key { flex: none; padding: 2px 8px; border-radius: var(--radius-full); background: var(--primary-tint); color: var(--primary); font: var(--text-caption); }
+button.setlist-mv { flex: none; min-width: 44px; min-height: 44px; }
+button.setlist-mv[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: var(--text-muted); }
+/* Tah: řádek nad ostatními, ostatní uhýbají. */
+.setlist.dragging { user-select: none; -webkit-user-select: none; }
+.setlist.dragging .setlist-row { transition: transform var(--dur-fast) var(--ease); }
+.setlist.dragging .setlist-row.dragging { z-index: 1; transition: none; box-shadow: var(--shadow-2); border-radius: var(--radius-s); cursor: grabbing; }
+.setlist.dragging .setlist-grip { cursor: grabbing; }
+.setlist-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; font: var(--text-footnote); color: var(--text-muted); }
+.setlist-tools button { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-footnote); }
+.setlist-tools .ico { width: 16px; height: 16px; }
+.setlist-msg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; font: var(--text-subhead); }
+.setlist-msg:empty { display: none; }
+.setlist-msg button { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-footnote); }
+.setlist-warn { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--danger); font: var(--text-subhead); font-weight: 600; }
+.setlist-warn .ico { width: 16px; height: 16px; }
+.setlist-empty { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .setlist.dragging .setlist-row { transition: none; } }
+@media (forced-colors: active) {
+  .setlist.dragging .setlist-row.dragging { outline: 2px solid CanvasText; }
+  .setlist-key { border: 1px solid CanvasText; }
+}
 .reader-title { font: var(--text-reader-title); margin: 0 0 var(--space-7); overflow-wrap: anywhere; }
 .reader-part { margin-bottom: var(--space-7); }
 .reader-part h2 { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--primary); }

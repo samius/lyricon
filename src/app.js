@@ -3480,6 +3480,7 @@
     const note = cv.on ? LC.chordui.readerNote(cv.key) : '';
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
+        h('button', { type: 'button', className: 'reader-lead', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-order' }, onclick: (/** @type {Event} */ e) => openSetlist(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('order'), h('span', { text: 'Pořadí písní' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => copyText(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => downloadTxt(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
       ]),
@@ -3508,6 +3509,325 @@
       p.t.trim() ? h(tag, { text: p.t }) : null,
       ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid)),
     ]));
+  }
+
+  // ---------- pořadí písní štítku (UX koncertu kap. 4) ----------
+
+  /** Pořadí a vynechané písně podle štítku na tomto zařízení (lyricon:setlists). */
+  const setlists = LC.songbook.createStore(prefs);
+  /** Otevřený dialog Pořadí písní (překreslí se po načtení knihovny). @type {{ paint: () => void } | null} */
+  let setlistDlg = null;
+
+  /** Písně knihovny včetně neuložených změn otevřené písně (název, štítky). */
+  function libSongs() {
+    const cur = song();
+    const me = { id: cur.id, t: cur.t, u: cur.u, g: LC.tags.of(cur) };
+    const list = library.map((x) => (x.id === cur.id ? me : x));
+    if (!library.some((x) => x.id === cur.id) && me.g.length) list.push(me);
+    return list;
+  }
+
+  /**
+   * Komponenta Pořadí písní pro jeden štítek (UX koncertu kap. 4): zaškrtnutí = zařadit, ˄ ˅ a
+   * Alt+↑/↓ = přesun, tah za úchyt myší i prstem, Seřadit (s Vrátit), Kopírovat pořadí. Změny se
+   * ukládají hned. Dialog Hrát i Zpěvník ji jen vloží (`el`) a štítek mění přes `setTag`.
+   * Hlášení i lišta Vrátit jsou uvnitř komponenty: v modálním dialogu je zbytek stránky netečný.
+   * @param {string} tagKey @param {{ onChange?: () => void }} [opts]
+   */
+  function setlistEditor(tagKey, opts = {}) {
+    const SB = LC.songbook;
+    let key = tagKey;
+    const list = h('ol', { className: 'setlist', 'aria-label': 'Pořadí písní' });
+    const live = h('p', { className: 'sr-only', 'aria-live': 'polite' });
+    const msg = h('p', { className: 'setlist-msg', role: 'status' });
+    const warn = h('p', { className: 'setlist-warn hidden' }, [LC.dom.icon('warn'), h('span', { text: 'Vyber aspoň jednu píseň.' })]);
+    const empty = h('p', { className: 'muted setlist-empty hidden', text: 'Žádná píseň teď tento štítek nemá.' });
+    const tools = h('div', { className: 'setlist-tools' }, [
+      h('span', { className: 'setlist-sort-label', text: 'Seřadit:' }),
+      h('button', { type: 'button', className: 'small', text: 'Podle názvu', onclick: () => sortBy('title') }),
+      h('button', { type: 'button', className: 'small', text: 'Nejnovější první', onclick: () => sortBy('new') }),
+      h('button', { type: 'button', className: 'small setlist-copy', onclick: () => void copyOrder() }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat pořadí' })]),
+    ]);
+    const el = h('div', { className: 'setlist-editor' }, [
+      list, empty, warn, tools, msg,
+      h('p', { className: 'hint', text: 'Pořadí a vynechané písně si Lyricon pamatuje pro tento štítek na tomto zařízení.' }),
+      live,
+    ]);
+    /** Probíhající tah (během něj se seznam nepřekresluje). @type {null | { cancel: () => void }} */
+    let drag = null;
+
+    const items = () => SB.order(SB.select(libSongs(), key), setlists.get(key));
+    /** @param {string} text */
+    const say = (text) => {
+      live.textContent = '';
+      setTimeout(() => (live.textContent = text), 50);
+    };
+    /** Krátká zpráva pod seznamem, případně s Vrátit. @param {string} text @param {(() => void) | null} [undoFn] */
+    const note = (text, undoFn = null) => {
+      msg.replaceChildren(h('span', { text }), ...(undoFn ? [h('button', { type: 'button', className: 'small', text: 'Vrátit', onclick: () => {
+        undoFn();
+        msg.replaceChildren();
+        const first = /** @type {HTMLElement | null} */ (tools.querySelector('button'));
+        if (first) first.focus();
+      } })] : []));
+    };
+    /** @param {ReturnType<typeof LC.songbook.clean>} next */
+    const store = (next) => {
+      setlists.set(key, next);
+      if (opts.onChange) opts.onChange();
+    };
+
+    /** Přesune píseň o `delta`; fokus zůstane na stejném prvku přesunuté písně. @param {string} id @param {number} delta */
+    const moveSong = (id, delta) => {
+      const r = SB.move(setlists.get(key), items(), id, delta);
+      if (!r) return;
+      store(r.list);
+      msg.replaceChildren();
+      paint();
+      say(SB.moved(items(), id));
+    };
+
+    /** @param {'title' | 'new'} by */
+    const sortBy = (by) => {
+      const before = setlists.get(key);
+      store(SB.sort(before, items(), by));
+      paint();
+      note(by === 'new' ? 'Seřazeno od nejnovější.' : 'Seřazeno podle názvu.', () => {
+        store(before);
+        paint();
+        say('Pořadí vráceno.');
+      });
+    };
+
+    const copyOrder = async () => {
+      const lib = libTags();
+      const saved = setlists.get(key);
+      const heading = saved.t || (lib.has(key) ? LC.tagui.display(key, lib) : '');
+      const txt = SB.copyText(heading, items(), (id) => chordPrefs.key(id).c);
+      try {
+        await writeClipboard(txt);
+        note('Pořadí je ve schránce.');
+      } catch {
+        manualCopy('Kopírovat pořadí', txt, 'Kopírování se nepovedlo. Text je označený, zkopíruj ho Ctrl+C (na telefonu podržením).');
+      }
+    };
+
+    /**
+     * Tah za úchyt (myš, prst, pero): řádek jde za ukazatelem, ostatní uhýbají, puštění uloží pořadí.
+     * Esc nebo zrušení ukazatele vrátí řádek zpět. Poloha se počítá v souřadnicích obsahu seznamu,
+     * takže sedí i při posunu seznamu (u kraje se seznam posouvá sám).
+     * @param {PointerEvent} e @param {HTMLElement} li @param {string} id
+     */
+    const startDrag = (e, li, id) => {
+      if (drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      const rows = /** @type {HTMLElement[]} */ ([...list.children]);
+      const from = rows.indexOf(li);
+      if (from < 0) return;
+      const tops = rows.map((r) => r.offsetTop);
+      const hgt = li.offsetHeight;
+      const y = (/** @type {number} */ clientY) => clientY - list.getBoundingClientRect().top + list.scrollTop;
+      const y0 = y(e.clientY);
+      let lastY = e.clientY;
+      let to = from;
+      let frame = 0;
+      const pointer = e.pointerId;
+      li.classList.add('dragging');
+      list.classList.add('dragging');
+      const place = () => {
+        const dy = y(lastY) - y0;
+        li.style.transform = 'translateY(' + dy + 'px)';
+        const mid = tops[from] + dy + hgt / 2;
+        to = 0;
+        for (let i = 0; i < rows.length; i++) if (i !== from && mid > tops[i] + rows[i].offsetHeight / 2) to += 1;
+        rows.forEach((r, i) => {
+          if (i === from) return;
+          const shift = from < to && i > from && i <= to ? -hgt : from > to && i >= to && i < from ? hgt : 0;
+          r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+        });
+      };
+      // U horního a dolního kraje seznamu se posouvá sám, dokud tam ukazatel je.
+      const edge = () => {
+        frame = 0;
+        const r = list.getBoundingClientRect();
+        const step = lastY < r.top + 24 ? -8 : lastY > r.bottom - 24 ? 8 : 0;
+        if (!step || list.scrollHeight <= list.clientHeight) return;
+        const before = list.scrollTop;
+        list.scrollTop += step;
+        if (list.scrollTop !== before) {
+          place();
+          frame = requestAnimationFrame(edge);
+        }
+      };
+      const onMove = (/** @type {PointerEvent} */ ev) => {
+        if (ev.pointerId !== pointer) return;
+        ev.preventDefault();
+        lastY = ev.clientY;
+        place();
+        if (!frame) frame = requestAnimationFrame(edge);
+      };
+      const end = (/** @type {boolean} */ commit) => {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onCancel);
+        document.removeEventListener('keydown', onKey, true);
+        if (frame) cancelAnimationFrame(frame);
+        drag = null;
+        for (const r of rows) r.style.transform = '';
+        li.classList.remove('dragging');
+        list.classList.remove('dragging');
+        if (commit && to !== from) moveSong(id, to - from);
+        else paint();
+      };
+      const onUp = (/** @type {PointerEvent} */ ev) => {
+        if (ev.pointerId === pointer) end(true);
+      };
+      const onCancel = (/** @type {PointerEvent} */ ev) => {
+        if (ev.pointerId === pointer) end(false);
+      };
+      const onKey = (/** @type {KeyboardEvent} */ ev) => {
+        if (ev.key !== 'Escape') return;
+        // Esc zruší jen tah, dialog zůstane otevřený.
+        ev.preventDefault();
+        ev.stopPropagation();
+        end(false);
+      };
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onCancel);
+      document.addEventListener('keydown', onKey, true);
+      drag = { cancel: () => end(false) };
+    };
+
+    /** @param {ReturnType<typeof LC.songbook.order>[number]} it @param {number} i @param {number} total */
+    const row = (it, i, total) => {
+      const id = it.song.id;
+      const name = LC.songbook.title(it.song);
+      const badge = LC.chordui.badge(chordPrefs.key(id));
+      const box = /** @type {HTMLInputElement} */ (h('input', {
+        type: 'checkbox', checked: it.on, dataset: { k: 'on:' + id },
+        onchange: () => {
+          store(SB.setOn(setlists.get(key), id, box.checked));
+          msg.replaceChildren();
+          paint();
+        },
+      }));
+      const mv = (/** @type {number} */ d) => {
+        const edgeRow = d < 0 ? i === 0 : i === total - 1;
+        return h('button', {
+          type: 'button', className: 'icon setlist-mv', 'aria-label': 'Posunout ' + name + (d < 0 ? ' výš' : ' níž'),
+          title: d < 0 ? 'Výš (Alt+↑)' : 'Níž (Alt+↓)', 'aria-disabled': edgeRow ? 'true' : false, dataset: { k: (d < 0 ? 'up:' : 'down:') + id },
+          onclick: () => {
+            if (!edgeRow) moveSong(id, d);
+          },
+        }, [LC.dom.icon(d < 0 ? 'up' : 'down')]);
+      };
+      const grip = h('span', { className: 'setlist-grip', 'aria-hidden': 'true', title: 'Přesunout tahem' }, [LC.dom.icon('grip')]);
+      const li = h('li', { className: 'setlist-row' + (it.on ? '' : ' off'), dataset: { id } }, [
+        grip,
+        h('label', { className: 'setlist-label' }, [
+          box,
+          h('span', { className: 'setlist-n', 'aria-hidden': 'true', text: it.on ? String(it.n) : '–' }),
+          h('span', { className: 'setlist-t', text: name }),
+        ]),
+        badge ? h('span', { className: 'setlist-key', text: badge, title: 'Transpozice a capo na tomto zařízení' }) : null,
+        mv(-1),
+        mv(1),
+      ]);
+      grip.addEventListener('pointerdown', (e) => startDrag(e, li, id));
+      return li;
+    };
+
+    function paint() {
+      if (drag) return;
+      const all = items();
+      // Fokus zůstane na stejném prvku stejné písně (i po přesunu nebo změně odjinud).
+      const active = document.activeElement;
+      const focusK = active instanceof HTMLElement && list.contains(active) ? active.dataset.k : '';
+      const scroll = list.scrollTop;
+      list.replaceChildren(...all.map((it, i) => row(it, i, all.length)));
+      list.scrollTop = scroll;
+      empty.classList.toggle('hidden', all.length > 0);
+      list.classList.toggle('hidden', !all.length);
+      tools.classList.toggle('hidden', !all.length);
+      warn.classList.toggle('hidden', !all.length || SB.count(all) > 0);
+      if (focusK) {
+        const el = /** @type {HTMLElement | null} */ (list.querySelector('[data-k="' + CSS.escape(focusK) + '"]'));
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ block: 'nearest' });
+        }
+      }
+    }
+
+    list.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      const li = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.setlist-row'));
+      if (!li || !li.dataset.id) return;
+      e.preventDefault();
+      moveSong(li.dataset.id, e.key === 'ArrowUp' ? -1 : 1);
+    });
+
+    paint();
+    return {
+      el,
+      paint,
+      /** @param {string} k */
+      setTag(k) {
+        if (drag) drag.cancel();
+        key = k;
+        msg.replaceChildren();
+        list.scrollTop = 0;
+        paint();
+      },
+      /** Zařazené písně v pořadí. */
+      songs: () => items().filter((it) => it.on).map((it) => it.song),
+    };
+  }
+
+  /**
+   * Výchozí štítek: filtr knihovny s jedním štítkem, jinak první štítek otevřené písně, jinak
+   * nejpoužívanější štítek knihovny ('' = knihovna štítky nemá).
+   * @param {Map<string, { tag: string, songs: number }>} lib
+   */
+  function defaultSetlistTag(lib) {
+    if (tagFilter.sel.length === 1 && lib.has(tagFilter.sel[0])) return tagFilter.sel[0];
+    const own = LC.tags.of(song()).map((t) => LC.tags.key(t)).find((k) => lib.has(k));
+    if (own) return own;
+    const first = [...lib.values()].sort((a, b) => b.songs - a.songs || a.tag.localeCompare(b.tag, 'cs'))[0];
+    return first ? LC.tags.key(first.tag) : '';
+  }
+
+  /**
+   * Dialog Pořadí písní: výběr štítku a komponenta Pořadí písní. Krok hraní z něj udělá dialog Hrát
+   * (přibude zdroj „Jen tato píseň“, Režim a Začít).
+   * @param {HTMLElement | null} [anchor]
+   */
+  function openSetlist(anchor = null) {
+    const lib = libTags();
+    const tags = [...lib.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+    const start = defaultSetlistTag(lib);
+    const select = /** @type {HTMLSelectElement} */ (h('select', { className: 'setlist-tag', 'aria-label': 'Štítek' }, tags.map((t) => h('option', {
+      value: LC.tags.key(t.tag), text: t.tag + ' · ' + t.songs, selected: LC.tags.key(t.tag) === start,
+    }))));
+    const editor = tags.length ? setlistEditor(start) : null;
+    if (editor) select.addEventListener('change', () => editor.setTag(select.value));
+    const dlg = LC.dom.dialog('Pořadí písní', [
+      h('h3', { text: 'Písně' }),
+      ...(editor
+        ? [h('label', { className: 'setlist-pick' }, [h('span', { text: 'Se štítkem' }), select]), editor.el]
+        : [h('p', { className: 'muted', text: 'Žádná píseň nemá štítek. Štítek přidáš v Psaní nad textem písně.' })]),
+    ], [{ label: 'Hotovo', primary: true }], {
+      className: 'setlist-dialog',
+      onClose: () => {
+        setlistDlg = null;
+        const back = anchor && anchor.isConnected ? anchor : /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-order"]'));
+        if (back) setTimeout(() => back.focus(), 0);
+      },
+    });
+    setlistDlg = editor ? { paint: editor.paint } : null;
+    const first = /** @type {HTMLElement | null} */ (dlg.querySelector(editor ? '.setlist-tag' : '.dialog-buttons button'));
+    if (first) first.focus();
   }
 
   // ---------- poznámky s iniciálami (UX 8, 8.1) ----------
@@ -4509,6 +4829,7 @@
   const refreshLibrary = LC.util.latestOnly(() => store.library(), (lib) => {
     library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) }));
     renderLibrary();
+    if (setlistDlg) setlistDlg.paint();
   });
 
   /** Po uložení otevřené písně: přehled knihovny z paměti (bez dekódování). */
