@@ -4192,7 +4192,7 @@
     if (!c || M.isComboActive(song(), c)) return;
     // Lišta Vrátit uvnitř keepChip: act() předchozí lištu schová a s ní spodní místo stránky – na dně
     // stránky by se posun dorovnal proti kratší stránce a čip po znovuzobrazení lišty sjel dolů.
-    // Rozhodnuté řádky, kterým kombinace mění znění, rozhodnutí ztratí (UX hlasování 4.5, O2).
+    // Rozhodnuté řádky, kterým kombinace mění znění, rozhodnutí ztratí (UX hlasování 4.5).
     const und = LC.ops.undecided(song(), cid);
     keepChip(cid, () => {
       const res = act({ type: 'applyCombo', combo: cid });

@@ -539,7 +539,8 @@ function edit(song, rand, n, who, words = WORDS, band = false) {
 }
 
 test('vlastnosti: nic nezmizí, nová ID bez kolize, platný výsledek, sloučit dvakrát = jednou, spor jen s volbou', () => {
-  // Víc případů: MERGE_SEEDS=1-30000 npm test (výchozí 300). Seedy nad 1000 přidávají hlasy a Rozhodnuto.
+  // Víc případů: MERGE_SEEDS=1-3000 npm test (výchozí 1-300 a 1001-1150). Seedy nad 1000 přidávají hlasy
+  // a Rozhodnuto, takže rozsah přes 1000 (např. 1-3000) je zahrne.
   const [from, to] = (process.env.MERGE_SEEDS || '1-300').split('-').map(Number);
   for (const seed of [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env.MERGE_SEEDS ? [] : Array.from({ length: 150 }, (_, i) => 1001 + i))]) {
     const rand = rng(seed * 7919);

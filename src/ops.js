@@ -499,7 +499,7 @@
     },
     /**
      * Použít kombinaci: nastaví hlavní varianty jejích řádků (plán 2.2). Rozhodnutý řádek, kterému
-     * se znění mění, rozhodnutí ztratí (UX hlasování 4.5, O2); kolika řádků se to týká, řekne undecided().
+     * se znění mění, rozhodnutí ztratí (UX hlasování 4.5); kolika řádků se to týká, řekne undecided().
      */
     applyCombo: (s, op) => {
       const c = M.combos(s)[comboIndex(s, op.combo)];
