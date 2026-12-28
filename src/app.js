@@ -1859,9 +1859,13 @@
     return cv.on && cv.opts ? LC.chordui.items(s, vid, lid, cv.opts, raw) : [];
   }
 
-  /** Štítek akordu; nerozpoznaný se při transpozici nebo capu odliší (UX akordů 5.5). @param {{ chord: string, known: boolean }} it */
-  function chordLabel(it) {
-    const unk = !it.known && !!(chordView(song()).opts || { shift: 0 }).shift;
+  /**
+   * Štítek akordu; nerozpoznaný se při transpozici nebo capu odliší (UX akordů 5.5). `s` = píseň,
+   * ke které akord patří (zpěvník a hraní ukazují i jiné písně než otevřenou).
+   * @param {{ chord: string, known: boolean }} it @param {Song} s
+   */
+  function chordLabel(it, s) {
+    const unk = !it.known && !!(chordView(s).opts || { shift: 0 }).shift;
     const pos = 'pos' in it ? /** @type {{ pos: number }} */ (it).pos : undefined;
     return h('span', {
       className: 'ch' + (unk ? ' unk' : ''), text: it.chord,
@@ -1892,7 +1896,7 @@
     const out = [];
     /** @param {ChordView[]} list @param {boolean} cur @param {Node[]} tail @param {string} [cls] */
     const anchor = (list, cur, tail, cls = '') => {
-      const labels = list.map(chordLabel);
+      const labels = list.map((it) => chordLabel(it, song()));
       const edAt = !cur ? -1 : cls ? list.findIndex((it) => 'pos' in it && it.pos === markPos) : labels.length ? 0 : -1;
       if (edAt >= 0) labels[edAt].classList.add('ed');
       return h('span', { className: 'ch-at' + cls + (cur ? ' ch-cur' : '') }, [...(cur && edAt < 0 ? [h('span', { className: 'ch-mark' })] : []), ...labels, ...tail]);
@@ -2017,7 +2021,7 @@
     };
     const col = (/** @type {{ chords: { chord: string, known: boolean }[], t: string, mid: boolean }} */ c) => h('span', { className: 'cs' + (c.mid ? ' mid' : '') }, [
       h('span', { className: 'sr-only', text: 'akord ' + c.chords.map((x) => LC.chordui.speak(x.chord, names)).join(', ') + ': ' }),
-      h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x)]).filter((n) => !!n)),
+      h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x, s)]).filter((n) => !!n)),
       h('span', { className: 't' }, run(c.t)),
     ]);
     if (empty !== undefined && !text.trim()) {
@@ -3473,10 +3477,6 @@
   function renderReader(s) {
     const cv = chordView(s);
     const menu = stressOn(s) || cv.on ? 'menu' : false;
-    const parts = s.p.map((part) => ({
-      t: part.t,
-      lines: part.r.map((lid) => ({ lid, vid: s.r[lid].m })).filter((l) => s.a[l.vid].x.trim() !== '' || lineChords(s, l.vid, l.lid).length > 0),
-    })).filter((p) => p.lines.length);
     const note = cv.on ? LC.chordui.readerNote(cv.key) : '';
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
@@ -3485,13 +3485,29 @@
       ]),
       h('h1', { className: 'reader-title' + (note ? ' with-note' : ''), text: T.songTitle(s) }),
       ...(note ? [h('p', { className: 'reader-note', text: note })] : []),
-      ...(parts.length
-        ? parts.map((p) => h('section', { className: 'reader-part' }, [
-          p.t.trim() ? h('h2', { text: p.t }) : null,
-          ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid)),
-        ]))
-        : [h('p', { className: 'muted', text: 'Píseň je zatím prázdná. Text napíšeš v Psaní.' })]),
+      ...songBody(s, { empty: 'Píseň je zatím prázdná. Text napíšeš v Psaní.' }),
     );
+  }
+
+  /**
+   * Tělo písně ke čtení (Čtení, zpěvník, hraní): části s nadpisem a používané varianty řádků,
+   * bez prázdných řádků; řádek bez textu s čekajícími akordy se ukáže, když jsou akordy zobrazené.
+   * Akordy, transpozice a capo podle nastavení zařízení pro tuto píseň (ne podle otevřené písně).
+   * `level` = úroveň nadpisů částí (výchozí 2), `empty` = věta pro píseň bez textu.
+   * @param {Song} s @param {{ level?: number, empty?: string }} [opts]
+   * @returns {HTMLElement[]}
+   */
+  function songBody(s, opts = {}) {
+    const tag = 'h' + Math.min(6, Math.max(1, opts.level || 2));
+    const parts = s.p.map((part) => ({
+      t: part.t,
+      lines: part.r.map((lid) => ({ lid, vid: s.r[lid].m })).filter((l) => s.a[l.vid].x.trim() !== '' || lineChords(s, l.vid, l.lid).length > 0),
+    })).filter((p) => p.lines.length);
+    if (!parts.length) return opts.empty ? [h('p', { className: 'muted', text: opts.empty })] : [];
+    return parts.map((p) => h('section', { className: 'reader-part' }, [
+      p.t.trim() ? h(tag, { text: p.t }) : null,
+      ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid)),
+    ]));
   }
 
   // ---------- poznámky s iniciálami (UX 8, 8.1) ----------
