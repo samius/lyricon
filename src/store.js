@@ -573,8 +573,8 @@
   }
 
   /**
-   * Obnova uložené verze při startu jen po obnovení stránky nebo Zpět/Vpřed v prohlížeči
-   *. Běžná navigace na starou záložku ve stejné kartě se řídí pravidly
+   * Obnova uložené verze při startu jen po obnovení stránky nebo Zpět/Vpřed v prohlížeči.
+   * Běžná navigace na starou záložku ve stejné kartě se řídí pravidly
    * otevření odkazu (kopie, plán 4.3).
    * @param {string | undefined} navType PerformanceNavigationTiming.type
    * @param {string | null} tabId id písně, kterou karta naposledy uložila

@@ -413,8 +413,8 @@
   }
 
   /**
-   * Ikona článků řetězu (⛓): emoji font ji kreslí jako šedé „88“ a „⛓2“ se pak čte jako „882“
-   *. Teď ikona link ze sady, pro čtečky skrytá.
+   * Ikona článků řetězu (⛓): emoji font ji kreslí jako šedé „88“ a „⛓2“ se pak čte jako „882“.
+   * Teď ikona link ze sady, pro čtečky skrytá.
    * @returns {SVGSVGElement}
    */
   function chainIcon() {
