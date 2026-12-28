@@ -122,9 +122,18 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
 - **Kanonický JSON:** nová pole jsou na konci objektu v abecedním pořadí (řádek `m, v, d, k`; varianta
   `x, h, n, nb, hb, k`; kombinace `i, t, h, n, nb, m, hb`), takže starší aplikace, která je řadí jako neznámá
   pole (kap. 4 bod 3), zapíše stejný JSON a stejná píseň má na obou verzích stejný otisk.
-- Úpravy (op) pro tato pole zatím nejsou; existující op je zachovávají (duplikát části je zkopíruje,
-  smazání řádku/varianty/kombinace je smaže, `setHeart` / `setComboHeart` s `h: false` je vyřadí z
-  kanonického JSON).
+- Úpravy (op): `setVote {variant | combo, by, on}` přidá / odebere jeden hlas s iniciálami `by` (hlas bez
+  jména – prosté `h` – první podepsaný hlas převezme, poslední odebraný hlas vypne i `h`, nad 20 hlasů chyba
+  `limit`); `setDecided {line, d}` zapne / vypne Rozhodnuto. `setMain` na rozhodnutém řádku vrátí chybu
+  `decided`; smazání používané varianty rozhodnutého řádku a *Použít kombinaci*, která mu mění znění,
+  rozhodnutí zruší. Ostatní op pole zachovávají (duplikát části je zkopíruje, smazání řádku/varianty/
+  kombinace je smaže, `setHeart` / `setComboHeart` s `h: false` smaže i `hb`).
+- **Kdo rozhodl, se neukládá** (`d` je jen 1); iniciály rozhodnutí by šly přidat kompatibilně novým polem.
+- **Sloučení odkazu a synchronizace:** hlasy se jen sčítají (moje jména první, nová za nimi; prosté `h` u mě
+  + jména u nich → jména), odebraný hlas se odkazem nepřenese. Rozhodnuto ze spoluautorovy verze je položka
+  k přijetí, jen když je hlavní volba stejná; ve sporu hlavní volby ho převezme volba *Z odkazu*. Synchronizace
+  sloučí přidané hlasy i nové Rozhodnuto; odebraný hlas nebo zrušené Rozhodnuto souběžně se změnou na druhém
+  zařízení = kopie.
 
 Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]]}}`,
 `"r":{"3":{"m":"5","v":["5","6"],"d":1}}`.
@@ -240,7 +249,7 @@ a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podl
    *Prohlédnout a sloučit* (dialog *Sloučit do mé verze*) nebo *Otevřít jako kopii*. Totéž, když píseň
    s tímto `id` není, ale v knihovně je píseň, jejíž `id` je `o` odkazu (vrácená kopie). Párování jen
    přes `id`/`o`, nikdy přes název; odkaz bez `id` shody i bez `o` shody je cizí píseň (bod 2).
-   Sloučení (`src/merge.js`) jen přidává: nové varianty, řádky, části, kombinace, ♥, hlasy (`hb`),
+   Sloučení (`src/merge.js`) jen přidává: nové varianty, řádky, části, kombinace, ♥, hlasy (`hb`), Rozhodnuto (`d`),
    poznámky (připojí se „iniciály: text“), štítky, vzkaz k písni. Hlavní volba řádku a název jsou spor
    s volbou, výchozí je moje verze. Nové prvky dostanou nová ID z mého `nx` (ID obou verzí se po
    rozdělení překrývají), proto se řádky a varianty párují podle textu, ne jen podle ID. Sloučení je

@@ -200,7 +200,8 @@ test('srdíčko, hlasy, poznámka (prázdná i připojená s iniciálami)', () =
   assert.deepEqual(p.items.map((i) => i.label), [
     'Srdíčko od JN u „Ulice prázdné jsou“',
     'Poznámka od TK u „Ulice prázdné jsou“',
-    'Hlas od TK, JN u „Ještě je tma nad střechami“',
+    // Moje prosté srdíčko jejich jména převezmou → pro mě „Srdíčko od …“ (UX hlasování 10.11).
+    'Srdíčko od TK, JN u „Ještě je tma nad střechami“',
     'Poznámka od TK u „Ať zůstane tma“',
   ]);
   assert.deepEqual(p.items[3].meta, ['„tady zpomalit“ · připojí se pod tvoji']);
@@ -487,7 +488,7 @@ function rng(seed) {
 const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
 
 /** Náhodné úpravy jedné strany (jen platné operace). */
-function edit(song, rand, n, who, words = WORDS) {
+function edit(song, rand, n, who, words = WORDS, band = false) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const word = () => (words === WORDS ? pick(words) + ' ' + pick(words) : pick(words));
   for (let k = 0; k < n; k++) {
@@ -515,6 +516,12 @@ function edit(song, rand, n, who, words = WORDS) {
       () => ({ type: 'setSyllableMode', on: rand() < 0.7 }),
       () => ({ type: 'setLanguage', lg: pick(['cs', 'en', 'sk']) }),
       () => ({ type: 'setSyllables', variant: vid, n: rand() < 0.1 ? null : Math.floor(rand() * 12) }),
+      // Hlasy a Rozhodnuto (kapela krok b); jen na vyžádání, ať se náhodné řady starších testů nemění.
+      ...(band ? [
+        () => ({ type: 'setVote', variant: vid, by: who, on: rand() < 0.8 }),
+        () => ({ type: 'setVote', variant: vid, by: pick(['JN', 'PM']), on: rand() < 0.8 }),
+        () => ({ type: 'setDecided', line: lid, d: rand() < 0.8 }),
+      ] : []),
     ];
     try {
       song = run(song, pick(ops)()).song;
@@ -532,13 +539,14 @@ function edit(song, rand, n, who, words = WORDS) {
 }
 
 test('vlastnosti: nic nezmizí, nová ID bez kolize, platný výsledek, sloučit dvakrát = jednou, spor jen s volbou', () => {
-  // Víc případů: MERGE_SEEDS=1-30000 npm test (výchozí 300).
+  // Víc případů: MERGE_SEEDS=1-30000 npm test (výchozí 300). Seedy nad 1000 přidávají hlasy a Rozhodnuto.
   const [from, to] = (process.env.MERGE_SEEDS || '1-300').split('-').map(Number);
-  for (let seed = from; seed <= to; seed++) {
+  for (const seed of [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env.MERGE_SEEDS ? [] : Array.from({ length: 150 }, (_, i) => 1001 + i))]) {
     const rand = rng(seed * 7919);
     const { song } = base();
-    const mine = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK');
-    const theirs = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK');
+    const band = seed > 1000;
+    const mine = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK', WORDS, band);
+    const theirs = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK', WORDS, band);
     const p = Mg.plan(mine, theirs);
     const msg = 'seed ' + seed;
     // Vše + všechny spory na Z odkazu.
@@ -821,4 +829,61 @@ test('přízvuky v synchronizaci (forSync): režim na jedné straně se přijme,
   assert.ok(Mg.grows(song, sy));
   assert.ok(!Mg.grows(sy, run(sy, { type: 'setSyllables', variant: v0, n: 6 }).song));
   assert.ok(Mg.grows(song, en));
+});
+
+// ---------- hlasy a Rozhodnuto (kapela krok b) ----------
+
+test('Rozhodnuto ve sloučení odkazu: položka při stejné hlavní volbě, odškrtnutá d nepřenese; spor nese u spoluautora rozhodnuto', () => {
+  const { song, lines } = base();
+  const l0 = lines[0];
+  const theirs = run(song, { type: 'setDecided', line: l0, d: true }).song;
+  const p = Mg.plan(song, theirs);
+  assert.deepEqual(p.items.map((i) => [i.id, i.kind, i.label]), [['d:' + l0, 'decided', 'Rozhodnuto u „Ulice prázdné jsou“']]);
+  assert.equal(Mg.apply(song, theirs, all(p), { now: NOW }).song.r[l0].d, 1);
+  assert.equal('d' in Mg.apply(song, theirs, { items: [] }, { now: NOW }).song.r[l0], false);
+  assert.equal(Mg.plan(Mg.apply(song, theirs, all(p), { now: NOW }).song, theirs).empty, true);
+  // Jejich jiná hlavní volba + rozhodnuto: spor, Z odkazu převezme i d, Moje ne.
+  const res = run(song, { type: 'addVariant', line: l0, x: 'Ulice jsou prázdné' });
+  let other = run(res.song, { type: 'setMain', line: l0, variant: res.created[0] }).song;
+  other = run(other, { type: 'setDecided', line: l0, d: true }).song;
+  const q = Mg.plan(song, other);
+  assert.equal(q.conflicts.length, 1);
+  assert.equal(q.conflicts[0].theirsDecided, true);
+  assert.equal(q.items.some((i) => i.kind === 'decided'), false);
+  const take = Mg.apply(song, other, { items: [], take: [q.conflicts[0].id] }, { now: NOW }).song;
+  assert.equal(take.r[l0].d, 1);
+  const keep = Mg.apply(song, other, { items: q.items.map((i) => i.id) }, { now: NOW }).song;
+  assert.equal('d' in keep.r[l0], false);
+  valid(take);
+});
+
+test('hlasy přes setVote ve sloučení: jejich hlas přibude, odebraný hlas se odkazem nepřenese', () => {
+  const { song, lines } = base();
+  const v = song.r[lines[0]].m;
+  const both = chain(song, [{ type: 'setVote', variant: v, by: 'TK', on: true }, { type: 'setVote', variant: v, by: 'JN', on: true }]).song;
+  const theirs = run(both, { type: 'setVote', variant: v, by: 'TK', on: false }).song;
+  assert.equal(Mg.plan(both, theirs).empty, true, 'JN vzala hlas zpět jinde, u mě zůstane');
+  const p = Mg.plan(theirs, both);
+  assert.equal(p.items[0].label, 'Hlas od TK u „Ulice prázdné jsou“');
+  assert.deepEqual(Mg.apply(theirs, both, all(p), { now: NOW }).song.a[v].hb, ['JN', 'TK']);
+});
+
+test('forSync: přidané hlasy a nové Rozhodnuto se sloučí, odebraný hlas nebo zrušené Rozhodnuto = kopie', () => {
+  const { song, lines } = base();
+  const v0 = song.r[lines[0]].m;
+  const v1 = song.r[lines[1]].m;
+  const b = run(song, { type: 'setVote', variant: v0, by: 'JN', on: true }).song;
+  const mine = chain(b, [{ type: 'setVote', variant: v0, by: 'TK', on: true }, { type: 'setDecided', line: lines[2], d: true }]).song;
+  const theirs = chain(b, [{ type: 'setVote', variant: v1, by: 'PM', on: true }, { type: 'setDecided', line: lines[0], d: true }]).song;
+  assert.ok(Mg.grows(b, mine));
+  const out = Mg.forSync(b, mine, theirs, { now: NOW });
+  assert.equal(out.reason, '');
+  assert.deepEqual(out.song.a[v0].hb, ['JN', 'TK']);
+  assert.deepEqual(out.song.a[v1].hb, ['PM']);
+  assert.equal(out.song.r[lines[0]].d, 1);
+  assert.equal(out.song.r[lines[2]].d, 1);
+  valid(out.song);
+  const decided = run(b, { type: 'setDecided', line: lines[0], d: true }).song;
+  assert.ok(!Mg.grows(decided, run(decided, { type: 'setDecided', line: lines[0], d: false }).song), 'zrušené Rozhodnuto');
+  assert.equal(Mg.forSync(b, run(b, { type: 'setVote', variant: v0, by: 'JN', on: false }).song, theirs).reason, 'changed');
 });

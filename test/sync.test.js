@@ -1106,6 +1106,28 @@ test('sloučení: počet slabik u řádků zapnutý v jednom zařízení + pří
   assert.equal((await d.get(s.id)).sy, undefined);
 });
 
+test('sloučení: hlasy z obou zařízení a nové Rozhodnuto se sloučí; odebraný hlas proti přídavku jinde = kopie', async () => {
+  const repo = new FakeRepo();
+  const s0 = song('aaaaaaaaaa', 'Noční vlak');
+  const [l1, l2] = LC.model.lineOrder(s0);
+  const s = op(s0, { type: 'setVote', variant: s0.r[l1].m, by: 'JN', on: true });
+  const d = await synced(repo, s);
+  d.put(op(op(s, { type: 'setVote', variant: s.r[l1].m, by: 'TK', on: true }), { type: 'setDecided', line: l2, d: true }));
+  remotePut(repo, op(s, { type: 'setVote', variant: s.r[l2].m, by: 'PM', on: true }));
+  ok(await d.sync.run(), { joined: [s.id], uploaded: [s.id] });
+  const out = await d.get(s.id);
+  assert.deepEqual(out.a[s.r[l1].m].hb, ['JN', 'TK']);
+  assert.deepEqual(out.a[s.r[l2].m].hb, ['PM']);
+  assert.equal(out.r[l2].d, 1);
+  assert.equal(LC.canon.contentKey(await remoteSong(repo, s.id)), LC.canon.contentKey(out));
+  // Vzatý hlas tady, přídavek jinde: sloučení by hlas vrátilo → kopie jako dřív.
+  d.put(op(out, { type: 'setVote', variant: s.r[l1].m, by: 'TK', on: false }));
+  remotePut(repo, op(await remoteSong(repo, s.id), { type: 'addVariant', line: l1, x: 'jinde' }));
+  const res = await d.sync.run();
+  assert.deepEqual(res.joined, []);
+  assert.equal(res.copies.length, 1);
+});
+
 test('sloučení: výběr na místně přidaném řádku se zahodí (řádek má po sloučení jiné id)', async () => {
   const repo = new FakeRepo();
   const s = song('aaaaaaaaaa');

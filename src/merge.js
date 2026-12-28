@@ -31,7 +31,8 @@
    *   `needs`: položky, bez kterých tahle nejde (kombinace bez potřebného znění), `lines`: řádky mé
    *   písně, kterých se týká (pro záblesk po sloučení; nové řádky dostanou ID až při apply).
    * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables', legend: string, mine: string, theirs: string,
-   *   theirsNew: boolean, needs?: string }} MergeConflict
+   *   theirsNew: boolean, needs?: string, theirsDecided?: boolean }} MergeConflict
+   *   `theirsDecided`: u spoluautora je řádek rozhodnutý (volba Z odkazu převezme i Rozhodnuto).
    * @typedef {{ items: MergeItem[], conflicts: MergeConflict[], lineConflicts: number, empty: boolean }} MergePlan
    */
 
@@ -447,8 +448,10 @@
             const who = from(tvar.hb);
             lineItem('h:' + tv, 'heart', ml, 0.2 + k / 1e4, 'Srdíčko' + who + at, 'Srdíčko' + who + atFull);
           } else if (tvar.h && myv.h) {
+            // Moje srdíčko bez jména jejich jména převezmou (UX hlasování kap. 5) – pro mě je to „Srdíčko od …“.
             const add = newVoters(myv.hb, tvar.hb);
-            if (add.length) lineItem('hb:' + tv, 'voters', ml, 0.3 + k / 1e4, 'Hlas' + from(add) + at, 'Hlas' + from(add) + atFull);
+            const what = M.voters(myv).length ? 'Hlas' : 'Srdíčko';
+            if (add.length) lineItem('hb:' + tv, 'voters', ml, 0.3 + k / 1e4, what + from(add) + at, what + from(add) + atFull);
           }
           const note = mergeNote(myv.n, myv.nb, tvar.n, tvar.nb);
           if (note) {
@@ -475,7 +478,12 @@
             id: 'm:' + tl, kind: 'main', legend: partTitle(/** @type {string} */ (myPartOf.get(ml))) + ' · řádek ' + n,
             mine: mine.a[mine.r[ml].m].x, theirs: theirs.a[tline.m].x, theirsNew: theirMain === undefined,
             ...(theirMain === undefined ? { needs: 'v:' + tline.m } : {}),
+            ...(tline.d ? { theirsDecided: true } : {}),
           });
+        } else if (tline.d && !mine.r[ml].d) {
+          // Rozhodnuto u stejné hlavní volby = položka (zamyká znění, jde odškrtnout; UX hlasování kap. 5).
+          const x = mine.a[mine.r[ml].m].x;
+          lineItem('d:' + tl, 'decided', ml, 0.6, 'Rozhodnuto u ' + q(x), 'Rozhodnuto u ' + q(x, true));
         }
       }
     }
@@ -753,7 +761,7 @@
       });
     }
 
-    // 3. Spárované řádky: nová znění (na konec), srdíčka, hlasy, poznámky; tiché doplnění d a k.
+    // 3. Spárované řádky: nová znění (na konec), srdíčka, hlasy, poznámky, Rozhodnuto; tiché doplnění k.
     const takenMain = new Set([...take].filter((id) => id.startsWith('m:')).map((id) => id.slice(2)));
     for (const tp of theirs.p) {
       for (const tl of tp.r) {
@@ -805,7 +813,10 @@
             else delete line.d;
             touched.add(ml);
           }
-        } else if (tline.d && !line.d && A.varMap.get(tline.m) === line.m) line.d = 1;
+        } else if (sel.has('d:' + tl) && A.varMap.get(tline.m) === line.m) {
+          line.d = 1;
+          touched.add(ml);
+        }
       }
     }
 
@@ -946,7 +957,7 @@
   /**
    * Je `song` jen doplněná `base` (stejná linie písně, porovnání podle ID)? Všechno z base zůstává
    * se stejným textem, názvem, hlavní volbou, akordy, Rozhodnuto i neznámými poli; části a řádky
-   * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, štítky a text na konci
+   * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, Rozhodnuto, štítky a text na konci
    * poznámek a ruční počet slabik tam, kde base žádný neměl. Stav prohlížeče (ui, f), čas a čítač se
    * neporovnávají. Režim důrazných slabik `st`, počet slabik u řádků `sy` a jazyk `lg` taky ne: forSync je dorovná zvlášť
    * (změna na jedné straně se přijme, dvě různé = spor).
@@ -966,7 +977,8 @@
       for (const lid of bp.r) {
         const bl = base.r[lid];
         const sl = song.r[lid];
-        if (!sl || sl.m !== bl.m || !!sl.d !== !!bl.d || chordsOf(sl.k) !== chordsOf(bl.k)) return false;
+        // Rozhodnuto smí přibýt (sloučí se jako položka), zrušené = ubráno.
+        if (!sl || sl.m !== bl.m || (bl.d && !sl.d) || chordsOf(sl.k) !== chordsOf(bl.k)) return false;
         if (extrasOf(sl, C.LINE_KEYS) !== extrasOf(bl, C.LINE_KEYS) || !subseq(bl.v, sl.v)) return false;
         for (const vid of bl.v) {
           const bv = base.a[vid];

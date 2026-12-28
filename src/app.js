@@ -4498,7 +4498,7 @@
         body.append(h('fieldset', { className: 'merge-conflict' }, [
           h('legend', { text: c.legend }),
           choice('mine', 'Moje', c.mine),
-          choice('theirs', from + (c.theirsNew ? ' · nové znění' : ''), c.theirs),
+          choice('theirs', from + (c.theirsNew ? ' · nové znění' : '') + (c.theirsDecided ? ' (u spoluautora rozhodnuto)' : ''), c.theirs),
         ]));
       });
     }
