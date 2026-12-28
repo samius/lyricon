@@ -1354,8 +1354,11 @@ function xorshift(seed) {
 
 const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
 
-/** Náhodné platné úpravy jednoho zařízení; additive = jen přídavky (ty se mají sloučit). */
-function randomEdits(song, rand, n, who, additive) {
+/**
+ * Náhodné platné úpravy jednoho zařízení; additive = jen přídavky (ty se mají sloučit).
+ * band = i hlasy a Rozhodnuto (jen na vyžádání, ať se náhodné řady starších seedů nemění).
+ */
+function randomEdits(song, rand, n, who, additive, band = false) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const word = () => pick(WORDS) + ' ' + pick(WORDS);
   for (let k = 0; k < n; k++) {
@@ -1375,6 +1378,12 @@ function randomEdits(song, rand, n, who, additive) {
       () => ({ type: 'setStressMode', on: !song.st }),
       () => ({ type: 'setSyllableMode', on: !song.sy }),
       () => (song.a[vid].sy ? null : { type: 'setSyllables', variant: vid, n: 1 + Math.floor(rand() * 9) }),
+      // Hlasy a Rozhodnuto (kapela): nový hlas a nové rozhodnutí jsou přídavky.
+      ...(band ? [
+        () => ({ type: 'setVote', variant: vid, by: who, on: true }),
+        () => ({ type: 'setVote', variant: vid, by: pick(['AB', 'PM']), on: true }),
+        () => ({ type: 'setDecided', line: lid, d: true }),
+      ] : []),
     ];
     const other = [
       () => ({ type: 'setText', variant: vid, x: word() }),
@@ -1385,6 +1394,10 @@ function randomEdits(song, rand, n, who, additive) {
       () => ({ type: 'setTitle', t: word() }),
       () => ({ type: 'setLanguage', lg: pick(['cs', 'en', 'sk']) }),
       () => ({ type: 'setSyllables', variant: vid, n: rand() < 0.3 ? null : Math.floor(rand() * 9) }),
+      ...(band ? [
+        () => ({ type: 'setVote', variant: vid, by: who, on: false }),
+        () => ({ type: 'setDecided', line: lid, d: false }),
+      ] : []),
     ];
     try {
       const o = pick(additive || rand() < 0.7 ? add : other)();
@@ -1403,6 +1416,7 @@ function atoms(s) {
     out.add('x:' + v.x);
     for (const p of (v.n || '').split(/\s+/)) if (p) out.add('n:' + p);
     if (v.sy) out.add('sy:' + v.x + ':' + v.sy[0]);
+    for (const by of v.hb || []) out.add('hb:' + v.x + ':' + by);
   }
   for (const g of s.g || []) out.add('g:' + g.toLowerCase());
   for (const p of (s.n || '').split(/\s+/)) if (p) out.add('n:' + p);
@@ -1410,12 +1424,15 @@ function atoms(s) {
 }
 
 test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic nezmizí, konvergence, žádné nekonečné zápisy', async () => {
-  // Víc případů: SYNC_MERGE_SEEDS=1-3000 npm test (výchozí 1-150).
+  // Víc případů: SYNC_MERGE_SEEDS=1-3000 npm test (výchozí 1-150 a 1001-1075). Seedy nad 1000 přidávají
+  // hlasy a Rozhodnuto (jako MERGE_SEEDS v test/merge.test.js), takže 1-3000 je zahrne.
   const [from, to] = (process.env.SYNC_MERGE_SEEDS || '1-150').split('-').map(Number);
+  const seeds = [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env.SYNC_MERGE_SEEDS ? [] : Array.from({ length: 75 }, (_, i) => 1001 + i))];
   let joined = 0;
   let copies = 0;
-  for (let seed = from; seed <= to; seed++) {
+  for (const seed of seeds) {
     const msg = 'seed ' + seed;
+    const band = seed > 1000;
     const rand = xorshift(seed * 7919);
     const additive = seed % 2 === 0;
     const repo = new FakeRepo();
@@ -1423,8 +1440,8 @@ test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic
     const A = await synced(repo, base);
     const B = device(repo);
     ok(await B.sync.run(), { downloaded: [base.id] });
-    const a = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'TK', additive);
-    const b = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'JN', additive);
+    const a = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'TK', additive, band);
+    const b = randomEdits(base, rand, 1 + Math.floor(rand() * 12), 'JN', additive, band);
     A.put(a);
     B.put(b);
     // Musí zůstat všechno ze zařízení, které píseň změnilo (nezměněná strana převezme druhou i se smazáním).
@@ -1463,7 +1480,7 @@ test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic
   }
   // Přídavky se většinou sloučí, přepisy dají kopii.
   if (process.env.SYNC_MERGE_STATS) console.log('sloučeno', joined, 'kopie', copies);
-  assert.ok(joined > (to - from + 1) / 4, 'sloučeno ' + joined);
+  assert.ok(joined > seeds.length / 4, 'sloučeno ' + joined);
   assert.ok(copies > 0, 'kopie ' + copies);
 });
 
