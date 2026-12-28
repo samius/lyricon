@@ -1082,7 +1082,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .setlist-tools button { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-footnote); }
 .setlist-tools .ico { width: 16px; height: 16px; }
 .setlist-msg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; font: var(--text-subhead); }
-.setlist-msg:empty { display: none; }
+.setlist-msg:empty { margin: 0; }
 .setlist-msg button { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-footnote); }
 .setlist-warn { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--danger); font: var(--text-subhead); font-weight: 600; }
 .setlist-warn .ico { width: 16px; height: 16px; }
