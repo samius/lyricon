@@ -1,8 +1,8 @@
 'use strict';
-// v1.2 krok 2: most lyricon-mcp je samostatný balíček v mcp/ se závislostí ws (rozhodnutí PM);
+// v1.2 krok 2: most lyricon-mcp je samostatný balíček v mcp/ se závislostí ws;
 // aplikace dál bez závislostí a nic z mostu nenačítá. Testy samotného mostu jsou v mcp/test/.
 // Instalace jedním příkazem (mcp-instalace a): kořenový package.json má bin lyricon-mcp → mcp/index.js
-// a ws jako jedinou závislost, aby fungovalo `npx -y github:samius/lyricon#v0.1.0`; balí jen soubory mostu.
+// a ws jako jedinou závislost, aby fungovalo `npx -y github:samius/lyricon#v0.2.0`; balí jen soubory mostu.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

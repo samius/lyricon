@@ -18,7 +18,7 @@
   /** Adresy, ze kterých se most připojí bez voleb (mcp/bridge.js DEFAULT_ORIGINS). */
   const DEFAULT_ORIGINS = ['https://app.lyricon.cz'];
   /** Balíček mostu pro npx (mcp-instalace a); po vydání na npm jen „lyricon-mcp“. */
-  const PKG = 'github:samius/lyricon#v0.1.0';
+  const PKG = 'github:samius/lyricon#v0.2.0';
   const README_URL = 'https://github.com/samius/lyricon/blob/main/mcp/README.md';
   /** Kotva README „Už mám jiné nástroje“ (nadpis kap. Claude Desktop). */
   const README_OTHER_TOOLS = README_URL + '#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje';

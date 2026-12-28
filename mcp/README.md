@@ -6,7 +6,7 @@ psát nové a upravovat je. Smazání písně vždy potvrzuješ ty v aplikaci.
 
 - Spouští ho Claude sám, ty ho jen jednou přidáš do Claude jedním příkazem (níže). Nic se neinstaluje
   ručně: `npx` si lyricon-mcp stáhne z GitHubu při prvním spuštění.
-- Instalace je připnutá na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým odkazem.
+- Instalace je připnutá na vydanou verzi (`#v0.2.0` na konci odkazu); novější verze přijde s novým odkazem.
 - Spojení vede jen přes **tento počítač** (WebSocket na `127.0.0.1`, porty 47815–47819). lyricon-mcp
   nic neposílá do internetu, nic neukládá na disk a obsah písní nezapisuje ani do logu. Připojit se smí
   jen stránka Lyriconu (`https://app.lyricon.cz`, `http://localhost:*`,
@@ -18,6 +18,7 @@ AI se připojuje jen na počítači (Windows, Mac, Linux) v Chromu, Edge nebo Fi
 
 Který Claude máš? Píšeš Claudovi v terminálu → [Claude Code](#claude-code). Máš aplikaci Claude
 s oknem → Claude Desktop ([Mac](#claude-desktop-na-macu) / [Windows](#claude-desktop-ve-windows)).
+Jiná aplikace s MCP → [Jiné MCP klienty](#jiné-mcp-klienty).
 
 ## Než začneš
 
@@ -42,17 +43,17 @@ s oknem → Claude Desktop ([Mac](#claude-desktop-na-macu) / [Windows](#claude-d
 3. Volitelně: zkontroluj, že se lyricon-mcp stáhne (bez Claude):
 
    ```sh
-   npx -y github:samius/lyricon#v0.1.0 --version
+   npx -y github:samius/lyricon#v0.2.0 --version
    ```
 
-   Vypíše `lyricon-mcp 0.1.0`. Poprvé to trvá několik sekund.
+   Vypíše `lyricon-mcp 0.2.0`. Poprvé to trvá několik sekund.
 
 ## Claude Code
 
 1. V terminálu spusť:
 
    ```sh
-   claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0
+   claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0
    ```
 
    Pak spusť `claude` znovu – konverzace, která už běží, Lyricon neuvidí.
@@ -63,7 +64,7 @@ s oknem → Claude Desktop ([Mac](#claude-desktop-na-macu) / [Windows](#claude-d
    claude mcp list
    ```
 
-   U lyricon má být `✓ Connected` (řádek `lyricon: npx -y github:samius/lyricon#v0.1.0 - ✓ Connected`). Poprvé
+   U lyricon má být `✓ Connected` (řádek `lyricon: npx -y github:samius/lyricon#v0.2.0 - ✓ Connected`). Poprvé
    to může trvat déle, než se lyricon-mcp stáhne. Uvnitř `claude` totéž ukáže `/mcp`.
 3. Spusť `claude` a zeptej se *„Jaký je stav Lyriconu?“*. Claude zavolá `lyricon_status` a odpoví zhruba
    *Lyricon teď není připojený* (často rovnou s kódem pro připojení). Když odpoví, že žádný Lyricon nezná,
@@ -80,7 +81,7 @@ ručně – vypíše ji tento příkaz.
 1. Otevři Terminál (⌘ + mezerník, napiš *Terminál*) a spusť (jeden řádek):
 
    ```sh
-   N=$(command -v npx) && printf '{\n  "mcpServers": {\n    "lyricon": {\n      "command": "%s",\n      "args": ["-y", "github:samius/lyricon#v0.1.0"],\n      "env": { "PATH": "%s:/usr/bin:/bin" }\n    }\n  }\n}\n' "$N" "${N%/npx}" || echo 'npx nenalezeno: nainstaluj Node.js z nodejs.org'
+   N=$(command -v npx) && printf '{\n  "mcpServers": {\n    "lyricon": {\n      "command": "%s",\n      "args": ["-y", "github:samius/lyricon#v0.2.0"],\n      "env": { "PATH": "%s:/usr/bin:/bin" }\n    }\n  }\n}\n' "$N" "${N%/npx}" || echo 'npx nenalezeno: nainstaluj Node.js z nodejs.org'
    ```
 
    Vypíše nastavení s cestami tohoto Macu, např. (cesty se liší podle počítače):
@@ -90,7 +91,7 @@ ručně – vypíše ji tento příkaz.
      "mcpServers": {
        "lyricon": {
          "command": "/opt/homebrew/bin/npx",
-         "args": ["-y", "github:samius/lyricon#v0.1.0"],
+         "args": ["-y", "github:samius/lyricon#v0.2.0"],
          "env": { "PATH": "/opt/homebrew/bin:/usr/bin:/bin" }
        }
      }
@@ -119,7 +120,7 @@ ručně – vypíše ji tento příkaz.
      "mcpServers": {
        "lyricon": {
          "command": "cmd",
-         "args": ["/c", "npx", "-y", "github:samius/lyricon#v0.1.0"]
+         "args": ["/c", "npx", "-y", "github:samius/lyricon#v0.2.0"]
        }
      }
    }
@@ -158,7 +159,7 @@ po přidání lyriconu (Windows; na Macu vlož blok `"lyricon"` z výpisu přík
     },
     "lyricon": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "github:samius/lyricon#v0.1.0"]
+      "args": ["/c", "npx", "-y", "github:samius/lyricon#v0.2.0"]
     }
   }
 }
@@ -166,6 +167,29 @@ po přidání lyriconu (Windows; na Macu vlož blok `"lyricon"` z výpisu přík
 
 Pozor na **čárku** za `}` předchozího nástroje (řádek před `"lyricon"`) – bez ní soubor není platný
 a Claude ho nenačte. Ostatní části souboru (např. `"preferences"`) nech, jak jsou.
+
+## Jiné MCP klienty
+
+lyricon-mcp funguje s každou aplikací, která umí MCP server spouštěný přes **stdio** (třeba Codex,
+Gemini CLI, Cursor nebo VS Code). Potřebuješ Node.js 22+ a git jako v kroku [Než začneš](#než-začneš).
+
+V nastavení MCP serverů své aplikace přidej server **lyricon** s příkazem:
+
+```
+npx -y github:samius/lyricon#v0.2.0
+```
+
+- Transport: `stdio` (žádná adresa ani port se nevyplňuje, spojení s prohlížečem si lyricon-mcp otevře sám).
+- Když aplikace chce příkaz a argumenty zvlášť: příkaz `npx`, argumenty `-y` a
+  `github:samius/lyricon#v0.2.0`. Volby (např. `--allow-origin`) patří za ně, viz [Volby](#volby).
+- Mnoho aplikací bere nastavení ve tvaru JSON:
+
+  ```json
+  { "mcpServers": { "lyricon": { "command": "npx", "args": ["-y", "github:samius/lyricon#v0.2.0"] } } }
+  ```
+
+Pak aplikaci spusť znovu a připoj se kódem jako níže. Dialog v Lyriconu ukáže jméno, kterým se
+aplikace hlásí.
 
 ## Připojení (každá nová konverzace)
 
@@ -191,7 +215,7 @@ platit – AI pak dá nový.
 | Mac: příkaz vypíše *npx nenalezeno* | nainstaluj Node.js z [nodejs.org](https://nodejs.org), otevři nový Terminál a příkaz spusť znovu |
 | Mac: Claude Desktop hlásí `spawn … ENOENT` | Node se přestěhoval (např. po upgradu přes nvm nebo Homebrew): znovu příkaz z kroku 1 a nahraď blok `"lyricon"` |
 | Windows: `spawn npx ENOENT` nebo `spawn cmd ENOENT` | záložní nastavení s plnou cestou k Node.js – viz [níže](#windows-záložní-nastavení-s-plnou-cestou) |
-| Poprvé to trvá dlouho, Claude hlásí chybu nebo timeout lyricon | první spuštění stahuje z GitHubu (do minuty); spusť Claude znovu, nebo předem `npx -y github:samius/lyricon#v0.1.0 --version` |
+| Poprvé to trvá dlouho, Claude hlásí chybu nebo timeout lyricon | první spuštění stahuje z GitHubu (do minuty); spusť Claude znovu, nebo předem `npx -y github:samius/lyricon#v0.2.0 --version` |
 | Claude lyricon nezná (nemá nástroje `lyricon_*`) | Claude Code: `claude mcp list`, u lyricon má být `✓ Connected`. Claude Desktop: zkontroluj `claude_desktop_config.json` (platný JSON, čárky) a Claude úplně ukonči a spusť znovu |
 | **lyricon-mcp na tomto počítači neběží** | Claude je zavřený, nebo lyricon nemá přidaný; napiš Claudovi „Připoj se k Lyriconu“ – spustí lyricon-mcp a dá nový kód |
 | **Kód nesedí** / **Kód už neplatí** | opiš kód z poslední odpovědi AI; po 5 minutách nebo 5 chybách napiš AI o nový |
@@ -210,7 +234,7 @@ Když `cmd /c npx` nefunguje, spusť v PowerShellu (jeden řádek); vypíše hot
 k Node.js tohoto počítače:
 
 ```powershell
-$n=(Get-Command node.exe).Source; @{mcpServers=@{lyricon=@{command=$n; args=@((Join-Path (Split-Path $n) 'node_modules\npm\bin\npx-cli.js'), '-y', 'github:samius/lyricon#v0.1.0')}}} | ConvertTo-Json -Depth 5
+$n=(Get-Command node.exe).Source; @{mcpServers=@{lyricon=@{command=$n; args=@((Join-Path (Split-Path $n) 'node_modules\npm\bin\npx-cli.js'), '-y', 'github:samius/lyricon#v0.2.0')}}} | ConvertTo-Json -Depth 5
 ```
 
 Výpis vlož do `claude_desktop_config.json` místo bloku z kroku 2 (lomítka v cestách už jsou zdvojená).
@@ -232,7 +256,7 @@ Když `lyricon_status` nebo aplikace pořád hlásí zastaralou verzi, smaž mez
 
 ## Volby
 
-Volby patří na konec příkazu (za `github:samius/lyricon#v0.1.0`), v Claude Desktop na konec `"args"`.
+Volby patří na konec příkazu (za `github:samius/lyricon#v0.2.0`), v Claude Desktop na konec `"args"`.
 
 | Volba | Co dělá |
 |---|---|
@@ -242,7 +266,7 @@ Volby patří na konec příkazu (za `github:samius/lyricon#v0.1.0`), v Claude D
 | `--version` | vypíše verzi a skončí (kontrola stažení) |
 
 Příklad pro Claude Code (vymyšlená doména):
-`claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0 --allow-origin https://moje.domena.cz`.
+`claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0 --allow-origin https://moje.domena.cz`.
 Dialog ✦ Připojit AI na vlastní adrese ukazuje příkazy už s jejím `--allow-origin`.
 
 ## Doporučení: rýmy přes rymovac MCP
@@ -274,7 +298,7 @@ Claude ──stdio (MCP, JSON-RPC)──▶ lyricon-mcp ──ws://127.0.0.1:478
 
 Protokol most ↔ aplikace: [docs/mcp-protocol.md](../docs/mcp-protocol.md).
 
-**Balíček.** `npx -y github:samius/lyricon#v0.1.0` stáhne repo jako balíček `lyricon` z kořenového `package.json`:
+**Balíček.** `npx -y github:samius/lyricon#v0.2.0` stáhne repo jako balíček `lyricon` z kořenového `package.json`:
 `bin` `lyricon-mcp` → `mcp/index.js`, jediná závislost `ws` (stejná verze jako v `mcp/package.json`)
 a `files` jen se soubory mostu (aplikace se nestahuje; obsah ověří `npm pack --dry-run` v kořeni). Žádné
 instalační skripty (`postinstall`, `prepare` …) – test `test/mcp-package.test.js` to hlídá. `npx` s `github:`
@@ -283,7 +307,7 @@ potřebuje `git` (zjištění aktuálního commitu), samotné soubory stahuje ja
 **Vydání na npm (zatím ne).** Samostatný balíček `lyricon-mcp` je `mcp/` (vlastní `package.json`
 s `bin`, `files` a `ws`). Pro vydání: v `mcp/package.json` smazat `"private": true` a v `mcp/` spustit
 `npm publish`. Pak stačí `npx -y lyricon-mcp` (bez gitu); v dialogu (`src/aiui.js`, `PKG`) a v tomto
-README se jen vymění `github:samius/lyricon#v0.1.0` za `lyricon-mcp`. Obsah balíčku: `npm pack --dry-run` v `mcp/`.
+README se jen vymění `github:samius/lyricon#v0.2.0` za `lyricon-mcp`. Obsah balíčku: `npm pack --dry-run` v `mcp/`.
 
 **Lokální vývoj (z klonu).**
 

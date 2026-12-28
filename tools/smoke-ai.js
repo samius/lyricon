@@ -3,7 +3,7 @@
 // Chromium se na místní síť neptá (tech v1.2 kap. 0). Jména a texty jsou vymyšlené (Tomáš TK).
 //  - patička ✦ Připojit AI (počítač ano, telefon ne), dialog, chybný kód, kód z lyricon_pair → připojeno,
 //    ukazatel ✦ AI, lyricon_status;
-//  - create_song, edit_song otevřené písně (pauza psaní, ✦, jeden krok Zpět, kurzor), psaní mezi čtením
+//  - create_song, edit_song otevřené písně (pauza psaní, ✦, jeden krok Zpět, kurzor), Rozhodnuto od AI (✦, Ctrl+Z), psaní mezi čtením
 //    a zápisem → stale, úprava jiné písně (Otevřít, Vrátit, · AI), píseň otevřená v jiné kartě (kopie);
 //  - smazání s potvrzením (Nechat, Smazat + Vrátit, zrušení klientem), přehled změn;
 //  - obnovení stránky (resume bez kódu), jiná karta (replaced), Odpojit AI, zavřená karta (app_closed),
@@ -102,8 +102,8 @@ module.exports = async function smokeAi(t) {
     })()`);
     check('AI: rozložení A – kroky Node.js / Přidej lyricon / kód, pole kódu v kroku 3, fokus na nadpis',
       JSON.stringify(layoutA.steps) === JSON.stringify(['Zkontroluj Node.js', 'Přidej lyricon do Claude', 'Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem']) && layoutA.input && layoutA.focus && !layoutA.install, JSON.stringify(layoutA.steps));
-    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon#v0.1.0 s aria-label a tabIndex 0',
-      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0', 0]]), JSON.stringify(layoutA.pres));
+    check('AI: A – příkazy node --version, git --version a claude mcp add … npx -y github:samius/lyricon#v0.2.0 s aria-label a tabIndex 0',
+      JSON.stringify(layoutA.pres.slice(0, 3)) === JSON.stringify([['Příkaz pro kontrolu Node.js', 'node --version', 0], ['Příkaz pro kontrolu gitu', 'git --version', 0], ['Příkaz pro Claude Code', 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0', 0]]), JSON.stringify(layoutA.pres));
     check('AI: A – git „musí vypsat verzi“ (Linux: balíček git), pod Claude Code „Pak spusť claude znovu…“',
       /Ke stažení z GitHubu je potřeba i git\. Spusť:git --versionKopírovatMusí vypsat verzi \(git version 2\.…\)\.Jinak nainstaluj balíček git\./.test(layoutA.text) &&
       /Pak spusť claude znovu – konverzace, která už běží, Lyricon neuvidí\./.test(layoutA.text) && /V terminálu spusť:/.test(layoutA.text), layoutA.text.slice(0, 600));
@@ -249,6 +249,19 @@ module.exports = async function smokeAi(t) {
     await shot(page, 'ai04b-varianta-od-ai');
     await page.evaluate('lyriconDebug.flush()');
 
+    // Rozhodnuto od AI (most 0.2.0): bez potvrzení, ✦ u řádku, Ctrl+Z vrátí.
+    await page.waitForTimeout(5100);
+    st = (await tool(b1, 'lyricon_get_song', { id: created.data.id, format: 'structure' })).data;
+    const dec = await tool(b1, 'lyricon_edit_song', { id: created.data.id, baseHash: st.hash, ops: [{ type: 'setDecided', line: line1.id, d: true }] });
+    check('AI: setDecided projde bez potvrzení', !dec.isError, dec.text.slice(0, 100));
+    await waitToast(page, /^AI upravila 1 řádek \(Sloka 1\)\.$/);
+    const decided = await page.evaluate(`(() => { const r = document.querySelector('#editor [data-line="${line1.id}"]'); return { d: lyriconDebug.song().r['${line1.id}'].d, mark: r.querySelector('.ai-mark').textContent, label: r.querySelector('.text').getAttribute('aria-label') }; })()`);
+    check('AI: Rozhodnuto od AI → d: 1, ✦ u řádku, popisek „rozhodnuto“', decided.d === 1 && decided.mark === '✦' && /rozhodnuto/.test(decided.label) && /změnila AI/.test(decided.label), JSON.stringify(decided));
+    await page.click(`#editor [data-line="${line1.id}"] .text`);
+    await page.keyboard.press('Control+z');
+    check('AI: Ctrl+Z vrátí Rozhodnuto od AI', (await page.evaluate(`lyriconDebug.song().r['${line1.id}'].d`)) === undefined);
+    await page.evaluate('lyriconDebug.flush()');
+
     // Jiná (zavřená) píseň; předchozí lišty od AI mimo okno slučování (5 s).
     await page.waitForTimeout(5100);
     const other = await tool(b1, 'lyricon_create_song', { title: 'Zimní', text: 'Sníh padá\nna střechy' });
@@ -266,9 +279,9 @@ module.exports = async function smokeAi(t) {
     await page.click('#toast button');
     await page.waitForSelector('dialog.ai-dialog[open] .ai-changes');
     const overview = await page.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-change')].map((li) => li.querySelector('.ai-what').textContent + ' [' + [...li.querySelectorAll('button')].map((b) => b.textContent + (b.disabled ? '-' : '')).join(',') + ']')`);
-    check('AI: přehled změn – nejnovější nahoře, Vrátit jen u poslední změny každé písně',
+    check('AI: přehled změn – nejnovější nahoře, Vrátit jen u poslední změny každé písně (vč. Rozhodnuto od AI)',
       overview[0] === 'Upravila „Kopec“. [Vrátit]' && overview[1] === 'Upravila „Zimní“. [Otevřít,Vrátit]' && overview[2] === 'Vytvořila píseň „Zimní“. [Otevřít]' &&
-      overview.filter((x) => x === 'Upravila „Kopec“ – 1 řádek (Sloka 1). []').length === 2 && overview.length === 6, overview.join(' / '));
+      overview.filter((x) => x === 'Upravila „Kopec“ – 1 řádek (Sloka 1). []').length === 3 && overview.length === 7, overview.join(' / '));
     check('AI: přehled – kdo a odkdy', /^✦ Claude Code · připojeno od \d+:\d\d · tato karta$/.test(await page.textContent('dialog.ai-dialog .ai-who')));
     const row = await page.evaluate(`(() => { const bs = [...document.querySelectorAll('dialog.ai-dialog .ai-actions button')]; const r = bs.map((b) => b.getBoundingClientRect()); const db = document.querySelector('dialog.ai-dialog .dialog-buttons'); return { labels: bs.map((b) => b.textContent), sameRow: r.length === 2 && Math.abs(r[0].top - r[1].top) < 2, leftFirst: r.length === 2 && r[0].left < r[1].left, bottomHidden: !db || db.offsetParent === null }; })()`);
     check('AI: dialog „AI připojena“ – Odpojit AI vlevo a Zavřít vpravo v jedné řadě', row.labels.join(',') === 'Odpojit AI,Zavřít' && row.sameRow && row.leftFirst && row.bottomHidden, JSON.stringify(row));
@@ -470,8 +483,8 @@ module.exports = async function smokeAi(t) {
       } catch {
         /* níže selže kontrola */
       }
-      check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon#v0.1.0 (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } }), win && win[1]);
-      check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon#v0\.1\.0"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
+      check(`AI: ${os} – Windows: JSON s cmd /c npx -y github:samius/lyricon#v0.2.0 (platný, bez cesty)`, !!winJson && JSON.stringify(winJson) === JSON.stringify({ mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.2.0'] } } }), win && win[1]);
+      check(`AI: ${os} – Mac: jeden řádek, vypíše JSON s cestou k npx a PATH`, !!mac && !mac[1].includes('\n') && mac[1].startsWith('N=$(command -v npx) && printf ') && /"args": \["-y", "github:samius\/lyricon#v0\.2\.0"\]/.test(mac[1]) && /"PATH": "%s:\/usr\/bin:\/bin"/.test(mac[1]), mac && mac[1]);
       const helpOutdated = await q.evaluate(`document.querySelector('dialog.ai-dialog .ai-help li.ai-help-outdated').textContent`);
       check(`AI: ${os} – Řešení potíží „lyricon-mcp je zastaralý“: s větou o claude_desktop_config.json a bloku "lyricon"`,
         helpOutdated === OUTDATED_HELP + OUTDATED_DESKTOP + OUTDATED_END, JSON.stringify(helpOutdated));

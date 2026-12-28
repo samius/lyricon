@@ -109,8 +109,8 @@ test('nástroje: jména, anotace, schémata jen z podporovaných klíčových sl
 
 test('ops pro AI: podmnožina ops.js podle plánu, bez setUi, applyCombo, splitLine, joinLine, insertParts', () => {
   for (const t of A.OPS) assert.ok(LC.ops.TYPES.includes(t), t);
-  for (const t of ['setUi', 'applyCombo', 'splitLine', 'joinLine', 'insertParts', 'setTags']) assert.ok(!A.OPS.includes(t), t);
-  assert.equal(A.OPS.length, 24);
+  for (const t of ['setUi', 'applyCombo', 'splitLine', 'joinLine', 'insertParts', 'setTags', 'setVote']) assert.ok(!A.OPS.includes(t), t);
+  assert.equal(A.OPS.length, 25);
 });
 
 test('mcp/tools.json je vygenerovaný z akcí (npm run mcp:tools)', () => {
@@ -704,4 +704,105 @@ test('hlasy a Rozhodnuto pro AI: srdíčko = hlas uživatele, cizí hlas zůstan
   assert.deepEqual(data.parts[0].lines[0].variants[1].votes, ['JN', 'TK']);
   assert.deepEqual(data.parts[0].lines[0].variants[0].votes, ['TK']);
   await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setMain', line: l1, variant: v2 }] }), 'invalid', /Line is decided/);
+});
+
+test('Rozhodnuto od AI: setDecided zapne a vypne d řádku, bez iniciál, bez potvrzení; neznámý řádek → invalid', async () => {
+  let s = song('deci000001');
+  const [l1] = LC.model.lineOrder(s);
+  s = run(s, { type: 'addVariant', line: l1, x: 'Na nádraží zhasla lampa' }).song;
+  const v2 = s.r[l1].v[1];
+  const env = setup([s]);
+  let data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  assert.equal(data.parts[0].lines[0].decided, undefined);
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setDecided', line: l1, d: true }] }));
+  assert.equal((await env.get(s.id)).r[l1].d, 1);
+  const ev = env.events.at(-1);
+  assert.equal(ev.type, 'edit');
+  assert.equal(ev.before.r[l1].d, undefined);
+  assert.equal(ev.after.r[l1].d, 1);
+  data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  assert.equal(data.parts[0].lines[0].decided, true);
+  assert.match((await ok(env.call('lyricon_get_song', { id: s.id }))).text, /\[rozhodnuto\]/);
+  // Na rozhodnutém řádku setMain selže; po d: false projde.
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setMain', line: l1, variant: v2 }] }), 'invalid', /Line is decided/);
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setDecided', line: l1, d: false }, { type: 'setMain', line: l1, variant: v2 }] }));
+  const after = await env.get(s.id);
+  assert.equal(after.r[l1].d, undefined, 'd: false pole odebere');
+  assert.equal(after.r[l1].m, v2);
+  data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setDecided', line: 'zz', d: true }] }), 'invalid');
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setDecided', line: l1 }] }), 'invalid', /\.d: required/);
+});
+
+test('popisy nástrojů: hlasy patří lidem, Rozhodnuto jen na žádost, storage gdrive', () => {
+  const tools = A.toolList();
+  const edit = tools.find((t) => t.name === 'lyricon_edit_song');
+  const op = (type) => edit.inputSchema.properties.ops.items.oneOf.find((b) => b.properties.type.const === type);
+  const votes = "Votes belong to people: never add or remove a vote on someone else's behalf.";
+  assert.ok(op('setHeart').description.includes(votes));
+  assert.ok(op('setComboHeart').description.includes(votes));
+  assert.ok(op('setDecided').description.includes('Only when the user asks to mark the line as decided.'));
+  assert.deepEqual(Object.keys(op('setDecided').properties), ['type', 'line', 'd']);
+  assert.match(op('setMain').description, /decided/);
+  const status = tools.find((t) => t.name === 'lyricon_status');
+  for (const k of ['"browser"', '"github"', '"gdrive"', 'Google Drive']) assert.ok(status.description.includes(k), k);
+});
+
+// --- kompatibilita s mostem 0.1.0 (docs/mcp-protocol.md kap. 5) --------------------------------
+
+const { execFileSync } = require('node:child_process');
+const os = require('node:os');
+const path = require('node:path');
+const ROOT = path.join(__dirname, '..');
+const OLD_TAG = 'v0.1.0';
+/** SHA-256 mcp/tools.json mostu 0.1.0 (= toolsHash, který starý most posílá). */
+const OLD_TOOLS_HASH = 'eb23797b9438650d3fd5a6c619c0a16c1669cc23d50e14e574bce00da458edbb';
+
+/** Soubor z tagu, nebo null (mělký klon bez tagů). @param {string} file */
+function fromTag(file) {
+  try {
+    return execFileSync('git', ['show', OLD_TAG + ':' + file], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 }).toString();
+  } catch {
+    return null;
+  }
+}
+
+test('starý most 0.1.0 + nová aplikace: jiný toolsHash (→ varování toolsMismatch), každá op starého mostu dál projde', async (t) => {
+  const crypto = require('node:crypto');
+  const now = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'mcp/tools.json'))).digest('hex');
+  assert.notEqual(now, OLD_TOOLS_HASH, 'nové nástroje = jiný hash, most 0.1.0 to ohlásí');
+  const text = fromTag('mcp/tools.json');
+  if (!text) {
+    t.skip('tag ' + OLD_TAG + ' v klonu není');
+    return;
+  }
+  assert.equal(crypto.createHash('sha256').update(text).digest('hex'), OLD_TOOLS_HASH);
+  const oldEdit = JSON.parse(text).tools.find((x) => x.name === 'lyricon_edit_song');
+  const oldOps = oldEdit.inputSchema.properties.ops.items.oneOf.map((b) => b.properties.type.const);
+  assert.ok(!oldOps.includes('setDecided'), 'most 0.1.0 setDecided nezná');
+  for (const type of oldOps) assert.ok(A.OPS.includes(type), 'nová aplikace dál bere ' + type);
+  // Schémata starých op se nezměnila (starý most posílá stejné vstupy).
+  const newEdit = A.toolList().find((x) => x.name === 'lyricon_edit_song');
+  for (const b of oldEdit.inputSchema.properties.ops.items.oneOf) {
+    const nb = newEdit.inputSchema.properties.ops.items.oneOf.find((x) => x.properties.type.const === b.properties.type.const);
+    assert.deepEqual({ ...nb, description: '' }, { ...b, description: '' }, b.properties.type.const);
+  }
+});
+
+test('nový most + stará aplikace 0.1.0: setDecided → invalid (neznámá op), nic se nezmění', async (t) => {
+  if (!fromTag('src/actions.js')) {
+    t.skip('tag ' + OLD_TAG + ' v klonu není');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-old-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', OLD_TAG, 'src', 'test/load.js'], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }) });
+  const script = `
+    const LC = require(${JSON.stringify(path.join(dir, 'test/load.js'))});
+    LC.actions.call({}, 'lyricon_edit_song', { id: 'abcdef01', baseHash: 'h', ops: [{ type: 'setDecided', line: 'a', d: true }] })
+      .then((r) => process.stdout.write(JSON.stringify(r)), (e) => { console.error(e); process.exit(1); });`;
+  const r = JSON.parse(execFileSync(process.execPath, ['-e', script]).toString());
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'invalid');
+  assert.match(r.error.message, /unknown operation "setDecided"/);
 });

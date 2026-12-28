@@ -29,19 +29,19 @@ test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení 
 test('příkazy bez vlastní adresy: node, Claude Code, seznam, odebrání a Windows přesně podle UX', () => {
   const c = A.commands(null);
   assert.equal(c.node, 'node --version');
-  assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0');
+  assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0');
   assert.equal(c.list, 'claude mcp list');
   assert.equal(c.remove, 'claude mcp remove --scope user lyricon');
-  assert.deepEqual(JSON.parse(c.win), { mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0'] } } });
+  assert.deepEqual(JSON.parse(c.win), { mcpServers: { lyricon: { command: 'cmd', args: ['/c', 'npx', '-y', 'github:samius/lyricon#v0.2.0'] } } });
   for (const t of Object.values(c)) assert.ok(!/\/cesta|tvoje-adresa|nahraď svou|<adresa|\/home\/|C:\\Users/i.test(t), t);
 });
 
 test('vlastní adresa stránky: --allow-origin doplní aplikace do všech příkazů', () => {
   const o = 'https://zpevnik.example.cz';
   const c = A.commands(o);
-  assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0 --allow-origin ' + o);
-  assert.deepEqual(JSON.parse(c.win).mcpServers.lyricon.args, ['/c', 'npx', '-y', 'github:samius/lyricon#v0.1.0', '--allow-origin', o]);
-  assert.ok(c.mac.includes('"args": ["-y", "github:samius/lyricon#v0.1.0", "--allow-origin", "' + o + '"]'));
+  assert.equal(c.code, 'claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0 --allow-origin ' + o);
+  assert.deepEqual(JSON.parse(c.win).mcpServers.lyricon.args, ['/c', 'npx', '-y', 'github:samius/lyricon#v0.2.0', '--allow-origin', o]);
+  assert.ok(c.mac.includes('"args": ["-y", "github:samius/lyricon#v0.2.0", "--allow-origin", "' + o + '"]'));
 });
 
 test('příkaz pro Mac: jeden řádek; v sh vypíše platný JSON s cestou k npx a PATH, bez npx hlášku', () => {
@@ -58,7 +58,7 @@ test('příkaz pro Mac: jeden řádek; v sh vypíše platný JSON s cestou k npx
       const j = JSON.parse(r.stdout);
       assert.deepEqual(j, { mcpServers: { lyricon: {
         command: path.join(bin, 'npx'),
-        args: ['-y', 'github:samius/lyricon#v0.1.0'].concat(origin ? ['--allow-origin', origin] : []),
+        args: ['-y', 'github:samius/lyricon#v0.2.0'].concat(origin ? ['--allow-origin', origin] : []),
         env: { PATH: bin + ':/usr/bin:/bin' },
       } } });
     }
@@ -74,7 +74,7 @@ test('mcp/README.md má příkazy pro Claude Code, Mac a Windows doslova jako di
   const flat = (/** @type {string} */ t) => t.split('\n').map((l) => l.trim()).join('\n');
   const readme = fs.readFileSync(path.join(root, 'mcp/README.md'), 'utf8');
   const c = A.commands(null);
-  for (const t of [c.node, c.code, c.mac, c.win, c.list, c.remove, 'npx -y github:samius/lyricon#v0.1.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
+  for (const t of [c.node, c.code, c.mac, c.win, c.list, c.remove, 'npx -y github:samius/lyricon#v0.2.0 --version']) assert.ok(flat(readme).includes(flat(t)), t);
   assert.ok(!/\/cesta\/k|tvoje-adresa|\/home\/tomas|<adresa repa/.test(readme));
 });
 
@@ -111,7 +111,7 @@ test('příkaz pro Mac s nebezpečnou adresou: v sh nic navíc nespustí, vypí�
     for (const o of ["https://a.cz'; touch " + mark + "; echo '", 'https://a.cz$(touch ' + mark + ')', 'https://a.cz;touch ' + mark]) {
       const r = spawnSync('/bin/sh', ['-c', A.commands(o).mac], { encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin' } });
       assert.equal(r.status, 0, r.stderr);
-      assert.deepEqual(JSON.parse(r.stdout).mcpServers.lyricon.args, ['-y', 'github:samius/lyricon#v0.1.0']);
+      assert.deepEqual(JSON.parse(r.stdout).mcpServers.lyricon.args, ['-y', 'github:samius/lyricon#v0.2.0']);
       assert.ok(!fs.existsSync(mark), o);
     }
   } finally {
