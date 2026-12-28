@@ -36,7 +36,7 @@
   /** Krátkodobé chyby (prvních 10 min „jako offline“): GitHub, limit, přihlašovací služba (UX 7.2). */
   const TRANSIENT = ['gh-server', 'gh-rate', 'gh-auth-server'];
   /** Lišta po přechodu na starší ze dvou složek Lyricon na Disku. */
-  const UNIFIED_TEXT = 'Na Google Disku byly dvě složky Lyricon. Písně z tohoto zařízení se sloučily do starší z nich, druhá zůstala beze změny.';
+  const UNIFIED_TEXT = 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.';
   /** Dokončení přihlášení trvá déle než obvykle (UX 3.2). */
   const LOGIN_SLOW_MS = 10000;
   /** Předvybrané repo (UX 3.3) a název repa z Vytvořit repo (UX 3.4). */

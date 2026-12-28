@@ -847,7 +847,7 @@ test('Disk, dvě složky v aplikaci (ghui): přechod při startu s lištou, dal�
   assert.equal(folderScans(fake), scans + 1);
   assert.equal(D.readConfig(b.storage).fid, older);
   assert.equal(toasts.at(-1), LC.ghui.UNIFIED_TEXT);
-  assert.equal(toasts.at(-1), 'Na Google Disku byly dvě složky Lyricon. Písně z tohoto zařízení se sloučily do starší z nich, druhá zůstala beze změny.');
+  assert.equal(toasts.at(-1), 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.');
   assert.equal(fake.songs(older).length, 5);
   assert.deepEqual(snapshot(fake, younger), youngerBefore);
   // Do hodiny bez výpisu složek, potom jednou; žádná další lišta o sloučení.
