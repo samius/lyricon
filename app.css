@@ -705,6 +705,7 @@ button.gh-login:disabled { opacity: 0.75; cursor: progress; }
 .gd-block { padding-bottom: var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--separator); }
 button.gd-login { min-height: 44px; padding: 0 var(--space-5); }
 button.gd-login:disabled { opacity: 0.75; cursor: progress; }
+.storage-dialog p.gd-trust-short { margin-top: var(--space-3); }
 .storage-dialog .gd-who, .storage-dialog .gd-where { margin: var(--space-1) 0; }
 @media (max-width: 759px) {
   /* Telefon: Úložiště na celou obrazovku, tlačítka dole přes celou šířku (UX 9, redesign kap. 7). */

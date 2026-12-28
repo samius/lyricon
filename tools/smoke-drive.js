@@ -182,6 +182,8 @@ module.exports = async function smokeDrive(t) {
     check('Disk úvod: „Uložit na Google Disk“ nad GitHubem, hlavní Přihlásit přes Google, GitHub sekundární, fokus na Googlu',
       start.g === 'Přihlásit přes Google' && start.gPrimary && !start.ghPrimary && start.before && start.heads[0] === 'Uložit na Google Disk' && start.heads.includes('Uložit do GitHubu') && /gd-login/.test(start.focus || '') &&
       start.text.includes('Písně se budou ukládat do složky Lyricon na tvém Google Disku. Budeš je mít na všech zařízeních.'), JSON.stringify(start));
+    const gapA = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const g = d.querySelector('button.gd-login').getBoundingClientRect(); const t = d.querySelector('.gd-trust-short').getBoundingClientRect(); return Math.round((t.top - g.bottom) * 10) / 10; })()`);
+    check('Disk: krátké věty důvěry aspoň 8 px pod Přihlásit přes Google (počítač)', gapA >= 8, 'odstup ' + gapA);
     await a.click('details.gd-trust summary');
     const trust = await a.evaluate(`document.querySelector('details.gd-trust').textContent`);
     check('Disk: Co Lyricon na Google Disku smí? – jen vlastní soubory, bez neověřené aplikace a testovacího režimu', /Co Lyricon na Google Disku smí/.test(trust) && !/neověřen|testovací/i.test(await dialogText(a)), trust.slice(0, 200));
@@ -238,6 +240,8 @@ module.exports = async function smokeDrive(t) {
     const { page: b, errors: errB } = await open(ctxB, origin + '/');
     await openDialog(b, true);
     const phoneBtn = await b.evaluate(`(() => { const r = document.querySelector('button.gd-login').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth }; })()`);
+    const gapB = await b.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); const g = d.querySelector('button.gd-login').getBoundingClientRect(); const t = d.querySelector('.gd-trust-short').getBoundingClientRect(); return Math.round((t.top - g.bottom) * 10) / 10; })()`);
+    check('Disk telefon: krátké věty důvěry aspoň 8 px pod Přihlásit přes Google', gapB >= 8, 'odstup ' + gapB);
     check('Disk telefon: Přihlásit přes Google přes celou šířku, aspoň 44 px', phoneBtn.h >= 44 && phoneBtn.w >= phoneBtn.vw - 48, JSON.stringify(phoneBtn));
     await viaGoogle(b, 'button.gd-login', true);
     await waitFor(b, `!!document.querySelector('dialog.storage-dialog[open] .gd-done')`, 15000);
