@@ -273,6 +273,35 @@ module.exports = async function smokeVotes(t) {
     check('32: odebrání posledního hlasu zavře dialog, lišta „Hlas PM odebrán.“, fokus na srdíčko varianty',
       !(await variant(p, vb)).h && /Hlas PM odebrán\./.test(await p.textContent('#toast')) && await focused(p, `heart:v:${vb}`));
 
+    // Převzetí hlasu bez jména v dialogu: bez lišty, řádek bez jména zůstane jako „je teď tvůj hlas“ s Vrátit.
+    await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setHeart', variant: id, h: true }), vb);
+    await p.click(`#panel [data-focus="votes:v:${vb}"]`);
+    await p.waitForSelector('dialog.votes-dialog[open]');
+    await p.keyboard.press('Enter');
+    const tookLive = 'Hlas přidán, 1 hlas. Srdíčko bez jména je teď tvůj hlas.';
+    await waitFor(p, `document.getElementById('live').textContent === ${JSON.stringify(tookLive)}`, 2000).catch(() => {});
+    const took6 = await dialogState(p);
+    took6.hb = (await variant(p, vb)).hb;
+    check('32: Přidat můj hlas u srdíčka bez jména v dialogu: „TK (ty)“ nahoře, pod ním „Srdíčko bez jména je teď tvůj hlas.“ + Vrátit, fokus na Odebrat můj hlas, ohlášeno, lišta se neukáže',
+      took6.open && JSON.stringify(took6.hb) === '["TK"]' && took6.rows.length === 2 && /^TK \(ty\)/.test(took6.rows[0]) &&
+      took6.rows[1] === 'Srdíčko bez jména je teď tvůj hlas.Vrátit' && took6.removed === 1 && took6.focus === 'Odebrat můj hlas' &&
+      took6.live === tookLive && took6.toastHidden, JSON.stringify(took6));
+    await p.click('dialog.votes-dialog button[aria-label="Vrátit hlas bez jména"]');
+    const untook6 = await dialogState(p);
+    const vu = await variant(p, vb);
+    check('32: Vrátit převzetí v dialogu: zase prosté srdíčko, řádek „bez jména · Odebrat“, fokus na Přidat můj hlas',
+      untook6.open && vu.h === 1 && vu.hb === undefined && untook6.rows.length === 1 && /^bez jména/.test(untook6.rows[0]) &&
+      untook6.removed === 0 && untook6.focus === 'Přidat můj hlas', JSON.stringify({ untook6, vu }));
+    await p.keyboard.press('Enter');
+    await p.click('dialog.votes-dialog button:has-text("Hotovo")');
+    await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
+    const toastTook = await p.textContent('#toast');
+    await p.click('#toast button:has-text("Vrátit")');
+    const vt = await variant(p, vb);
+    check('32: zavření dialogu s nevráceným převzetím → lišta „Srdíčko bez jména je teď tvůj hlas (TK).“, Vrátit vrátí prosté srdíčko',
+      /Srdíčko bez jména je teď tvůj hlas \(TK\)\./.test(toastTook) && vt.h === 1 && vt.hb === undefined, JSON.stringify({ toastTook, vt }));
+    await p.evaluate((id) => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setHeart', variant: id, h: false }), vb);
+
     // 7. 20 hlasů: 21. klepnutí → lišta, beze změny.
     await p.evaluate((id) => {
       const D = /** @type {any} */ (globalThis).lyriconDebug;
@@ -471,6 +500,24 @@ module.exports = async function smokeVotes(t) {
         rm.focus === 'Vrátit hlas JN' && rm.toastHidden && hit.top && hit.inView && (!mobile || hit.h >= 44) &&
         rb.open && rb.rows.indexOf(rm.rows.find((x) => /odebrán/.test(x)) || '') === -1 && /^JN/.test(rb.rows[rm.rows.findIndex((x) => /odebrán/.test(x))]) && rb.focus === 'Odebrat hlas JN',
         JSON.stringify({ rm, hit, rb }));
+      await p.keyboard.press('Escape');
+      await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
+      // Převzetí hlasu bez jména v dialogu: Vrátit v dialogu, viditelné a klepnutelné, lišta se neukáže.
+      await p.click(`#panel [data-focus="votes:v:${ids.v3[3]}"]`);
+      await p.waitForSelector('dialog.votes-dialog[open]');
+      await p.click('dialog.votes-dialog button[aria-label="Přidat můj hlas"]');
+      const tk = await dialogState(p);
+      const tkHit = await p.evaluate(() => {
+        const b = /** @type {HTMLElement} */ (document.querySelector('dialog.votes-dialog .votes-row.removed button'));
+        const r = b.getBoundingClientRect();
+        return { top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, inView: r.top >= 0 && r.bottom <= innerHeight, h: Math.round(r.height) };
+      });
+      await shot(p, `kh11-${tag}-prevzeti`);
+      await p.click('dialog.votes-dialog .votes-row.removed button');
+      const tkb = await dialogState(p);
+      check(`32: ${tag}: převzetí hlasu bez jména v dialogu → fokus na Odebrat můj hlas, Vrátit v dialogu viditelné${mobile ? ' (44 px)' : ''}, lišta skrytá; Vrátit → fokus na Přidat můj hlas`,
+        tk.focus === 'Odebrat můj hlas' && tk.toastHidden && tk.removed === 1 && tkHit.top && tkHit.inView && (!mobile || tkHit.h >= 44) &&
+        tkb.open && tkb.removed === 0 && tkb.focus === 'Přidat můj hlas', JSON.stringify({ tk, tkHit, tkb }));
       await p.keyboard.press('Escape');
       if (mobile) {
         // Zavření listu rozbalení zruší: po znovuotevření jsou ostatní varianty zase sbalené.

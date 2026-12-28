@@ -730,9 +730,10 @@
    * převezme s lištou Vrátit); bez iniciál prosté srdíčko jako dřív, v kapelní písni nebo u varianty s
    * jmény nejdřív dialog Podepiš svůj hlas. Vrací 'gone', když srdíčko zmizelo úplně.
    * @param {VoteTarget} t @param {string} [back] klíč fokusu, kam se vrátit po dialogu
+   * @param {boolean} [inVotes] z otevřeného dialogu Hlasy: převzetí bez lišty (Vrátit nabídne dialog)
    * @returns {'' | 'gone'}
    */
-  function toggleVote(t, back) {
+  function toggleVote(t, back, inVotes) {
     const s = song();
     const o = targetOf(s, t);
     if (!o) return '';
@@ -741,12 +742,12 @@
     const named = M.voters(o).length;
     const heartOp = (/** @type {boolean} */ on) => (t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: on } : { type: 'setHeart', variant: t.variant, h: on });
     const voteOp = (/** @type {boolean} */ on) => ({ type: 'setVote', ...(t.combo !== undefined ? { combo: t.combo } : { variant: t.variant }), by: sign, on });
-    /** @param {unknown} res @param {boolean} added @returns {'' | 'gone'} */
-    const done = (res, added) => {
+    /** @param {unknown} res @param {boolean} added @param {string} [more] @returns {'' | 'gone'} */
+    const done = (res, added, more = '') => {
       if (!res) return '';
       const cur = targetOf(song(), t);
       const n = cur ? M.votes(cur) : 0;
-      announce((added ? 'Hlas přidán, ' : 'Hlas odebrán, ') + T.count(n, ['hlas', 'hlasy', 'hlasů']) + '.');
+      announce((added ? 'Hlas přidán, ' : 'Hlas odebrán, ') + T.count(n, ['hlas', 'hlasy', 'hlasů']) + '.' + more);
       return n === 0 ? 'gone' : '';
     };
     if (!sign) {
@@ -763,8 +764,8 @@
       return '';
     }
     const res = act(voteOp(true));
-    if (res && v.anon) undoToast('Srdíčko bez jména je teď tvůj hlas (' + sign + ').');
-    return done(res, true);
+    if (res && v.anon && !inVotes) undoToast('Srdíčko bez jména je teď tvůj hlas (' + sign + ').');
+    return done(res, true, v.anon && inVotes ? ' Srdíčko bez jména je teď tvůj hlas.' : '');
   }
 
   /**
@@ -849,8 +850,9 @@
     let gone = false;
     /**
      * Poslední odebraný hlas v otevřeném dialogu (UX kontrola B1): na jeho místě řádek „odebrán“ s Vrátit.
-     * `after` = píseň hned po odebrání; Vrátit platí, jen dokud nepřišla další změna.
-     * @type {{ who: string | null, at: number, after: Song } | null}
+     * `after` = píseň hned po odebrání; Vrátit platí, jen dokud nepřišla další změna. `took` = moje
+     * iniciály, když jsem převzal hlas bez jména (řádek „je teď tvůj hlas“, Vrátit = zase prosté srdíčko).
+     * @type {{ who: string | null, at: number, after: Song, took?: string } | null}
      */
     let removed = null;
     const heartKeys = ['heart:' + targetKey(t), t.combo !== undefined ? 'fav-combo-heart:' + t.combo : 'fav-heart:' + t.variant];
@@ -866,7 +868,9 @@
       onClose: () => {
         votesDlg = null;
         // Nevrácené odebrání: po zavření lišta s Vrátit jako dřív.
-        if (removed && song() === removed.after) undoToast('Hlas ' + whoText(removed.who) + ' odebrán.');
+        if (removed && song() === removed.after) {
+          undoToast(removed.took ? 'Srdíčko bez jména je teď tvůj hlas (' + removed.took + ').' : 'Hlas ' + whoText(removed.who) + ' odebrán.');
+        }
         removed = null;
         setTimeout(() => {
           const keys = gone ? heartKeys : [back, ...heartKeys];
@@ -905,12 +909,23 @@
       if (!r || song() !== r.after) return paint();
       undo();
       paint();
-      focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
+      if (r.took) focusIn('.votes-top button');
+      else focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
     };
     // Tlačítko Přidat můj hlas zmizí (už hlasuji): fokus na Odebrat můj hlas v novém řádku.
+    // Převzetí hlasu bez jména: řádek bez jména zůstane pod mým jako „je teď tvůj hlas“ s Vrátit.
     const addMine = () => {
-      toggleVote(t, back);
-      if (dlg.open) focusIn('.votes-row.mine button');
+      const o = targetOf(song(), t);
+      const sign = me();
+      const took = !!o && T.voteView(o, sign).anon;
+      const before = song();
+      toggleVote(t, back, true);
+      if (!dlg.open) return;
+      if (took && song() !== before) {
+        removed = { who: null, at: 1, after: song(), took: sign };
+        paint();
+      }
+      focusIn('.votes-row.mine button');
     };
     const paint = () => {
       const o = targetOf(song(), t);
@@ -949,7 +964,7 @@
       if (removed) {
         const name = whoText(removed.who);
         rows.splice(Math.min(removed.at, rows.length), 0, h('li', { className: 'votes-row removed' }, [
-          h('span', { className: 'votes-who', text: 'Hlas ' + name + ' odebrán.' }),
+          h('span', { className: 'votes-who', text: removed.took ? 'Srdíčko bez jména je teď tvůj hlas.' : 'Hlas ' + name + ' odebrán.' }),
           btn('Vrátit', 'Vrátit hlas ' + name, restore),
         ]));
       }
