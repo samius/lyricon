@@ -3748,9 +3748,11 @@
         h('label', { className: 'setlist-label' }, [
           box,
           h('span', { className: 'setlist-n', 'aria-hidden': 'true', text: it.on ? String(it.n) : '–' }),
-          h('span', { className: 'setlist-t', text: name }),
+          h('span', { className: 'setlist-name' }, [
+            h('span', { className: 'setlist-t', text: name }),
+            badge ? h('span', { className: 'setlist-key', text: badge, title: 'Transpozice a capo na tomto zařízení' }) : null,
+          ]),
         ]),
-        badge ? h('span', { className: 'setlist-key', text: badge, title: 'Transpozice a capo na tomto zařízení' }) : null,
         mv(-1),
         mv(1),
       ]);
