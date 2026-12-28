@@ -21,16 +21,19 @@ pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – zatím jen v datech, bez U
 [docs/url-format.md](docs/url-format.md) kap. 2a).
 **Most `lyricon-mcp`** ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
 a Claude Desktop, spojení s otevřenou kartou přes WebSocket jen na 127.0.0.1, párování jednorázovým kódem.
-Instalace jedním příkazem: `claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.1.0`. Instalace je připnutá
-na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým odkazem.
+Instalace jedním příkazem: `claude mcp add --scope user lyricon -- npx -y github:samius/lyricon#v0.2.0`. Instalace je připnutá
+na vydanou verzi (`#v0.2.0` na konci odkazu); novější verze přijde s novým odkazem. Starší most s novou
+aplikací dál funguje, jen `lyricon_status` hlásí, že se verze liší, a AI nevidí nové op; aktualizace =
+přidat lyricon do Claude znovu s novým odkazem ([mcp/README.md](mcp/README.md#aktualizace),
+[docs/mcp-protocol.md](docs/mcp-protocol.md) kap. 5).
 **Připojení AI v aplikaci:** *✦ Připojit AI* v patičce knihovny (jen počítač; Chrome, Edge,
 Firefox), kód od AI, ukazatel *✦ AI* v hlavičce, lišta po každé změně od AI s Vrátit, značky ✦ u změněných
 řádků, přehled změn, potvrzení smazání v aplikaci, zápis do otevřené písně až v pauze psaní; přejmenování
 a smazání v knihovně jdou přes stejné akce. **Hlasy a Rozhodnuto pro AI:** srdíčko od AI (`setHeart`,
 `setComboHeart`) je hlas uživatele a nese jeho iniciály z prohlížeče (stejné jako u poznámek). Bez iniciál
 u srdíčka, kde už někdo hlasoval jménem, skončí chybou (AI má uživatele požádat, ať si iniciály vyplní).
-`setMain` na rozhodnutém řádku skončí chybou, rozhodnutí zruší jen uživatel v aplikaci; `setDecided` AI
-zatím nemá (přijde s další verzí mostu). **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
+`setMain` na rozhodnutém řádku skončí chybou. Od mostu 0.2.0 má AI op `setDecided { line, d }` (jen když
+o to uživatel požádá): bez potvrzení, ✦ u řádku, Ctrl+Z ji vrátí. **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
 otevře rymovac.cz s posledním slovem řádku nebo výběrem.
 **Štítky v UI:** řádek štítků nad textem písně v Psaní (*+ Štítek* s našeptávačem), štítky u písní v knihovně
 a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. **WebMCP:** když prohlížeč nabízí
@@ -447,7 +450,7 @@ Lyricon sám zapíše verzálky nebo plus, značky znát nemusíš.
 
 Potřeba Node.js 22. Aplikace nemá žádné závislosti; vývojové jsou `typescript` (jen kontrola JSDoc)
 a `playwright-core` (smoke test). Jediná runtime závislost kořene je `ws` pro most `mcp/` (kořenový
-`package.json` má `bin` `lyricon-mcp`, aby šlo `npx -y github:samius/lyricon#v0.1.0`; aplikace `ws` nenačítá).
+`package.json` má `bin` `lyricon-mcp`, aby šlo `npx -y github:samius/lyricon#v0.2.0`; aplikace `ws` nenačítá).
 `mcp/` je zároveň samostatný balíček `lyricon-mcp` pro budoucí vydání na npm.
 
 ```sh
