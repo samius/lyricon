@@ -1628,13 +1628,13 @@ button.decide .ico { width: 16px; height: 16px; }
 .line.has-chords > .chain, .line.has-chords > .syl, .line.has-chords > .more { margin-top: 1rem; }
 .variant.has-chords > .radio { margin-top: 0.875rem; }
 /* Čtení, Oblíbené, kombinace: sloupec „akord nad textem“; slovo s akordy se nezalomí. */
-.cs { position: relative; display: inline-flex; flex-direction: column; vertical-align: bottom; white-space: pre; }
+.cs { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; white-space: pre; }
 .cs .c { min-height: 1.25rem; padding-right: 0.4em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
 .cs .ch { color: var(--primary); }
 .cs .ch.unk { color: var(--text-muted); }
 .w { display: inline-block; white-space: nowrap; }
 /* Sloupec roztažený akordem uprostřed slova: spojovník, ať se slovo čte jako jedno (la‑ mpy). */
-.cs.cut::after { content: "\2011"; content: "\2011" / ""; position: absolute; right: 0.15em; bottom: 0; color: var(--text-muted); }
+.cs.cut .t::after { content: "\2011"; content: "\2011" / ""; color: var(--text-muted); }
 .favs .cs .c { min-height: 1rem; font: 600 0.875rem/1rem var(--font-sans); }
 .combo-text .cs .c, .fav-alt-text .cs .c, .fav-combo-text .cs .c, .fav-vote-text .cs .c { min-height: 1rem; font: 600 0.8125rem/1rem var(--font-sans); }
 .reader-title.with-note { margin-bottom: var(--space-2); }

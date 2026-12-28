@@ -1901,9 +1901,13 @@
     // Zápis jen tam, kde posun je (zápis do každého štítku by vynutil nové rozložení celé stránky).
     for (const el of labels) if (el.style.marginLeft) el.style.marginLeft = '';
     const rects = labels.map((el) => el.getBoundingClientRect());
+    // Šířka samotného textu přes Range (bez spojovníku v ::after), ať se .cut nepřepíná tam a zpět.
+    const range = document.createRange();
     const cuts = mids.map((el) => {
-      const t = /** @type {HTMLElement | null} */ (el.querySelector('.t'));
-      return !!t && el.getBoundingClientRect().width - t.getBoundingClientRect().width > 1;
+      const t = el.querySelector('.t');
+      if (!t) return false;
+      range.selectNodeContents(t);
+      return el.getBoundingClientRect().width - range.getBoundingClientRect().width > 1;
     });
     /** @type {Element | null} */
     let layer = null;

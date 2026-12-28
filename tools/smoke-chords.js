@@ -17,6 +17,7 @@ const LINES = [
   'ticho je tu všude',
   'a já jsem sám, DJ hraje',
   '',
+  'kde lampy svítí',
 ];
 
 /**
@@ -37,16 +38,17 @@ async function setup(page) {
   }, LINES);
 }
 
-/** Akordy do testovací písně (řádek 3 bez akordů, řádek 5 prázdný s čekajícími akordy). @param {any} page @param {string[]} ids */
+/** Akordy do testovací písně (řádek 3 bez akordů, řádek 5 prázdný s čekajícími akordy, řádek 6 široký akord uprostřed slova). @param {any} page @param {string[]} ids */
 function addChords(page, ids) {
   return page.evaluate((ids) => {
     const D = /** @type {any} */ (globalThis).lyriconDebug;
-    const [l1, l2, , l4, l5] = ids;
+    const [l1, l2, , l4, l5, l6] = ids;
     const k = (/** @type {string} */ l, /** @type {any[]} */ list) => D.act({ type: 'setChords', variant: D.song().r[l].m, k: list });
     k(l1, [[0, 'Am'], [5, 'G'], [15, 'C']]);
     k(l2, [[0, 'F'], [9, 'G/H'], [19, 'Esus4'], [20, 'E'], [70, 'Dm7']]);
     k(l4, [[0, 'Dm7'], [1, 'N.C.'], [15, 'Am']]);
     k(l5, [[0, 'C'], [2, 'G']]);
+    k(l6, [[4, 'Esus4'], [6, 'E']]);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }, ids);
 }
@@ -264,6 +266,24 @@ module.exports = async function smokeChords(t) {
     check('34: Čtení: akord nad textem ve sloupcích, prázdný řádek s akordy je vidět, poznámka „Capo 3 · transpozice +2“',
       rd.cols > 10 && rd.colOk && rd.empty && rd.note === 'Capo 3 · transpozice +2' && !rd.hs, JSON.stringify(rd));
     check('34: Čtení pro čtečku: „akord gis moll: “ před slovem', /^akord gis moll: $/.test(rd.sr), rd.sr);
+    // Široký akord uprostřed slova (Esus4 nad „la“ v „lampy“): sloupec .cut, spojovník hned za textem.
+    const cut = await p.evaluate(() => {
+      const c = [...document.querySelectorAll('#reader .cs.mid')].find((x) => x.querySelector('.t')?.textContent === 'la');
+      if (!c) return null;
+      const t = /** @type {HTMLElement} */ (c.querySelector('.t'));
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const text = range.getBoundingClientRect();
+      const tr = t.getBoundingClientRect();
+      const cr = c.getBoundingClientRect();
+      return {
+        cut: c.classList.contains('cut'), after: getComputedStyle(t, '::after').content,
+        // spojovník = rozdíl šířky .t a samotného textu, leží vpravo od textu a uvnitř sloupce
+        dash: tr.width - text.width, gapRight: cr.right - tr.right, left: Math.abs(tr.left - text.left),
+      };
+    });
+    check('34: Čtení: slovo roztažené akordem uprostřed („la‑ mpy“): spojovník hned za textem, ne u okraje sloupce',
+      !!cut && cut.cut && /\u2011|‑/.test(cut.after) && cut.dash > 2 && cut.gapRight > 4 && cut.left < 1, JSON.stringify(cut));
     await shot(p, 'ch05-cteni-1280');
 
     // 7. TXT: Text s akordy (transponované jako v zobrazení) / Jen text.
