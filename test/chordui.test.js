@@ -189,6 +189,17 @@ test('zápis: další / předchozí slovo pro Mezeru a Tab bubliny (UX akordů 3
   assert.equal(C.nextWord('', 0, 1), null);
 });
 
+test('zápis: značka důrazu „+“ a písmeno za ní jsou jedno místo (jako pás slabik)', () => {
+  const x = '+Praha spí a Pra+ha';
+  assert.equal(C.placeAt(x, 0, true, 'cs'), 1, '„+“ na začátku slova → písmeno za ním');
+  assert.equal(C.placeAt(x, 1, true, 'cs'), 1);
+  assert.equal(C.placeAt(x, 16, true, 'cs'), 17, '„+“ uvnitř slova');
+  assert.equal(C.placeAt(x, 0, false, 'cs'), 0, 'bez důrazu je „+“ obyčejný znak');
+  assert.equal(C.placeAt('ab', 4, true, 'cs'), 4, 'čekající akord za koncem textu zůstane');
+  const b = C.band(x, [[1, 'G']], true, 'cs');
+  assert.equal(b.segs[0].at, C.placeAt(x, C.wordStarts(x)[0], true, 'cs'), 'bublina i pás píšou na stejné místo');
+});
+
 test('zápis: slovo a slabika nad pozicí (popisek bubliny), v písni s důrazem text ke čtení', () => {
   assert.deepEqual(C.placeInfo('Když Praha spí', 5, false, 'cs'), { word: 'Praha', syllable: 'Pra' });
   assert.deepEqual(C.placeInfo('Když Praha spí', 8, false, 'cs'), { word: 'Praha', syllable: 'ha' });

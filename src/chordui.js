@@ -332,6 +332,18 @@
   }
 
   /**
+   * Místo akordu v zápisu varianty (kódový bod): v písni s důrazem jsou značka „+“ (a jiné značky před
+   * písmenem) a písmeno za ní jedno místo – vrací pozici písmena, stejně jako pás slabik. Bez důrazu
+   * a za koncem textu (čekající akordy) beze změny.
+   * @param {string} x @param {number} at @param {boolean} st @param {string} lg
+   */
+  function placeAt(x, at, st, lg) {
+    if (!st || at < 0 || at >= Array.from(x).length) return at;
+    const p = LC.stress.parse(x, true, lg);
+    return p.map[LC.stress.toPlain(p, at)];
+  }
+
+  /**
    * Začátek dalšího (dir 1) nebo předchozího (dir −1) slova od pozice `at`; null = žádné není
    * (bublina na posledním slově zavře, UX akordů 3.2).
    * @param {string} x @param {number} at @param {1 | -1} dir
@@ -454,7 +466,7 @@
 
   const api = {
     KEYS, KEY_MAX, createPrefs, hasChords, viewOpts, items, speak, wordAt, describe, readPieces, signed, badge,
-    buttonLabel, readerNote, semitones, keyName, wordStarts, nextWord, placeInfo, band, topChords, writeBlocked,
+    buttonLabel, readerNote, semitones, keyName, wordStarts, placeAt, nextWord, placeInfo, band, topChords, writeBlocked,
   };
   LC.chordui = api;
   if (typeof module === 'object' && module) module.exports = api;
