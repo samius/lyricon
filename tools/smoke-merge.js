@@ -6,7 +6,8 @@
 // Vrátit (kanonicky stejný JSON), 10 štítků → štítek vypnutý s důvodem, Otevřít jako kopii (lišta i dialog),
 // klávesnice a čtečka (Tab, Enter, Esc, fokus na Vrátit, legend, popis vypnuté položky), 390 a 1280 px ve
 // světlém i tmavém režimu (dlouhý název a verš „…“, nic nepřeteče, tlačítka vidět, kontrast), starší odkaz bez
-// nb/hb/g, soubor s mou písní (lišta a toast „ze souboru“). Jména a texty jsou vymyšlené (Tomáš TK, Jana JN).
+// nb/hb/g, soubor s mou písní (lišta a toast „ze souboru“), Rozhodnuto z odkazu (položka, odškrtnutí).
+// Jména a texty jsou vymyšlené (Tomáš TK, Jana JN).
 // Jen sekce 27: SMOKE_ONLY=27.
 'use strict';
 
@@ -329,6 +330,36 @@ module.exports = async function smokeMerge(t) {
       const toastText = await page.textContent('#toast .toast-text');
       check('27.15 soubor: toast „Sloučeno do tvé verze: 1 změna ze souboru.“', toastText === 'Sloučeno do tvé verze: 1 změna ze souboru.', toastText);
       check('27.15 bez chyb', errors.length === 0, errors.join(' | '));
+    }
+
+    // ---------- 27.16 Rozhodnuto z odkazu: položka „Rozhodnuto u …“, odškrtnutá se nepřevezme ----------
+    {
+      const theirs = chain(my, [
+        { type: 'setDecided', line: lines[1], d: true },
+        { type: 'setTags', tags: ['pro kapelu'] },
+      ]).song;
+      for (const take of [true, false]) {
+        const { page, errors } = await profile([my]);
+        await openLink(page, theirs);
+        await openDialog(page);
+        const its = await items(page);
+        const at = its.findIndex((x) => x.label === 'Rozhodnuto u „Ještě je tma nad střechami“');
+        if (take) check('27.16 dialog: položka „Rozhodnuto u „Ještě je tma nad střechami““, vybraná', at >= 0 && its[at].checked && !its[at].disabled, its.map((x) => x.label).join(' | '));
+        if (!take) {
+          const off = await page.evaluate((i) => {
+            const box = /** @type {HTMLInputElement} */ (document.querySelectorAll('.merge-item input')[i]);
+            box.click();
+            return !box.checked;
+          }, at);
+          check('27.16 položku Rozhodnuto jde odškrtnout', at >= 0 && off && (await goLabel(page)) === 'Sloučit vybrané (1)', await goLabel(page));
+        }
+        await page.click('dialog.merge-dialog .merge-go');
+        await waitFor(page, `!document.querySelector('dialog.merge-dialog')`);
+        const s = await songOf(page);
+        if (take) check('27.16 sloučit s Rozhodnuto: řádek je rozhodnutý (d: 1), štítek přišel', s.r[lines[1]].d === 1 && JSON.stringify(s.g) === '["pro kapelu"]', JSON.stringify(s.r[lines[1]]));
+        else check('27.16 odškrtnuté Rozhodnuto nepřijde (bez d), štítek ano', s.r[lines[1]].d === undefined && JSON.stringify(s.g) === '["pro kapelu"]', JSON.stringify(s.r[lines[1]]));
+        check(`27.16 bez chyb (${take ? 'vybráno' : 'odškrtnuto'})`, errors.length === 0, errors.join(' | '));
+      }
     }
 
     // ---------- 27.13 390 a 1280 px, světlý i tmavý: dlouhý název a verš, nic nepřeteče, kontrast ----------

@@ -38,7 +38,9 @@
    *   status?: () => Record<string, unknown>,
    *   hash?: (song: Song) => Promise<string>,
    *   now?: () => number,
+   *   sign?: () => string,
    * }} ActionCtx
+   *   `sign` = iniciály uživatele z prohlížeče (lyricon:sign): srdíčko od AI je hlas za něj (UX hlasování kap. 7).
    *
    * @typedef {{ type?: string | string[], [k: string]: any }} Schema
    */
@@ -63,6 +65,8 @@
     unsupported: 'Tohle aplikace teď neumí.',
     cancelled: 'Volání bylo zrušeno, nic se nezměnilo.',
     bridge: 'Tento nástroj obsluhuje lyricon-mcp, ne aplikace.',
+    initials: 'Votes belong to people: ask the user to set their initials in Lyricon first.',
+    decided: 'Line is decided; ask the user to undo the decision first.',
   };
 
   /** Kolikrát zkusit zápis, když záznam mezitím změnila jiná karta beze změny obsahu. */
@@ -297,11 +301,30 @@
    */
   function applyOp(ctx, song, op, i) {
     try {
-      return LC.ops.apply(song, op, { now: now(ctx) });
+      return LC.ops.apply(song, voteOp(ctx, song, op), { now: now(ctx) });
     } catch (e) {
+      if (e instanceof U.LcError && e.code === 'decided') throw new ActionError('invalid', 'ops[' + i + '] (' + op.type + '): ' + MSG.decided + ' Nic se nezměnilo.');
+      if (e instanceof ActionError) throw new ActionError(e.code, 'ops[' + i + '] (' + op.type + '): ' + e.message + ' Nic se nezměnilo.');
       if (e instanceof U.LcError) throw new ActionError('invalid', 'ops[' + i + '] (' + op.type + '): ' + e.message + '. Nic se nezměnilo.');
       throw e;
     }
+  }
+
+  /**
+   * Srdíčko od AI = hlas uživatele, který se ptá (UX hlasování kap. 7): s iniciálami z prohlížeče je to
+   * setVote (h: false odebere jen jeho hlas); bez iniciál prosté srdíčko, jen když u něj nejsou cizí jména.
+   * @param {ActionCtx} ctx @param {Song} song @param {{ type: string, [k: string]: any }} op
+   * @returns {{ type: string, [k: string]: any }}
+   */
+  function voteOp(ctx, song, op) {
+    if (op.type !== 'setHeart' && op.type !== 'setComboHeart') return op;
+    const combo = op.type === 'setComboHeart';
+    const target = combo ? M.combos(song).find((c) => c.i === op.combo) : U.has(song.a, op.variant) ? song.a[op.variant] : undefined;
+    if (!target) return op;
+    const by = U.cleanSign(ctx.sign ? ctx.sign() : '');
+    if (by) return combo ? { type: 'setVote', combo: op.combo, by, on: !!op.h } : { type: 'setVote', variant: op.variant, by, on: !!op.h };
+    if (M.voters(target).length) throw new ActionError('invalid', MSG.initials);
+    return op;
   }
 
   /** Počet řádků písně. @param {Song} song */
@@ -340,9 +363,9 @@
         const line = song.r[lid];
         const v = (/** @type {string} */ vid, /** @type {string} */ lead) => {
           const a = song.a[vid];
-          return lead + (a.x || '(prázdný řádek)') + (a.h ? ' ♥' : '') + (a.n ? '  [poznámka: ' + a.n.replace(/\n/g, ' / ') + ']' : '');
+          return lead + (a.x || '(prázdný řádek)') + heartText(a) + (a.n ? '  [poznámka: ' + a.n.replace(/\n/g, ' / ') + ']' : '');
         };
-        out.push(v(line.m, ''));
+        out.push(v(line.m, '') + (line.d ? '  [rozhodnuto]' : ''));
         for (const vid of line.v) if (vid !== line.m) out.push(v(vid, '  ↳ '));
       }
     }
@@ -352,10 +375,17 @@
       out.push('Kombinace:');
       for (const c of combos) {
         const lines = M.comboLines(song, c).map((lid) => song.a[c.m[lid]].x).join(' / ');
-        out.push('- ' + c.t + (c.h ? ' ♥' : '') + (M.isComboActive(song, c) ? ' (používá se)' : '') + ': ' + lines + (c.n ? '  [poznámka: ' + c.n.replace(/\n/g, ' / ') + ']' : ''));
+        out.push('- ' + c.t + heartText(c) + (M.isComboActive(song, c) ? ' (používá se)' : '') + ': ' + lines + (c.n ? '  [poznámka: ' + c.n.replace(/\n/g, ' / ') + ']' : ''));
       }
     }
     return out.join('\n') + '\n';
+  }
+
+  /** „ ♥“, s hlasy „ ♥ 3 (TK, JN, PM)“ (UX hlasování kap. 7). @param {{ h?: number, hb?: string[] }} o */
+  function heartText(o) {
+    if (!o.h) return '';
+    const who = M.voters(o);
+    return who.length ? ' ♥ ' + who.length + ' (' + who.join(', ') + ')' : ' ♥';
   }
 
   /** Struktura písně s ID (tech 1.2 `format: 'structure'`). @param {Song} song */
@@ -374,9 +404,11 @@
               const o = { id: vid, text: a.x };
               if (vid === line.m) o.main = true;
               if (a.h) o.heart = true;
+              if (M.voters(a).length) o.votes = M.voters(a).slice();
               if (a.n) o.note = a.n;
               return o;
             }),
+            ...(line.d ? { decided: true } : {}),
           };
         }),
       })),
@@ -384,6 +416,7 @@
         /** @type {Record<string, unknown>} */
         const o = { id: c.i, title: c.t, lines: M.comboLines(song, c).map((lid) => ({ line: lid, variant: c.m[lid] })) };
         if (c.h) o.heart = true;
+        if (M.voters(c).length) o.votes = M.voters(c).slice();
         if (c.n) o.note = c.n;
         if (M.isComboActive(song, c)) o.active = true;
         return o;

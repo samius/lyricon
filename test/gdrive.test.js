@@ -631,6 +631,30 @@ test('Disk: důraz a počet slabik (st, sy písně, ruční sy varianty) projdou
   assert.equal(LC.canon.contentKey(await a.get('aaaaaaaaaa')), LC.canon.contentKey(out));
 });
 
+test('Disk: hlasy a Rozhodnuto projdou na druhé zařízení a souběžné přídavky se sloučí jako přes GitHub', async () => {
+  const fake = setup();
+  const a = device(fake);
+  const apply = (x, o) => ({ ...LC.ops.apply(x, o, { now: NOW }).song, u: x.u + 1000 });
+  const s0 = song('aaaaaaaaaa');
+  const [l1, l2] = LC.model.lineOrder(s0);
+  const s = apply(apply(s0, { type: 'setVote', variant: s0.r[l1].m, by: 'JN', on: true }), { type: 'setDecided', line: l1, d: true });
+  a.put(s);
+  assert.equal((await a.sync.run()).error, null);
+  const b = device(fake);
+  assert.deepEqual((await b.sync.run()).downloaded, ['aaaaaaaaaa']);
+  const got = await b.get('aaaaaaaaaa');
+  assert.deepEqual([got.a[s.r[l1].m].hb, got.r[l1].d], [['JN'], 1]);
+  a.put(apply(s, { type: 'setVote', variant: s.r[l1].m, by: 'TK', on: true }));
+  assert.equal((await a.sync.run()).error, null);
+  b.put(apply(apply(got, { type: 'setVote', variant: s.r[l2].m, by: 'PM', on: true }), { type: 'setDecided', line: l2, d: true }));
+  const r = await b.sync.run();
+  assert.deepEqual([r.error, r.joined, r.copies], [null, ['aaaaaaaaaa'], []]);
+  const out = await b.get('aaaaaaaaaa');
+  assert.deepEqual([out.a[s.r[l1].m].hb, out.a[s.r[l2].m].hb, out.r[l1].d, out.r[l2].d], [['JN', 'TK'], ['PM'], 1, 1]);
+  assert.deepEqual((await a.sync.run()).downloaded, ['aaaaaaaaaa']);
+  assert.equal(LC.canon.contentKey(await a.get('aaaaaaaaaa')), LC.canon.contentKey(out));
+});
+
 test('Disk: nastavení lyricon:sync {p:"gdrive", fid} bez tokenu, odkaz na složku', () => {
   const storage = memStorage();
   assert.equal(D.readConfig(storage), null);

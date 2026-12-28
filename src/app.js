@@ -645,6 +645,372 @@
     undoable = after;
   }
 
+  // ---------- hlasy a Rozhodnuto (UX hlasování kapely) ----------
+
+  /** Titulek zamčeného přepínače rozhodnutého řádku. */
+  const DECIDED_LOCK = 'Řádek je rozhodnutý – nejdřív zruš rozhodnutí.';
+  /** Řádek, u kterého jsou v panelu rozbalené ostatní varianty rozhodnutého řádku. @type {string | null} */
+  let decidedOpen = null;
+  /** Co panel naposled ukázal (id písně + řádek, '' = jiný obsah): rozbalení platí do jeho změny. */
+  let panelShows = '';
+  /** Písně, kde uživatel v dialogu Podepiš zvolil Bez jména: do reloadu se dialog neukáže. @type {Set<string>} */
+  const signSkipped = new Set();
+  /** Otevřený dialog Hlasy (překreslí se s písní, i po Vrátit). @type {{ paint: () => void } | null} */
+  let votesDlg = null;
+
+  /** Moje iniciály (stejné jako podpis poznámek, lyricon:sign; může být prázdné). */
+  function me() {
+    return signState.sign;
+  }
+
+  /** Uloží moje iniciály (poznámky i hlasy). @param {string} sign */
+  function setSign(sign) {
+    signState = { sign, set: true };
+    store.writeSign(sign);
+  }
+
+  /** @typedef {{ variant: string, combo?: undefined } | { combo: string, variant?: undefined }} VoteTarget */
+
+  /** @param {VoteTarget} t */
+  function targetKey(t) {
+    return t.combo !== undefined ? 'c:' + t.combo : 'v:' + t.variant;
+  }
+
+  /** Varianta / kombinace, ke které hlas patří (nebo undefined, když zmizela). @param {Song} s @param {VoteTarget} t */
+  function targetOf(s, t) {
+    if (t.combo !== undefined) return M.combos(s).find((c) => c.i === t.combo);
+    return U.has(s.a, /** @type {string} */ (t.variant)) ? s.a[/** @type {string} */ (t.variant)] : undefined;
+  }
+
+  /**
+   * Srdíčko = můj hlas (UX hlasování 4.2): plné = můj hlas tam je; prázdné zlaté = hlasovali jiní.
+   * `gone` se zavolá, když srdíčko po klepnutí zmizelo úplně (byl to poslední hlas).
+   * @param {{ h?: number, hb?: string[] }} o @param {VoteTarget} t @param {string} label
+   * @param {{ focus?: string, gone?: () => void }} [opts]
+   */
+  function heartButton(o, t, label, opts = {}) {
+    const sign = me();
+    const v = T.voteView(o, sign);
+    const key = opts.focus || 'heart:' + targetKey(t);
+    const title = !sign ? (v.others ? 'Přidat můj hlas' : 'Líbí se mi') : v.mine ? (v.others ? 'Odebrat můj hlas' : 'Tvůj hlas (' + sign + ')') : 'Přidat můj hlas';
+    return h('button', {
+      type: 'button', className: 'heart' + (v.mine ? ' on' : '') + (!v.mine && v.others ? ' others' : ''),
+      'aria-pressed': String(v.mine), 'aria-label': label, title, dataset: { focus: key },
+      onclick: () => {
+        if (toggleVote(t, key) === 'gone' && opts.gone) opts.gone();
+      },
+    }, [LC.dom.icon(v.mine ? 'heartf' : 'heart')]);
+  }
+
+  /**
+   * Text hlasů „3 · ty, JN, PM“ hned za srdíčkem (UX hlasování 4.2): jen když hlasoval i někdo jiný.
+   * Klepnutí otevře dialog Hlasy.
+   * @param {{ h?: number, hb?: string[] }} o @param {VoteTarget} t
+   */
+  function votesButton(o, t) {
+    const v = T.voteView(o, me());
+    if (!o.h || !v.others) return null;
+    const key = 'votes:' + targetKey(t);
+    const more = v.names.length - 3;
+    /** @type {Node[]} */
+    const nodes = [document.createTextNode(v.n + ' · ')];
+    v.names.slice(0, 3).forEach((x, i) => {
+      if (i) nodes.push(document.createTextNode(', '));
+      nodes.push(x === 'ty' ? h('strong', { text: 'ty' }) : document.createTextNode(x));
+    });
+    if (more > 0) nodes.push(document.createTextNode(' +' + more));
+    return h('button', {
+      type: 'button', className: 'votes', 'aria-label': v.label + '. Zobrazit hlasy', title: v.label, dataset: { focus: key },
+      onclick: () => openVotes(t, key),
+    }, [h('span', { className: 'votes-text' }, nodes)]);
+  }
+
+  /**
+   * Klepnutí na srdíčko (UX hlasování kap. 2): s iniciálami přidá / odebere jen můj hlas (hlas bez jména
+   * převezme s lištou Vrátit); bez iniciál prosté srdíčko jako dřív, v kapelní písni nebo u varianty s
+   * jmény nejdřív dialog Podepiš svůj hlas. Vrací 'gone', když srdíčko zmizelo úplně.
+   * @param {VoteTarget} t @param {string} [back] klíč fokusu, kam se vrátit po dialogu
+   * @param {boolean} [inVotes] z otevřeného dialogu Hlasy: převzetí bez lišty (Vrátit nabídne dialog)
+   * @returns {'' | 'gone'}
+   */
+  function toggleVote(t, back, inVotes) {
+    const s = song();
+    const o = targetOf(s, t);
+    if (!o) return '';
+    const sign = me();
+    const v = T.voteView(o, sign);
+    const named = M.voters(o).length;
+    const heartOp = (/** @type {boolean} */ on) => (t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: on } : { type: 'setHeart', variant: t.variant, h: on });
+    const voteOp = (/** @type {boolean} */ on) => ({ type: 'setVote', ...(t.combo !== undefined ? { combo: t.combo } : { variant: t.variant }), by: sign, on });
+    /** @param {unknown} res @param {boolean} added @param {string} [more] @returns {'' | 'gone'} */
+    const done = (res, added, more = '') => {
+      if (!res) return '';
+      const cur = targetOf(song(), t);
+      const n = cur ? M.votes(cur) : 0;
+      announce((added ? 'Hlas přidán, ' : 'Hlas odebrán, ') + T.count(n, ['hlas', 'hlasy', 'hlasů']) + '.' + more);
+      return n === 0 ? 'gone' : '';
+    };
+    if (!sign) {
+      if (v.mine) return done(act(heartOp(false)), false);
+      if (named || (M.isBandSong(s) && !signSkipped.has(s.id))) {
+        signDialog(t, back || 'heart:' + targetKey(t), !named);
+        return '';
+      }
+      return done(act(heartOp(true)), true);
+    }
+    if (v.mine) return done(act(voteOp(false)), false);
+    if (!v.anon && named >= U.LIMITS.voters) {
+      toast.show('U jednoho srdíčka může být nejvýš ' + U.LIMITS.voters + ' hlasů.');
+      return '';
+    }
+    const res = act(voteOp(true));
+    if (res && v.anon && !inVotes) undoToast('Srdíčko bez jména je teď tvůj hlas (' + sign + ').');
+    return done(res, true, v.anon && inVotes ? ' Srdíčko bez jména je teď tvůj hlas.' : '');
+  }
+
+  /**
+   * Dialog Podepiš svůj hlas (UX hlasování 4.4): bez iniciál v kapelní písni. Hlasovat uloží iniciály
+   * a dá hlas; Bez jména (jen když varianta ještě nemá jména) = prosté srdíčko a v té písni už se neptá.
+   * @param {VoteTarget} t @param {string} back @param {boolean} canAnon
+   */
+  function signDialog(t, back, canAnon) {
+    const id = song().id;
+    /** @type {HTMLButtonElement | null} */
+    let ok = null;
+    /** @param {() => void} close */
+    const vote = (close) => {
+      const c = U.cleanSign(input.value);
+      if (!c) return;
+      setSign(c);
+      close();
+      if (song().id === id) toggleVote(t, back);
+    };
+    const input = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', className: 'sign-input', placeholder: 'např. TK', size: 8, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      'aria-describedby': 'sign-hint',
+      oninput: () => {
+        const c = U.cleanSign(input.value);
+        if (input.value !== c) input.value = c;
+        if (ok) ok.disabled = !c;
+      },
+      onkeydown: (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          vote(() => dlg.close());
+        }
+      },
+    }));
+    const dlg = LC.dom.dialog('Podepiš svůj hlas', [
+      h('p', { text: 'V této písni hlasuje víc lidí. Podle iniciál pozná, kdo co vybral.' }),
+      h('label', { className: 'sign-label' }, [h('span', { text: 'Tvoje iniciály' }), input]),
+      h('p', { id: 'sign-hint', className: 'hint', text: '1–3 písmena. Máte v kapele stejné? Přidej třetí písmeno (JNO). Uvidí je každý, komu píseň pošleš.' }),
+    ], [
+      canAnon ? { label: 'Bez jména', run: (close) => {
+        close();
+        signSkipped.add(id);
+        if (song().id !== id) return;
+        const res = act(t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: true } : { type: 'setHeart', variant: t.variant, h: true });
+        if (res) announce('Hlas přidán, 1 hlas.');
+      } } : { label: 'Zrušit' },
+      { label: 'Hlasovat', primary: true, run: vote },
+    ], { className: 'sign-dialog', onClose: () => setTimeout(() => focusKey(back), 0) });
+    ok = /** @type {HTMLButtonElement | null} */ (dlg.querySelector('.dialog-buttons .primary'));
+    if (ok) ok.disabled = true;
+    input.focus();
+  }
+
+  /**
+   * Dialog Hlasy (UX hlasování 4.3): kdo hlasoval, odebrat cizí hlas (lišta Vrátit), můj hlas
+   * přidat / odebrat, pole Tvoje iniciály. Odebráním posledního hlasu se zavře (fokus na srdíčko).
+   * @param {VoteTarget} t @param {string} back
+   */
+  function openVotes(t, back) {
+    const s0 = song();
+    const o0 = targetOf(s0, t);
+    if (!o0) return;
+    let title = '';
+    let quote = '';
+    if (t.combo !== undefined) title = 'Hlasy · kombinace „' + T.comboName(/** @type {Combo} */ (o0)) + '“';
+    else {
+      const lid = /** @type {string} */ (M.lineOfVariant(s0).get(t.variant));
+      title = 'Hlasy · varianta ' + (s0.r[lid].v.indexOf(t.variant) + 1);
+      quote = '„' + (/** @type {Variant} */ (o0)).x + '“';
+    }
+    const top = h('div', { className: 'votes-top' });
+    const list = h('ul', { className: 'votes-list' });
+    const input = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', className: 'sign-input', value: me(), placeholder: 'např. TK', size: 8, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      oninput: () => {
+        const c = U.cleanSign(input.value);
+        if (input.value !== c) input.value = c;
+        setSign(c);
+        render();
+      },
+    }));
+    let gone = false;
+    /**
+     * Poslední odebraný hlas v otevřeném dialogu (UX kontrola B1): na jeho místě řádek „odebrán“ s Vrátit.
+     * `after` = píseň hned po odebrání; Vrátit platí, jen dokud nepřišla další změna. `took` = moje
+     * iniciály, když jsem převzal hlas bez jména (řádek „je teď tvůj hlas“, Vrátit = zase prosté srdíčko).
+     * @type {{ who: string | null, at: number, after: Song, took?: string } | null}
+     */
+    let removed = null;
+    const heartKeys = ['heart:' + targetKey(t), t.combo !== undefined ? 'fav-combo-heart:' + t.combo : 'fav-heart:' + t.variant];
+    const whoText = (/** @type {string | null} */ who) => (who === null ? 'bez jména' : who);
+    const dlg = LC.dom.dialog(title, [
+      quote ? h('p', { className: 'votes-quote', text: quote }) : null,
+      top,
+      list,
+      h('label', { className: 'sign-label votes-sign' }, [h('span', { text: 'Tvoje iniciály' }), input]),
+      h('p', { className: 'hint', text: 'Stejné iniciály se píšou k tvým poznámkám. Uvidí je každý, komu píseň pošleš.' }),
+    ], [{ label: 'Hotovo', primary: true }], {
+      className: 'votes-dialog',
+      onClose: () => {
+        votesDlg = null;
+        // Nevrácené odebrání: po zavření lišta s Vrátit jako dřív.
+        if (removed && song() === removed.after) {
+          undoToast(removed.took ? 'Srdíčko bez jména je teď tvůj hlas (' + removed.took + ').' : 'Hlas ' + whoText(removed.who) + ' odebrán.');
+        }
+        removed = null;
+        setTimeout(() => {
+          const keys = gone ? heartKeys : [back, ...heartKeys];
+          const key = keys.find((k) => document.querySelector('[data-focus="' + CSS.escape(k) + '"]'));
+          if (key) focusKey(key);
+        }, 0);
+      },
+    });
+    /** @param {string} text @param {string} label @param {() => void} run @param {boolean} [primary] */
+    const btn = (text, label, run, primary) => h('button', { type: 'button', className: primary ? 'primary' : 'votes-remove', text, 'aria-label': label, onclick: run });
+    /** @param {string} sel */
+    const focusIn = (sel) => {
+      const el = /** @type {HTMLElement | null} */ (dlg.querySelector(sel));
+      if (el) el.focus();
+    };
+    /**
+     * Odebere cizí hlas (null = hlas bez jména). Řádek zůstane na místě jako „odebrán“ s Vrátit.
+     * @param {string | null} who @param {number} at
+     */
+    const removeVote = (who, at) => {
+      const op = who === null
+        ? (t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: false } : { type: 'setHeart', variant: t.variant, h: false })
+        : { type: 'setVote', ...(t.combo !== undefined ? { combo: t.combo } : { variant: t.variant }), by: who, on: false };
+      if (!act(op)) return;
+      if (!dlg.open) return;
+      removed = { who, at, after: song() };
+      paint();
+      if (gone) return; // poslední hlas: dialog se zavře a Vrátit nabídne lišta
+      const text = 'Hlas ' + whoText(who) + ' odebrán.';
+      announce(text);
+      focusIn('.votes-row.removed button');
+    };
+    const restore = () => {
+      const r = removed;
+      removed = null;
+      if (!r || song() !== r.after) return paint();
+      undo();
+      paint();
+      announce('Hlas ' + whoText(r.who) + ' vrácen.');
+      if (r.took) focusIn('.votes-top button');
+      else focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
+    };
+    // Tlačítko Přidat můj hlas zmizí (už hlasuji): fokus na Odebrat můj hlas v novém řádku.
+    // Převzetí hlasu bez jména: řádek bez jména zůstane pod mým jako „je teď tvůj hlas“ s Vrátit.
+    const addMine = () => {
+      const o = targetOf(song(), t);
+      const sign = me();
+      const took = !!o && T.voteView(o, sign).anon;
+      const before = song();
+      toggleVote(t, back, true);
+      if (!dlg.open) return;
+      if (took && song() !== before) {
+        removed = { who: null, at: 1, after: song(), took: sign };
+        paint();
+      }
+      focusIn('.votes-row.mine button');
+    };
+    const paint = () => {
+      const o = targetOf(song(), t);
+      if (!o || !o.h) {
+        gone = true;
+        if (dlg.open) queueMicrotask(() => dlg.open && dlg.close());
+        return;
+      }
+      // Jiná změna (i jinde) odebrání potvrdí – řádek „odebrán“ zmizí.
+      if (removed && song() !== removed.after) removed = null;
+      const sign = me();
+      const v = T.voteView(o, sign);
+      const who = M.voters(o);
+      // Překreslení (i změnou odjinud) nesmí shodit fokus z dialogu: stejné tlačítko podle aria-label,
+      // jinak tlačítko ve stejném řádku, jinak první tlačítko dialogu.
+      const active = document.activeElement;
+      const keep = active instanceof HTMLElement && (top.contains(active) || list.contains(active))
+        ? { el: active, label: active.getAttribute('aria-label'), row: [...list.children].indexOf(/** @type {Element} */ (active.closest('li'))) }
+        : null;
+      top.replaceChildren(...(sign && !v.mine ? [btn('Přidat můj hlas', 'Přidat můj hlas', addMine, true)] : []));
+      /** @type {HTMLElement[]} */
+      const rows = [];
+      if (v.mine && sign && who.includes(sign)) {
+        rows.push(h('li', { className: 'votes-row mine' }, [h('span', { className: 'votes-who' }, [h('strong', { text: sign }), document.createTextNode(' (ty)')]), btn('Odebrat můj hlas', 'Odebrat můj hlas', () => {
+          toggleVote(t, back);
+          // Můj hlas se vrací tlačítkem Přidat můj hlas nahoře (UX kontrola B1 bod 6).
+          if (dlg.open) focusIn('.votes-top button');
+        })]));
+      }
+      for (const x of who) {
+        if (x === sign) continue;
+        const at = rows.length;
+        rows.push(h('li', { className: 'votes-row' }, [h('span', { className: 'votes-who', text: x }), btn('Odebrat', 'Odebrat hlas ' + x, () => removeVote(x, at))]));
+      }
+      if (v.anon) {
+        const at = rows.length;
+        rows.push(h('li', { className: 'votes-row anon' }, [
+          h('span', { className: 'votes-who' }, [document.createTextNode('bez jména'), h('span', { className: 'hint', text: 'Srdíčko ze starší verze nebo od někoho bez iniciál.' })]),
+          btn('Odebrat', 'Odebrat hlas bez jména', () => removeVote(null, at)),
+        ]));
+      }
+      if (removed) {
+        const name = whoText(removed.who);
+        rows.splice(Math.min(removed.at, rows.length), 0, h('li', { className: 'votes-row removed' }, [
+          h('span', { className: 'votes-who', text: removed.took ? 'Srdíčko bez jména je teď tvůj hlas.' : 'Hlas ' + name + ' odebrán.' }),
+          btn('Vrátit', 'Vrátit hlas ' + name, restore),
+        ]));
+      }
+      list.replaceChildren(...rows);
+      if (keep && !keep.el.isConnected) {
+        const all = /** @type {HTMLElement[]} */ ([...dlg.querySelectorAll('.votes-top button, .votes-list button')]);
+        const row = keep.row >= 0 && list.children.length ? list.children[Math.min(keep.row, list.children.length - 1)] : null;
+        const el = all.find((b) => b.getAttribute('aria-label') === keep.label) ||
+          /** @type {HTMLElement | null} */ (row && row.querySelector('button')) || /** @type {HTMLElement | null} */ (dlg.querySelector('button'));
+        if (el) el.focus();
+      }
+    };
+    votesDlg = { paint };
+    paint();
+    const first = /** @type {HTMLElement | null} */ (dlg.querySelector('.votes-top button, .votes-list button'));
+    if (first) first.focus();
+  }
+
+  /**
+   * Rozhodnuto zapnout / zrušit (UX hlasování 4.5). Po zapnutí fokus na Zrušit rozhodnutí, po zrušení
+   * na přepínač používané varianty (z Psaní zpět do řádku).
+   * @param {string} lid @param {boolean} on @param {boolean} [toLine]
+   */
+  function decide(lid, on, toLine) {
+    if (!act({ type: 'setDecided', line: lid, d: on })) return;
+    decidedOpen = null;
+    announce(on ? 'Rozhodnuto.' : 'Rozhodnutí zrušeno.');
+    if (toLine) return focusLine(lid);
+    if (on) return focusKey('undecide:' + lid);
+    const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="' + CSS.escape('main:' + song().r[lid].m) + '"]'));
+    if (el) el.focus();
+  }
+
+  /** Pokus přepnout znění rozhodnutého řádku: lišta s Zrušit rozhodnutí. @param {string} lid */
+  function decidedToast(lid) {
+    const inLine = !!document.activeElement && /** @type {HTMLElement} */ (document.activeElement).dataset.focus === 'line:' + lid;
+    toast.show('Řádek je rozhodnutý.', [{ label: 'Zrušit rozhodnutí', run: () => decide(lid, false, inLine) }]);
+  }
+
   function updateTools() {
     /** @type {HTMLButtonElement} */ ($('undo')).disabled = !history.canUndo;
     /** @type {HTMLButtonElement} */ ($('redo')).disabled = !history.canRedo;
@@ -697,6 +1063,7 @@
       updateStressTools();
       restoreFocus(focus);
       stressTip(s);
+      if (votesDlg) votesDlg.paint();
     } finally {
       rendering = false;
     }
@@ -796,8 +1163,10 @@
     const aiRec = aiLines.get(lid);
     const aiAt = aiRec && aiRec.sig === lineSig(s, lid) ? aiRec.at : 0;
     const syl = sylOn(s) ? sylInfo(s, main) : null;
-    const label = part.t + ', řádek ' + (k + 1) + (n > 1 ? ', ' + T.count(n, ['varianta', 'varianty', 'variant']) : '') +
-      (inCombos.length ? ', ' + T.inCombos(inCombos.length) : '') + (hasNote ? ', poznámka' : '') + (main.h ? ', líbí se mi' : '') + (marked ? ', označený' : '') +
+    const votes = T.voteView(main, me());
+    const label = part.t + ', řádek ' + (k + 1) + (n > 1 ? ', ' + T.count(n, ['varianta', 'varianty', 'variant']) : '') + (line.d ? ', rozhodnuto' : '') +
+      (inCombos.length ? ', ' + T.inCombos(inCombos.length) : '') + (hasNote ? ', poznámka' : '') +
+      (main.h ? (votes.n > 1 ? ', ' + T.count(votes.n, ['hlas', 'hlasy', 'hlasů']) : ', líbí se mi') : '') + (marked ? ', označený' : '') +
       (aiAt ? ', změnila AI' : '') + sylLabel(syl);
     const margin = d.length
       // Rozpracovaný výběr: v okraji zaškrtávátka u všech řádků (UX 5.1, na telefonu 44×44 px).
@@ -807,10 +1176,12 @@
         onclick: (/** @type {MouseEvent} */ e) => marginClick(e, lid),
       })
       : h('button', {
-        type: 'button', className: 'count', text: n > 1 ? String(n) : '1',
-        title: 'Možnosti řádku – varianty (Shift/Ctrl+klik označí řádky pro kombinaci)', 'aria-label': 'Možnosti řádku ' + (k + 1) + ': ' + T.count(n, ['varianta', 'varianty', 'variant']),
+        // Rozhodnutý řádek: ✓ místo počtu variant (UX hlasování 4.1), i u řádku s jednou variantou.
+        type: 'button', className: 'count' + (line.d ? ' decided' : ''), text: line.d ? '' : n > 1 ? String(n) : '1',
+        title: (line.d ? 'Rozhodnuto – ' : '') + 'Možnosti řádku – varianty (Shift/Ctrl+klik označí řádky pro kombinaci)',
+        'aria-label': 'Možnosti řádku ' + (k + 1) + ': ' + (line.d ? 'rozhodnuto, ' : '') + T.count(n, ['varianta', 'varianty', 'variant']),
         onclick: (/** @type {MouseEvent} */ e) => marginClick(e, lid),
-      });
+      }, line.d ? [LC.dom.icon('check')] : []);
     return h('div', { className: 'line' + (selected ? ' selected' : '') + (n > 1 ? ' multi' : '') + (marked ? ' marked' : '') + (aiAt ? ' ai' + (Date.now() - aiAt < 3000 ? ' ai-fresh' : '') : ''), dataset: { line: lid } }, [
       margin,
       // ✦ = řádek změnila AI (UX MCP 4.1), do další úpravy uživatelem; text je i v popisku řádku.
@@ -845,7 +1216,11 @@
         onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
         onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
       })), 'line-wrap'),
-      h('span', { className: 'mark', title: main.h ? 'Používaná varianta se ti líbí' : '', 'aria-hidden': 'true' }, main.h ? [LC.dom.icon('heartf')] : []),
+      // ♥ = používaná varianta má aspoň jeden hlas, za ním počet od 2 hlasů (UX hlasování 4.1).
+      h('span', {
+        className: 'mark', 'aria-hidden': 'true',
+        title: !main.h ? '' : votes.names.some((x) => x !== 'ty') ? 'Používaná varianta: ' + T.count(votes.n, ['hlas', 'hlasy', 'hlasů']) + ' (' + votes.names.join(', ') + ')' : 'Používaná varianta se ti líbí',
+      }, main.h ? [LC.dom.icon('heartf'), ...(votes.n > 1 ? [h('span', { className: 'mark-n', text: String(votes.n) })] : [])] : []),
       // 💬 = některá varianta řádku má poznámku (UX 3.4); iniciály jen tam, kde je vidět text.
       h('span', { className: 'note-mark', title: hasNote ? 'Řádek má poznámku' : '', 'aria-hidden': 'true' }, hasNote ? [LC.dom.icon('note')] : []),
       // ⛓N = řádek je v N kombinacích, zelené, když je některá z nich použitá (UX 3.4).
@@ -886,6 +1261,13 @@
     const combo = openCombo ? M.combos(s).find((c) => c.i === openCombo) : undefined;
     if (openCombo && !combo) openCombo = null;
     document.body.classList.toggle('sheet-open', sheetOpen && view() === 'e' && (helpOpen || songPanel || !!combo || (!!lid && U.has(s.r, lid))));
+    // Rozbalení ostatních variant rozhodnutého řádku platí do zavření panelu (UX hlasování 4.5):
+    // jiný řádek, jiný obsah panelu nebo jiná píseň ho zruší.
+    const shows = view() === 'e' && !helpOpen && !combo && !songPanel && lid && U.has(s.r, lid) ? s.id + ':' + lid : '';
+    if (shows !== panelShows) {
+      panelShows = shows;
+      if (!shows || decidedOpen !== lid) decidedOpen = null;
+    }
     if (view() !== 'e') {
       panel.replaceChildren();
       return;
@@ -921,20 +1303,56 @@
     const pid = M.partOfLine(s).get(lid);
     const part = s.p.find((p) => p.i === pid);
     const lineNo = part ? part.r.indexOf(lid) + 1 : 0;
+    // Rozhodnutý řádek (UX hlasování 4.5): pruh nahoře, ostatní varianty sbalené, přepínače zamčené.
+    const decided = !!line.d;
+    const othersOpen = decided && decidedOpen === lid;
+    /**
+     * Karty variant. U rozhodnutého řádku nejdřív používaná karta, pod ní Ostatní varianty (N) a teprve
+     * za tlačítkem ostatní karty – rozbalený obsah je v pořadí za tlačítkem (UX kontrola hlasování D4).
+     * @param {HTMLElement[]} cards
+     */
+    const variantCards = (cards) => {
+      const group = (/** @type {HTMLElement[]} */ list) => h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, list);
+      if (!decided || n < 2) return [group(cards)];
+      const mi = line.v.indexOf(line.m);
+      return [
+        group([cards[mi]]),
+        h('button', {
+          type: 'button', className: 'others-toggle', 'aria-expanded': String(othersOpen), dataset: { focus: 'others:' + lid },
+          onclick: () => {
+            decidedOpen = othersOpen ? null : lid;
+            render();
+          },
+        }, [LC.dom.icon(othersOpen ? 'up' : 'down'), h('span', { text: 'Ostatní varianty (' + (n - 1) + ')' })]),
+        h('div', { className: 'variants others-list' + (othersOpen ? '' : ' hidden'), role: 'group', 'aria-label': 'Ostatní varianty' }, cards.filter((_, k) => k !== mi)),
+      ];
+    };
     panel.replaceChildren(
       h('div', { className: 'panel-head' }, [
         h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
         h('h2', {}, [document.createTextNode('Řádek ' + lineNo), part ? h('span', { className: 'panel-sub', text: ' · ' + part.t }) : null]),
         h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeSheet(true) }),
       ]),
-      h('div', { className: 'variants', role: 'radiogroup', 'aria-label': 'Používaná varianta' }, line.v.map((vid, k) => {
+      ...(decided ? [h('div', { className: 'decided-bar', role: 'status' }, [
+        LC.dom.icon('check'),
+        h('span', { className: 'decided-text', id: 'decided-text', text: 'Rozhodnuto: používá se varianta ' + (line.v.indexOf(line.m) + 1) + '.' }),
+        h('button', { type: 'button', className: 'undecide', text: 'Zrušit rozhodnutí', dataset: { focus: 'undecide:' + lid }, onclick: () => decide(lid, false) }),
+      ])] : []),
+      ...variantCards(line.v.map((vid, k) => {
         const v = s.a[vid];
         const isMain = line.m === vid;
+        const locked = decided && !isMain;
         const tags = M.combosWithVariant(s, vid).map((c) => T.comboName(c));
-        return h('div', { className: 'variant' + (isMain ? ' main' : ''), dataset: { variant: vid } }, [
-          h('label', { className: 'radio', title: 'Používám' }, [h('input', {
+        return h('div', { className: 'variant' + (isMain ? ' main' : '') + (locked && !othersOpen ? ' hidden' : ''), dataset: { variant: vid } }, [
+          h('label', { className: 'radio' + (locked ? ' locked' : ''), title: locked ? DECIDED_LOCK : 'Používám' }, [h('input', {
             type: 'radio', name: 'main-' + lid, checked: isMain,
-            'aria-label': 'Používám, ' + T.variantOf(k + 1, n).toLowerCase(),
+            'aria-label': 'Používám, ' + T.variantOf(k + 1, n).toLowerCase(), dataset: { focus: 'main:' + vid },
+            ...(locked ? { 'aria-disabled': 'true', 'aria-describedby': 'decided-text' } : {}),
+            onclick: (/** @type {Event} */ e) => {
+              if (!locked) return;
+              e.preventDefault();
+              decidedToast(lid);
+            },
             onchange: () => act({ type: 'setMain', line: lid, variant: vid }),
           })]),
           h('div', { className: 'vbody' }, [
@@ -997,11 +1415,9 @@
               return el;
             })() : null,
             h('span', { className: 'vtags', title: tags.length ? 'Kombinace s touto variantou' : false }, tags.length ? [LC.dom.chainIcon(), h('span', { className: 'vtags-text', text: ' ' + tags.join(', ') })] : []),
-            h('button', {
-              type: 'button', className: 'heart' + (v.h ? ' on' : ''), 'aria-pressed': v.h ? 'true' : 'false',
-              'aria-label': 'Líbí se mi', title: 'Líbí se mi',
-              onclick: () => act({ type: 'setHeart', variant: vid, h: !v.h }),
-            }, [LC.dom.icon(v.h ? 'heartf' : 'heart')]),
+            decided && isMain ? h('span', { className: 'decided-tag' }, [LC.dom.icon('check'), h('span', { text: 'Rozhodnuto' })]) : null,
+            heartButton(v, { variant: vid }, 'Líbí se mi, varianta ' + (k + 1)),
+            votesButton(v, { variant: vid }),
             h('button', {
               type: 'button', className: 'note-btn' + (v.n ? ' on' : ''), 'aria-label': (v.n ? 'Upravit poznámku k variantě ' : 'Poznámka k variantě ') + (k + 1),
               title: v.n ? 'Upravit poznámku' : 'Přidat poznámku', dataset: { focus: 'note-add:v:' + vid }, 'aria-expanded': String(noteEdit === 'v:' + vid),
@@ -1015,7 +1431,13 @@
       })),
       h('p', { className: 'muted' + (n === 1 ? '' : ' hidden'), text: 'Přidej další znění tohoto řádku a porovnej je.' }),
       h('button', { type: 'button', className: 'add-variant', onclick: () => addVariant(lid) }, [LC.dom.icon('plus'), h('span', { text: 'Přidat variantu' })]),
-      h('p', { className: 'hint', text: 'Ctrl+Enter přidá variantu, Alt+↑/↓ přepne používanou.' }),
+      decided
+        ? h('p', { className: 'hint', text: 'Text rozhodnutého znění jde dál opravovat. Jiné znění vybereš po zrušení rozhodnutí.' })
+        : h('div', { className: 'decide-row' }, [
+          h('span', { className: 'decide-text', text: 'Až se kapela shodne, zamkni používané znění.' }),
+          h('button', { type: 'button', className: 'decide', 'aria-pressed': 'false', dataset: { focus: 'decide:' + lid }, onclick: () => decide(lid, true) }, [LC.dom.icon('check'), h('span', { text: 'Rozhodnuto' })]),
+        ]),
+      ...(decided ? [] : [h('p', { className: 'hint', text: 'Ctrl+Enter přidá variantu, Alt+↑/↓ přepne používanou.' })]),
       ...lineRhythm(s, lid, lineNo),
       rhymeBlock(),
       ...comboList(s, M.combosWithLine(s, lid), 'V kombinacích'),
@@ -1897,7 +2319,7 @@
     }));
     const sign = /** @type {HTMLInputElement} */ (h('input', {
       type: 'text', className: 'note-sign', value: signState.sign, size: 4, placeholder: 'např. TK',
-      'aria-label': 'Tvoje iniciály u poznámek', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
+      'aria-label': 'Tvoje iniciály (poznámky a hlasy)', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters',
       dataset: { focus: 'sign:' + key },
       oninput: () => {
         const clean = U.cleanSign(sign.value);
@@ -2029,6 +2451,33 @@
   } catch {
     /* bez sessionStorage: přepínač jen do reloadu */
   }
+  /** Řadit Oblíbené „V písni“ (výchozí) / „Podle hlasů“ (`v`), UX hlasování 4.6 A: jen tato karta, do odkazu nepatří. */
+  const FAV_SORT_KEY = 'lyricon:fav-sort';
+  let favByVotes = false;
+  try {
+    favByVotes = globalThis.sessionStorage.getItem(FAV_SORT_KEY) === 'v';
+  } catch {
+    /* bez sessionStorage: volba jen do reloadu */
+  }
+  /** Rozhodnuté řádky, u kterých jsou v Oblíbených rozbalené ostatní oblíbené varianty. */
+  const favOthersOpen = new Set();
+
+  /** Segment Řadit: V písni | Podle hlasů. */
+  function favSortSwitch() {
+    const pick = (/** @type {boolean} */ on) => {
+      favByVotes = on;
+      try {
+        globalThis.sessionStorage.setItem(FAV_SORT_KEY, on ? 'v' : 's');
+      } catch {
+        /* nevadí */
+      }
+      render();
+    };
+    return h('div', { className: 'fav-sort segment', role: 'group', 'aria-label': 'Řadit' }, [
+      h('button', { type: 'button', text: 'V písni', 'aria-pressed': String(!favByVotes), dataset: { focus: 'fav-sort:s' }, onclick: () => pick(false) }),
+      h('button', { type: 'button', text: 'Podle hlasů', 'aria-pressed': String(favByVotes), dataset: { focus: 'fav-sort:v' }, onclick: () => pick(true) }),
+    ]);
+  }
 
   /**
    * Pohled Oblíbené: celá píseň v pořadí; u řádku používané znění velkým písmem, pod ním ostatní
@@ -2040,7 +2489,8 @@
     const fav = M.favorites(s);
     const head = h('div', { className: 'favs-head' }, [
       h('h1', { className: 'favs-title' }, [h('span', { className: 'favs-label', text: 'Oblíbené' }), document.createTextNode(' · ' + T.songTitle(s))]),
-      fav.empty ? null : h('label', { className: 'fav-only' }, [
+      fav.empty ? null : favSortSwitch(),
+      fav.empty || favByVotes ? null : h('label', { className: 'fav-only' }, [
         h('input', {
           type: 'checkbox', role: 'switch', checked: favOnly, dataset: { focus: 'fav-only' },
           onchange: (/** @type {Event} */ e) => {
@@ -2058,6 +2508,10 @@
     ]);
     if (fav.empty) {
       $('favs').replaceChildren(head, h('p', { className: 'favs-empty', text: 'Zatím nemáš nic oblíbeného. V Psaní označ srdíčkem ♡ varianty nebo kombinace, které se ti líbí.' }));
+      return;
+    }
+    if (favByVotes) {
+      $('favs').replaceChildren(head, renderFavVotes(s));
       return;
     }
     const combos = new Map(M.combos(s).map((c) => [c.i, c]));
@@ -2089,6 +2543,9 @@
     const k = part.r.indexOf(it.line) + 1;
     const main = s.a[it.main];
     const where = part.t + ', řádek ' + k;
+    // Rozhodnutý řádek: „✓ rozhodnuto“, ostatní oblíbené varianty za tlačítkem „+N…“ (UX hlasování 4.6).
+    const decided = !!line.d;
+    const othersShown = !decided || favOthersOpen.has(it.line);
     return h('div', { className: 'fav-line' + (it.fav ? '' : ' dim'), dataset: { favLine: it.line } }, [
       h('div', { className: 'fav-row' }, [
         h('button', {
@@ -2097,18 +2554,29 @@
           dataset: { focus: 'fav-main:' + it.line },
           onclick: () => setView('e', it.line),
         }, main.x.trim() ? readNodes(s, main.x) : [document.createTextNode('(prázdný řádek)')]),
+        it.fav ? votesButton(main, { variant: it.main }) : null,
         it.fav ? favHeart(s, it.main, it.line, 'používané varianty, ' + where) : null,
         // Místo pro ● drží srdíčka hlavní a ostatních variant pod sebou (šířka jako Používat).
         // Na telefonu zůstane jen slovo „používám“ (UX kontrola kroku 4), tečka je jen ozdoba.
-        it.fav ? h('span', n > 1 ? { className: 'fav-used', title: 'Používám' } : { className: 'fav-used', 'aria-hidden': 'true' },
-          n > 1 ? [h('span', { className: 'dot', text: '●', 'aria-hidden': 'true' }), h('span', { className: 'word', text: 'používám' })] : []) : null,
+        it.fav && decided ? h('span', { className: 'fav-used decided', title: 'Rozhodnuto' }, [LC.dom.icon('check'), h('span', { className: 'word', text: 'rozhodnuto' })])
+          : it.fav ? h('span', n > 1 ? { className: 'fav-used', title: 'Používám' } : { className: 'fav-used', 'aria-hidden': 'true' },
+            n > 1 ? [h('span', { className: 'dot', text: '●', 'aria-hidden': 'true' }), h('span', { className: 'word', text: 'používám' })] : []) : null,
       ]),
-      it.others.length ? h('ul', { className: 'fav-others', 'aria-label': 'Další oblíbené varianty, ' + where }, it.others.map((vid) => {
+      it.others.length && !othersShown ? h('button', {
+        type: 'button', className: 'fav-more', 'aria-expanded': 'false', dataset: { focus: 'fav-more:' + it.line },
+        text: '+' + it.others.length + ' ' + (it.others.length === 1 ? 'další varianta s ♥' : it.others.length <= 4 ? 'další varianty s ♥' : 'dalších variant s ♥'),
+        onclick: () => {
+          favOthersOpen.add(it.line);
+          render();
+        },
+      }) : null,
+      it.others.length && othersShown ? h('ul', { className: 'fav-others', 'aria-label': 'Další oblíbené varianty, ' + where }, it.others.map((vid) => {
         const v = s.a[vid];
         return h('li', { className: 'fav-alt', dataset: { variant: vid } }, [
           h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty') }, v.x.trim() ? readNodes(s, v.x) : [document.createTextNode('(prázdná)')]),
+          votesButton(v, { variant: vid }),
           favHeart(s, vid, it.line, 'varianty ' + (line.v.indexOf(vid) + 1) + ', ' + where),
-          h('button', {
+          decided ? null : h('button', {
             type: 'button', className: 'fav-use', text: 'Používat', dataset: { focus: 'fav-use:' + vid },
             title: 'Udělat z této varianty používanou (hlavní)', 'aria-label': 'Používat variantu ' + (line.v.indexOf(vid) + 1) + ', ' + where,
             onclick: () => {
@@ -2143,17 +2611,76 @@
    * @param {Song} s @param {string} vid @param {string} lid řádek varianty @param {string} what
    */
   function favHeart(s, vid, lid, what) {
-    const on = !!s.a[vid].h;
-    return h('button', {
-      type: 'button', className: 'heart' + (on ? ' on' : ''), 'aria-pressed': String(on),
-      'aria-label': 'Líbí se mi, ' + what, title: on ? 'Odebrat srdíčko' : 'Líbí se mi',
-      dataset: { focus: 'fav-heart:' + vid },
-      onclick: () => {
-        if (!act({ type: 'setHeart', variant: vid, h: !on }) || !on) return;
+    return heartButton(s.a[vid], { variant: vid }, 'Líbí se mi, ' + what, {
+      focus: 'fav-heart:' + vid,
+      // Srdíčko zmizelo (můj byl poslední hlas): položka může z pohledu zmizet → Vrátit a fokus dál.
+      gone: () => {
         undoToast('Srdíčko odebráno.');
         focusFavFrom(lid);
       },
-    }, [LC.dom.icon(on ? 'heartf' : 'heart')]);
+    });
+  }
+
+  /**
+   * Oblíbené podle hlasů (UX hlasování 4.6 A): jeden seznam variant a kombinací se srdíčkem od
+   * nejvíc hlasů; počet, text, „část · řádek · hlasy“, Používat / používám / ✓ rozhodnuto / Použít, ♥.
+   * @param {Song} s
+   */
+  function renderFavVotes(s) {
+    const parts = M.partOfLine(s);
+    const where = (/** @type {string} */ lid) => {
+      const part = /** @type {Part} */ (s.p.find((p) => p.i === parts.get(lid)));
+      return { part, k: part.r.indexOf(lid) + 1 };
+    };
+    const names = (/** @type {{ h?: number, hb?: string[] }} */ o) => {
+      const v = T.voteView(o, me());
+      return v.names.flatMap((x, i) => [...(i ? [document.createTextNode(', ')] : []), x === 'ty' ? h('strong', { text: 'ty' }) : document.createTextNode(x)]);
+    };
+    return h('ol', { className: 'fav-votes', 'aria-label': 'Oblíbené podle hlasů' }, M.byVotes(s).map((it) => {
+      if ('combo' in it) {
+        const c = /** @type {Combo} */ (M.combos(s).find((x) => x.i === it.combo));
+        const first = M.comboLines(s, c)[0];
+        const active = M.isComboActive(s, c);
+        const name = T.comboName(c);
+        return h('li', { className: 'fav-vote', dataset: { combo: c.i } }, [
+          h('span', { className: 'fav-n', text: String(it.votes), 'aria-label': T.count(it.votes, ['hlas', 'hlasy', 'hlasů']) }),
+          h('div', { className: 'fav-vote-body' }, [
+            h('button', { type: 'button', className: 'fav-vote-text', title: 'Otevřít kombinaci v Psaní', onclick: () => setView('e', first) }, [
+              h('strong', { text: name }), document.createTextNode(' (kombinace, ' + T.lines(Object.keys(c.m).length) + ')'),
+            ]),
+            h('span', { className: 'fav-vote-sub' }, [document.createTextNode(where(first).part.t + ' · '), ...names(c)]),
+          ]),
+          active ? h('span', { className: 'fav-used', text: 'použito' }) : h('button', {
+            type: 'button', className: 'fav-use', text: 'Použít', 'aria-label': 'Použít kombinaci ' + name, dataset: { focus: 'fav-apply:' + c.i },
+            onclick: () => applyCombo(c.i),
+          }),
+          heartButton(c, { combo: c.i }, 'Líbí se mi (kombinace ' + name + ')', { focus: 'fav-combo-heart:' + c.i, gone: () => undoToast('Kombinace „' + name + '“ odebrána z oblíbených.') }),
+        ]);
+      }
+      const line = s.r[it.line];
+      const v = s.a[it.variant];
+      const w = where(it.line);
+      const isMain = line.m === it.variant;
+      const n = line.v.length;
+      return h('li', { className: 'fav-vote', dataset: { variant: it.variant } }, [
+        h('span', { className: 'fav-n', text: String(it.votes), 'aria-label': T.count(it.votes, ['hlas', 'hlasy', 'hlasů']) }),
+        h('div', { className: 'fav-vote-body' }, [
+          h('button', {
+            type: 'button', className: 'fav-vote-text' + (v.x.trim() ? '' : ' empty'), title: 'Upravit v Psaní', onclick: () => setView('e', it.line),
+          }, v.x.trim() ? readNodes(s, v.x) : [document.createTextNode('(prázdná)')]),
+          h('span', { className: 'fav-vote-sub' }, [document.createTextNode(w.part.t + ' · řádek ' + w.k + ' · '), ...names(v)]),
+        ]),
+        line.d
+          ? (isMain ? h('span', { className: 'fav-used decided' }, [LC.dom.icon('check'), h('span', { className: 'word', text: 'rozhodnuto' })]) : h('span', { className: 'fav-used' }))
+          : isMain ? h('span', n > 1 ? { className: 'fav-used', text: 'používám' } : { className: 'fav-used' })
+            : h('button', {
+              type: 'button', className: 'fav-use', text: 'Používat', dataset: { focus: 'fav-use:' + it.variant },
+              'aria-label': 'Používat variantu ' + (line.v.indexOf(it.variant) + 1) + ', ' + w.part.t + ', řádek ' + w.k,
+              onclick: () => act({ type: 'setMain', line: it.line, variant: it.variant }),
+            }),
+        favHeart(s, it.variant, it.line, 'varianty ' + (line.v.indexOf(it.variant) + 1) + ', ' + w.part.t + ', řádek ' + w.k),
+      ]);
+    }));
   }
 
   /**
@@ -2166,16 +2693,15 @@
     return h('div', { className: 'fav-combo combo-card' + (active ? ' active' : ''), dataset: { combo: c.i }, role: 'group', 'aria-label': 'Kombinace ' + name }, [
       h('div', { className: 'combo-head' }, [
         h('span', { className: 'fav-combo-name', text: name }),
-        h('button', {
-          type: 'button', className: 'heart on', 'aria-pressed': 'true', dataset: { focus: 'fav-combo-heart:' + c.i },
-          'aria-label': 'Líbí se mi (kombinace ' + name + ')', title: 'Odebrat srdíčko kombinace – nezávislé na srdíčkách řádků',
-          onclick: () => {
-            if (!act({ type: 'setComboHeart', combo: c.i, h: false })) return;
+        votesButton(c, { combo: c.i }),
+        heartButton(c, { combo: c.i }, 'Líbí se mi (kombinace ' + name + ')', {
+          focus: 'fav-combo-heart:' + c.i,
+          gone: () => {
             undoToast('Kombinace „' + name + '“ odebrána z oblíbených.');
             // Karta stála v místě prvního řádku kombinace; řádky písně pokračují od něj.
             focusFavFrom(M.comboLines(song(), c)[0] || '');
           },
-        }, [LC.dom.icon('heartf')]),
+        }),
         active
           ? h('span', { className: 'used', text: '✓ Použito' })
           : h('button', {
@@ -2657,7 +3183,7 @@
     ['Enter / Backspace', 'nový řádek / spojit s předchozím'],
     ['Ctrl+Enter', 'přidat variantu řádku'],
     ['Alt+↑ / Alt+↓', 'přepnout používanou variantu'],
-    ['Alt+L', 'srdíčko (líbí se mi) používané varianty'],
+    ['Alt+L', 'můj hlas (líbí se mi) u používané varianty'],
     ['Alt+R', 'rýmy na slovo (rymovac.cz, nová karta)'],
     ['Alt+P', 'přepnout důraz na slabice (píseň s důraznými slabikami)'],
     ['Alt+Shift+P', 'ukázat / schovat důraz'],
@@ -2742,6 +3268,8 @@
     const prev = history.present;
     if (cloud && prev.id !== s.id && store.urlOf(prev.id) !== null) cloud.flushPending();
     remoteChanged.clear();
+    decidedOpen = null;
+    panelShows = '';
     loaded++;
     leaving = false;
     history = LC.history.createHistory(s);
@@ -3139,6 +3667,7 @@
     open: (/** @type {string} */ id) => switchTo(id),
     notify: aiNotify,
     status: aiStatus,
+    sign: () => signState.sign,
   };
 
   /**
@@ -3339,6 +3868,7 @@
     if (!sheetOpen) return false;
     sheetOpen = false;
     helpOpen = false;
+    decidedOpen = null;
     updateStressTools();
     if (openCombo || songPanel) {
       openCombo = null;
@@ -3392,6 +3922,8 @@
   /** @param {string} lid */
   function addVariant(lid) {
     const before = song().a[song().r[lid].m].x;
+    // Nová varianta rozhodnutého řádku je mezi sbalenými: rozbalit, ať je kam psát.
+    if (song().r[lid].d) decidedOpen = lid;
     const res = act({ type: 'addVariant', line: lid }, { render: false });
     if (!res) return;
     fresh = { vid: res.created[0], x: before, after: song() };
@@ -3694,9 +4226,11 @@
     if (!c || M.isComboActive(song(), c)) return;
     // Lišta Vrátit uvnitř keepChip: act() předchozí lištu schová a s ní spodní místo stránky – na dně
     // stránky by se posun dorovnal proti kratší stránce a čip po znovuzobrazení lišty sjel dolů.
+    // Rozhodnuté řádky, kterým kombinace mění znění, rozhodnutí ztratí (UX hlasování 4.5).
+    const und = LC.ops.undecided(song(), cid);
     keepChip(cid, () => {
       const res = act({ type: 'applyCombo', combo: cid });
-      if (res) undoToast('Použita kombinace „' + T.comboName(c) + '“.');
+      if (res) undoToast(und ? 'Použito. Rozhodnutí zrušeno u ' + und + (und === 1 ? ' řádku.' : ' řádků.') : 'Použita kombinace „' + T.comboName(c) + '“.');
       return res;
     });
   }
@@ -3743,7 +4277,11 @@
       // Fokus vrácený po překreslení (restoreFocus v render) náhled nezapíná: po přepnutí
       // kombinace by zbytek písně zůstal ztlumený, i když uživatel na čip nenajel.
       onfocus: () => { if (!rendering) preview(true); }, onblur: () => preview(false),
-    }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', 'aria-hidden': 'true' }, [LC.dom.icon('heartf')]) : null]);
+    }, [h('span', { className: 'chip-name' }), c.h ? h('span', { className: 'heart-mark', 'aria-hidden': 'true' }, [
+      LC.dom.icon('heartf'),
+      // Za ♥ počet hlasů od 2 („Verze A ♥3“, UX hlasování 4.2).
+      ...(M.votes(c) > 1 ? [h('span', { className: 'mark-n', text: String(M.votes(c)) })] : []),
+    ]) : null]);
     chipName(el, s, c);
     return el;
   }
@@ -3755,7 +4293,7 @@
   function chipName(el, s, c) {
     const name = T.comboName(c);
     /** @type {HTMLElement} */ (el.firstChild).textContent = name;
-    el.setAttribute('aria-label', name + (c.h ? ', líbí se mi' : ''));
+    el.setAttribute('aria-label', name + (c.h ? (M.votes(c) > 1 ? ', ' + T.count(M.votes(c), ['hlas', 'hlasy', 'hlasů']) : ', líbí se mi') : ''));
     el.setAttribute('title', name + ' – ' + (M.isComboActive(s, c)
       ? 'použito, klik otevře kartu kombinace'
       : 'klik použije kombinaci (' + T.lines(Object.keys(c.m).length) + ')'));
@@ -3832,11 +4370,8 @@
               }
             },
           }),
-          h('button', {
-            type: 'button', className: 'heart' + (c.h ? ' on' : ''), 'aria-pressed': c.h ? 'true' : 'false',
-            'aria-label': 'Líbí se mi (kombinace)', title: 'Líbí se mi – nezávislé na srdíčkách řádků',
-            onclick: () => act({ type: 'setComboHeart', combo: c.i, h: !c.h }),
-          }, [LC.dom.icon(c.h ? 'heartf' : 'heart')]),
+          heartButton(c, { combo: c.i }, 'Líbí se mi (kombinace)'),
+          votesButton(c, { combo: c.i }),
           menuBtn,
         ]),
         h('ul', { className: 'combo-rows' }, M.comboLines(s, c).map((lid) => {
@@ -4004,6 +4539,10 @@
         lineHint(lid, T.variantOf(line.v.indexOf(line.m) + 1, n));
         return;
       }
+      if (line.d) {
+        decidedToast(lid);
+        return;
+      }
       act({ type: 'setMain', line: lid, variant: line.v[k] });
       focusLine(lid, start);
       lineHint(lid, T.variantOf(k + 1, n));
@@ -4025,7 +4564,7 @@
       }
     } else if (e.code === 'KeyL' && e.altKey && !mod) {
       e.preventDefault();
-      act({ type: 'setHeart', variant: line.m, h: !s.a[line.m].h });
+      toggleVote({ variant: line.m }, 'line:' + lid);
     } else if (e.code === 'KeyP' && e.altKey && !mod && !e.shiftKey) {
       // Přepnout důraz na slabice u kurzoru nebo ve výběru (UX přízvuků 3.4, 5).
       e.preventDefault();
@@ -4497,7 +5036,7 @@
         body.append(h('fieldset', { className: 'merge-conflict' }, [
           h('legend', { text: c.legend }),
           choice('mine', 'Moje', c.mine),
-          choice('theirs', from + (c.theirsNew ? ' · nové znění' : ''), c.theirs),
+          choice('theirs', from + (c.theirsNew ? ' · nové znění' : '') + (c.theirsDecided ? ' (u spoluautora rozhodnuto)' : ''), c.theirs),
         ]));
       });
     }
@@ -5396,6 +5935,11 @@
     act: (op) => act(op),
     library: () => library.map((x) => x.id),
     sign: () => signState,
+    /** Smoke: nastaví moje iniciály (poznámky a hlasy) a překreslí. @param {string} x */
+    setSign: (x) => {
+      setSign(U.cleanSign(x));
+      render();
+    },
     /** Výsledek posledního obnovení ze zálohy (smoke). */
     restored: () => lastRestore,
     /** Sloučení odkazu (smoke): čeká nabídka? poslední výsledek. */

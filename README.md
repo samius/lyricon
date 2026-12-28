@@ -26,7 +26,11 @@ na vydanou verzi (`#v0.1.0` na konci odkazu); novější verze přijde s novým 
 **Připojení AI v aplikaci:** *✦ Připojit AI* v patičce knihovny (jen počítač; Chrome, Edge,
 Firefox), kód od AI, ukazatel *✦ AI* v hlavičce, lišta po každé změně od AI s Vrátit, značky ✦ u změněných
 řádků, přehled změn, potvrzení smazání v aplikaci, zápis do otevřené písně až v pauze psaní; přejmenování
-a smazání v knihovně jdou přes stejné akce. **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
+a smazání v knihovně jdou přes stejné akce. **Hlasy a Rozhodnuto pro AI:** srdíčko od AI (`setHeart`,
+`setComboHeart`) je hlas uživatele a nese jeho iniciály z prohlížeče (stejné jako u poznámek). Bez iniciál
+u srdíčka, kde už někdo hlasoval jménem, skončí chybou (AI má uživatele požádat, ať si iniciály vyplní).
+`setMain` na rozhodnutém řádku skončí chybou, rozhodnutí zruší jen uživatel v aplikaci; `setDecided` AI
+zatím nemá (přijde s další verzí mostu). **Rýmy:** v panelu Řádek odkaz *Rýmy na „slovo“ ↗* (Alt+R)
 otevře rymovac.cz s posledním slovem řádku nebo výběrem.
 **Štítky v UI:** řádek štítků nad textem písně v Psaní (*+ Štítek* s našeptávačem), štítky u písní v knihovně
 a filtr knihovny podle štítků; změny štítků od AI mají vlastní lišty. **WebMCP:** když prohlížeč nabízí
@@ -251,7 +255,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
 | ↑ / ↓ | v zalomeném řádku po vizuálních řádcích, z první / poslední přejde na předchozí / další řádek |
 | Ctrl+Enter | nová varianta řádku (kopie používaného znění); nezměněná nebo prázdná po Esc / odchodu zmizí |
 | Alt+↑ / Alt+↓ | přepne používanou variantu |
-| Alt+L | srdíčko (líbí se mi) používané varianty |
+| Alt+L | můj hlas (líbí se mi) u používané varianty |
 | Shift+Alt+↑ / ↓ | přidá k označení pro kombinaci úsek od řádku, kde se začalo (jiné označené řádky zůstanou) |
 | Ctrl+K | uloží kombinaci z označených řádků |
 | Ctrl+Z / Ctrl+Shift+Z | zpět / znovu |

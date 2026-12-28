@@ -166,11 +166,62 @@
         if (fav) empty = false;
         return [
           ...(at.get(lid) || []).map((combo) => ({ combo })),
-          { line: lid, main: line.m, others: line.v.filter((v) => v !== line.m && !!song.a[v].h), fav },
+          // Ostatní oblíbené varianty podle počtu hlasů, při shodě v pořadí řádku (UX hlasování 4.6).
+          { line: lid, main: line.m, others: line.v.filter((v) => v !== line.m && !!song.a[v].h).sort((x, y) => votes(song.a[y]) - votes(song.a[x])), fav },
         ];
       }),
     }));
     return { empty, parts };
+  }
+
+  /**
+   * Počet hlasů u srdíčka (UX hlasování kap. 2): `hb.length`, prosté srdíčko = 1 hlas bez jména, bez srdíčka 0.
+   * @param {{ h?: number, hb?: string[] }} o
+   */
+  function votes(o) {
+    if (!o.h) return 0;
+    return o.hb && o.hb.length ? o.hb.length : 1;
+  }
+
+  /** Iniciály hlasujících (prázdné = bez srdíčka nebo hlas bez jména). @param {{ h?: number, hb?: string[] }} o */
+  function voters(o) {
+    return o.h && o.hb && o.hb.length ? o.hb : [];
+  }
+
+  /**
+   * Kapelní píseň (UX hlasování kap. 2): někdo se v ní už podepsal – hlas s iniciálami nebo poznámka s `nb`.
+   * @param {Song} song
+   */
+  function isBandSong(song) {
+    const signed = (/** @type {{ h?: number, hb?: string[], nb?: string }} */ o) => voters(o).length > 0 || !!o.nb;
+    if (song.nb) return true;
+    return Object.values(song.a).some(signed) || combos(song).some(signed);
+  }
+
+  /**
+   * Oblíbené podle hlasů (UX hlasování 4.6 A): všechny varianty a kombinace se srdíčkem, od nejvíc
+   * hlasů; při shodě v pořadí písně (kombinace stojí před svým prvním řádkem, varianty v pořadí řádku).
+   * @param {Song} song
+   * @returns {({ variant: string, line: string, votes: number } | { combo: string, votes: number })[]}
+   */
+  function byVotes(song) {
+    /** @type {{ item: { variant: string, line: string, votes: number } | { combo: string, votes: number }, at: number }[]} */
+    const out = [];
+    const order = lineOrder(song);
+    const index = new Map(order.map((l, i) => [l, i]));
+    order.forEach((lid, i) => {
+      song.r[lid].v.forEach((vid, k) => {
+        const n = votes(song.a[vid]);
+        if (n) out.push({ item: { variant: vid, line: lid, votes: n }, at: i + (k + 1) / 1e4 });
+      });
+    });
+    combos(song).forEach((c, k) => {
+      const n = votes(c);
+      const first = comboLines(song, c)[0];
+      if (n && first !== undefined) out.push({ item: { combo: c.i, votes: n }, at: /** @type {number} */ (index.get(first)) - 0.5 + k / 1e6 });
+    });
+    out.sort((a, b) => b.item.votes - a.item.votes || a.at - b.at);
+    return out.map((x) => x.item);
   }
 
   /** Počty pro přehled a kontrolu limitů. @param {Song} song */
@@ -186,7 +237,7 @@
   const api = {
     createSong, allocIds, lineOrder, partOfLine, lineOfVariant, combos,
     isComboActive, activeCombos, mainText, combosWithLine, combosWithVariant, counts,
-    inSongOrder, lineRange, comboLines, comboHome, isComboFixed, favorites,
+    inSongOrder, lineRange, comboLines, comboHome, isComboFixed, favorites, votes, voters, isBandSong, byVotes,
   };
   LC.model = api;
   if (typeof module === 'object' && module) module.exports = api;

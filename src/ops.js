@@ -419,12 +419,28 @@
         created: [vid],
       };
     },
+    /** Rozhodnutý řádek (`d`) jinou používanou variantu nedostane: nejdřív setDecided d: false (UX hlasování 4.5). */
     setMain: (s, op) => {
       const line = needLine(s, op.line);
       if (!line.v.includes(op.variant)) throw fail('varianta nepatří řádku');
+      if (line.d && line.m !== op.variant) throw new U.LcError('decided', 'řádek je rozhodnutý');
       return { song: updateLine(s, op.line, (l) => ({ ...l, m: op.variant })) };
     },
-    setHeart: (s, op) => ({ song: { ...s, a: { ...s.a, [op.variant]: withOptional(needVariant(s, op.variant), 'h', op.h ? 1 : 0) } } }),
+    /** Srdíčko bez jmen (sólo, MCP). Vypnutí smaže i hlasy `hb`, ať nezůstanou v paměti písně. */
+    setHeart: (s, op) => ({ song: updateVariant(s, op.variant, (v) => withHeart(v, op.h)) }),
+    /**
+     * { variant | combo, by, on } – přidá / odebere jeden hlas s iniciálami `by` (UX hlasování kap. 2).
+     * Hlas bez jména (prosté `h`) první podepsaný hlas převezme; poslední odebraný hlas vypne i `h`.
+     * Nad limit 20 hlasů chyba `limit`.
+     */
+    setVote: (s, op) => {
+      const by = U.cleanSign(op.by);
+      if (!by || by !== op.by) throw fail('hlas bez platných iniciál');
+      const fn = (/** @type {any} */ o) => withVote(o, by, !!op.on);
+      return { song: op.combo !== undefined ? updateCombo(s, op.combo, fn) : updateVariant(s, op.variant, fn) };
+    },
+    /** { line, d } – Rozhodnuto: používané znění řádku je vybrané (`d: 1`). */
+    setDecided: (s, op) => ({ song: updateLine(s, op.line, (l) => withOptional(l, 'd', op.d ? 1 : 0)) }),
     setVariantNote: (s, op) => ({ song: { ...s, a: { ...s.a, [op.variant]: withNote(needVariant(s, op.variant), op) } } }),
     /** Smazání varianty (plán 2.3, UX 4.3). Poslední variantu řádku smazat nejde. */
     deleteVariant: (s, op) => {
@@ -437,7 +453,9 @@
       const m = line.m === op.variant ? v[0] : line.m;
       const a = { ...s.a };
       delete a[op.variant];
-      const song = { ...s, r: { ...s.r, [lid]: { ...line, m, v } }, a };
+      // Smazaná používaná varianta rozhodnutého řádku: rozhodnutí zmizí s ní (UX hlasování 4.5).
+      const nl = withOptional({ ...line, m, v }, 'd', line.d && m === line.m ? 1 : 0);
+      const song = { ...s, r: { ...s.r, [lid]: nl }, a };
       return { song: dropFromCombos(song, new Set(), new Set([op.variant])) };
     },
 
@@ -473,17 +491,24 @@
       };
     },
     renameCombo: (s, op) => ({ song: updateCombo(s, op.combo, (c) => ({ ...c, t: title(op.t) })) }),
-    setComboHeart: (s, op) => ({ song: updateCombo(s, op.combo, (c) => withOptional(c, 'h', op.h ? 1 : 0)) }),
+    setComboHeart: (s, op) => ({ song: updateCombo(s, op.combo, (c) => withHeart(c, op.h)) }),
     setComboNote: (s, op) => ({ song: updateCombo(s, op.combo, (c) => withNote(c, op)) }),
     deleteCombo: (s, op) => {
       comboIndex(s, op.combo);
       return { song: { ...s, c: M.combos(s).filter((c) => c.i !== op.combo) } };
     },
-    /** Použít kombinaci: nastaví hlavní varianty jejích řádků, nic jiného (plán 2.2). */
+    /**
+     * Použít kombinaci: nastaví hlavní varianty jejích řádků (plán 2.2). Rozhodnutý řádek, kterému
+     * se znění mění, rozhodnutí ztratí (UX hlasování 4.5); kolika řádků se to týká, řekne undecided().
+     */
     applyCombo: (s, op) => {
       const c = M.combos(s)[comboIndex(s, op.combo)];
       const r = { ...s.r };
-      for (const lid of Object.keys(c.m)) r[lid] = { ...r[lid], m: c.m[lid] };
+      for (const lid of Object.keys(c.m)) {
+        const l = { ...r[lid], m: c.m[lid] };
+        if (l.d && r[lid].m !== c.m[lid]) delete l.d;
+        r[lid] = l;
+      }
       return { song: { ...s, r } };
     },
 
@@ -501,6 +526,44 @@
   function withNote(obj, op) {
     const n = U.cleanNote(op.n || '');
     return withOptional(withOptional(obj, 'n', n), 'nb', n ? U.cleanSign(op.b) : '');
+  }
+
+  /**
+   * Srdíčko zapnout / vypnout (bez jmen). Vypnutí odstraní i hlasy `hb`; zapnutí nechá dané hlasy.
+   * @template {Record<string, any>} T
+   * @param {T} obj @param {unknown} on @returns {T}
+   */
+  function withHeart(obj, on) {
+    const out = withOptional(obj, 'h', on ? 1 : 0);
+    if (!on) delete out.hb;
+    return out;
+  }
+
+  /**
+   * Varianta / kombinace s přidaným nebo odebraným hlasem `by` (UX hlasování kap. 2).
+   * @template {Record<string, any>} T
+   * @param {T} obj @param {string} by @param {boolean} on @returns {T}
+   */
+  function withVote(obj, by, on) {
+    /** @type {string[]} */
+    const hb = obj.h && Array.isArray(obj.hb) ? obj.hb : [];
+    /** @type {Record<string, any>} */
+    const out = { ...obj };
+    if (on) {
+      if (hb.includes(by)) return obj;
+      if (hb.length >= U.LIMITS.voters) throw new U.LcError('limit', 'u srdíčka může být nejvýš ' + U.LIMITS.voters + ' hlasů');
+      out.h = 1;
+      out.hb = hb.concat([by]);
+      return /** @type {T} */ (out);
+    }
+    if (!hb.includes(by)) return obj;
+    const rest = hb.filter((x) => x !== by);
+    if (rest.length) out.hb = rest;
+    else {
+      delete out.h;
+      delete out.hb;
+    }
+    return /** @type {T} */ (out);
   }
 
   /**
@@ -604,7 +667,16 @@
     return song.a[prev.m].x.length + song.a[line.m].x.length <= U.LIMITS.lineText;
   }
 
-  const api = { apply, affectedCombos, checkLimits, nextVerseTitle, comboTitle, canJoin, TYPES: Object.keys(OPS) };
+  /**
+   * Kolika rozhodnutým řádkům by Použít kombinaci změnilo znění (a tím zrušilo rozhodnutí).
+   * @param {Song} song @param {string} combo
+   */
+  function undecided(song, combo) {
+    const c = M.combos(song)[comboIndex(song, combo)];
+    return Object.keys(c.m).filter((lid) => song.r[lid] && song.r[lid].d && song.r[lid].m !== c.m[lid]).length;
+  }
+
+  const api = { apply, affectedCombos, checkLimits, nextVerseTitle, comboTitle, canJoin, undecided, TYPES: Object.keys(OPS) };
   LC.ops = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
