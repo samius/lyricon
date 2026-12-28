@@ -393,12 +393,14 @@
   /**
    * Pás slabik pro zápis akordů (UX akordů 4.3): slova jako skupiny segmentů po slabikách (interpunkce
    * drží slabiku), slovo bez slabik (číslice, *DJ*) je jeden segment. Akord patří do segmentu, ve kterém
-   * leží; nad mezerou do dalšího segmentu, za koncem textu do posledního.
+   * leží; nad mezerou do dalšího segmentu, za koncem textu do posledního. `view` = volby zobrazení
+   * (viewOpts): akordy po transpozici / capu a v pravopisu jako vrstva v Psaní (jen k zobrazení, zápis
+   * je pak zablokovaný); bez něj akordy doslova.
    * @param {string} x @param {Chords | undefined} k uložené akordy varianty (bez transpozice)
-   * @param {boolean} st @param {string} lg
+   * @param {boolean} st @param {string} lg @param {ReturnType<typeof viewOpts> | null} [view]
    * @returns {Band}
    */
-  function band(x, k, st, lg) {
+  function band(x, k, st, lg, view = null) {
     const p = LC.stress.parse(x, st, lg);
     const ch = Array.from(p.read);
     const lower = Array.from(p.read.toLocaleLowerCase('cs'));
@@ -429,12 +431,12 @@
     }
     let exact = false;
     if (flat.length) {
-      for (const it of LC.chords.display(x, k, { st, lg })) {
+      for (const it of LC.chords.display(x, k, { ...(view || {}), st, lg })) {
         const hit = flat.find((f) => it.at < f.b) || flat[flat.length - 1];
         if (it.at < hit.a || it.at >= hit.b) exact = true;
         else if (it.at !== hit.a) exact = true;
         if (hit.seg.chords.length) exact = true;
-        hit.seg.chords.push({ pos: it.pos, chord: it.text });
+        hit.seg.chords.push({ pos: it.pos, chord: view ? it.chord : it.text });
       }
     }
     return { words, segs: flat.map((f) => f.seg), exact };

@@ -200,6 +200,16 @@ test('zápis: značka důrazu „+“ a písmeno za ní jsou jedno místo (jako 
   assert.equal(b.segs[0].at, C.placeAt(x, C.wordStarts(x)[0], true, 'cs'), 'bublina i pás píšou na stejné místo');
 });
 
+test('zápis: pás slabik při transpozici ukazuje akordy jako vrstva (viewOpts), bez ní doslova', () => {
+  const song = withChords('Když Praha spí', [[[0, 'Am'], [5, 'G']]]).song;
+  const vid = song.r[song.p[0].r[0]].m;
+  const view = C.viewOpts(song, { t: 2, c: 0, names: 'cs', acc: 'auto' });
+  const shown = C.band(song.a[vid].x, song.a[vid].k, false, 'cs', view);
+  assert.deepEqual(shown.segs.filter((g) => g.chords.length).map((g) => g.chords[0].chord), ['Hm', 'A']);
+  const raw = C.band(song.a[vid].x, song.a[vid].k, false, 'cs');
+  assert.deepEqual(raw.segs.filter((g) => g.chords.length).map((g) => g.chords[0].chord), ['Am', 'G']);
+});
+
 test('zápis: slovo a slabika nad pozicí (popisek bubliny), v písni s důrazem text ke čtení', () => {
   assert.deepEqual(C.placeInfo('Když Praha spí', 5, false, 'cs'), { word: 'Praha', syllable: 'Pra' });
   assert.deepEqual(C.placeInfo('Když Praha spí', 8, false, 'cs'), { word: 'Praha', syllable: 'ha' });
