@@ -11,7 +11,8 @@
 //  - offline fronta + souběžná úprava jinde = kopie; smazání = koš na Disku;
 //  - odvolaný přístup → Přihlásit znovu; odhlášení; přechod GitHub → Disk bez ztráty písní;
 //  - file:// jen věta „funguje jen na webu“; Origin jiného webu služba odmítne;
-//  - screenshoty dialogu 1280 a 390 px, světlý a tmavý, nepřipojeno / připojeno / chyba.
+//  - screenshoty dialogu 1280 a 390 px, světlý a tmavý, nepřipojeno / připojeno / chyba;
+//  - loga služeb u úložišť (tools/smoke-svc-icons.js).
 'use strict';
 const fs = require('node:fs');
 const http = require('node:http');
@@ -366,6 +367,9 @@ module.exports = async function smokeDrive(t) {
     const fileView = await f.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { login: !!d.querySelector('.gd-login'), note: (d.querySelector('.gd-file-note') || {}).textContent || '' }; })()`);
     check('file://: Disk jen větou „Přihlášení přes Google funguje jen na webu app.lyricon.cz.“', !fileView.login && fileView.note === 'Přihlášení přes Google funguje jen na webu app.lyricon.cz.', JSON.stringify(fileView));
     const evil = await fetch(origin + '/auth/google/token', { method: 'POST', headers: { origin: 'https://zly.example', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: CLIENT_ID, code: 'x', code_verifier: 'y'.repeat(43) }) });
+    const fileGh = await f.evaluate(`(() => { const b = document.querySelector('dialog.storage-dialog button.primary.gh-start'); const i = b && b.querySelector('svg.svc-gh'); const r = i && i.getBoundingClientRect();
+      return { text: b && b.textContent, first: !!i && b.firstElementChild === i, hidden: i && i.getAttribute('aria-hidden'), w: r && Math.round(r.width * 10) / 10 }; })()`);
+    check('file://: Připojit GitHub s GitHub markem 20 px (ikona úložiště), text beze změny', fileGh.text === 'Připojit GitHub' && fileGh.first && fileGh.hidden === 'true' && fileGh.w === 20, JSON.stringify(fileGh));
     check('služba Google: požadavek z jiného webu (Origin) odmítne 403', evil.status === 403, String(evil.status));
 
     // ---------- screenshoty dialogu: 1280/390 × světlý/tmavý × nepřipojeno/připojeno/chyba ----------
@@ -398,6 +402,16 @@ module.exports = async function smokeDrive(t) {
       }
     }
     check('Disk dialog ve 12 stavech (1280/390, světlý/tmavý, nepřipojeno/připojeno/chyba) bez chyb konzole', shotErrors.length === 0, shotErrors.join(' | '));
+
+    // ---------- loga služeb úložiště (UX ikon úložišť kap. 5) ----------
+    await require('./smoke-svc-icons.js')(t, {
+      driveContext, openDialog, idle, origin, errorsOf,
+      seeds: {
+        drive: seeds.pripojeno,
+        github: `localStorage.setItem('lyricon:gh-auth', ${JSON.stringify(JSON.stringify({ k: 'pat', at: PAT }))});
+          localStorage.setItem('lyricon:sync', ${JSON.stringify(JSON.stringify({ p: 'github', owner: 'tomas-pise', repo: 'pisne-tomas', branch: '', dir: 'lyricon', rid: repo.id, etag: null, at: 0, via: 'pat', txt: 0 }))});`,
+      },
+    });
 
     check('Disk: nic nešlo ven (jen 127.0.0.1, falešný Google a GitHub)', outside.length === 0, outside.join(', '));
     check('Disk: bez chyb konzole', errorsOf([...errA, ...errB, ...errC, ...errF]).length === 0, errorsOf([...errA, ...errB, ...errC, ...errF]).join(' | '));
