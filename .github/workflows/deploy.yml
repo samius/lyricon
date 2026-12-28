@@ -29,7 +29,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # Celá historie i s tagy: testy kompatibility se staršími verzemi (most v0.1.0 v test/actions.test.js,
+      # starší aplikace v test/stress-format.test.js) čtou soubory z tagu a starších revizí; v mělkém
+      # klonu by se jen přeskočily.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
