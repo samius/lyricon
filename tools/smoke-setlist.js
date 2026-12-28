@@ -5,7 +5,8 @@
 // Kopírovat pořadí (schránka), pořadí přežije zavření i obnovení stránky, písně (lyricon:song:*) se
 // nemění, Esc a Hotovo vrátí fokus na tlačítko, klik dovnitř na neinteraktivní místo dialog nezavře,
 // Tab/Shift+Tab drží fokus v dialogu. Telefon 390: tah prstem, cíle ≥ 44 px, bez vodorovného posuvu;
-// tmavý režim. Jen sekce 35: SMOKE_ONLY=35.
+// tmavý režim. Změna pořadí během tahu (puštění podle cílové písně), role list, hlášení v DOM, nástroje
+// v jedné řádce na 1280, telefon 320 s písmem 200 % (odznak pod názvem). Jen sekce 35: SMOKE_ONLY=35.
 'use strict';
 
 /** @param {any} t */
@@ -117,6 +118,18 @@ module.exports = async function smokeSetlist(t) {
     a11y.ol && a11y.up === 'Posunout Čajovna výš' && a11y.upDis === 'true' && a11y.down === 'Posunout Ranní vlak níž' && a11y.downDis === 'true' &&
     /Most přes řeku/.test(a11y.box) && a11y.grip === 'true', JSON.stringify(a11y));
   await shot(page, 'sl01-dialog-1280');
+  const lay1280 = await page.evaluate(() => {
+    const ol = document.querySelector('.setlist-dialog ol.setlist');
+    const msg = /** @type {HTMLElement} */ (document.querySelector('.setlist-dialog .setlist-msg'));
+    const li = [...document.querySelectorAll('.setlist-dialog .setlist-row')].find((r) => r.querySelector('.setlist-key'));
+    const t = li ? li.querySelector('.setlist-t').getBoundingClientRect() : null;
+    const k = li ? li.querySelector('.setlist-key').getBoundingClientRect() : null;
+    const tops = [...document.querySelectorAll('.setlist-dialog .setlist-tools > *')].map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2));
+    return { role: ol && ol.getAttribute('role'), msgShown: getComputedStyle(msg).display !== 'none', msgEmpty: msg.textContent === '',
+      oneRow: !!t && !!k && k.left >= t.right - 1 && Math.abs((k.top + k.height / 2) - (t.top + t.height / 2)) < 4, toolsRow: Math.max(...tops) - Math.min(...tops) <= 2 };
+  });
+  check('35: <ol> má role list, prázdné hlášení (role status) není display:none, odznak vedle názvu, nástroje v jedné řádce',
+    lay1280.role === 'list' && lay1280.msgShown && lay1280.msgEmpty && lay1280.oneRow && lay1280.toolsRow, JSON.stringify(lay1280));
 
   // 3. Klik na ˅ u Most přes řeku: posun níž, fokus zůstane na ˅ té písně, hlášení.
   await page.locator('.setlist-dialog .setlist-row', { hasText: 'Most přes řeku' }).locator('.setlist-mv').nth(1).click();
@@ -164,6 +177,31 @@ module.exports = async function smokeSetlist(t) {
       during.dragging && during.shifted >= 3 && JSON.stringify(await titles(page)) === JSON.stringify(['Ranní vlak', 'Čajovna', 'Most přes řeku', 'Noční město']),
       JSON.stringify([during, await titles(page)]));
     check('35: po tahu hlášení nové pozice', await liveIs(page, 'Ranní vlak je teď 1. z 4.'));
+  }
+
+  // 6b. Pořadí se během tahu změní (synchronizace z jiné karty): puštění přesune podle cílové písně,
+  // ne o posun spočtený na začátku tahu. Noční město (4.) na místo Čajovny (2.) = před Čajovnu.
+  {
+    const from = await rowBox(page, 'Noční město');
+    const to = await rowBox(page, 'Čajovna');
+    await page.mouse.move(from.grip.x + from.grip.width / 2, from.grip.y + from.grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.grip.x + from.grip.width / 2, to.row.y + 4, { steps: 12 });
+    const setOrder = (/** @type {string[]} */ o) => page.evaluate((list) => {
+      const all = JSON.parse(localStorage.getItem('lyricon:setlists') || '{}');
+      all.koncert = { ...all.koncert, o: list };
+      localStorage.setItem('lyricon:setlists', JSON.stringify(all));
+    }, o);
+    await setOrder([ids.cajovna, ids.most, ids.ranni, ids.nocni]);
+    await page.mouse.up();
+    check('35: změna pořadí během tahu – puštění dá píseň před cílovou píseň (ne o původní posun)',
+      JSON.stringify(await titles(page)) === JSON.stringify(['Noční město', 'Čajovna', 'Most přes řeku', 'Ranní vlak']), JSON.stringify(await titles(page)));
+    // Zpět na pořadí z kroku 6 (překreslení zaškrtnutím tam a zpět).
+    await setOrder([ids.ranni, ids.cajovna, ids.most, ids.nocni]);
+    const box = page.locator('.setlist-dialog .setlist-row', { hasText: 'Most přes řeku' }).locator('input[type=checkbox]');
+    await box.click();
+    await box.click();
+    check('35: (pořadí z kroku 6 obnoveno)', JSON.stringify(await titles(page)) === JSON.stringify(['Ranní vlak', 'Čajovna', 'Most přes řeku', 'Noční město']), JSON.stringify(await titles(page)));
   }
 
   // 7. Esc během tahu tah zruší, dialog zůstane otevřený a pořadí beze změny.
@@ -303,5 +341,34 @@ module.exports = async function smokeSetlist(t) {
     await shot(mp, 'sl02-dialog-390-' + scheme);
     check(`35: telefon ${scheme}: bez chyb v konzoli`, merr.length === 0, merr.join(' | '));
     await mctx.close();
+  }
+
+  // ---------- telefon 320, písmo 200 %: odznak pod názvem, název vidět celý ----------
+  {
+    const nctx = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const { page: np, errors: nerr } = await open(nctx, base);
+    const long = await makeSong(np, 'Píseň s dlouhým názvem na úzkém displeji', ['Koncert']);
+    await np.evaluate((id) => localStorage.setItem('lyricon:chord-key', JSON.stringify([[id, -3, 5]])), long);
+    await np.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+    await np.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await np.tap('.bottom-bar [data-view="r"]');
+    await np.waitForSelector('#reader .reader-title');
+    await np.tap('#reader [data-focus="reader-order"]');
+    await np.waitForSelector('.setlist-dialog[open]');
+    const nl = await np.evaluate(() => {
+      const li = /** @type {HTMLElement} */ (document.querySelector('.setlist-dialog .setlist-row'));
+      const t = /** @type {HTMLElement} */ (li.querySelector('.setlist-t'));
+      const k = /** @type {HTMLElement} */ (li.querySelector('.setlist-key'));
+      const tr = t.getBoundingClientRect();
+      const kr = k.getBoundingClientRect();
+      const lr = li.getBoundingClientRect();
+      return { font: getComputedStyle(t).fontSize, below: kr.top >= tr.bottom - 1, clipped: t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1,
+        width: Math.round(tr.width), inRow: tr.left >= lr.left && tr.right <= lr.right + 1 && kr.right <= lr.right + 1, over: document.documentElement.scrollWidth > innerWidth + 1 };
+    });
+    check('35: telefon 320 při 200 % písma: odznak pod názvem, název celý (zalomený), nic nepřetéká',
+      nl.below && !nl.clipped && nl.width >= 60 && nl.inRow && !nl.over, JSON.stringify(nl));
+    await shot(np, 'sl03-dialog-320-200pct');
+    check('35: telefon 320: bez chyb v konzoli', nerr.length === 0, nerr.join(' | '));
+    await nctx.close();
   }
 };
