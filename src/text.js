@@ -113,7 +113,7 @@
     return song.t.trim() || 'Bez názvu';
   }
 
-  /** Název kombinace k zobrazení: prázdný = „Bez názvu“ jako u písní (review kroku 3). @param {{ t: string }} combo */
+  /** Název kombinace k zobrazení: prázdný = „Bez názvu“ jako u písní. @param {{ t: string }} combo */
   function comboName(combo) {
     return combo.t.trim() || 'Bez názvu';
   }

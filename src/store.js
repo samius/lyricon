@@ -336,7 +336,7 @@
           storage.setItem(SONG_PREFIX + song.id, url);
           // `known` (CAS otevřené písně) se tu nemění: když uživatel tutéž píseň otevřel během
           // await kódování, zná editor adresu, ze které ji přečetl, a jeho další zápis tak skončí
-          // jako kopie (souběh), místo aby tiše přepsal tento zápis (review v1.2 kroku 1).
+          // jako kopie (souběh), místo aby tiše přepsal tento zápis.
           return 'ok';
         } catch {
           setStatus('quota');
@@ -574,7 +574,7 @@
 
   /**
    * Obnova uložené verze při startu jen po obnovení stránky nebo Zpět/Vpřed v prohlížeči
-   * (review kola 2). Běžná navigace na starou záložku ve stejné kartě se řídí pravidly
+   *. Běžná navigace na starou záložku ve stejné kartě se řídí pravidly
    * otevření odkazu (kopie, plán 4.3).
    * @param {string | undefined} navType PerformanceNavigationTiming.type
    * @param {string | null} tabId id písně, kterou karta naposledy uložila

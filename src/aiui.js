@@ -76,7 +76,7 @@
     return typeof o === 'string' && SAFE_ORIGIN.test(o);
   }
 
-  /** Chyba „zastaralý most“ v dialogu: nadpis a text (UX kontrola kola 2; postup je v Řešení potíží). */
+  /** Chyba „zastaralý most“ v dialogu: nadpis a text. */
   const OUTDATED = ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.'];
 
   /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
@@ -320,7 +320,7 @@
       return h('li', { className: 'ai-step' + (className ? ' ' + className : '') }, [h('h3', { text: title }), ...body]);
     }
 
-    /** Krok 1: Node.js a git (stažení z GitHubu), UX kontrola instalace D1 a D5. @param {'mac' | 'win' | 'linux'} os */
+    /** Krok 1: Node.js a git (stažení z GitHubu) podle systému. @param {'mac' | 'win' | 'linux'} os */
     function stepNode(os) {
       const C2 = commands(null);
       const gitOs = os === 'mac'
@@ -534,7 +534,7 @@
       };
       /** Chyba „neběží“ (UX instalace 2.7): v A nad krokem 2, fokus na hlášku, krok 2 vidět. */
       const showNotRunning = () => {
-        // Adresu i přepínač ve <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř (UX kontrola štítků 4).
+        // Adresu i přepínač ve <code>: zalomí se mezi nimi a dlouhá adresa i uvnitř.
         const own = origin
           ? [document.createTextNode(' Tato stránka má adresu '), h('code', { className: 'origin', text: origin }),
             document.createTextNode(safeOrigin(origin) ? ', příkazy v kroku 2 ji už obsahují.' : ', přidej ji k příkazu v kroku 2 přes --allow-origin.')]

@@ -2,7 +2,7 @@
 // nabídky (normál, hover, fokus) a potvrzovacího tlačítka, rámeček fokusu (barva, šířka, odsazení, kontrast
 // vůči ploše), nic nepřetéká na 320/360/390 px s dlouhým názvem písně (Psaní, Oblíbené, Čtení, knihovna,
 // panel), ovládání jen SVG ikonami (žádné emoji), iPad 760–1099 px: TXT a Klávesové zkratky v ⋯ Další akce,
-// viewport-fit=cover; kolo 2: názvy kombinací v kartě varianty se zalamují (nic se neořízne), čipy na iPadu
+// viewport-fit=cover; názvy kombinací v kartě varianty se zalamují (nic se neořízne), čipy na iPadu
 // s dotykem v jednom řádku, ⌄ hned za názvem části, nadpis panelu, Lyricon, Připojit GitHub na telefonu,
 // ⛓ bez paddingu na telefonu, aria-label Sdílet při ukládání; krok 2: tmavý režim „modrá noc“ podle systému
 // (tokeny, theme-color, kontrast textu všude, kde je vidět, žádná světlá plocha, Smazat v nabídce, fokus,
@@ -212,7 +212,7 @@ module.exports = async function smokeDesign(t) {
       // Lepící hlavička fokus nezakryje (scroll-padding-top ≥ výška hlavičky).
       const pad = await p.evaluate(`[parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), document.querySelector('.top').getBoundingClientRect().height]`);
       check('scroll-padding-top ≥ výška hlavičky + 8', pad[0] >= pad[1] + 8 - 1, JSON.stringify(pad));
-      // Kolo 2: Lyricon velkým L (D5), ⌄ hned za názvem části (D8), nadpis panelu „· Sloka“ regular tlumeně (D6).
+      // Lyricon velkým L, ⌄ hned za názvem části, nadpis panelu „· Sloka“ regular tlumeně.
       check('štítek značky „Lyricon“ s velkým L (krok 3: logo s alt)', (await p.getAttribute('.brand img', 'alt')) === 'Lyricon', String(await p.getAttribute('.brand img', 'alt')));
       const caretGap = () => p.evaluate(`(() => {
         const inp = document.querySelector('#editor .part-title'); const cs = getComputedStyle(inp);
@@ -236,8 +236,8 @@ module.exports = async function smokeDesign(t) {
       check('1440: názvy kombinací v kartě varianty celé (zalomené, bez ořezu), ' + (lc.both ? 'varianta ve dvou kombinacích' : 'každá kombinace zvlášť'),
         vt1440.length > 0 && vt1440.every((v) => !v.clip && !v.nowrap && v.inFoot) && vt1440.some((v) => v.text.includes(COMBO_A)) && (!lc.both || vt1440.some((v) => v.text.includes(COMBO_A) && v.text.includes(COMBO_B))), JSON.stringify({ vt1440, lc }));
       await shot(p, 'r2-1440-panel-kombinace');
-      check('1440: tokeny kola 2 (--border #7d84a1, --primary-tint-hover #dce0f4)', await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--border').trim() === '#7d84a1' && s.getPropertyValue('--primary-tint-hover').trim() === '#dce0f4'; })()`));
-      // Sdílet během ukládání: přístupný název = viditelný popisek „Ukládám…“, pak zpět „Sdílet“ (review kroku 1).
+      check('1440: tokeny barev (--border #7d84a1, --primary-tint-hover #dce0f4)', await p.evaluate(`(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--border').trim() === '#7d84a1' && s.getPropertyValue('--primary-tint-hover').trim() === '#dce0f4'; })()`));
+      // Sdílet během ukládání: přístupný název = viditelný popisek „Ukládám…“, pak zpět „Sdílet“.
       await p.evaluate(`(() => { const e = LC.codec.encode; let go; const gate = new Promise((r) => (go = r)); window.__go = () => { LC.codec.encode = e; go(); }; LC.codec.encode = async (...a) => { await gate; return e(...a); }; lyriconDebug.act({ type: 'setTitle', t: 'Pracovní verze!' }); })()`);
       await p.click('#share');
       await waitFor(p, `document.querySelector('#share .lbl').textContent === 'Ukládám…'`);

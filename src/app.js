@@ -113,7 +113,7 @@
   let newLineId = null;
   /** Pořadí načtené písně (loadSong) a písně vykreslené v DOM (render). Dokud se liší, patří
    * editor v DOM jiné písni: ID řádků a variant jsou v každé písni pořadová, takže úprava by se
-   * zapsala do nové písně (review kroku 4). Úpravy se do vykreslení zahazují. */
+   * zapsala do nové písně. Úpravy se do vykreslení zahazují. */
   let loaded = 0;
   let shown = -1;
   /** Karta kombinace v panelu (UX 5.2); do odkazu nepatří, je to otevřený panel. @type {string | null} */
@@ -175,7 +175,7 @@
     onStatus: (s) => {
       showStatus(s);
       if (s === 'saved') noteSaved();
-      // Offline: „N změn čeká“ v patičce hned po uložení (review kroku 4).
+      // Offline: „N změn čeká“ v patičce hned po uložení.
       if (s === 'saved' && cloud) cloud.localSaved();
       quotaNotice(s);
     },
@@ -284,7 +284,7 @@
 
   /** @type {any} */
   let savingTimer = null;
-  /** „Ukládám…“ až po ~1 s ukládání, jinak by blikalo při každém písmenu (UX kontrola kroku 2). @param {string} s */
+  /** „Ukládám…“ až po ~1 s ukládání, jinak by blikalo při každém písmenu. @param {string} s */
   function showStatus(s) {
     if (s === 'saving') {
       if (savingTimer === null) savingTimer = setTimeout(() => {
@@ -471,7 +471,7 @@
   function goneElsewhere() {
     const cur = song();
     const t = T.songTitle(cur);
-    // Příčina (review kroku 4, bod 6): kopie z odkazu sloučená synchronizací v jiné kartě s původní
+    // Příčina: kopie z odkazu sloučená synchronizací v jiné kartě s původní
     // písní, smazání na jiném zařízení (synchronizace v jiné kartě smazala i záznam, který píseň
     // měla), jinak smazání v jiné kartě (knihovna, Odpojit a smazat).
     const into = cur.f && cur.o && store.urlOf(cur.o) !== null ? cur.o : null;
@@ -541,7 +541,7 @@
   async function reloadFromStorage(id) {
     if (song().id !== id) return;
     // Mezitím rozepsaná změna v této kartě: nenačítat (přepsalo by ji). Zápis ji uloží jako kopii
-    // a ukáže lištu souběhu, takže uživatel o kopii ví (review kola 2).
+    // a ukáže lištu souběhu, takže uživatel o kopii ví.
     if (!store.idle) {
       notice('');
       void store.flush();
@@ -849,7 +849,7 @@
     }));
     let gone = false;
     /**
-     * Poslední odebraný hlas v otevřeném dialogu (UX kontrola B1): na jeho místě řádek „odebrán“ s Vrátit.
+     * Poslední odebraný hlas v otevřeném dialogu: na jeho místě řádek „odebrán“ s Vrátit.
      * `after` = píseň hned po odebrání; Vrátit platí, jen dokud nepřišla další změna. `took` = moje
      * iniciály, když jsem převzal hlas bez jména (řádek „je teď tvůj hlas“, Vrátit = zase prosté srdíčko).
      * @type {{ who: string | null, at: number, after: Song, took?: string } | null}
@@ -952,7 +952,7 @@
       if (v.mine && sign && who.includes(sign)) {
         rows.push(h('li', { className: 'votes-row mine' }, [h('span', { className: 'votes-who' }, [h('strong', { text: sign }), document.createTextNode(' (ty)')]), btn('Odebrat můj hlas', 'Odebrat můj hlas', () => {
           toggleVote(t, back);
-          // Můj hlas se vrací tlačítkem Přidat můj hlas nahoře (UX kontrola B1 bod 6).
+          // Můj hlas se vrací tlačítkem Přidat můj hlas nahoře.
           if (dlg.open) focusIn('.votes-top button');
         })]));
       }
@@ -1308,7 +1308,7 @@
     const othersOpen = decided && decidedOpen === lid;
     /**
      * Karty variant. U rozhodnutého řádku nejdřív používaná karta, pod ní Ostatní varianty (N) a teprve
-     * za tlačítkem ostatní karty – rozbalený obsah je v pořadí za tlačítkem (UX kontrola hlasování D4).
+     * za tlačítkem ostatní karty – rozbalený obsah je v pořadí za tlačítkem.
      * @param {HTMLElement[]} cards
      */
     const variantCards = (cards) => {
@@ -1394,7 +1394,7 @@
                   dropFresh();
                   focusLine(lid);
                 } else if (e.key === 'Enter' && (e.shiftKey || e.altKey) && !e.ctrlKey && !e.metaKey) {
-                  // Jako v editoru: znění je jeden řádek textu, Shift/Alt+Enter nic nevloží (review kola 2).
+                  // Jako v editoru: znění je jeden řádek textu, Shift/Alt+Enter nic nevloží.
                   e.preventDefault();
                 } else if (e.key === 'Enter') {
                   e.preventDefault();
@@ -2295,7 +2295,7 @@
     const warn = h('p', { className: 'note-warn' });
     const paintWarn = () => {
       const f = foreign();
-      // Bez vlastního Podpisu by úprava poznámku nepodepsala nikým (UX kontrola kroku 5, drobnost 4).
+      // Bez vlastního Podpisu by úprava poznámku nepodepsala nikým.
       warn.textContent = !f ? '' : signState.sign ? 'Píše ' + f + ' – tvou úpravou se podepíšeš ty.' : 'Píše ' + f + ' – po tvé úpravě bude poznámka bez podpisu.';
       warn.classList.toggle('hidden', !f);
     };
@@ -2557,7 +2557,7 @@
         it.fav ? votesButton(main, { variant: it.main }) : null,
         it.fav ? favHeart(s, it.main, it.line, 'používané varianty, ' + where) : null,
         // Místo pro ● drží srdíčka hlavní a ostatních variant pod sebou (šířka jako Používat).
-        // Na telefonu zůstane jen slovo „používám“ (UX kontrola kroku 4), tečka je jen ozdoba.
+        // Na telefonu zůstane jen slovo „používám“, tečka je jen ozdoba.
         it.fav && decided ? h('span', { className: 'fav-used decided', title: 'Rozhodnuto' }, [LC.dom.icon('check'), h('span', { className: 'word', text: 'rozhodnuto' })])
           : it.fav ? h('span', n > 1 ? { className: 'fav-used', title: 'Používám' } : { className: 'fav-used', 'aria-hidden': 'true' },
             n > 1 ? [h('span', { className: 'dot', text: '●', 'aria-hidden': 'true' }), h('span', { className: 'word', text: 'používám' })] : []) : null,
@@ -2765,7 +2765,7 @@
       return h('li', { className: 'tag-chip' + (aiTags.has(k) ? ' ai' : '') + (flashTag === k ? ' flash' : ''), dataset: { tag: k } }, [
         aiTags.has(k) ? h('span', { className: 'tag-ai', text: '✦', title: 'Přidala AI', 'aria-hidden': 'true' }) : null,
         h('span', { className: 'tag-text', text: shownTag }),
-        // ✦ čtečka nepřečte (aria-label na span ignoruje): skrytý text (UX kontrola štítků 3).
+        // ✦ čtečka nepřečte (aria-label na span ignoruje): skrytý text.
         aiTags.has(k) ? h('span', { className: 'sr-only', text: ', přidala AI' }) : null,
         h('button', {
           type: 'button', className: 'tag-x', 'aria-label': 'Odebrat štítek ' + shownTag, title: 'Odebrat štítek',
@@ -3009,7 +3009,7 @@
           const date = T.libraryDate(isCur ? cur.u : x.u);
           const tags = (isCur ? LC.tags.of(cur) : x.g).map((g) => LC.tagui.display(g, lib));
           const outside = filt.active && !filt.hits.has(x.id);
-          // Kopie ze zálohy: přípona jako štítek pod názvem, celý název v popisku (UX kontrola kroku 1, P3).
+          // Kopie ze zálohy: přípona jako štítek pod názvem, celý název v popisku.
           const bk = LC.backup.splitTitle(t);
           return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
             h('button', {
@@ -3040,7 +3040,7 @@
             }, [LC.dom.icon('more')]),
           ]);
         }))]
-        // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru (UX kontrola štítků 1).
+        // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru.
         : filt.active ? []
           // První stahování z GitHubu: písně teprve přijdou, ne prázdný stav s ukázkou (D3).
           : loadingLib ? [h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])]
@@ -3062,7 +3062,7 @@
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
         foot && cloud ? h('button', {
           type: 'button', className: 'lib-sync', dataset: { lfocus: 'lib-sync' }, text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
-          // Během synchronizace zůstane fokusovatelné (aria-disabled, klik se ignoruje), fokus nikam neskáče (UX kontrola fokusu D2).
+          // Během synchronizace zůstane fokusovatelné (aria-disabled, klik se ignoruje), fokus nikam neskáče.
           'aria-disabled': cloud.syncing ? 'true' : false,
           disabled: navigator.onLine === false || foot.authBad,
           title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).dat + ' (☁ Úložiště a záloha)' : '',
@@ -3070,7 +3070,7 @@
             if (!cloud.syncing) void cloud.syncNow();
           },
         }) : null,
-        // Telefon pod 360 px: 💬 z hlavičky sem (UX kontrola kroku 5, drobnost 5).
+        // Telefon pod 360 px: 💬 z hlavičky sem.
         h('button', { type: 'button', className: 'lib-song-note', dataset: { lfocus: 'lib-song-note' }, onclick: () => {
           closeLibraryIfOverlay();
           openSongPanel();
@@ -3431,7 +3431,7 @@
     const ok = await store.put(copy);
     if (ok && cloud) cloud.edited();
     await refreshLibrary();
-    // UX kontrola kroku 2: kopie se neotevře, lišta řekne, že vznikla.
+    // Kopie se neotevře, lišta řekne, že vznikla.
     if (ok) toast.show('Vytvořena kopie „' + copy.t + '“.');
     else toast.show('Kopii se nepodařilo uložit – ' + storageProblem() + '.');
   }
@@ -3884,7 +3884,7 @@
   /**
    * Řádek s kurzorem na telefonu vždy viditelný: pod hlavičkou a nad spodním panelem, nad lištou
    * (toastem) i nad místem spodní lišty Psaní/Čtení – ta se při psaní schová a po odchodu
-   * fokusu vrátí přes řádek (UX 2.2, UX kontrola kroku 2, drobnost 1).
+   * fokusu vrátí přes řádek (UX 2.2).
    * @param {string} lid
    */
   function keepLineVisible(lid) {
@@ -3902,8 +3902,8 @@
       if (!sheet && !$('markbar').classList.contains('hidden')) bottom = Math.min(bottom, $('markbar').getBoundingClientRect().top);
       if (sheet) {
         // Otevřený panel: spodní hrana vybraného řádku přesně na hranu panelu. Řádek je celý
-        // vidět a další řádek začíná až pod panelem, takže ho hrana nepřeřízne (UX kontrola
-        // kroku 2, kolo 2, drobnost 2). Vysoký řádek, který se nevejde, jde nahoru pod hlavičku.
+        // vidět a další řádek začíná až pod panelem, takže ho hrana nepřeřízne.
+        // Vysoký řádek, který se nevejde, jde nahoru pod hlavičku.
         const dy = r.height > bottom - top ? r.top - top : r.bottom - bottom;
         if (Math.abs(dy) > 1) scrollBy({ top: dy, behavior: 'instant' });
         return;
@@ -4126,7 +4126,7 @@
 
   /**
    * Shift+klik / Shift+Alt+šipka: k označení přidá úsek kotva–to. Když navazuje na předchozí úsek
-   * (stejná kotva a konec = from), ten nahradí; nesousední označené řádky nikdy nezahodí (review kroku 3).
+   * (stejná kotva a konec = from), ten nahradí; nesousední označené řádky nikdy nezahodí.
    * @param {Song} s @param {string} anchor @param {string | null} from @param {string} to @param {boolean} [rerender]
    */
   function extendMarks(s, anchor, from, to, rerender = true) {
@@ -4389,7 +4389,7 @@
                 onchange: (/** @type {Event} */ e) => keepChip(c.i, () => act({ type: 'setComboVariant', combo: c.i, line: lid, variant: /** @type {HTMLSelectElement} */ (e.target).value })),
               }, line.v.map((v, j) => h('option', {
                 value: v, selected: v === vid,
-                // Krátký popisek, ať se v otevřeném seznamu znění neusekávají (UX kontrola kroku 3).
+                // Krátký popisek, ať se v otevřeném seznamu znění neusekávají.
                 text: (j + 1) + ' · ' + shorten(s.a[v].x, 30) + (line.m === v ? ' (používám)' : ''),
               })))
               : h('span', { className: 'muted combo-single', text: k === 0 && line.v.length === 1 ? 'jediná varianta' : '' }),
@@ -4505,7 +4505,7 @@
         e.preventDefault();
         if (act({ type: 'mergePart', part: part.i })) {
           focusLine(lid, 0);
-          // Název části zmizí: lišta s Vrátit, ať to není potichu (UX kontrola kroku 2).
+          // Název části zmizí: lišta s Vrátit, ať to není potichu.
           undoToast('Části spojeny.');
         }
       } else if (input.value === '' && line.v.length === 1 && part.r.length > 1) {
@@ -4657,7 +4657,7 @@
     closeSheet();
     if (view() !== w) {
       openCombo = null;
-      // Rozepsané pole štítku se po návratu do Psaní neotevře znovu (UX kontrola štítků 2).
+      // Rozepsané pole štítku se po návratu do Psaní neotevře znovu.
       tagField = null;
     }
     history.seal();
@@ -5463,7 +5463,7 @@
   async function synced(res) {
     openRec = readRec(song().id);
     // Píseň s fokusem v knihovně (nebo s otevřenou nabídkou ⋯), kterou synchronizace smazala: fokus
-    // přeskočí na sousední, čtečka se jednou dozví proč (UX kontrola fokusu D3). Otevřenou píseň hlásí lišta.
+    // přeskočí na sousední, čtečka se jednou dozví proč. Otevřenou píseň hlásí lišta.
     const fk = focusedLibSong();
     const goneT = fk && fk !== song().id && res.deletedLocal.includes(fk) ? (library.find((x) => x.id === fk) || { t: '' }).t.trim() || 'Bez názvu' : null;
     await refreshLibrary();
@@ -5498,7 +5498,7 @@
   async function remoteUpdate(id, joined = false) {
     remoteChanged.add(id);
     // Čekající změna obsahu (i úprava od AI, která lastEdit nenastavuje) se nesmí zahodit: stejně
-    // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii (review kroku 4, bod 2).
+    // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii.
     const typing = Date.now() - lastEdit < TYPING_MS || composing || store.contentPending;
     if (typing) {
       notice('Píseň se mezitím změnila na jiném zařízení.', {
@@ -5775,7 +5775,7 @@
     });
     // Zpět/Vpřed mezi písněmi uvnitř aplikace: uložená verze, žádná kopie. Cílová adresa se vezme
     // hned; čekající změny otevřené písně jdou jen do úložiště (detach), do adresy už ne –
-    // jinak by přepsaly záznam historie, na který se právě přešlo (review kola 2).
+    // jinak by přepsaly záznam historie, na který se právě přešlo.
     addEventListener('popstate', () => {
       popping = true;
       setTimeout(() => (popping = false), 0);
@@ -5872,7 +5872,7 @@
     if (ghReturn) globalThis.history.replaceState(null, '', ghReturn.url);
     let opened = false;
     if (location.hash.length > 1) {
-      // Obnova uložené verze jen při obnovení stránky / Zpět-Vpřed (review kola 2).
+      // Obnova uložené verze jen při obnovení stránky / Zpět-Vpřed.
       opened = !!(await openLink(location.href, LC.store.resumeFor(LC.store.navigationType(), store.tabSongId())));
     }
     if (!opened && !location.hash.startsWith('#lc')) {
@@ -5913,7 +5913,7 @@
     if (cloud && ghReturn) void cloud.resumeLogin(ghReturn);
     // WebMCP (tech v1.2 kap. 1.1): jen když prohlížeč nabízí navigator.modelContext; tytéž akce jako
     // most, volané napřímo v této kartě (lišty, ✦, potvrzení smazání jako u AI přes most).
-    // Chyba adaptéru (nečekané API prohlížeče) nesmí zastavit start aplikace (review štítků D1).
+    // Chyba adaptéru (nečekané API prohlížeče) nesmí zastavit start aplikace.
     try {
       LC.webmcp.register({
         modelContext: /** @type {any} */ (navigator).modelContext,

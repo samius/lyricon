@@ -336,7 +336,7 @@ async function main() {
   const server = await serve();
   const port = server.address().port;
   try {
-    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
+    // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
     const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
@@ -384,7 +384,7 @@ async function main() {
     const urlA1 = await flushedUrl(a);
     check('file:// načtení bez chyb konzole a CSP', errA.length === 0, errA.join(' | '));
     check('stav je v adrese (#lc1.z.)', /#lc1\.z\./.test(urlA1), urlA1.slice(0, 80) + '…');
-    // „Ukládám…“ až po ~1 s (UX kontrola kroku 2): po jednom písmenu ještě ne, po uložení „Uloženo“.
+    // „Ukládám…“ až po ~1 s: po jednom písmenu ještě ne, po uložení „Uloženo“.
     await a.focus('#title');
     await a.keyboard.type('!');
     const st1 = await a.textContent('#status');
@@ -485,7 +485,7 @@ async function main() {
     await a3.close();
     await ctxC.close();
 
-    // Review kola 2: stará záložka ve stejné kartě (běžná navigace, ne reload) → kopie.
+    // Stará záložka ve stejné kartě (běžná navigace, ne reload) → kopie.
     const { page: bm } = await open(ctxA, oldUrl);
     await bm.click(`[data-line="${s1.p[0].r[0]}"] .text`);
     await bm.keyboard.press('End');
@@ -641,7 +641,7 @@ async function main() {
     await k.click(`[data-part="${p2}"] .part-menu`);
     await k.click('.menu button:has-text("Refrén")');
     check('menu části: název Refrén', (await k.inputValue(`[data-part="${p2}"] .part-title`)) === 'Refrén');
-    // Fokus a vybraný řádek (UX kontrola kroku 1, bod 3).
+    // Fokus a vybraný řádek.
     await k.click(`[data-line="${l2}"] .text`);
     const look = await k.evaluate(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const row = document.querySelector('.line.selected'); return { o: cs.outlineWidth + ' ' + cs.outlineColor, bg: row ? getComputedStyle(row).backgroundColor : '' }; })()`);
     check('fokus 3px #a5761a, vybraný řádek --primary-tint', look.o === '3px rgb(165, 118, 26)' && look.bg === 'rgb(231, 234, 248)', JSON.stringify(look));
@@ -668,7 +668,7 @@ async function main() {
     await ctxK.close();
 
     // Rozložená diakritika (NFD, např. vložená z macOS): uložený text je NFC, pole se s ním srovná,
-    // takže Enter rozdělí řádek tam, kde je kurzor (review přízvuků B – dřív „Příliš žl“ | „uťoučký“).
+    // takže Enter rozdělí řádek tam, kde je kurzor.
     {
       const ctxN = await browser.newContext();
       const { page: np2, errors: errN } = await open(ctxN, fileUrl);
@@ -787,7 +787,7 @@ async function main() {
     check('knihovna: bez chyb konzole', errL.length === 0, errL.join(' | '));
     await ctxL.close();
 
-    // ---------- 8b. napsat a hned Zpět / vložený odkaz během debounce (review kola 2) ----------
+    // ---------- 8b. napsat a hned Zpět / vložený odkaz během debounce ----------
     {
       const ctxR = await browser.newContext();
       const { page: rp, errors: errR } = await open(ctxR, fileUrl);
@@ -856,7 +856,7 @@ async function main() {
       at = await songOf(rp.url());
       check('vložený odkaz během debounce: otevře se odkaz, adresa nese jeho fragment', at.id === idB && at.x === 'píseň B', JSON.stringify(at));
       check('vložený odkaz během debounce: úprava A uložená', (await stored(idA)) === 'píseň A ZZZ YY QQ', await stored(idA));
-      // Plné úložiště: duplikát ani přejmenování nehlásí úspěch (review kola 2).
+      // Plné úložiště: duplikát ani přejmenování nehlásí úspěch.
       await rp.evaluate(`(() => {
         const orig = Storage.prototype.setItem;
         window.__unblock = () => { Storage.prototype.setItem = orig; };
@@ -897,7 +897,7 @@ async function main() {
       await ctxR.close();
     }
 
-    // ---------- 8c. pomalé dekódování: úprava se nikdy nezapíše do jiné písně (review kroku 4) ----------
+    // ---------- 8c. pomalé dekódování: úprava se nikdy nezapíše do jiné písně ----------
     {
       const ctxW = await browser.newContext();
       const { page: wp, errors: errW } = await open(ctxW, fileUrl);
@@ -1058,8 +1058,7 @@ async function main() {
     const geo = await mp.evaluate(`(() => { const row = document.querySelector('[data-line="${target}"]'); const r = row.getBoundingClientRect(); const p = document.querySelector('#panel').getBoundingClientRect(); return { line: r.bottom, top: r.top, next: row.nextElementSibling.getBoundingClientRect().top, panel: p.top, ph: p.height, vh: innerHeight }; })()`);
     check('telefon: panel řádku je spodní panel (~60 % výšky) a řádek je nad ním',
       geo.panel > geo.vh * 0.3 && geo.ph > geo.vh * 0.5 && geo.ph < geo.vh * 0.65 && geo.line <= geo.panel + 1 && geo.top > 0, JSON.stringify(geo));
-    // Vybraný řádek končí na hraně panelu, další řádek začíná až pod ní – hrana ho nepřeřízne
-    // (UX kontrola kroku 2, kolo 2, drobnost 2).
+    // Vybraný řádek končí na hraně panelu, další řádek začíná až pod ní – hrana ho nepřeřízne.
     check('telefon: řádek pod vybraným hrana panelu nepřeřízne', Math.abs(geo.line - geo.panel) <= 1 && geo.next >= geo.panel - 1, JSON.stringify(geo));
     await mp.tap('#panel .add-variant');
     await mp.keyboard.type(' (jinak)');
@@ -1081,7 +1080,7 @@ async function main() {
     await mp.tap('.bottom-bar [data-view="r"]');
     check('telefon: spodní lišta přepne na Čtení', await mp.isVisible('#reader'));
     await shot(mp, 'm04-cteni');
-    // Řádek s kurzorem nad místem spodní lišty i nad lištou (toastem) – drobnost 1 UX kontroly.
+    // Řádek s kurzorem nad místem spodní lišty i nad lištou (toastem).
     await mp.tap('.bottom-bar [data-view="e"]');
     await mp.waitForSelector('#editor .text');
     const low = lines[16]; // první řádek Sloky 5
@@ -1110,7 +1109,7 @@ async function main() {
     check('telefon: bez chyb konzole', errM.length === 0, errM.join(' | '));
     await ctxM.close();
 
-    // ---------- 12. dlouhé řádky se zalamují (UX kontrola kroku 2, BLOKUJÍCÍ) ----------
+    // ---------- 12. dlouhé řádky se zalamují ----------
     const LONG1 = 'Na nádraží svítí lampa a nikdo tam už nečeká na poslední vlak';
     const LONG2 = 'vlak už dávno odjel pryč a v kapse nosím starý klíč od domu';
     const LONG2B = 'vlak už dávno odjel pryč a v kapse nosím jen jízdenku domů';
@@ -1141,7 +1140,7 @@ async function main() {
     const panelTexts = await wp.$$eval('#panel .vtext', (els) => els.map((e) => e.value));
     check('desktop: obě znění celá v kartách', JSON.stringify(panelTexts) === JSON.stringify([LONG2, LONG2B]), JSON.stringify(panelTexts));
     await shot(wp, 'd10-dlouhe-varianty');
-    // Shift+Enter v kartě varianty nic nevloží a nikam neskočí, jako v editoru (review kola 2).
+    // Shift+Enter v kartě varianty nic nevloží a nikam neskočí, jako v editoru.
     await wp.click('#panel .vtext >> nth=1');
     await wp.keyboard.press('End');
     await wp.keyboard.press('Shift+Enter');
@@ -1181,7 +1180,7 @@ async function main() {
     await paste(wp, `[data-line="${wl[3]}"] .text`, 'xy\n');
     await wp.waitForTimeout(50);
     check('vložení textu s koncem řádku nevloží do pole konec řádku', !(await wp.inputValue(`[data-line="${wl[3]}"] .text`)).includes('\n'));
-    // Spojení dvou dlouhých řádků přes limit 2000 znaků se neprovede (review kola 2).
+    // Spojení dvou dlouhých řádků přes limit 2000 znaků se neprovede.
     await wp.evaluate(`(() => { const s = lyriconDebug.song(); lyriconDebug.act({ type: 'setText', variant: s.r[${JSON.stringify(wl[0])}].m, x: 'x'.repeat(1990) }); })()`);
     await wp.click(`[data-line="${wl[1]}"] .text`);
     await wp.evaluate(`document.activeElement.setSelectionRange(0, 0)`);
@@ -1204,7 +1203,7 @@ async function main() {
     check('telefon: obě znění v kartách spodního panelu celá, zalomená', wrapsOk(await wrapInfo(tp, '#panel .vtext'), 2), JSON.stringify(await wrapInfo(tp, '#panel .vtext')));
     await shot(tp, 'm05-dlouhe-radky');
     await tp.tap('#panel .sheet-close');
-    // Telefon na šířku 844×390: telefonní rozložení (UX 2.2, drobnost 2 UX kontroly).
+    // Telefon na šířku 844×390: telefonní rozložení (UX 2.2).
     await tp.evaluate('document.activeElement.blur()');
     await tp.setViewportSize({ width: 844, height: 390 });
     await tp.waitForTimeout(500);
@@ -1226,7 +1225,7 @@ async function main() {
     check('dlouhé řádky telefon: bez chyb konzole', errT.length === 0, errT.join(' | '));
     await ctxT.close();
 
-    // ---------- 13. klepnutí na dlouhý řádek bez psaní: nic se neusekne (UX kontrola kroku 2, kolo 2) ----------
+    // ---------- 13. klepnutí na dlouhý řádek bez psaní: nic se neusekne ----------
     // Vybraný řádek na dotyku dostane ⋯, pole se zúží a text se zalomí jinak; výška se musí přepočítat.
     const TAP_LINES = [
       'Kufr plný starých map, na kterých řeky dávno změnily směr',
@@ -1581,7 +1580,7 @@ async function main() {
       check('kombinace telefon: bez chyb konzole', errM.length === 0, errM.join(' | '));
       await ctxM.close();
 
-      // Prohlížeč bez CSS field-sizing (Firefox, starší Safari), napodobený jako v UX kontrole: bez bloku
+      // Prohlížeč bez CSS field-sizing (Firefox, starší Safari), napodobený: bez bloku
       // @supports (field-sizing) v app.css a s CSS.supports('field-sizing') = false. Přes server, ať jdou pravidla číst.
       for (const [name, vp, mobile] of [['desktop', { width: 1280, height: 800 }, false], ['telefon', { width: 390, height: 844 }, true]]) {
         const ctxF = await browser.newContext({ viewport: vp, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });

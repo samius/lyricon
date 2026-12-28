@@ -622,7 +622,7 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .svc-gh { fill: #000; }
 @media (prefers-color-scheme: dark) { .svc-gh { fill: #fff; } }
 @media (forced-colors: active) { .svc-gh { fill: currentColor; } }
-/* Na hlavním (modrém) tlačítku má černý / bílý mark kontrast ~2:1 → obráceně (UX kontrola ikon úložišť B1). */
+/* Na hlavním (modrém) tlačítku má černý / bílý mark kontrast ~2:1 → obráceně. */
 button.primary .svc-gh { fill: #fff; }
 @media (prefers-color-scheme: dark) { button.primary .svc-gh { fill: #000; } }
 @media (forced-colors: active) { .svc-gh, button.primary .svc-gh { fill: currentColor; } }
@@ -774,13 +774,13 @@ button.note:hover .note-text { text-decoration: underline; text-underline-offset
   padding: var(--space-2) var(--space-3);
   margin-left: calc(-1 * var(--space-3));
   /* Bez field-sizing (Firefox, starší Safari) nastaví šířku podle textu dom.fitWidth. Název se nikdy
-     nezmenší pod text (čipy spadnou na další řádek) a ⌄ zůstane hned za ním (UX kontrola kroku 3). */
+     nezmenší pod text (čipy spadnou na další řádek) a ⌄ zůstane hned za ním. */
   flex: 0 0 auto;
   min-width: min(6ch, 100%);
   max-width: 100%;
 }
 .part-title:hover { background: var(--hover); }
-/* ⌄ hned za textem názvu (UX kontrola redesignu 1, D8): tlačítko začíná u pravého okraje pole (bez překryvu,
+/* ⌄ hned za textem názvu: tlačítko začíná u pravého okraje pole (bez překryvu,
    zruší mezeru řádku), pole má vpravo jen malý padding a ikona leží u levého okraje tlačítka. */
 .part-title { padding-right: var(--space-1); }
 button.part-menu { margin-left: calc(-1 * var(--space-3)); min-width: 24px; padding: 0 var(--space-2); color: var(--primary); }
@@ -811,7 +811,7 @@ button.part-menu { margin-left: calc(-1 * var(--space-3)); min-width: 24px; padd
   white-space: nowrap;
 }
 .chip:hover { background: var(--surface); border-color: var(--border); }
-/* Dlouhý název: výpustka po ~18 znacích, celý je v title a aria-label (UX kontrola kroku 3). */
+/* Dlouhý název: výpustka po ~18 znacích, celý je v title a aria-label. */
 .chip-name { display: inline-block; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
 .chip .heart-mark { display: inline-flex; color: var(--accent); }
@@ -906,7 +906,7 @@ body.marking .layout { padding-bottom: 96px; }
   padding: 0 var(--space-3) 0 0;
 }
 /* Řádek s jednou variantou: číslo ani značka nejsou vidět (čtvereček by se pletl se zaškrtávátkem
-   kombinací), klikací plocha zůstává – kurzor ruky a title (UX kontrola kroku 2). */
+   kombinací), klikací plocha zůstává – kurzor ruky a title. */
 .line:not(.multi) .count { color: transparent; }
 .line .count:hover { background: transparent; }
 .line.multi .count:hover { background: var(--hover); }
@@ -1093,8 +1093,8 @@ body.marking .layout { padding-bottom: 96px; }
   .line .chain { padding-right: 0; }
   .part-title { margin-left: 0; }
 }
-/* Čipy v jednom vodorovně posuvném řádku pod názvem části (UX kontrola kroku 3), i na iPadu s dotykem
-   pod 1100 px bez ohledu na ukazatel (UX kontrola redesignu 1, D3 a D10); „Vybrat část“ zůstane v řádku s názvem. */
+/* Čipy v jednom vodorovně posuvném řádku pod názvem části, i na iPadu s dotykem
+   pod 1100 px bez ohledu na ukazatel; „Vybrat část“ zůstane v řádku s názvem. */
 @media (max-width: 1099px), (pointer: coarse) and (max-height: 500px) {
   .chips { order: 1; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
@@ -1157,7 +1157,7 @@ body.marking .layout { padding-bottom: 96px; }
 .fav-combo { margin: var(--space-3) 0 var(--space-5); }
 .fav-combo .combo-head { display: flex; align-items: center; gap: var(--space-3); }
 .fav-combo-name { font: var(--text-headline); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-/* Hlavní akce karty se nikdy nezmenší, zalomí se název (UX kontrola kroku 4). */
+/* Hlavní akce karty se nikdy nezmenší, zalomí se název. */
 .fav-combo .apply, .fav-combo .used { flex: none; white-space: nowrap; }
 .fav-combo-rows { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 .fav-combo-rows li { display: flex; align-items: baseline; }
@@ -1185,7 +1185,7 @@ body.marking .layout { padding-bottom: 96px; }
   .share-copy { flex: 1 1 100%; }
   button.linklike { min-height: 44px; }
 }
-/* Telefon: lišta po otevření odkazu nezabere půl obrazovky (UX kontrola kroku 5, drobnost 1):
+/* Telefon: lišta po otevření odkazu nezabere půl obrazovky:
    × vpravo nahoře v prvním řádku, ze vzkazu k písni jen 2 řádky (celý za [Zobrazit]). */
 @media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
   .notice { position: relative; padding-right: 48px; margin: var(--space-3) calc(var(--space-5) + var(--safe-r)) 0 calc(var(--space-5) + var(--safe-l)); }

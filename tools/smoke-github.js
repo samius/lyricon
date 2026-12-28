@@ -174,7 +174,7 @@ module.exports = async function smokeGithub(t) {
     check('veřejné repo: mezikrok „Repo … je veřejné.“ [Zrušit] [Přesto připojit]',
       /Repo „tomas-pise\/verejne“ je veřejné\./.test(await a.textContent('.gh-section')) && (await a.textContent('.gh-confirm')) === 'Přesto připojit');
     await shot(a, 'g04-verejne-repo');
-    // Souhlas platí jen pro repo / token, ke kterému byl dán (review D2).
+    // Souhlas platí jen pro repo / token, ke kterému byl dán.
     await a.click('.gh-confirm');
     fe = await fieldError(a, 'branch');
     check('veřejné repo potvrzeno, připojení selže na větvi: hláška pod Větev', /^Větev „neni“/.test(fe.text), JSON.stringify(fe));
@@ -370,7 +370,7 @@ module.exports = async function smokeGithub(t) {
     check('odpojeno: token ani lyricon:sync* v úložišti nejsou, písně zůstaly, patička zase „Písně jsou jen v tomto prohlížeči.“',
       afterA.keys.length === 0 && afterA.songs === 3 && afterA.foot === 'Úložiště a záloha' + 'Písně jsou jen v tomto prohlížeči.' && afterA.start, JSON.stringify(afterA));
     await closeDialog(a);
-    // Odpojení během synchronizace (review B1, D1): B synchronizuje a čtení blobu nové písně čeká;
+    // Odpojení během synchronizace: B synchronizuje a čtení blobu nové písně čeká;
     // druhá karta téhož prohlížeče mezitím odpojí a smaže písně.
     const { page: b2, errors: errB2 } = await open(ctxB, fileUrl);
     // Nová karta při startu sama stahuje – počkat, ať zdržené čtení blobu chytí až karta B.

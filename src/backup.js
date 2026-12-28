@@ -101,7 +101,7 @@
   }
 
   /**
-   * Název kopie ze zálohy pro knihovnu (UX kontrola kroku 1, P3): přípona „(ze zálohy 26. 12.)“
+   * Název kopie ze zálohy pro knihovnu: přípona „(ze zálohy 26. 12.)“
    * by se v úzké knihovně usekla, proto se ukáže jako štítek pod názvem. Jiný název = null.
    * @param {string} t @returns {{ base: string, label: string } | null}
    */

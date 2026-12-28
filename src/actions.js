@@ -470,7 +470,7 @@
 
   /**
    * Nejvíc částí a řádků nové písně z textu: songFromParts vkládá do písně, která má přechodně
-   * výchozí prázdnou část s jedním řádkem, takže o jednu míň než limity písně (review v1.2 kroku 1).
+   * výchozí prázdnou část s jedním řádkem, takže o jednu míň než limity písně.
    */
   const CREATE_MAX = { parts: L.parts - 1, lines: L.lines - 1 };
 

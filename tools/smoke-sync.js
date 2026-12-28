@@ -178,7 +178,7 @@ module.exports = async function smokeSync(t) {
     await b.click('#library .song-open:has-text("Zimní")');
     await waitFor(b, `lyriconDebug.song().t === 'Zimní'`);
     await edit(a, ' z počítače');
-    // Čekat na obojí: píseň se přenačte dřív, než se ukáže lišta (review kroku 1).
+    // Čekat na obojí: píseň se přenačte dřív, než se ukáže lišta.
     await waitFor(b, `JSON.stringify(lyriconDebug.song()).includes('z počítače') && !document.querySelector('#notice').classList.contains('hidden') && /aktualizována z jiného/.test(document.querySelector('#notice').textContent)`, 15000);
     check('B: otevřená píseň se sama přenačetla (bez klikání), lišta „Píseň byla aktualizována z jiného zařízení.“', (await noticeText(b)) === 'Píseň byla aktualizována z jiného zařízení.', await noticeText(b));
     await shot(b, 's03-aktualizovano-z-jineho-zarizeni');
@@ -215,7 +215,7 @@ module.exports = async function smokeSync(t) {
     await edit(b, ' z telefonu');
     const footSub = (pg) => pg.evaluate(`(document.querySelector('#library .lib-storage-sub') || { textContent: '' }).textContent`);
     await waitFor(b, `(document.querySelector('#library .lib-storage-sub') || {}).textContent === '1 změna čeká na připojení'`, 8000);
-    check('offline: patička knihovny „1 změna čeká na připojení“ (UX kontrola D5)', (await footSub(b)) === '1 změna čeká na připojení', await footSub(b));
+    check('offline: patička knihovny „1 změna čeká na připojení“', (await footSub(b)) === '1 změna čeká na připojení', await footSub(b));
     await shot(b, 'r2-d5-offline-1-zmena-ceka');
     await edit(a, ' znovu z počítače');
     await waitFor(a, `document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 8000);
@@ -223,7 +223,7 @@ module.exports = async function smokeSync(t) {
     await b.waitForTimeout(2000);
     check('offline nic neodešle', songWrites() === bWrites);
     await ctxB.setOffline(false);
-    // Kopie se otevře dřív, než se ukáže lišta: čekat na obojí (review kroku 1, padalo 2× z 9).
+    // Kopie se otevře dřív, než se ukáže lišta: čekat na obojí (jinak občas padalo).
     await waitFor(b, `/souběžná úprava/.test(lyriconDebug.song().t) && !document.querySelector('#notice').classList.contains('hidden') && /jiné zařízení/.test(document.querySelector('#notice').textContent) && !!document.querySelector('#notice button')`, 15000);
     const nb = await noticeText(b);
     check('souběh u otevřené písně: editor v kopii „Zimní (souběžná úprava …)“, lišta o jiném zařízení s [Otevřít verzi z jiného zařízení]',
@@ -380,7 +380,7 @@ module.exports = async function smokeSync(t) {
     const back = await a.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith('lyricon:song:')).map((k) => k.slice(13))`);
     check('další úprava smazanou píseň neuloží zpět (ani jako kopii), vznikne jen nová píseň', !back.includes(openId) && back.length === 1 && !/souběžná/.test(await a.evaluate('lyriconDebug.song().t')), back.join(','));
 
-    // ---------- jiná karta téhož zařízení sloučila / smazala otevřenou píseň (review kroku 4) ----------
+    // ---------- jiná karta téhož zařízení sloučila / smazala otevřenou píseň ----------
     // D = zařízení se dvěma kartami (d1 má píseň otevřenou a sama nesynchronizuje, d2 synchronizuje),
     // E = jiné zařízení, které píseň upraví a pak smaže.
     const ctxD = await ghContext();

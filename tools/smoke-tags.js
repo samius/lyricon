@@ -158,7 +158,7 @@ module.exports = async function smokeTags(t) {
     check('odebrání posledního čipu: fokus na + Štítek', (await focused(page)) === 'tags:add' && (await tags(page)).length === 9);
     await page.keyboard.press('Control+z');
     check('odebrání = jeden krok Ctrl+Z', (await tags(page)).length === 10);
-    // Štítky s " a \ (review štítků B1): klíč fokusu se v selektoru escapuje, fokus se neztratí.
+    // Štítky s " a \: klíč fokusu se v selektoru escapuje, fokus se neztratí.
     const errsBefore = errors.length;
     await page.evaluate((g) => lyriconDebug.act({ type: 'setTags', tags: g }), ['před', 'a"b', 'c\\d']);
     await page.focus('#editor .tag-chip:nth-child(1) .tag-x');
@@ -182,7 +182,7 @@ module.exports = async function smokeTags(t) {
     check('filtr se štítky s " a \\: fokus zůstane na čipu filtru, bez chyby stránky', q3 === 'chip:a"b' && q4 === 'chip:c\\d' && errors.length === errsBefore, JSON.stringify([q3, q4, errors.slice(errsBefore)]));
     await page.click('#library .filter-count button');
     await page.click('#library .filter-toggle');
-    // Pole štítku se po přepnutí na Čtení a zpět znovu neotevře (UX kontrola štítků 2).
+    // Pole štítku se po přepnutí na Čtení a zpět znovu neotevře.
     await page.click('#editor .tag-add');
     await waitFor(page, `document.activeElement && document.activeElement.id === 'tag-input'`);
     await page.keyboard.type('roz');
@@ -474,7 +474,7 @@ module.exports = async function smokeTags(t) {
     await waitToast(w, /^AI vytvořila píseň „Zimní“\.$/);
     check('WebMCP: execute volá akci v kartě (píseň v knihovně se štítkem, lišta jako od AI)', !wr.isError && (await libRows(w)).some((x) => /^Zimní \| .*· setlist$/.test(x)), JSON.stringify(wr).slice(0, 160));
     check('WebMCP: bez chyb konzole', errW.length === 0, errW.join(' | '));
-    // Rozbité navigator.modelContext (registerTool hází): start aplikace doběhne (review štítků D1).
+    // Rozbité navigator.modelContext (registerTool hází): start aplikace doběhne.
     const ctxW2 = await newContext();
     await ctxW2.addInitScript(() => {
       Object.defineProperty(navigator, 'modelContext', { configurable: true, value: { registerTool: () => { throw new Error('rozbité WebMCP'); }, provideContext: () => { throw new Error('rozbité WebMCP'); } } });

@@ -22,7 +22,7 @@ test('platform: Mac / Windows / jinak Linux (sekce Claude Desktop skryté)', () 
   assert.equal(A.platform('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), 'linux');
 });
 
-test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží (UX kontrola kola 2)', () => {
+test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení potíží', () => {
   assert.deepEqual(A.OUTDATED, ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.']);
 });
 

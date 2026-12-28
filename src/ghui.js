@@ -472,7 +472,7 @@
     let syncing = false;
     /**
      * Průchod je vidět v UI („Synchronizuji…“, tlačítka): ruční hned, automatický až po ~1 s – opakovaný
-     * pokus, když synchronizaci drží jiná karta, tak nebliká každých 5 s (review kroku 4).
+     * pokus, když synchronizaci drží jiná karta, tak nebliká každých 5 s.
      */
     let syncVisible = false;
     /** Začátek běžícího průchodu (ukazatel „Ukládám… ☁“ až po ~1 s). */
@@ -826,13 +826,13 @@
         firstEdit = 0;
         void auto();
       }, Math.max(0, Math.min(timing.idle, firstEdit + timing.max - t)));
-      // Překreslit jen při přechodu do „čeká na odeslání“, ne při každém úhozu (review kroku 4, bod 1).
+      // Překreslit jen při přechodu do „čeká na odeslání“, ne při každém úhozu.
       if (!was) changed();
     }
 
     /**
      * Píseň je uložená v prohlížeči: offline přepočítat „N změn čeká“ hned, ne až po 15 s při úpravě
-     * druhé písně (review kroku 4). Překreslí se jen při změně počtu.
+     * druhé písně. Překreslí se jen při změně počtu.
      */
     function localSaved() {
       if (conn() && !leaving && isOffline()) countWaiting();
@@ -877,7 +877,7 @@
         if (old) await old.idle();
         if (deleteSongs) await deps.deleteAllSongs();
         // Pojistka: cokoli synchronizace i přihlášení, co by se mezitím objevilo (obnova tokenu, která
-        // čekala na službu), pryč (review kola 1, B1).
+        // čekala na službu), pryč.
         LC.sync.forget(storage);
         LC.auth.forget(storage);
         LC.gauth.forget(storage);
@@ -2227,7 +2227,7 @@
         const names = nm();
         const n = deps.songCount();
         const when = any.at ? LC.text.libraryDate(any.at) : '';
-        // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline (review, bod 7).
+        // Stejně jako ukazatel: GitHub neodpovídá a limit prvních 10 min jako offline.
         const err = currentError(true);
         // Přihlášení vypršelo / token nefunguje: bez ✓ a bez Synchronizovat teď, které projít nemůže
         // (kontrola přihlášení D2; rámeček s Přihlásit znovu / Vyměnit token nahrazuje „uloženo“).
@@ -2481,7 +2481,7 @@
         if (err && err.warn) return { kind: 'error', text: '⚠ ' + n.nom + ' neukládá', title: err.title + (err.text ? ' ' + err.text : ''), label: n.nom + ' neukládá' };
         if (isOffline()) {
           // GitHub neodpovídá / limit (internet je): jiný popisek než offline (D6).
-          // UX kontrola kroku 4 R2-2: GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
+          // GitHub neodpovídá ≠ offline (popisek i oznámení čtečce).
           const tr = transientNow();
           const title = tr ? n.nom + ' teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží ' + n.to + ' po připojení k internetu.';
           return { kind: 'offline', text: 'Uloženo v zařízení · offline', title, label: tr ? 'Uloženo v zařízení, ' + n.nom + ' teď neodpovídá' : 'Uloženo v zařízení, offline', transient: tr };

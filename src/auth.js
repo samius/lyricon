@@ -386,7 +386,7 @@
     /**
      * Je v úložišti pořád ten záznam, ze kterého obnova vyšla? Během čekání na službu se mohl uživatel
      * odhlásit (i v jiné kartě), přejít na vlastní token nebo se přihlásit znovu: pak obnova nesmí nic
-     * zapsat (review kola 1, B1). @param {AppRecord} cur
+     * zapsat. @param {AppRecord} cur
      */
     function still(cur) {
       const r = read(storage);

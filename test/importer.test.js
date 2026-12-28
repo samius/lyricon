@@ -460,7 +460,7 @@ test('detach (Zpět/Vpřed hned po psaní): čekající i rozepsaný async zápi
   // 2) prohlížeč přešel na jiný záznam historie (adresa jiné písně).
   href = 'file:///home/x/lyricon/index.html#lc1.z.BBBB';
   store.detach();
-  // Uloženo hned synchronně (lc1.j), ještě před doběhnutím rozepsaného async zápisu (review kola 2).
+  // Uloženo hned synchronně (lc1.j), ještě před doběhnutím rozepsaného async zápisu.
   const saved = st.getItem('lyricon:song:testsong01');
   assert.match(saved, /#lc1\.j\./);
   assert.equal((await LC.codec.decode(saved)).song.a[v].x, 'a ZZZ');

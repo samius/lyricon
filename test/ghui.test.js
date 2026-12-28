@@ -383,7 +383,7 @@ test('sloučené souběžné úpravy: věta o sloučení v souhrnu i v řádcíc
   assert.equal(UI.summary(old, before), 'Synchronizováno.');
 });
 
-test('B1 kolo 2: zápis v jedné kartě zahodí ETag i druhé kartě – smazání na GitHubu se v ní neschová za 304', async () => {
+test('zápis v jedné kartě zahodí ETag i druhé kartě – smazání na GitHubu se v ní neschová za 304', async () => {
   for (const event of [false, true]) {
     const { fake, rid } = await repoWithSong();
     const storage = memStorage();

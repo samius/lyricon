@@ -353,7 +353,7 @@ test('store.drop(): neuložený stav ani pozdě doběhlý zápis smazanou píse�
   assert.ok(store.idle);
 });
 
-test('úhoz nepřekresluje: onChange jen při přechodu do „čeká na odeslání“ (review kola 1, bod 1)', async () => {
+test('úhoz nepřekresluje: onChange jen při přechodu do „čeká na odeslání“', async () => {
   const { cloud, state, storage } = await setup();
   put(storage, song('aaaaaaaaaa', 'Noční vlak'));
   const n = state.changes;
@@ -364,7 +364,7 @@ test('úhoz nepřekresluje: onChange jen při přechodu do „čeká na odeslán
   assert.equal(cloud.status().kind, 'waiting');
 });
 
-test('store.contentPending: změna pohledu ne, úprava obsahu (i od AI) ano, po zápisu ne (review kola 1, bod 2)', async () => {
+test('store.contentPending: změna pohledu ne, úprava obsahu (i od AI) ano, po zápisu ne', async () => {
   const storage = memStorage();
   const timers = [];
   const store = LC.store.createStore({
@@ -388,7 +388,7 @@ test('store.contentPending: změna pohledu ne, úprava obsahu (i od AI) ano, po 
   assert.equal(store.contentPending, false, 'drop = nic nečeká');
 });
 
-test('chyba TXT (převod i zápis) neskryje chybu písně ani nezastaví odeslání (review kola 1, body 3 a 5)', async () => {
+test('chyba TXT (převod i zápis) neskryje chybu písně ani nezastaví odeslání', async () => {
   const fake = new FakeGitHub();
   fake.addRepo(FULL);
   fake.addToken(TOKEN, [FULL]);
@@ -420,7 +420,7 @@ test('chyba TXT (převod i zápis) neskryje chybu písně ani nezastaví odeslá
   assert.equal(r.error.code, 'gh-auth');
 });
 
-test('jiná karta drží synchronizaci (busy): automatika to zkusí znovu za 5 s, ne až za 2 min (review kola 1, bod 4)', async () => {
+test('jiná karta drží synchronizaci (busy): automatika to zkusí znovu za 5 s, ne až za 2 min', async () => {
   const { fake, cloud, state, storage, clock: c } = await setup();
   put(storage, song('aaaaaaaaaa', 'Noční vlak'));
   state.busy = true;
@@ -434,7 +434,7 @@ test('jiná karta drží synchronizaci (busy): automatika to zkusí znovu za 5 s
   assert.deepEqual(c.pending(), [UI.PULL_MS], 'po úspěchu zase každé 2 min');
 });
 
-test('ukazatel a patička (UX kontrola kroku 4): D1 čtečka, D2 první synchronizace, D3 knihovna, D5 offline s počtem, D6 GitHub neodpovídá, D8 limit', async () => {
+test('ukazatel a patička: D1 čtečka, D2 první synchronizace, D3 knihovna, D5 offline s počtem, D6 GitHub neodpovídá, D8 limit', async () => {
   const { fake, cloud, state, storage, clock: c } = await setup();
   // D2 + D3: první synchronizace (at = 0) hned „Ukládám… ☁“ a knihovna „Načítám písně z GitHubu…“.
   for (const id of ['cccccccccc', 'dddddddddd']) fake.put(FULL, 'lyricon/songs/' + id + '.lyricon', LC.sync.fileText(song(id, 'P ' + id)));
