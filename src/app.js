@@ -845,7 +845,14 @@
       },
     }));
     let gone = false;
+    /**
+     * Poslední odebraný hlas v otevřeném dialogu (UX kontrola B1): na jeho místě řádek „odebrán“ s Vrátit.
+     * `after` = píseň hned po odebrání; Vrátit platí, jen dokud nepřišla další změna.
+     * @type {{ who: string | null, at: number, after: Song } | null}
+     */
+    let removed = null;
     const heartKeys = ['heart:' + targetKey(t), t.combo !== undefined ? 'fav-combo-heart:' + t.combo : 'fav-heart:' + t.variant];
+    const whoText = (/** @type {string | null} */ who) => (who === null ? 'bez jména' : who);
     const dlg = LC.dom.dialog(title, [
       quote ? h('p', { className: 'votes-quote', text: quote }) : null,
       top,
@@ -856,6 +863,9 @@
       className: 'votes-dialog',
       onClose: () => {
         votesDlg = null;
+        // Nevrácené odebrání: po zavření lišta s Vrátit jako dřív.
+        if (removed && song() === removed.after) undoToast('Hlas ' + whoText(removed.who) + ' odebrán.');
+        removed = null;
         setTimeout(() => {
           const keys = gone ? heartKeys : [back, ...heartKeys];
           const key = keys.find((k) => document.querySelector('[data-focus="' + CSS.escape(k) + '"]'));
@@ -865,6 +875,36 @@
     });
     /** @param {string} text @param {string} label @param {() => void} run @param {boolean} [primary] */
     const btn = (text, label, run, primary) => h('button', { type: 'button', className: primary ? 'primary' : 'votes-remove', text, 'aria-label': label, onclick: run });
+    /** @param {string} sel */
+    const focusIn = (sel) => {
+      const el = /** @type {HTMLElement | null} */ (dlg.querySelector(sel));
+      if (el) el.focus();
+    };
+    /**
+     * Odebere cizí hlas (null = hlas bez jména). Řádek zůstane na místě jako „odebrán“ s Vrátit.
+     * @param {string | null} who @param {number} at
+     */
+    const removeVote = (who, at) => {
+      const op = who === null
+        ? (t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: false } : { type: 'setHeart', variant: t.variant, h: false })
+        : { type: 'setVote', ...(t.combo !== undefined ? { combo: t.combo } : { variant: t.variant }), by: who, on: false };
+      if (!act(op)) return;
+      if (!dlg.open) return;
+      removed = { who, at, after: song() };
+      paint();
+      if (gone) return; // poslední hlas: dialog se zavře a Vrátit nabídne lišta
+      const text = 'Hlas ' + whoText(who) + ' odebrán.';
+      announce(text);
+      focusIn('.votes-row.removed button');
+    };
+    const restore = () => {
+      const r = removed;
+      removed = null;
+      if (!r || song() !== r.after) return paint();
+      undo();
+      paint();
+      focusIn('.votes-row button[aria-label="' + CSS.escape('Odebrat hlas ' + whoText(r.who)) + '"]');
+    };
     const paint = () => {
       const o = targetOf(song(), t);
       if (!o || !o.h) {
@@ -872,6 +912,8 @@
         if (dlg.open) queueMicrotask(() => dlg.open && dlg.close());
         return;
       }
+      // Jiná změna (i jinde) odebrání potvrdí – řádek „odebrán“ zmizí.
+      if (removed && song() !== removed.after) removed = null;
       const sign = me();
       const v = T.voteView(o, sign);
       const who = M.voters(o);
@@ -879,20 +921,29 @@
       /** @type {HTMLElement[]} */
       const rows = [];
       if (v.mine && sign && who.includes(sign)) {
-        rows.push(h('li', { className: 'votes-row mine' }, [h('span', { className: 'votes-who' }, [h('strong', { text: sign }), document.createTextNode(' (ty)')]), btn('Odebrat můj hlas', 'Odebrat můj hlas', () => toggleVote(t, back))]));
+        rows.push(h('li', { className: 'votes-row mine' }, [h('span', { className: 'votes-who' }, [h('strong', { text: sign }), document.createTextNode(' (ty)')]), btn('Odebrat můj hlas', 'Odebrat můj hlas', () => {
+          toggleVote(t, back);
+          // Můj hlas se vrací tlačítkem Přidat můj hlas nahoře (UX kontrola B1 bod 6).
+          if (dlg.open) focusIn('.votes-top button');
+        })]));
       }
       for (const x of who) {
         if (x === sign) continue;
-        rows.push(h('li', { className: 'votes-row' }, [h('span', { className: 'votes-who', text: x }), btn('Odebrat', 'Odebrat hlas ' + x, () => {
-          if (act({ type: 'setVote', ...(t.combo !== undefined ? { combo: t.combo } : { variant: t.variant }), by: x, on: false })) undoToast('Hlas ' + x + ' odebrán.');
-        })]));
+        const at = rows.length;
+        rows.push(h('li', { className: 'votes-row' }, [h('span', { className: 'votes-who', text: x }), btn('Odebrat', 'Odebrat hlas ' + x, () => removeVote(x, at))]));
       }
       if (v.anon) {
+        const at = rows.length;
         rows.push(h('li', { className: 'votes-row anon' }, [
           h('span', { className: 'votes-who' }, [document.createTextNode('bez jména'), h('span', { className: 'hint', text: 'Srdíčko ze starší verze nebo od někoho bez iniciál.' })]),
-          btn('Odebrat', 'Odebrat hlas bez jména', () => {
-            if (act(t.combo !== undefined ? { type: 'setComboHeart', combo: t.combo, h: false } : { type: 'setHeart', variant: t.variant, h: false })) undoToast('Hlas bez jména odebrán.');
-          }),
+          btn('Odebrat', 'Odebrat hlas bez jména', () => removeVote(null, at)),
+        ]));
+      }
+      if (removed) {
+        const name = whoText(removed.who);
+        rows.splice(Math.min(removed.at, rows.length), 0, h('li', { className: 'votes-row removed' }, [
+          h('span', { className: 'votes-who', text: 'Hlas ' + name + ' odebrán.' }),
+          btn('Vrátit', 'Vrátit hlas ' + name, restore),
         ]));
       }
       list.replaceChildren(...rows);

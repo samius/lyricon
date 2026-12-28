@@ -1557,6 +1557,7 @@ button.decide .ico { width: 16px; height: 16px; }
 .votes-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--separator); }
 .votes-who { min-width: 0; overflow-wrap: anywhere; }
 .votes-who .hint { display: block; margin: 0; }
+.votes-row.removed .votes-who { color: var(--text-muted); }
 .votes-remove { flex: none; min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-subhead); }
 .sign-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-2); font: var(--text-subhead); }
 .sign-input { width: 8ch; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); text-transform: uppercase; }

@@ -1,7 +1,7 @@
 // Smoke 32 – hlasování s iniciálami a Rozhodnuto (kapela krok b). Testovací píseň (4 řádky, třetí se
 // čtyřmi variantami, kombinace „Verze A“) nahradí otevřenou píseň. Kontrolní body UX hlasování kap. 10:
 // sólo bez iniciál jako dřív; s iniciálami hlas a jeho vzetí zpět; cizí hlas klepnutím nezmizí; převzetí
-// hlasu bez jména s Vrátit; dialog Podepiš v kapelní písni; dialog Hlasy (Odebrat + Vrátit na stejné místo,
+// hlasu bez jména s Vrátit; dialog Podepiš v kapelní písni; dialog Hlasy (Odebrat → v dialogu řádek „odebrán“ s Vrátit,
 // poslední hlas zavře dialog a vrátí fokus na srdíčko); limit 20 hlasů; Rozhodnuto (✓ v Psaní, sbalené
 // varianty, zamčené přepínače, Alt+↓, oprava textu, zrušení); Použít kombinaci zruší rozhodnutí s Vrátit;
 // Oblíbené podle hlasů (pořadí, prosté srdíčko = 1, kombinace, volba jen v kartě); starý odkaz s prostým
@@ -75,6 +75,21 @@ const layoutOk = (page) => page.evaluate(() => {
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('vodorovný posuv ' + document.documentElement.scrollWidth);
   return bad;
+});
+
+/** Stav otevřeného dialogu Hlasy: řádky, řádky „odebrán“, fokus (aria-label), #live, lišta. @param {any} page */
+const dialogState = (page) => page.evaluate(() => {
+  const dlg = document.querySelector('dialog.votes-dialog');
+  const a = document.activeElement;
+  return {
+    open: !!dlg && /** @type {HTMLDialogElement} */ (dlg).open,
+    rows: dlg ? [...dlg.querySelectorAll('.votes-row')].map((x) => x.textContent) : [],
+    removed: dlg ? dlg.querySelectorAll('.votes-row.removed').length : 0,
+    focus: a && dlg && dlg.contains(a) ? a.getAttribute('aria-label') : a ? a.tagName : null,
+    live: /** @type {HTMLElement} */ (document.getElementById('live')).textContent,
+    toastHidden: /** @type {HTMLElement} */ (document.getElementById('toast')).classList.contains('hidden'),
+    hb: /** @type {any} */ (undefined),
+  };
 });
 
 /** @param {any} t pomocníci ze smoke.js */
@@ -192,23 +207,41 @@ module.exports = async function smokeVotes(t) {
     const rows = await p.$$eval('dialog.votes-dialog .votes-row', (e) => e.map((x) => x.textContent));
     check('32: dialog Hlasy: TK (ty) první, pak JN a PM', rows.length === 3 && /^TK \(ty\)/.test(rows[0]) && /^JN/.test(rows[1]) && /^PM/.test(rows[2]), rows.join(' | '));
     await shot(p, 'kh3-1280-hlasy');
+    // Odebrat v otevřeném dialogu: řádek „odebrán“ na stejném místě s Vrátit, fokus na něm, lišta se neukáže.
     await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
-    const after6 = { hb: (await variant(p, vb)).hb, rows: await p.$$eval('dialog.votes-dialog .votes-row', (e) => e.length) };
+    await waitFor(p, `document.getElementById('live').textContent === 'Hlas JN odebrán.'`, 2000).catch(() => {});
+    const after6 = await dialogState(p);
+    after6.hb = (await variant(p, vb)).hb;
+    check('32: Odebrat JN v dialogu: na místě JN „Hlas JN odebrán.“ + Vrátit (fokus), ohlášeno, lišta se neukáže',
+      JSON.stringify(after6.hb) === '["PM","TK"]' && after6.rows[1] === 'Hlas JN odebrán.Vrátit' && after6.removed === 1 &&
+      after6.focus === 'Vrátit hlas JN' && after6.live === 'Hlas JN odebrán.' && after6.toastHidden, JSON.stringify(after6));
+    await p.keyboard.press('Enter');
+    const back6 = await dialogState(p);
+    back6.hb = (await variant(p, vb)).hb;
+    check('32: Vrátit v dialogu: JN zpět na stejné místo, dialog zůstane otevřený, fokus na Odebrat JN',
+      JSON.stringify(back6.hb) === '["JN","PM","TK"]' && back6.open && /^JN/.test(back6.rows[1]) && back6.removed === 0 && back6.focus === 'Odebrat hlas JN', JSON.stringify(back6));
+    await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
+    await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
+    const two6 = await dialogState(p);
+    check('32: další Odebrat nahradí předchozí řádek „odebrán“ (JN platí, Vrátit jen PM)',
+      two6.removed === 1 && two6.rows.length === 2 && two6.rows[1] === 'Hlas PM odebrán.Vrátit' && two6.focus === 'Vrátit hlas PM', JSON.stringify(two6));
     await p.click('dialog.votes-dialog button:has-text("Hotovo")');
     await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
     const toast6 = await p.textContent('#toast');
     await p.click('#toast button:has-text("Vrátit")');
-    check('32: Odebrat JN → řádek zmizí, lišta „Hlas JN odebrán.“, Vrátit vrátí JN na stejné místo',
-      JSON.stringify(after6.hb) === '["PM","TK"]' && after6.rows === 2 && /Hlas JN odebrán\./.test(toast6) && JSON.stringify((await variant(p, vb)).hb) === '["JN","PM","TK"]',
-      JSON.stringify({ after6, toast6 }));
+    check('32: zavření dialogu s nevráceným odebráním → lišta „Hlas PM odebrán.“, Vrátit vrátí PM',
+      /Hlas PM odebrán\./.test(toast6) && JSON.stringify((await variant(p, vb)).hb) === '["PM","TK"]', JSON.stringify({ toast6 }));
     await p.click(`#panel [data-focus="votes:v:${vb}"]`);
     await p.waitForSelector('dialog.votes-dialog[open]');
-    await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
-    await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
     await p.click('dialog.votes-dialog button:has-text("Odebrat můj hlas")');
+    const mine6 = await dialogState(p);
+    check('32: Odebrat můj hlas v dialogu: fokus na Přidat můj hlas, bez řádku „odebrán“',
+      mine6.open && mine6.focus === 'Přidat můj hlas' && mine6.removed === 0 && JSON.stringify((await variant(p, vb)).hb) === '["PM"]', JSON.stringify(mine6));
+    await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas PM"]');
     await waitFor(p, `!document.querySelector('dialog.votes-dialog')`);
     await waitFor(p, `document.activeElement && document.activeElement.dataset.focus === ${JSON.stringify('heart:v:' + vb)}`, 2000).catch(() => {});
-    check('32: odebrání posledního hlasu zavře dialog, fokus na srdíčko varianty', !(await variant(p, vb)).h && await focused(p, `heart:v:${vb}`));
+    check('32: odebrání posledního hlasu zavře dialog, lišta „Hlas PM odebrán.“, fokus na srdíčko varianty',
+      !(await variant(p, vb)).h && /Hlas PM odebrán\./.test(await p.textContent('#toast')) && await focused(p, `heart:v:${vb}`));
 
     // 7. 20 hlasů: 21. klepnutí → lišta, beze změny.
     await p.evaluate((id) => {
@@ -380,6 +413,21 @@ module.exports = async function smokeVotes(t) {
       check(`32: ${tag}: dialog Hlasy se vejde (${mobile ? 'spodní list přes šířku' : 'okraje ≥ 16 px'})`,
         (mobile ? dlg.left >= 0 && dlg.right >= 0 : dlg.left >= 15 && dlg.right >= 15) && !dlg.scroll, JSON.stringify(dlg));
       await shot(p, `kh8-${tag}-dialog`);
+      // Odebrat v dialogu (UX kontrola B1): Vrátit je v dialogu, viditelné a klepnutelné, lišta pod listem není.
+      await p.click('dialog.votes-dialog button[aria-label="Odebrat hlas JN"]');
+      const rm = await dialogState(p);
+      const hit = await p.evaluate(() => {
+        const b = /** @type {HTMLElement} */ (document.querySelector('dialog.votes-dialog .votes-row.removed button'));
+        const r = b.getBoundingClientRect();
+        return { top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, inView: r.top >= 0 && r.bottom <= innerHeight, h: Math.round(r.height) };
+      });
+      await shot(p, `kh10-${tag}-odebrano`);
+      await p.click('dialog.votes-dialog .votes-row.removed button');
+      const rb = await dialogState(p);
+      check(`32: ${tag}: Odebrat JN v dialogu → fokus na Vrátit v dialogu, viditelné${mobile ? ' (44 px)' : ''}, lišta skrytá; Vrátit vrátí JN na místo bez zavření`,
+        rm.focus === 'Vrátit hlas JN' && rm.toastHidden && hit.top && hit.inView && (!mobile || hit.h >= 44) &&
+        rb.open && rb.rows.indexOf(rm.rows.find((x) => /odebrán/.test(x)) || '') === -1 && /^JN/.test(rb.rows[rm.rows.findIndex((x) => /odebrán/.test(x))]) && rb.focus === 'Odebrat hlas JN',
+        JSON.stringify({ rm, hit, rb }));
       await p.keyboard.press('Escape');
       // Na telefonu je list a lišta pohledů pod ním (psaní schová spodní lištu): přepnout přímo.
       await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-view="f"]')).click());
