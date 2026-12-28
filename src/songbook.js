@@ -272,8 +272,9 @@
        */
       set(tagKey, list) {
         const all = readAll();
+        // Bez prototypu: štítek „__proto__“ je obyčejný klíč.
         /** @type {Record<string, Setlist>} */
-        const next = {};
+        const next = Object.create(null);
         for (const [k, v] of Object.entries(all)) if (k !== tagKey) next[k] = clean(v);
         next[tagKey] = { ...clean(list), u: now() };
         const keys = Object.keys(next).sort((a, b) => (next[b].u || 0) - (next[a].u || 0));

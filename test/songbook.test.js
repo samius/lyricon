@@ -171,6 +171,20 @@ test('úložiště: get/set, poškozený záznam = prázdný, ořez na 50 nejdé
   assert.deepEqual(store.get('constructor'), { o: [], x: [] });
 });
 
+test('štítek „__proto__“ se uloží a přečte jako obyčejný klíč (úložiště i paměť)', () => {
+  const st = memStorage();
+  const store = SB.createStore(/** @type {any} */ (st), () => 1);
+  store.set('__proto__', { o: ['a', 'b'], x: ['b'] });
+  store.set('koncert', { o: ['c'], x: [] });
+  assert.deepEqual(store.get('__proto__'), { o: ['a', 'b'], x: ['b'], u: 1 });
+  assert.deepEqual(store.get('koncert').o, ['c']);
+  assert.deepEqual(Object.keys(JSON.parse(/** @type {string} */ (st.getItem(SB.KEY)))).sort(), ['__proto__', 'koncert']);
+  const mem = SB.createStore(null);
+  mem.set('__proto__', { o: ['d'], x: [] });
+  assert.deepEqual(mem.get('__proto__').o, ['d']);
+  assert.deepEqual(mem.get('koncert'), { o: [], x: [] });
+});
+
 test('plné pořadí (MAX_IDS): přesun nové písně se neztratí, vypadnou nejdřív id mimo knihovnu', () => {
   const N = SB.MAX_IDS;
   // Plný seznam: polovina id smazaných písní (mimo knihovnu), polovina písní bez štítku (v knihovně).
