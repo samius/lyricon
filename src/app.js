@@ -2091,7 +2091,20 @@
         e.preventDefault();
         e.stopPropagation();
         closeChordPop(true);
+      } else if (e.key === 'Tab' && chordPop) {
+        // Tab za posledním / Shift+Tab před prvním prvkem nabídku zavře a vrátí fokus na tlačítko.
+        const els = Array.from(chordPop.querySelectorAll('input:not(:disabled), button:not(:disabled), select:not(:disabled)'));
+        const edge = e.shiftKey ? els[0] : els[els.length - 1];
+        if (!els.length || document.activeElement === edge) {
+          e.preventDefault();
+          closeChordPop(true);
+        }
       }
+    });
+    // Pojistka: fokus mimo nabídku a mimo tlačítko Akordy nabídku zavře (bez přesunu fokusu).
+    chordPop.addEventListener('focusout', (e) => {
+      const to = /** @type {Node | null} */ (e.relatedTarget);
+      if (to && chordPop && !chordPop.contains(to) && to !== $('chords')) closeChordPop(false);
     });
     document.body.appendChild(chordPop);
     $('chords').setAttribute('aria-expanded', 'true');
@@ -2124,9 +2137,11 @@
           type: 'radio', name: 'cp-' + name, value: v, checked: v === cur, disabled: dis, dataset: { pk: name + ':' + v },
           onchange: () => set(v),
         }),
-        h('span', { text }),
+        h('span', {}, accSpans(text)),
       ]))),
     ]);
+    /** Znaky ♯ a ♭ ve větším písmu (náhradní písmo je kreslí drobně). @param {string} text */
+    const accSpans = (text) => text.split(/([♯♭])/).filter((x) => x).map((x) => (/[♯♭]/.test(x) ? h('span', { className: 'acc', text: x }) : document.createTextNode(x)));
     pop.replaceChildren(
       h('h3', { className: 'cp-title', text: 'Akordy' }),
       h('label', { className: 'cp-row cp-switch' }, [

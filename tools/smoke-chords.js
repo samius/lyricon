@@ -237,6 +237,31 @@ module.exports = async function smokeChords(t) {
     await shot(p, 'ch04-nabidka-1280');
     await p.keyboard.press('Escape');
     check('34: Esc zavře nabídku a vrátí fokus na tlačítko Akordy', await p.evaluate(() => document.activeElement?.id === 'chords' && !document.querySelector('.chord-pop:not(.hidden)')));
+    const popClosedOnChords = () => p.evaluate(() => document.activeElement?.id === 'chords' && !document.querySelector('.chord-pop'));
+    // Tab za posledním a Shift+Tab před prvním prvkem nabídku zavře a vrátí fokus na tlačítko.
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    const accs = await p.evaluate(() => [...document.querySelectorAll('.chord-pop .seg-opt .acc')].map((e) => [e.textContent, parseFloat(getComputedStyle(e).fontSize) / parseFloat(getComputedStyle(/** @type {Element} */ (e.parentElement)).fontSize)]));
+    check('34: nabídka: ♯ a ♭ v přepínačích ve větším písmu (1,25×)', accs.length === 3 && accs.every(([, r]) => Math.abs(Number(r) - 1.25) < 0.01), JSON.stringify(accs));
+    await p.evaluate(() => {
+      const els = [...document.querySelectorAll('.chord-pop input:not(:disabled), .chord-pop button:not(:disabled), .chord-pop select:not(:disabled)')];
+      /** @type {HTMLElement} */ (els[els.length - 1]).focus();
+    });
+    const lastPk = await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).dataset.pk);
+    await p.keyboard.press('Tab');
+    const tabOut = await popClosedOnChords();
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    const firstPk = await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).dataset.pk);
+    await p.keyboard.press('Shift+Tab');
+    const shiftOut = await popClosedOnChords();
+    check('34: nabídka: Tab z posledního (Přepsat) i Shift+Tab z prvního prvku ji zavře, fokus na tlačítku Akordy',
+      tabOut && shiftOut && lastPk === 'rewrite' && firstPk === 'show', JSON.stringify({ tabOut, shiftOut, lastPk, firstPk }));
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.line .text')).focus());
+    check('34: nabídka: fokus mimo nabídku ji zavře', await p.evaluate(() => !document.querySelector('.chord-pop')));
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
     await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.flush());
     const hrefAfter = await p.evaluate(() => location.href);
     check('34: transpozice a capo adresu písně nemění', hrefAfter === hrefBefore);
