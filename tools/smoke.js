@@ -1902,7 +1902,7 @@ async function main() {
       await m.waitForSelector('.note-editor .note-area');
       check('poznámka: první poznámka ukáže tip k podpisu, pole Podpis je prázdné s „např. TK“',
         (await m.isVisible('.note-tip')) && /Podepiš se iniciálami/.test(await m.textContent('.note-tip')) && (await m.inputValue('.note-sign')) === '' && (await m.getAttribute('.note-sign', 'placeholder')) === 'např. TK' &&
-        (await m.getAttribute('.note-sign', 'aria-label')) === 'Tvoje iniciály u poznámek');
+        (await m.getAttribute('.note-sign', 'aria-label')) === 'Tvoje iniciály (poznámky a hlasy)');
       await m.keyboard.type('rytmus sedí,\nrým slabší');
       await m.click('.note-sign');
       await m.keyboard.type('t. k.');
