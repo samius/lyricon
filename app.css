@@ -625,7 +625,7 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 /* Na hlavním (modrém) tlačítku má černý / bílý mark kontrast ~2:1 → obráceně. */
 button.primary .svc-gh { fill: #fff; }
 @media (prefers-color-scheme: dark) { button.primary .svc-gh { fill: #000; } }
-@media (forced-colors: active) { .svc-gh, button.primary .svc-gh { fill: currentColor; } }
+@media (forced-colors: active) { button.primary .svc-gh { fill: currentColor; } }
 .svc-head { display: flex; align-items: center; gap: var(--space-3); }
 .lib-storage-title .svc-ico { vertical-align: -3px; margin-right: calc(var(--space-2) + var(--space-1)); }
 .storage-lead { margin: 0 0 var(--space-2); }

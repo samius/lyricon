@@ -56,7 +56,7 @@ module.exports = async function smokeSvcIcons(t, d) {
     // bez přihlášení přes GitHub). Tady je vedle Googlu vedlejší, proto se mu třída primary přidá jen na dobu měření.
     const prim = await p.evaluate(`(() => { const b = document.querySelector('dialog.storage-dialog[open] button.gh-login'); if (!b) return null;
       const had = b.classList.contains('primary'); b.classList.add('primary'); const i = b.querySelector('.svc-gh');
-      const r = { fill: i && getComputedStyle(i).fill, color: getComputedStyle(b).color, bg: getComputedStyle(b).backgroundColor };
+      const r = { fill: i && getComputedStyle(i).fill, color: getComputedStyle(b).color };
       if (${JSON.stringify(mode === 'forced')}) { b.style.forcedColorAdjust = 'none'; b.style.color = 'rgb(1, 2, 3)'; r.probe = i && getComputedStyle(i).fill; b.style.removeProperty('color'); b.style.removeProperty('forced-color-adjust'); }
       if (!had) b.classList.remove('primary'); return r; })()`);
     const pfill = mode === 'light' ? 'rgb(255, 255, 255)' : mode === 'dark' ? 'rgb(0, 0, 0)' : prim && prim.color;
