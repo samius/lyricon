@@ -2534,9 +2534,10 @@ async function main() {
         await b.keyboard.press('Alt+u');
         await b.waitForSelector('dialog.storage-dialog[open]');
         const dlgB = await b.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { h2: d.querySelector('h2').textContent, lead: d.querySelector('.storage-lead').textContent, h3: [...d.querySelectorAll('h3')].filter((x) => x.offsetParent).map((x) => x.textContent), text: d.textContent, focus: document.activeElement.className }; })()`);
-        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Uložit do GitHubu a Záloha do souboru, fokus na Připojit GitHub (krok 3)',
-          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Uložit do GitHubu|Záloha do souboru' && dlgB.focus === 'primary gh-start', JSON.stringify(dlgB));
-        check('dialog: žádný Google Drive (ani šedě) a bez konfigurace žádné Přihlásit přes GitHub', !/Google|Drive|Přihlásit přes GitHub/i.test(dlgB.text));
+        check('Alt+U: dialog Úložiště a záloha – úvodní věta, sekce Google Disk (na file:// jen věta), Uložit do GitHubu a Záloha do souboru, fokus na Připojit GitHub (krok 3)',
+          dlgB.h2 === 'Úložiště a záloha' && dlgB.lead === 'Písně jsou zatím jen v tomto prohlížeči.' && dlgB.h3.join('|') === 'Uložit na Google Disk|Uložit do GitHubu|Záloha do souboru' && dlgB.focus === 'primary gh-start', JSON.stringify(dlgB));
+        check('dialog na file://: Google Disk jen větou „funguje jen na webu“ bez tlačítka (UX Google Disk kap. 1) a bez konfigurace žádné Přihlásit přes GitHub',
+          !/Přihlásit přes (GitHub|Google)/i.test(dlgB.text) && dlgB.text.includes('Přihlášení přes Google funguje jen na webu app.lyricon.cz.'));
         check('file://: řádek Trvalé úložiště prohlížeče se nezobrazuje', !dlgB.h3.includes('Toto zařízení') && !/Trvalé úložiště/.test(dlgB.text));
         await b.click('.backup-download');
         await waitFor(b, `document.querySelector('.backup-msg').textContent !== ''`);
