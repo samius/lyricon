@@ -1006,3 +1006,23 @@ test('Disk, dvě složky v aplikaci (ghui): zadržené hromadné mazání má p�
     app.restore();
   }
 });
+
+test('Disk, dvě složky v aplikaci (ghui): po „Složka Lyricon chybí, vytvořila se nová“ už lišta o sloučení nepřijde', async () => {
+  const fake = setup();
+  // Průchod s přechodem skončí chybou (lišta o sloučení čeká), další založí novou složku.
+  const tweak = { fn: (r) => ({ ...r, error: { code: 'gh-server' } }) };
+  const app = await unifiedApp(fake, tweak);
+  try {
+    await app.cloud.syncNow();
+    assert.equal(unifiedShown(app.toasts), 0);
+    tweak.fn = (r) => ({ ...r, recreated: true });
+    await app.cloud.syncNow();
+    assert.match(app.toasts.at(-1).text, /^Složka Lyricon na Google Disku chybí\./);
+    tweak.fn = null;
+    await app.cloud.syncNow();
+    await app.cloud.syncNow();
+    assert.equal(unifiedShown(app.toasts), 0, 'zastaralá lišta o sloučení se neukáže');
+  } finally {
+    app.restore();
+  }
+});

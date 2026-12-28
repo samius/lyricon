@@ -786,6 +786,8 @@
       if (res.unified) unifiedPending = true;
       // Složka Lyricon chyběla a založila se nová (UX Google Disk kap. 4): lišta místo souhrnu.
       if (res.recreated && !errKey) {
+        // Do nové složky se nahrálo vše z tohoto zařízení: lišta o dřívějším sloučení by už neplatila.
+        unifiedPending = false;
         deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
         if (!res.error) shownBroken = res.broken.join('|');
       } else if (unifiedPending && !errKey && !res.error && !res.busy) {
