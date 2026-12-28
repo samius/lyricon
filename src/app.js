@@ -190,11 +190,19 @@
     storage: LC.store.browserStorage(),
   });
   const baseToast = LC.dom.createToast($('toast'));
-  /** Lišta dole; na telefonu po zobrazení posune řádek s kurzorem nad ni. */
+  /**
+   * Lišta dole; na telefonu po zobrazení posune řádek s kurzorem nad ni. Místo pod písní pro ten
+   * posun (body.bottom-room, app.css) zůstává i po zmizení lišty, jinak by stránka u dna poskočila.
+   */
   const toast = {
     /** @type {typeof baseToast.show} */
-    show(...args) {
-      baseToast.show(...args);
+    show(text, actions, opts = {}) {
+      const onHide = opts.onHide;
+      baseToast.show(text, actions, { ...opts, onHide: () => {
+        if (onHide) onHide();
+        checkRoom();
+      } });
+      setRoom(true);
       const lid = activeLine();
       if (lid) keepLineVisible(lid);
     },
@@ -203,6 +211,25 @@
       return baseToast.visible;
     },
   };
+  /** @param {boolean} on */
+  function setRoom(on) {
+    document.body.classList.toggle('bottom-room', on);
+    if (on) addEventListener('scroll', checkRoom, { passive: true });
+    else removeEventListener('scroll', checkRoom);
+  }
+  /**
+   * Místo pod písní bez lišty odebere, až je celé pod spodní hranou okna (uživatel odscrolloval
+   * ode dna): obsah nad ním se nepohne a stránka je pořád delší než okno, takže se ani neposune.
+   */
+  function checkRoom() {
+    if (!document.body.classList.contains('bottom-room') || toast.visible) return;
+    const layout = document.querySelector('.layout');
+    if (!isNarrow() || !layout || layout.getBoundingClientRect().bottom - ROOM >= innerHeight) setRoom(false);
+  }
+  /** Jiná píseň nebo jiný pohled: místo pod písní bez lišty už není k ničemu. */
+  function dropRoom() {
+    if (!toast.visible) setRoom(false);
+  }
   /**
    * GitHub (v1.1 krok 3, src/ghui.js): připojení vlastním tokenem a ruční synchronizace. Bez
    * úložiště prohlížeče není co synchronizovat (null).
@@ -281,6 +308,8 @@
 
   /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */
   const BOTTOM_BAR = 56;
+  /** Místo pod písní na telefonu, když je vidět lišta dole (body.bottom-room v app.css). */
+  const ROOM = 200;
 
   /** @type {any} */
   let savingTimer = null;
@@ -3290,6 +3319,7 @@
     rhymeSel = null;
     pendingMerge = null;
     toast.hide();
+    dropRoom();
   }
 
   /**
@@ -4663,6 +4693,7 @@
     history.seal();
     setUi(lid ? { w, s: lid } : { w });
     render();
+    dropRoom();
     if (w === 'e') {
       const ui = song().ui;
       const target = ui && ui.s && U.has(song().r, ui.s) ? ui.s : firstLine();

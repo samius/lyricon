@@ -83,6 +83,9 @@
 //  32. Hlasování s iniciálami a Rozhodnuto (tools/smoke-votes.js): sólo jako dřív, hlas a vzetí zpět, cizí hlas,
 //     převzetí hlasu bez jména, dialogy Podepiš a Hlasy, limit 20, Rozhodnuto, Použít kombinaci, Oblíbené podle
 //     hlasů, starý odkaz; 390/1280 světlý i tmavý. SMOKE_ONLY=32.
+//  33. Místo pod písní po zmizení lišty dole (tools/smoke-bottom-room.js): na 390 px u dna lišta zmizí po 10 s
+//     i změnou varianty v kartě kombinace beze skoku; odscrollování odebere místo bez posunu obsahu; přepnutí
+//     pohledu místo odebere; 1280 px beze změny. SMOKE_ONLY=33.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -341,7 +344,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2853,6 +2856,8 @@ async function main() {
     await require('./smoke-combo-scroll.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 32. hlasování s iniciálami a Rozhodnuto ----------
     await require('./smoke-votes.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 33. místo pod písní po zmizení lišty dole ----------
+    await require('./smoke-bottom-room.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
