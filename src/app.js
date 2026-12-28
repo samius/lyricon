@@ -6284,9 +6284,9 @@
       e.preventDefault();
       if (view() === 'e') openRhymes();
     } else if (e.altKey && !mod && e.shiftKey && e.code === 'KeyK') {
-      // Zobrazit akordy kdekoli v aplikaci (UX akordů 4.4); podle e.code, na Macu ⌥⇧K píše jiný znak.
+      // Zobrazit akordy (jen v písni s akordy, UX akordů 4.4); podle e.code, na Macu ⌥⇧K píše jiný znak.
       e.preventDefault();
-      toggleChordView();
+      if (chordView(song()).has) toggleChordView();
     } else if (e.altKey && !mod && e.shiftKey && e.code === 'KeyP') {
       // Zobrazit důraz kdekoli v aplikaci (UX přízvuků 3.7); podle e.code, na Macu ⌥⇧P píše ∏.
       e.preventDefault();

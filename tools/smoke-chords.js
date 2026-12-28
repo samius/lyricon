@@ -155,6 +155,10 @@ module.exports = async function smokeChords(t) {
     }));
     check('34: píseň bez akordů: žádné tlačítko Akordy, vrstva ani štítky, žádné klíče lyricon:chord-*',
       !solo.btn && solo.wrap === 0 && solo.layers === 0 && (await chordKeys(p)).length === 0, JSON.stringify(solo));
+    await p.keyboard.press('Alt+Shift+KeyK');
+    await p.waitForTimeout(100);
+    check('34: píseň bez akordů: Alt+Shift+K nic nemění (žádný klíč lyricon:chord-*, žádné oznámení)',
+      (await chordKeys(p)).length === 0 && !/Akordy/.test(await p.evaluate(() => [...document.querySelectorAll('[aria-live]')].map((e) => e.textContent).join(' '))));
 
     await addChords(p, ids);
     await waitFor(p, `!document.getElementById('chords').classList.contains('hidden')`);
