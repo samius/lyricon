@@ -304,16 +304,28 @@
        * Začátek průchodu (sync.js, před výpočtem sync-of): uložená složka existuje? Jinak najde jinou
        * složku Lyricon, nebo založí novou; `recreated` = založila se nová (UI to ohlásí). Když je výpis
        * složek na řadě (env.scan) a nejstarší složka Lyriconu je jiná než uložená, přejde na ni;
-       * `unified` = přešla (UI to ohlásí). Mladší složky se nemění.
+       * `unified` = přešla (UI to ohlásí). Mladší složky se nemění. Přechod jen když je uložená složka
+       * ve výpisu; chyba výpisu (kromě gh-auth) průchod neshodí a výpis se zkusí příště.
        * @returns {Promise<{ recreated: boolean, unified?: boolean }>}
        */
       async prepare() {
         const scan = env.scan && env.scan.due() ? env.scan : null;
         if (await folderOk()) {
           if (!scan) return { recreated: false };
-          const found = await folders();
+          /** @type {any[]} */
+          let found;
+          try {
+            found = await folders();
+          } catch (e) {
+            // Výpis složek je jen pojistka: chyba neshodí průchod, zkusí se příště (done() se nevolá).
+            // Neplatné přihlášení ale platí pro celý průchod.
+            if (e && /** @type {any} */ (e).code === 'gh-auth') throw e;
+            return { recreated: false };
+          }
           scan.done();
-          if (!found.length || found[0].id === fid) return { recreated: false };
+          // Přepnout jen tehdy, když je uložená složka ve výpisu: jinak (zpoždění výpisu, složka bez
+          // appProperties) by nejstarší z výpisu mohla být mladší než uložená.
+          if (!found.length || found[0].id === fid || !found.some((f) => f.id === fid)) return { recreated: false };
           use(found[0].id);
           return { recreated: false, unified: true };
         }

@@ -860,3 +860,65 @@ test('Disk, dvě složky v aplikaci (ghui): přechod při startu s lištou, dal�
   assert.equal(folderScans(fake), scans + 2);
   assert.equal(toasts.filter((x) => x === LC.ghui.UNIFIED_TEXT).length, n);
 });
+
+/** Výpis složek knihovny (dotaz na appProperties) v požadavku falešného Disku? */
+const isFolderScan = (req) => req.method === 'GET' && (new URL(req.url).searchParams.get('q') || '').includes('appProperties has');
+
+test('Disk, dvě složky: uložená složka ve výpisu chybí (bez appProperties) → žádné přepnutí na mladší', async () => {
+  const fake = setup();
+  // Uložená složka je starší, ale ve výpisu není (bez appProperties); ve výpisu je jen mladší.
+  const stored = fake.addFolder({ appProperties: null });
+  const younger = fake.addFolder();
+  const storage = memStorage();
+  const t = fake.issue();
+  A.save(storage, { at: t.access_token, ae: Date.now() + t.expires_in * 1000, rt: t.refresh_token });
+  D.writeConfig(storage, { p: 'gdrive', fid: stored, at: 0 });
+  const clock = { t: 1000 };
+  const b = device(fake, { storage, scan: scanEvery(clock, 3600000) });
+  b.put(song('bbbbbbbbbb', 'Jen B'));
+  const youngerBefore = snapshot(fake, younger);
+  const scans = folderScans(fake);
+  const r = await b.sync.run();
+  assert.deepEqual([r.error, r.unified, r.recreated], [null, false, false]);
+  assert.equal(folderScans(fake), scans + 1, 'výpis složek proběhl');
+  assert.equal(D.readConfig(storage).fid, stored, 'zůstává uložená složka');
+  assert.deepEqual(fake.songs(stored).map((f) => f.name), ['bbbbbbbbbb.lyricon']);
+  assert.deepEqual(snapshot(fake, younger), youngerBefore, 'mladší složka beze změny');
+});
+
+test('Disk, dvě složky: chyba výpisu složek neshodí průchod, výpis se zkusí příště; gh-auth probublá', async () => {
+  const fake = setup();
+  const clock = { t: 1000 };
+  const { b, older, younger } = await twoFolders(fake, { due: () => false, done: () => {} });
+  assert.equal((await b.sync.run()).error, null);
+  let done = 0;
+  const inner = scanEvery(clock, 3600000);
+  const scan = { due: inner.due, done: () => (done++, inner.done()) };
+  const b2 = device(fake, { storage: b.storage, scan });
+  const orig = fake.handle.bind(fake);
+  let failWith = 502;
+  fake.handle = (req) => {
+    if (failWith && isFolderScan(req)) {
+      fake.requests.push({ method: req.method, path: '', api: 'v3' });
+      return { status: failWith, headers: { 'content-type': 'application/json; charset=UTF-8', 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: { code: failWith, message: 'x' } }) };
+    }
+    return orig(req);
+  };
+  // 502 při výpisu: průchod projde v uložené (mladší) složce, done() se nezavolá.
+  const r = await b2.sync.run();
+  assert.deepEqual([r.error, r.unified], [null, false]);
+  assert.equal(done, 0, 'výpis se nepočítá jako proběhlý');
+  assert.equal(D.readConfig(b.storage).fid, younger);
+  // 401 při výpisu (i po obnově tokenu): gh-auth průchod zastaví.
+  failWith = 401;
+  const ra = await b2.sync.run();
+  assert.equal(ra.error && ra.error.code, 'gh-auth');
+  assert.equal(done, 0);
+  // Další průchod výpis zkusí znovu a přejde na nejstarší.
+  failWith = 0;
+  const r2 = await b2.sync.run();
+  assert.deepEqual([r2.error, r2.unified], [null, true]);
+  assert.equal(done, 1);
+  assert.equal(D.readConfig(b.storage).fid, older);
+});
+
