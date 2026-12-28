@@ -276,6 +276,16 @@ stránku nebo přidaly chyby do konzole): **Web Analytics** (u Pages projektu i 
 **Email Address Obfuscation**, **Zaraz**, **Bot Fight Mode** / JS challenge. Auto Minify ani Early Hints
 nejsou potřeba. SSL/TLS režim *Full (strict)*, *Always Use HTTPS* zapnuto.
 
+Kontrola po nasazení (kontakt na úvodní stránce a v Zásadách musí zůstat čitelný i bez JavaScriptu; zapnutá
+Email Address Obfuscation by mailto nahradila odkazem na `/cdn-cgi/l/email-protection`):
+`curl -s https://lyricon.cz/soukromi | grep -c cdn-cgi/l/email-protection` → `0` a
+`curl -s https://lyricon.cz/ | grep -c cdn-cgi/l/email-protection` → `0`; stránka přitom musí obsahovat
+`href="mailto:` (jinak curl nedostal naši stránku, ale třeba challenge Cloudflare). Totéž kontroluje poslední
+krok workflow `deploy`: selže (`::error::`), jen když stránku načte, má v ní kontakt (`href="mailto:` nebo
+jeho náhradu) a výskyt `cdn-cgi/l/email-protection` je nenulový. Když se stránka nenačte (třeba 403 od
+challenge) nebo v ní kontakt vůbec není, jen vypíše `::warning::` a nasazení neshodí – pak kontakt ověř
+ručně příkazy výše.
+
 ### 5.3 Zvláštnosti Pages
 
 - Pages přesměruje `/index.html` na `/` (308). Aplikaci to nevadí: odkazy na píseň mají stav za `#`
@@ -542,7 +552,8 @@ smoke 30). Proti skutečnému Googlu na `https://app.lyricon.cz`:
   }).then((r) => r.status);
   ```
 
-  Očekávané `412`. `200` = Google `If-Match` nevynucuje (testovací soubor je přepsaný na `{}`) → zápis na Disk
+  Očekávané `412`. `401` = uložený token vypršel: v aplikaci nejdřív *Synchronizovat teď* a zkusit znovu.
+  `200` = Google `If-Match` nevynucuje (testovací soubor je přepsaný na `{}`) → zápis na Disk
   nemá ochranu proti souběhu, je potřeba jiný CAS a Google Disk do té doby nepoužívat.
   CORS preflight pro `If-Match` u v2 `PUT` i `PATCH` ověřen curlem 28. 12. 2026: pro origin
   `https://app.lyricon.cz` odpověď `Access-Control-Allow-Headers` obsahuje `authorization`, `if-match`,

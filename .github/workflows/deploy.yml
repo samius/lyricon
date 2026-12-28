@@ -79,3 +79,22 @@ jobs:
           # Ze složky landing/, jinak by wrangler přibalil i functions/ z kořene repa.
           workingDirectory: landing
           command: pages deploy . --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}
+      # Kontakt (mailto) musí zůstat v HTML: zapnutá Email Address Obfuscation v zóně ho nahradí odkazem
+      # na /cdn-cgi/l/email-protection, který bez JavaScriptu nefunguje (CSP skripty blokuje). DEPLOY.md kap. 5.2.
+      # Cloudflare může runneru vrátit challenge (403 nebo cizí stránku): to je jen varování, ne chyba.
+      # Selže jen načtená stránka s kontaktem (mailto nebo jeho obfuskovaná náhrada), v níž obfuskace je.
+      - name: Ověřit kontakt na lyricon.cz bez obfuskace
+        run: |
+          for url in https://lyricon.cz/soukromi https://lyricon.cz/; do
+            if ! html=$(curl -sSf --retry 3 --retry-delay 5 "$url"); then
+              echo "::warning::$url se nepodařilo načíst (možná challenge Cloudflare) – kontakt ověř ručně (DEPLOY.md kap. 5.2)"
+              continue
+            fi
+            n=$(printf '%s' "$html" | grep -c cdn-cgi/l/email-protection || true)
+            if [ "$n" = "0" ] && ! printf '%s' "$html" | grep -q 'href="mailto:'; then
+              echo "::warning::$url nevrátila stránku s kontaktem (možná challenge Cloudflare) – kontakt ověř ručně (DEPLOY.md kap. 5.2)"
+              continue
+            fi
+            echo "$url: cdn-cgi/l/email-protection $n×"
+            if [ "$n" != "0" ]; then echo "::error::$url má obfuskovaný kontakt – vypni Email Address Obfuscation v zóně lyricon.cz (DEPLOY.md kap. 5.2)"; exit 1; fi
+          done

@@ -76,9 +76,11 @@ test('odkazy na App v repu: jen slug z config.js nebo zástupný symbol, ve kód
         }
       }
       // Kód, styly, HTML a JSON berou slug i název jen z config.js (LC.config.github).
-      // landing/soukromi.html: statická stránka bez JS, název App kontroluje samostatný test níže.
-      if (f !== 'config.js' && !f.endsWith('.md') && f !== 'test/app-slug.test.js' && f !== 'landing/soukromi.html') {
-        for (const v of [github.appSlug, github.appName]) if (line.includes(v)) problems.push(`${f}:${i + 1}: natvrdo „${v}“ – ber hodnotu z config.js`);
+      // landing/soukromi.html: statická stránka bez JS smí jen název App (kontroluje ho samostatný test níže),
+      // slug v ní nemá co dělat ani jako prostý text.
+      if (f !== 'config.js' && !f.endsWith('.md') && f !== 'test/app-slug.test.js') {
+        const values = f === 'landing/soukromi.html' ? [github.appSlug] : [github.appSlug, github.appName];
+        for (const v of values) if (line.includes(v)) problems.push(`${f}:${i + 1}: natvrdo „${v}“ – ber hodnotu z config.js`);
       }
     });
   }
