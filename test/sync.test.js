@@ -616,7 +616,7 @@ test('první připojení se slučováním: jen v repu stáhnout, jen místně od
 function legacyDemo(id) {
   const O = LC.ops;
   const o = { now: NOW };
-  let s = LC.model.createSong({ id, t: LC.demo.LEGACY.TITLE, now: NOW });
+  let s = LC.model.createSong({ id, t: LC.demo.LEGACY[0].TITLE, now: NOW });
   const text = ['Ranní tramvaj zvoní v mlze,', 'okna mají dech jak sklo,', 'v kapse lístek, v hlavě píseň,', 'co mi v noci uteklo.', '', 'Refrén:', 'Jedu dál a město zpívá,', 'každá zastávka má svůj hlas.'].join('\n');
   const first = s.p[0].i;
   s = O.apply(s, { type: 'insertParts', index: 0, parts: LC.paste.parseText(text) }, o).song;
@@ -645,7 +645,7 @@ function legacyDemo(id) {
 
 test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená se neodešle, upravená ano', async () => {
   const old = legacyDemo('gggggggggg');
-  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY.KEY);
+  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY[0].KEY);
   const repo = new FakeRepo();
   const d = device(repo);
   d.put(old);
@@ -656,6 +656,34 @@ test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená s
   assert.equal(res.demo, 1);
   assert.equal(repo.files.has('gggggggggg.lyricon'), false);
   assert.equal(await d.sync.pending(), 0, 'nedotčená starší ukázka nečeká na odeslání');
+});
+
+/** Marešův song před zapnutím důrazných slabik: stejný text bez značek důrazu a bez `st` a `sy`. */
+function demoBeforeStress(id) {
+  const s = LC.demo.create({ now: NOW, id });
+  const a = {};
+  for (const [k, v] of Object.entries(s.a)) a[k] = { ...v, x: LC.stress.readText(v.x) };
+  const out = { ...s, a };
+  delete out.st;
+  delete out.sy;
+  return out;
+}
+
+test('ukázka Marešův song z verze před důrazem: otisk v LC.demo.LEGACY, nedotčená se neodešle, upravená ano', async () => {
+  const old = demoBeforeStress('jjjjjjjjjj');
+  assert.equal(old.t, LC.demo.TITLE);
+  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY[1].KEY);
+  assert.notEqual(LC.canon.contentKey(LC.demo.create({ now: NOW })), LC.demo.LEGACY[1].KEY);
+  const repo = new FakeRepo();
+  const d = device(repo);
+  d.put(old);
+  d.put(run(demoBeforeStress('kkkkkkkkkk'), { type: 'setSongNote', n: 'moje' }).song);
+  d.put(LC.demo.create({ now: NOW, id: 'llllllllll' }));
+  const res = await d.sync.run();
+  ok(res, { uploaded: ['kkkkkkkkkk'] });
+  assert.equal(res.demo, 2);
+  assert.equal(repo.files.has('jjjjjjjjjj.lyricon'), false);
+  assert.equal(repo.files.has('llllllllll.lyricon'), false);
 });
 
 test('obnova do prázdného prohlížeče: všechno se stáhne, nic se nesmaže', async () => {
@@ -1060,6 +1088,24 @@ test('souběžné přídavky na obou stranách → sloučí se pod původním id
   assert.equal(repo.log.length, log + 1);
 });
 
+test('sloučení: počet slabik u řádků zapnutý v jednom zařízení + přídavek v jiném → sloučí se se zapnutým, žádná kopie', async () => {
+  const repo = new FakeRepo();
+  const s = song('aaaaaaaaaa', 'Noční vlak');
+  const [, l2] = LC.model.lineOrder(s);
+  const d = await synced(repo, s);
+  d.put(op(s, { type: 'setSyllableMode', on: true }));
+  remotePut(repo, op(s, { type: 'addVariant', line: l2, x: 'jinde' }));
+  ok(await d.sync.run(), { joined: [s.id], uploaded: [s.id] });
+  const out = await d.get(s.id);
+  assert.equal(out.sy, 1);
+  assert.deepEqual(texts(out), ['druhý řádek', 'jinde', 'první řádek']);
+  assert.equal((await remoteSong(repo, s.id)).sy, 1);
+  // Vypnutí jinde (verze z repu se zapnutým = base) se taky přijme.
+  remotePut(repo, op(await remoteSong(repo, s.id), { type: 'setSyllableMode', on: false }));
+  ok(await d.sync.run(), { downloaded: [s.id] });
+  assert.equal((await d.get(s.id)).sy, undefined);
+});
+
 test('sloučení: výběr na místně přidaném řádku se zahodí (řádek má po sloučení jiné id)', async () => {
   const repo = new FakeRepo();
   const s = song('aaaaaaaaaa');
@@ -1305,6 +1351,7 @@ function randomEdits(song, rand, n, who, additive) {
       () => ({ type: 'setSongNote', n: (song.n ? song.n + '\n\n' : '') + word(), b: song.n ? song.nb : who }),
       // Přízvuky (docs/url-format.md kap. 2b): režim důrazu na jedné straně se přijme, nový ruční počet slabik je přídavek.
       () => ({ type: 'setStressMode', on: !song.st }),
+      () => ({ type: 'setSyllableMode', on: !song.sy }),
       () => (song.a[vid].sy ? null : { type: 'setSyllables', variant: vid, n: 1 + Math.floor(rand() * 9) }),
     ];
     const other = [
@@ -1398,11 +1445,12 @@ test('vlastnosti: dvě zařízení s náhodnými souběžnými úpravami → nic
   assert.ok(copies > 0, 'kopie ' + copies);
 });
 
-test('přízvuková pole st, lg, sy i neznámé pole z novější verze projdou synchronizací tam i zpět beze ztráty', async () => {
+test('přízvuková pole st, lg, sy (píseň i varianta) i neznámé pole z novější verze projdou synchronizací tam i zpět beze ztráty', async () => {
   const repo = new FakeRepo();
   let s = song('pppppppppp', 'Přízvuky', 'PRAha je +Eva\nsvítá');
   const vid = s.r[s.p[0].r[0]].m;
-  for (const o of [{ type: 'setStressMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 5 }]) s = run(s, o).song;
+  for (const o of [{ type: 'setStressMode', on: true }, { type: 'setSyllableMode', on: true }, { type: 'setLanguage', lg: 'sk' }, { type: 'setSyllables', variant: vid, n: 5 }]) s = run(s, o).song;
+  assert.equal(s.sy, 1);
   s = { ...s, novePole: { a: [1, 2] }, a: { ...s.a, [vid]: { ...s.a[vid], zitra: 'x' } } };
   const want = LC.canon.stringify({ ...s, ui: undefined });
   await synced(repo, s);

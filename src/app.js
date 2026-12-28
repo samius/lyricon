@@ -692,7 +692,9 @@
       LC.dom.fitWidth($('editor').querySelectorAll('input.part-title'));
       renderLibrary();
       updateTools();
+      updateStressTools();
       restoreFocus(focus);
+      stressTip(s);
     } finally {
       rendering = false;
     }
@@ -748,9 +750,10 @@
     const hasNote = line.v.some((v) => !!s.a[v].n);
     const aiRec = aiLines.get(lid);
     const aiAt = aiRec && aiRec.sig === lineSig(s, lid) ? aiRec.at : 0;
+    const syl = sylOn(s) ? sylInfo(s, main) : null;
     const label = part.t + ', řádek ' + (k + 1) + (n > 1 ? ', ' + T.count(n, ['varianta', 'varianty', 'variant']) : '') +
       (inCombos.length ? ', ' + T.inCombos(inCombos.length) : '') + (hasNote ? ', poznámka' : '') + (main.h ? ', líbí se mi' : '') + (marked ? ', označený' : '') +
-      (aiAt ? ', změnila AI' : '');
+      (aiAt ? ', změnila AI' : '') + sylLabel(syl);
     const margin = d.length
       // Rozpracovaný výběr: v okraji zaškrtávátka u všech řádků (UX 5.1, na telefonu 44×44 px).
       ? h('button', {
@@ -767,7 +770,7 @@
       margin,
       // ✦ = řádek změnila AI (UX MCP 4.1), do další úpravy uživatelem; text je i v popisku řádku.
       h('span', { className: 'ai-mark', text: aiAt ? '✦' : '', title: aiAt ? 'Změnila AI' : '', 'aria-hidden': 'true' }),
-      h('textarea', {
+      stressWrap(/** @type {HTMLTextAreaElement} */ (h('textarea', {
         className: 'text', rows: 1, value: main.x, 'aria-label': label, spellcheck: 'true',
         placeholder: pi === 0 && k === 0 && s.p.length === 1 && part.r.length === 1 ? 'Začni psát… nebo vlož celý text (Ctrl+V)' : '',
         dataset: { focus: 'line:' + lid },
@@ -786,14 +789,17 @@
           const card = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="variant:' + vid + '"]'));
           if (card) card.value = song().a[vid].x;
           LC.dom.autosize(card ? [el, card] : [el]);
+          paintLayers(card ? [el, card] : [el]);
+          updateSyl(lid);
         },
         oncompositionend: (/** @type {Event} */ e) => {
           const cur = song().r[lid];
           if (cur) syncField(/** @type {HTMLTextAreaElement} */ (e.target), song().a[cur.m].x);
+          paintLayer(/** @type {HTMLTextAreaElement} */ (e.target));
         },
         onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
         onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
-      }),
+      })), 'line-wrap'),
       h('span', { className: 'mark', title: main.h ? 'Používaná varianta se ti líbí' : '', 'aria-hidden': 'true' }, main.h ? [LC.dom.icon('heartf')] : []),
       // 💬 = některá varianta řádku má poznámku (UX 3.4); iniciály jen tam, kde je vidět text.
       h('span', { className: 'note-mark', title: hasNote ? 'Řádek má poznámku' : '', 'aria-hidden': 'true' }, hasNote ? [LC.dom.icon('note')] : []),
@@ -802,6 +808,12 @@
         className: 'chain' + (used ? ' on' : ''), 'aria-hidden': 'true',
         title: inCombos.length ? 'Řádek je ' + T.inCombos(inCombos.length) + (used ? ', některá je použitá' : '') : '',
       }, inCombos.length ? [LC.dom.chainIcon(), document.createTextNode(String(inCombos.length))] : []),
+      // Počet slabik používané varianty (UX přízvuků 4.1): jen zobrazení, bez porovnání.
+      ...(sylOn(s) ? [(() => {
+        const el = h('span', { className: 'syl', 'aria-hidden': 'true' });
+        fillSyl(el, syl);
+        return el;
+      })()] : []),
       // ⋯ jen ve vybraném řádku a jen tam, kde je vidět (výkon: 360 tlačítek navíc při každém překreslení).
       ...(selected && matchMedia(LINE_MORE).matches ? [lineMore(lid)] : []),
     ]);
@@ -828,9 +840,13 @@
     const lid = s.ui && s.ui.s;
     const combo = openCombo ? M.combos(s).find((c) => c.i === openCombo) : undefined;
     if (openCombo && !combo) openCombo = null;
-    document.body.classList.toggle('sheet-open', sheetOpen && view() === 'e' && (songPanel || !!combo || (!!lid && U.has(s.r, lid))));
+    document.body.classList.toggle('sheet-open', sheetOpen && view() === 'e' && (helpOpen || songPanel || !!combo || (!!lid && U.has(s.r, lid))));
     if (view() !== 'e') {
       panel.replaceChildren();
+      return;
+    }
+    if (helpOpen) {
+      renderHelp();
       return;
     }
     if (combo) {
@@ -848,6 +864,7 @@
         h('h3', { className: 'note-head', text: 'Vzkaz k písni' }),
         noteBlock(s, 's', s, 'Vzkaz k písni', '+ Napsat vzkaz k písni') || h('span'),
         h('p', { className: 'muted', text: T.count(n.parts, ['část', 'části', 'částí']) + ' · ' + T.lines(n.lines) + ' · ' + T.count(n.variants, ['varianta', 'varianty', 'variant']) }),
+        ...songRhythm(s).filter((x) => !!x),
         ...(songPanel ? [] : [h('p', { className: 'empty-panel', text: 'Klikni do řádku a uvidíš jeho varianty. Novou variantu přidá Ctrl+Enter.' })]),
         ...comboList(s, M.combos(s), 'Kombinace'),
       );
@@ -876,11 +893,12 @@
             onchange: () => act({ type: 'setMain', line: lid, variant: vid }),
           })]),
           h('div', { className: 'vbody' }, [
-            h('textarea', {
+            stressWrap(/** @type {HTMLTextAreaElement} */ (h('textarea', {
               className: 'vtext', rows: 1, value: v.x, 'aria-label': 'Text varianty ' + (k + 1), spellcheck: 'true',
               dataset: { focus: 'variant:' + vid },
               oncompositionend: (/** @type {Event} */ e) => {
                 if (song().a[vid]) syncField(/** @type {HTMLTextAreaElement} */ (e.target), song().a[vid].x);
+                paintLayer(/** @type {HTMLTextAreaElement} */ (e.target));
               },
               oninput: (/** @type {Event} */ e) => {
                 const card = /** @type {HTMLTextAreaElement} */ (e.target);
@@ -897,9 +915,17 @@
                   if (el) el.value = cur.a[vid].x;
                 }
                 LC.dom.autosize(el ? [card, el] : [card]);
+                paintLayers(el ? [card, el] : [card]);
+                updateSyl(lid);
               },
               onkeydown: (/** @type {KeyboardEvent} */ e) => {
-                if (e.key === 'Escape') {
+                const card = /** @type {HTMLTextAreaElement} */ (e.target);
+                if (e.code === 'KeyP' && e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+                  // Přepnout důraz v kartě varianty (UX přízvuků 3.4, O3).
+                  e.preventDefault();
+                  const sel = toggleStressAt(lid, vid, card.selectionStart || 0, card.selectionEnd || 0);
+                  if (sel) refocusAfterStress('variant:' + vid, sel);
+                } else if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
                   dropFresh();
@@ -916,10 +942,15 @@
               onblur: () => {
                 if (!rendering) setTimeout(() => dropFresh(vid), 0);
               },
-            }),
+            })), 'card-wrap'),
           ]),
           // Text varianty přes celou šířku karty, akce v řádku pod ním (redesign kap. 5).
           h('div', { className: 'vfoot' }, [
+            sylOn(s) ? (() => {
+              const el = h('span', { className: 'vsyl', dataset: { vsyl: vid } });
+              fillVsyl(el, sylInfo(s, v));
+              return el;
+            })() : null,
             h('span', { className: 'vtags', title: tags.length ? 'Kombinace s touto variantou' : false }, tags.length ? [LC.dom.chainIcon(), h('span', { className: 'vtags-text', text: ' ' + tags.join(', ') })] : []),
             h('button', {
               type: 'button', className: 'heart' + (v.h ? ' on' : ''), 'aria-pressed': v.h ? 'true' : 'false',
@@ -940,6 +971,7 @@
       h('p', { className: 'muted' + (n === 1 ? '' : ' hidden'), text: 'Přidej další znění tohoto řádku a porovnej je.' }),
       h('button', { type: 'button', className: 'add-variant', onclick: () => addVariant(lid) }, [LC.dom.icon('plus'), h('span', { text: 'Přidat variantu' })]),
       h('p', { className: 'hint', text: 'Ctrl+Enter přidá variantu, Alt+↑/↓ přepne používanou.' }),
+      ...lineRhythm(s, lid, lineNo),
       rhymeBlock(),
       ...comboList(s, M.combosWithLine(s, lid), 'V kombinacích'),
       h('button', { type: 'button', className: 'mark-more', text: 'Vybrat více řádků', onclick: () => startMarking(lid) }),
@@ -948,6 +980,708 @@
     LC.dom.autosize(panel.querySelectorAll('textarea.vtext'));
     autosizeNotes(panel);
     paintRhyme();
+  }
+
+  // ---------- důraz a slabiky (UX přízvuků, UX nápovědy přízvuků) ----------
+
+  /** Zobrazit důraz (UX přízvuků 3.7): toto zařízení, všechny písně; do písně, odkazu ani Zpět nepatří. */
+  const STRESS_VIEW_KEY = 'lyricon:stress-view';
+  /** Tip k důrazu při prvním setkání (UX nápovědy 2.3): `1` = už se neukáže. */
+  const STRESS_TIP_KEY = 'lyricon:stress-tip';
+  /** Ruční počet slabik v krokovači (UX přízvuků 4.3). */
+  const SYL_STEP_MAX = 99;
+  const prefs = LC.store.browserStorage();
+
+  /** @param {string} k */
+  function prefGet(k) {
+    try {
+      return prefs ? prefs.getItem(k) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @param {string} k @param {string} v */
+  function prefSet(k, v) {
+    try {
+      if (prefs) prefs.setItem(k, v);
+    } catch {
+      /* bez úložiště: nastavení platí jen do obnovení stránky */
+    }
+  }
+
+  let stressView = prefGet(STRESS_VIEW_KEY) !== '0';
+  /** Panel nápovědy „Důraz a slabiky“ je otevřený (místo panelu Řádek / Píseň). */
+  let helpOpen = false;
+  /** Tlačítko, které nápovědu otevřelo (Esc a Zavřít na něj vrátí fokus). @type {HTMLElement | null} */
+  let helpOpener = null;
+  /** Posunutí panelu před otevřením nápovědy (zavření ho vrátí); nápověda sama začíná nahoře. @type {number | null} */
+  let helpScroll = null;
+  /** Rozpracovaná ruční oprava počtu slabik v panelu Řádek. @type {{ vid: string, n: number } | null} */
+  let sylEdit = null;
+  /** Kurzor podle znaku ve vrstvě, na který se kliklo (řádek bez fokusu, UX přízvuků 7.1). @type {{ el: HTMLTextAreaElement, pos: number } | null} */
+  let layerCaret = null;
+
+  /** @param {Song} s */
+  const stressOn = (s) => s.st === 1;
+  /** @param {Song} s */
+  const songLang = (s) => (typeof s.lg === 'string' ? s.lg : 'cs');
+  /** @param {Song} s */
+  const sylOn = (s) => s.sy === 1;
+  /** @param {number} n */
+  const slabik = (n) => T.count(n, ['slabika', 'slabiky', 'slabik']);
+
+  /**
+   * Počet slabik varianty (UX přízvuků 6): ruční oprava `sy` má přednost; null = prázdný řádek nebo jen
+   * interpunkce (číslo se neukazuje).
+   * @param {Song} s @param {Variant} v
+   * @returns {{ n: number, auto: number, manual: boolean, sure: boolean } | null}
+   */
+  function sylInfo(s, v) {
+    const c = LC.syllables.count(v.x, { lg: songLang(s), st: stressOn(s) });
+    const m = LC.stress.manualCount(v, stressOn(s));
+    if (m === null && !c.words.length) return null;
+    return { n: m === null ? c.n : m, auto: c.n, manual: m !== null, sure: c.sure };
+  }
+
+  /** Doplněk popisku řádku pro čtečku (UX přízvuků 9). @param {ReturnType<typeof sylInfo>} i */
+  function sylLabel(i) {
+    if (!i) return '';
+    return i.manual ? ', ' + slabik(i.n) + ', upraveno ručně' : i.sure ? ', ' + slabik(i.n) : ', asi ' + slabik(i.n);
+  }
+
+  /** Číslo u řádku: ✎7 (ruční), ≈7 (přibližný), 7. @param {HTMLElement} el @param {ReturnType<typeof sylInfo>} i */
+  function fillSyl(el, i) {
+    el.title = !i ? '' : i.manual ? slabik(i.n) + ', upraveno ručně (automaticky ' + i.auto + ')' : i.sure ? slabik(i.n) : 'Asi ' + slabik(i.n) + ' – řádek obsahuje číslice';
+    el.replaceChildren(...(!i ? [] : [i.manual ? LC.dom.icon('pen', 'syl-pen') : null, document.createTextNode((!i.manual && !i.sure ? '≈' : '') + i.n)].filter((x) => !!x)));
+  }
+
+  /** Počet v kartě varianty: „9 slabik“, „✎ 7 slabik“, „≈ 7 slabik“. @param {HTMLElement} el @param {ReturnType<typeof sylInfo>} i */
+  function fillVsyl(el, i) {
+    el.replaceChildren(...(!i ? [] : [i.manual ? LC.dom.icon('pen', 'syl-pen') : null, document.createTextNode((i.manual ? ' ' : !i.sure ? '≈ ' : '') + slabik(i.n))].filter((x) => !!x)));
+  }
+
+  /** Po úpravě textu varianty: číslo u řádku, v kartě a popisek řádku (bez překreslení). @param {string} lid */
+  function updateSyl(lid) {
+    const s = song();
+    const line = s.r[lid];
+    if (!line || !sylOn(s)) return;
+    const row = $('editor').querySelector('[data-line="' + CSS.escape(lid) + '"]');
+    const main = sylInfo(s, s.a[line.m]);
+    const col = row && /** @type {HTMLElement | null} */ (row.querySelector('.syl'));
+    if (col) fillSyl(col, main);
+    const ta = row && row.querySelector('textarea.text');
+    if (ta) ta.setAttribute('aria-label', (ta.getAttribute('aria-label') || '').replace(/, (asi )?\d+ slabik[ay]?(, upraveno ručně)?$/, '') + sylLabel(main));
+    for (const vid of line.v) {
+      const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-vsyl="' + CSS.escape(vid) + '"]'));
+      if (el) fillVsyl(el, sylInfo(s, s.a[vid]));
+    }
+    const total = document.querySelector('.syl-total');
+    if (total && !sylEdit) {
+      const i = sylInfo(s, s.a[line.m]);
+      total.textContent = i ? (i.manual ? '✎ ' : !i.sure ? '≈ ' : '') + slabik(i.n) : '';
+    }
+  }
+
+  /**
+   * Pole řádku nebo karty varianty ve vrstvě důrazu (UX přízvuků 7): pod průhledným textem pole je
+   * vidět vrstva, která kreslí mimo editaci text ke čtení s podtrženým důrazem a v editaci zápis 1:1
+   * s tučným důrazem. Jen v písni s důraznými slabikami.
+   * @param {HTMLTextAreaElement} ta @param {string} cls
+   */
+  function stressWrap(ta, cls) {
+    if (!stressOn(song())) return ta;
+    ta.classList.add('stressed');
+    ta.spellcheck = false;
+    ta.addEventListener('focus', () => paintLayer(ta, true));
+    ta.addEventListener('blur', () => paintLayer(ta, false));
+    ta.addEventListener('pointerdown', (e) => {
+      layerCaret = document.activeElement === ta ? null : caretFromLayer(ta, e);
+    });
+    ta.addEventListener('click', () => {
+      const c = layerCaret;
+      layerCaret = null;
+      if (c && c.el === ta && ta.selectionStart === ta.selectionEnd) ta.setSelectionRange(c.pos, c.pos);
+    });
+    const wrap = h('div', { className: 'stress-wrap ' + cls }, [ta, h('div', { className: 'stress-layer', 'aria-hidden': 'true' })]);
+    paintLayer(ta, false);
+    return wrap;
+  }
+
+  /** @param {HTMLTextAreaElement} ta @param {boolean} [editing] */
+  function paintLayer(ta, editing = document.activeElement === ta) {
+    const layer = ta.nextElementSibling;
+    if (!layer || !layer.classList.contains('stress-layer')) return;
+    const segs = LC.stress.segments(ta.value, editing ? 'edit' : 'read', songLang(song()), stressView);
+    layer.replaceChildren(...segs.map((p) => (p.on ? h('span', { className: editing ? 'stress-b' : 'stress-u', text: p.t }) : document.createTextNode(p.t))));
+    // Kontrola pravopisu jen v editovaném řádku (vlnovky by mimo editaci ležely pod jinými písmeny).
+    ta.spellcheck = editing;
+  }
+
+  /** @param {Iterable<Element>} els */
+  function paintLayers(els) {
+    for (const el of els) if (el instanceof HTMLTextAreaElement) paintLayer(el);
+  }
+
+  /**
+   * Pozice v zápisu (UTF-16 pole) podle znaku ve vrstvě pod ukazatelem: vrstva mimo editaci ukazuje jiné
+   * znaky než pole (UX přízvuků 7.1).
+   * @param {HTMLTextAreaElement} ta @param {PointerEvent} e
+   */
+  function caretFromLayer(ta, e) {
+    const layer = /** @type {HTMLElement | null} */ (ta.nextElementSibling);
+    if (!layer || !layer.classList.contains('stress-layer')) return null;
+    const d = /** @type {any} */ (document);
+    /** @type {{ node: Node, offset: number } | null} */
+    let hit = null;
+    layer.classList.add('hit');
+    try {
+      if (d.caretPositionFromPoint) {
+        const r = d.caretPositionFromPoint(e.clientX, e.clientY);
+        if (r) hit = { node: r.offsetNode, offset: r.offset };
+      } else if (d.caretRangeFromPoint) {
+        const r = d.caretRangeFromPoint(e.clientX, e.clientY);
+        if (r) hit = { node: r.startContainer, offset: r.startOffset };
+      }
+    } finally {
+      layer.classList.remove('hit');
+    }
+    if (!hit || !layer.contains(hit.node)) return null;
+    let off = 0;
+    const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n === hit.node) {
+        off += hit.offset;
+        break;
+      }
+      off += (n.textContent || '').length;
+    }
+    const readCp = Array.from((layer.textContent || '').slice(0, off)).length;
+    const p = LC.stress.parse(ta.value, true, songLang(song()));
+    const raw = p.map[Math.min(readCp, p.map.length - 1)];
+    return { el: ta, pos: Array.from(ta.value.normalize('NFC')).slice(0, raw).join('').length };
+  }
+
+  /** Text ke čtení s podtrženým důrazem (Čtení, Oblíbené); bez režimu důrazu text 1:1. @param {Song} s @param {string} x */
+  function readNodes(s, x) {
+    if (!stressOn(s)) return [document.createTextNode(x)];
+    return LC.stress.segments(x, 'read', songLang(s), stressView).map((p) => (p.on ? h('span', { className: 'stress-u', text: p.t }) : document.createTextNode(p.t)));
+  }
+
+  /** Text ke čtení bez značek (popisky, prázdné řádky). @param {Song} s @param {string} x */
+  function readText(s, x) {
+    return stressOn(s) ? LC.stress.readText(x, true, songLang(s)) : x;
+  }
+
+  const STRESS_FAIL = /** @type {Record<string, string>} */ ({
+    'no-word': 'Kurzor není ve slově.',
+    'no-syllable': 'Tady není slabika.',
+    literal: 'Mezi hvězdičkami jsou skutečné verzálky.',
+    cannot: 'Tady důraz nejde – před slovem je doslovné +.',
+    'too-long': 'Výběr je moc dlouhý.',
+  });
+
+  /** Index v UTF-16 → index v kódových bodech. @param {string} x @param {number} i */
+  const toCp = (x, i) => Array.from(x.slice(0, i)).length;
+  /** Index v kódových bodech → index v UTF-16. @param {string} x @param {number} i */
+  const toUnits = (x, i) => Array.from(x).slice(0, i).join('').length;
+
+  /**
+   * Přepnout důraz (UX přízvuků 5) na slabice u kurzoru nebo ve výběru [start, end) varianty `vid` řádku
+   * `lid`; pozice v UTF-16 textu varianty. Vrátí nový výběr (UTF-16), nebo null.
+   * @param {string} lid @param {string} vid @param {number} start @param {number} end
+   * @returns {[number, number] | null}
+   */
+  function toggleStressAt(lid, vid, start, end) {
+    const s = song();
+    if (!stressOn(s)) {
+      stressOffToast();
+      return null;
+    }
+    const x = s.a[vid].x;
+    const lg = songLang(s);
+    /** @type {{ song: Song, cursor?: [number, number] }} */
+    let res;
+    try {
+      res = LC.ops.apply(s, { type: 'toggleStress', variant: vid, at: toCp(x, start), end: toCp(x, end) });
+    } catch (e) {
+      if (e instanceof U.LcError && (e.code === 'stress' || e.code === 'limit')) {
+        lineHint(lid, e.code === 'limit' ? 'Řádek by byl moc dlouhý.' : STRESS_FAIL[e.message] || STRESS_FAIL.cannot);
+        return null;
+      }
+      throw e;
+    }
+    const nx = res.song.a[vid].x;
+    if (!act(() => res.song, { render: false })) return null;
+    announce(stressChange(x, nx, lg));
+    const c = res.cursor || [0, 0];
+    return [toUnits(nx, c[0]), toUnits(nx, c[1])];
+  }
+
+  /** Oznámení čtečce po přepnutí (UX přízvuků 9). @param {string} x @param {string} nx @param {string} lg */
+  function stressChange(x, nx, lg) {
+    const a = LC.stress.parse(x, true, lg);
+    const b = LC.stress.parse(nx, true, lg);
+    const was = new Set(a.syl.filter((y) => y.stress).map((y) => y.from));
+    const now = b.syl.filter((y) => y.stress).map((y) => y.from);
+    const added = b.syl.filter((y) => y.stress && !was.has(y.from));
+    const removed = a.syl.filter((y) => y.stress && !now.includes(y.from));
+    const one = added.length + removed.length === 1;
+    if (!one) return added.length ? 'Důraz na ' + added.length + ' slabikách.' : 'Důraz zrušen na ' + removed.length + ' slabikách.';
+    const p = added.length ? b : a;
+    const y = added.length ? added[0] : removed[0];
+    const ch = Array.from(p.read.toLocaleLowerCase('cs'));
+    const w = p.words[y.word];
+    const syl = ch.slice(y.from, y.to).join('');
+    const word = ch.slice(w.from, w.to).join('');
+    return added.length ? 'Důraz na slabice ' + syl + ' ve slově ' + word + '.' : 'Důraz zrušen: ' + syl + ' ve slově ' + word + '.';
+  }
+
+  /** Alt+P / Alt+Shift+P v písni bez důrazných slabik (UX přízvuků 5.4). */
+  function stressOffToast() {
+    toast.show('V této písni jsou důrazné slabiky vypnuté.', [{ label: 'Zapnout', run: () => setStressMode(true) }]);
+  }
+
+  /** Po přepnutí důrazu: překreslit a vrátit fokus i výběr do pole. @param {string} key @param {[number, number]} sel */
+  function refocusAfterStress(key, sel) {
+    render();
+    const el = /** @type {HTMLTextAreaElement | null} */ (document.querySelector('[data-focus="' + CSS.escape(key) + '"]'));
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(Math.min(sel[0], el.value.length), Math.min(sel[1], el.value.length));
+  }
+
+  /** Alt+Shift+P / tlačítko v hlavičce: Zobrazit důraz (UX přízvuků 3.7). */
+  function toggleStressView() {
+    if (!stressOn(song())) {
+      stressOffToast();
+      return;
+    }
+    stressView = !stressView;
+    prefSet(STRESS_VIEW_KEY, stressView ? '1' : '0');
+    render();
+    announce(stressView ? 'Důraz se zobrazuje.' : 'Důraz je skrytý.');
+  }
+
+  /** Tlačítka Zobrazit důraz a ? Nápověda v hlavičce. */
+  function updateStressTools() {
+    const s = song();
+    const on = stressOn(s);
+    const btn = $('stress-view');
+    btn.classList.toggle('hidden', !on);
+    btn.setAttribute('aria-pressed', String(stressView));
+    btn.classList.toggle('on', stressView);
+    const ico = stressView ? 'stress' : 'stressoff';
+    if (btn.dataset.ico !== ico) {
+      btn.dataset.ico = ico;
+      btn.replaceChildren(LC.dom.icon(ico));
+    }
+    const help = $('stress-help');
+    help.classList.toggle('hidden', !on || view() !== 'e');
+    help.setAttribute('aria-expanded', String(helpOpen));
+    help.classList.toggle('on', helpOpen);
+  }
+
+  /**
+   * Zapnutí / vypnutí důrazných slabik v písni (UX přízvuků 3.1–3.3): v písni s verzálkami se před
+   * zapnutím zeptá, při vypnutí se značkami nabídne Nechat / Odstranit.
+   * @param {boolean} on
+   */
+  function setStressMode(on) {
+    const s = song();
+    const lg = songLang(s);
+    if (on === stressOn(s)) return;
+    const vids = M.lineOrder(s).flatMap((lid) => s.r[lid].v);
+    if (on) {
+      /** @type {string[]} */
+      const words = [];
+      let lines = 0;
+      for (const vid of vids) {
+        const p = LC.stress.parse(s.a[vid].x, true, lg);
+        const caps = p.syl.filter((y) => y.caps);
+        if (!caps.length) continue;
+        lines++;
+        const ch = Array.from(p.plain);
+        for (const y of caps) {
+          const w = p.words[y.word];
+          const t = ch.slice(w.from, w.to).join('');
+          const short = Array.from(t).length > 20 ? Array.from(t).slice(0, 19).join('') + '…' : t;
+          if (words.length < 2 && !words.includes(short)) words.push(short);
+        }
+      }
+      if (!lines) {
+        act({ type: 'setStressMode', on: true });
+        return;
+      }
+      LC.dom.dialog('Zapnout důrazné slabiky?', [
+        h('p', { text: 'V písni jsou verzálky, které by se změnily v důraz – ' + T.count(lines, ['řádek', 'řádky', 'řádků']) + ', třeba ' + words.map((w) => '„' + w + '“').join(', ') + '.' }),
+        h('p', { text: 'Skutečné verzálky piš mezi hvězdičky: *OK*.' }),
+      ], [{ label: 'Zrušit' }, { label: 'Zapnout', primary: true, run: (close) => {
+        close();
+        act({ type: 'setStressMode', on: true });
+      } }], { className: 'stress-dialog' });
+      return;
+    }
+    let marks = 0;
+    let any = false;
+    for (const vid of vids) {
+      const x = s.a[vid].x;
+      const p = LC.stress.parse(x, true, lg);
+      marks += p.syl.filter((y) => y.stress).length;
+      if (p.read !== x) any = true;
+    }
+    if (!any) {
+      act({ type: 'setStressMode', on: false });
+      return;
+    }
+    const keep = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name: 'stress-off', value: 'keep' }));
+    const drop = /** @type {HTMLInputElement} */ (h('input', { type: 'radio', name: 'stress-off', value: 'drop', checked: true }));
+    LC.dom.dialog('Vypnout důrazné slabiky?', [
+      h('p', { text: 'V písni je ' + T.count(marks, ['důraz', 'důrazy', 'důrazů']) + '. Co s nimi?' }),
+      h('label', { className: 'radio-row' }, [keep, h('span', { text: 'Nechat v textu – verzálky a + zůstanou vidět, jak jsou napsané.' })]),
+      h('label', { className: 'radio-row' }, [drop, h('span', { text: 'Odstranit – text bude jako v TXT „Čistý text“.' })]),
+    ], [{ label: 'Zrušit' }, { label: 'Vypnout', primary: true, run: (close) => {
+      close();
+      if (keep.checked) {
+        act({ type: 'setStressMode', on: false });
+        return;
+      }
+      const res = act((cur) => {
+        /** @type {Record<string, Variant>} */
+        const a = {};
+        for (const [k, v] of Object.entries(cur.a)) a[k] = { ...v, x: LC.stress.readText(v.x, true, songLang(cur)) };
+        return LC.ops.apply({ ...cur, a }, { type: 'setStressMode', on: false }).song;
+      });
+      if (res) undoToast('Důrazné slabiky vypnuté.');
+    } }], { className: 'stress-dialog' });
+  }
+
+  /** Nadpis sekce RYTMUS s odkazem ? Nápověda (UX nápovědy 3.2). */
+  function rhythmHead() {
+    return h('div', { className: 'rhythm-head' }, [
+      h('h3', { className: 'note-head', text: 'Rytmus' }),
+      h('button', {
+        type: 'button', className: 'help-link', 'aria-label': 'Nápověda k důrazu a slabikám', dataset: { focus: 'help-link' },
+        onclick: (/** @type {Event} */ e) => openHelp(/** @type {HTMLElement} */ (e.currentTarget)),
+      }, [LC.dom.icon('help'), h('span', { text: 'Nápověda' })]),
+    ]);
+  }
+
+  /** @param {string} label @param {boolean} on @param {string} key @param {(on: boolean) => void} change */
+  function switchRow(label, on, key, change) {
+    return h('label', { className: 'fav-only rhythm-switch' }, [
+      h('span', { text: label }),
+      h('input', {
+        type: 'checkbox', role: 'switch', checked: on, dataset: { focus: key },
+        onchange: (/** @type {Event} */ e) => change(/** @type {HTMLInputElement} */ (e.target).checked),
+      }),
+    ]);
+  }
+
+  /** Sekce RYTMUS v panelu Píseň (UX přízvuků 4.4). @param {Song} s @returns {(HTMLElement | null)[]} */
+  function songRhythm(s) {
+    const lg = songLang(s);
+    const langs = [['cs', 'Čeština'], ['en', 'Angličtina']];
+    if (!langs.some((l) => l[0] === lg)) langs.push([lg, 'Jiný (' + lg + ')']);
+    return [
+      rhythmHead(),
+      switchRow('Počet slabik u řádků', sylOn(s), 'syl-on', (on) => {
+        act({ type: 'setSyllableMode', on });
+        render();
+      }),
+      switchRow('Důrazné slabiky v této písni', stressOn(s), 'stress-on', (on) => {
+        setStressMode(on);
+        render();
+      }),
+      stressOn(s) ? h('p', { className: 'hint rhythm-hint', text: 'Verzálky znamenají důraz: PRAha. Na začátku slova vynutíš důraz plusem: +Ano. Skutečné verzálky piš mezi hvězdičky: *DJ*. Zobrazení vypneš tlačítkem v hlavičce (Alt+Shift+P).' }) : null,
+      sylOn(s) ? h('label', { className: 'lang-row' }, [
+        h('span', { text: 'Jazyk písně' }),
+        h('select', {
+          dataset: { focus: 'song-lang' },
+          onchange: (/** @type {Event} */ e) => act({ type: 'setLanguage', lg: /** @type {HTMLSelectElement} */ (e.target).value }),
+        }, langs.map(([v, t]) => h('option', { value: v, text: t, selected: v === lg }))),
+      ]) : null,
+    ];
+  }
+
+  /** Sekce RYTMUS v panelu Řádek (UX přízvuků 4.3). @param {Song} s @param {string} lid @param {number} lineNo */
+  function lineRhythm(s, lid, lineNo) {
+    if (!stressOn(s) && !sylOn(s)) return [];
+    const vid = s.r[lid].m;
+    const v = s.a[vid];
+    const out = [rhythmHead()];
+    const info = sylInfo(s, v);
+    if (!info) {
+      out.push(h('p', { className: 'muted', text: 'Napiš řádek a spočítám slabiky.' }));
+      return out;
+    }
+    if (sylOn(s)) {
+      if (sylEdit && sylEdit.vid === vid) out.push(sylStepper(s, lid, vid, info));
+      else {
+        if (sylEdit) sylEdit = null;
+        out.push(h('div', { className: 'syl-row' }, [
+          h('span', { className: 'syl-total', text: (info.manual ? '✎ ' : !info.sure ? '≈ ' : '') + slabik(info.n) }),
+          h('button', {
+            type: 'button', className: 'syl-edit', text: 'Upravit počet', dataset: { focus: 'syl-edit' },
+            onclick: () => {
+              sylEdit = { vid, n: info.n };
+              paintPanel();
+              focusKey('syl-n');
+            },
+          }),
+        ]));
+      }
+    }
+    if (stressOn(s)) {
+      out.push(
+        h('p', { className: 'band-title', text: matchMedia('(pointer: fine)').matches ? 'Důraz – klikni na slabiku' : 'Důraz – ťukni na slabiku' }),
+        stressBand(s, lid, vid, lineNo),
+        h('p', { className: 'hint desk-only', text: 'Alt+P přepne důraz u kurzoru.' }),
+      );
+    }
+    return out;
+  }
+
+  /** Krokovač ručního počtu slabik (UX přízvuků 4.3). @param {Song} s @param {string} lid @param {string} vid @param {NonNullable<ReturnType<typeof sylInfo>>} info */
+  function sylStepper(s, lid, vid, info) {
+    const edit = /** @type {{ vid: string, n: number }} */ (sylEdit);
+    const field = /** @type {HTMLInputElement} */ (h('input', {
+      type: 'text', inputMode: 'numeric', className: 'syl-n', value: String(edit.n), 'aria-label': 'Počet slabik', dataset: { focus: 'syl-n' },
+      oninput: () => {
+        const d = field.value.replace(/\D/g, '').slice(0, 2);
+        if (d !== field.value) field.value = d;
+        if (d) edit.n = Math.min(SYL_STEP_MAX, Number(d));
+      },
+      onkeydown: (/** @type {KeyboardEvent} */ e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          done();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          sylEdit = null;
+          paintPanel();
+          focusKey('syl-edit');
+        }
+      },
+    }));
+    const step = (/** @type {number} */ d) => {
+      edit.n = Math.max(0, Math.min(SYL_STEP_MAX, edit.n + d));
+      field.value = String(edit.n);
+    };
+    const done = () => {
+      sylEdit = null;
+      const n = edit.n === info.auto ? null : edit.n;
+      if (n === null && !info.manual) paintPanel();
+      else act({ type: 'setSyllables', variant: vid, n });
+      focusKey('syl-edit');
+    };
+    return h('div', { className: 'syl-stepper' }, [
+      h('div', { className: 'syl-step' }, [
+        h('span', { className: 'syl-step-label', text: 'Počet slabik' }),
+        h('button', { type: 'button', className: 'syl-minus', text: '−', 'aria-label': 'Méně slabik', onclick: () => step(-1) }),
+        field,
+        h('button', { type: 'button', className: 'syl-plus', text: '+', 'aria-label': 'Více slabik', onclick: () => step(1) }),
+        h('span', { className: 'muted syl-auto', text: 'Automaticky: ' + info.auto }),
+      ]),
+      h('div', { className: 'syl-step-actions' }, [
+        h('button', { type: 'button', className: 'primary syl-done', text: 'Hotovo', onclick: done }),
+        info.manual ? h('button', {
+          type: 'button', className: 'link syl-auto-back', text: 'Vrátit automatický',
+          onclick: () => {
+            sylEdit = null;
+            act({ type: 'setSyllables', variant: vid, n: null });
+            focusKey('syl-edit');
+          },
+        }) : null,
+      ]),
+    ]);
+  }
+
+  /**
+   * Pás slabik (UX přízvuků 4.3): slova jako skupiny segmentů, ťuknutí na slabiku přepne její důraz.
+   * Text jako ve Čtení, interpunkce se drží slabiky; slova bez slabik (číslice, *DJ*) jsou obyčejný text.
+   * @param {Song} s @param {string} lid @param {string} vid @param {number} lineNo
+   */
+  function stressBand(s, lid, vid, lineNo) {
+    const x = s.a[vid].x;
+    const p = LC.stress.parse(x, true, songLang(s));
+    const ch = Array.from(p.read);
+    const lower = Array.from(p.read.toLocaleLowerCase('cs'));
+    /** @type {Node[]} */
+    const items = [];
+    /** @type {HTMLButtonElement[]} */
+    const buttons = [];
+    let i = 0;
+    while (i < ch.length) {
+      if (/\s/u.test(ch[i])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < ch.length && !/\s/u.test(ch[j])) j++;
+      const syls = p.syl.filter((y) => y.from >= i && y.from < j);
+      if (!syls.length) {
+        const lit = p.lit.slice(i, j).some(Boolean);
+        items.push(h('span', { className: 'band-text', text: ch.slice(i, j).join(''), title: lit ? 'Skutečné verzálky – bez důrazu' : false }));
+      } else {
+        items.push(h('span', { className: 'band-word' }, syls.map((y, k) => {
+          const a = k === 0 ? i : y.from;
+          const b = k === syls.length - 1 ? j : syls[k + 1].from;
+          const w = p.words[y.word];
+          const sylText = lower.slice(y.from, y.to).join('');
+          const word = lower.slice(w.from, w.to).join('');
+          const n = buttons.length;
+          const btn = /** @type {HTMLButtonElement} */ (h('button', {
+            type: 'button', className: 'band-syl', text: ch.slice(a, b).join(''), 'aria-pressed': String(y.stress),
+            'aria-label': sylText + (word !== sylText ? ', ze slova ' + word : ''), tabIndex: -1, dataset: { focus: 'band:' + lid + ':' + n },
+            onclick: () => {
+              const at = toUnits(x, p.map[y.n0]);
+              if (toggleStressAt(lid, vid, at, at)) render();
+            },
+            onkeydown: (/** @type {KeyboardEvent} */ e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              e.preventDefault();
+              const t = buttons[n + (e.key === 'ArrowLeft' ? -1 : 1)];
+              if (t) {
+                for (const o of buttons) o.tabIndex = -1;
+                t.tabIndex = 0;
+                t.focus();
+              }
+            },
+          }));
+          buttons.push(btn);
+          return btn;
+        })));
+      }
+      i = j;
+    }
+    const first = buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0];
+    if (first) first.tabIndex = 0;
+    return h('div', { className: 'band', role: 'group', 'aria-label': 'Důraz – slabiky řádku ' + lineNo }, items);
+  }
+
+  /** Panel nápovědy „Důraz a slabiky“ (UX nápovědy 3.3) z vygenerovaného src/help-stress.js. */
+  function renderHelp() {
+    const H = LC.helpStress;
+    /** @param {[string, string]} r */
+    const run = (r) => {
+      /** @type {Node} */
+      let n = document.createTextNode(r[0]);
+      if (r[1].includes('u')) n = h('ins', { className: 'stress-u' }, [n]);
+      if (r[1].includes('i')) n = h('em', {}, [n]);
+      if (r[1].includes('b')) n = h('strong', {}, [n]);
+      return n;
+    };
+    let caption = '';
+    const blocks = H.BLOCKS.map((b) => {
+      if (b.h) {
+        caption = b.h;
+        return h('h3', { className: 'help-h', text: b.h });
+      }
+      if (b.p) return h('p', {}, b.p.map(run));
+      if (b.ul) return h('ul', {}, b.ul.map((/** @type {[string, string][]} */ it) => h('li', {}, it.map(run))));
+      const t = b.table;
+      const lyric = t.head[0] === 'Napíšeš';
+      return h('table', { className: 'help-table' + (lyric ? ' lyric' : '') }, [
+        h('caption', { className: 'sr-only', text: caption }),
+        h('thead', {}, [h('tr', {}, t.head.map((/** @type {string} */ x) => h('th', { scope: 'col', text: x })))]),
+        h('tbody', {}, t.rows.map((/** @type {[string, string][][]} */ row) => h('tr', {}, row.map((cell, k) => {
+          const stressed = cell.filter((r) => r[1].includes('u')).map((r) => r[0]);
+          return h('td', {}, [
+            h('span', { 'aria-hidden': lyric && k === 1 && stressed.length ? 'true' : false }, cell.map(run)),
+            lyric && k === 1 && stressed.length ? h('span', { className: 'sr-only', text: cell.map((r) => r[0]).join('') + ', důraz na ' + stressed.join(', ') }) : null,
+          ]);
+        })))),
+      ]);
+    });
+    $('panel').replaceChildren(
+      h('div', { className: 'panel-head' }, [
+        h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
+        h('h2', { id: 'help-title', tabIndex: -1, text: H.TITLE }),
+        h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeHelp(true) }),
+      ]),
+      h('div', { className: 'help-body', role: 'region', 'aria-labelledby': 'help-title' }, blocks),
+    );
+  }
+
+  /**
+   * Otevře nápovědu v panelu (počítač) / spodním listu (telefon). `opener` = tlačítko (fokus na nadpis
+   * nápovědy), bez něj (Alt+N) fokus zůstane v textu.
+   * @param {HTMLElement | null} [opener]
+   */
+  function openHelp(opener = null) {
+    if (view() !== 'e') setView('e');
+    const panel = $('panel');
+    if (!helpOpen) helpScroll = panel.scrollTop;
+    helpOpen = true;
+    helpOpener = opener;
+    prefSet(STRESS_TIP_KEY, '1');
+    if ($('notice').dataset.kind === 'stress-tip') notice('');
+    if (isNarrow()) sheetOpen = true;
+    paintPanel();
+    updateStressTools();
+    // Panel (list) si jinak nechá posunutí Řádku / Písně a nadpis s fokusem i Zavřít jsou mimo obrazovku.
+    panel.scrollTop = 0;
+    if (opener) {
+      const t = document.getElementById('help-title');
+      if (t) t.focus({ preventScroll: true });
+    } else announce('Nápověda k důrazu je otevřená ' + (isNarrow() ? 'dole.' : 'vpravo.'));
+  }
+
+  /** @param {boolean} [refocus] @returns {boolean} */
+  function closeHelp(refocus) {
+    if (!helpOpen) return false;
+    const inHelp = !!document.activeElement && $('panel').contains(document.activeElement);
+    helpOpen = false;
+    // Telefon: list se vrátí na Píseň / Řádek, odkud nápověda přišla; z hlavičky (bez listu) se zavře.
+    const s = song();
+    if (isNarrow() && !songPanel && !openCombo && !(s.ui && s.ui.s && U.has(s.r, s.ui.s))) closeSheet();
+    paintPanel();
+    updateStressTools();
+    const back = helpScroll;
+    helpScroll = null;
+    if (!helpOpen && !inHelp && !refocus) announce('Nápověda zavřená.');
+    if (refocus || inHelp) {
+      const o = helpOpener;
+      helpOpener = null;
+      if (o && o.isConnected && o.offsetParent !== null) o.focus();
+      else if (o && o.dataset.focus && hasFocusKey(o.dataset.focus)) focusKey(o.dataset.focus);
+      else if (s.ui && s.ui.s) focusLine(s.ui.s);
+    }
+    // Panel, ze kterého nápověda přišla, zpět na jeho posunutí (i po návratu fokusu na ? Nápověda).
+    if (back !== null) $('panel').scrollTop = back;
+    return true;
+  }
+
+  /** Tip při prvním setkání s důrazem (UX nápovědy 2.3): jen jednou, jen když lišta nahoře nic jiného neukazuje. @param {Song} s */
+  function stressTip(s) {
+    const el = $('notice');
+    if (el.dataset.kind === 'stress-tip' && (!stressOn(s) || view() !== 'e')) {
+      notice('');
+      return;
+    }
+    if (!stressOn(s) || view() !== 'e' || helpOpen || !el.classList.contains('hidden') || prefGet(STRESS_TIP_KEY) === '1') return;
+    notice('Tahle píseň má důrazné slabiky: velké písmeno samohlásky znamená důraz (PRAha), na začátku slova plus (+Ano).', {
+      kind: 'stress-tip',
+      actions: [{ label: 'Jak to funguje', run: () => openHelp($('stress-view')) }],
+      onDismiss: () => prefSet(STRESS_TIP_KEY, '1'),
+    });
+  }
+
+  /**
+   * Stáhnout TXT / Kopírovat text: v písni s důrazem nabídka Čistý text / Se značkami důrazu (UX přízvuků 8).
+   * @param {HTMLElement | null} anchor @param {(marks: boolean) => void} run @param {string} label
+   */
+  function txtChoice(anchor, run, label) {
+    if (!stressOn(song()) || !anchor) {
+      run(false);
+      return;
+    }
+    LC.dom.openMenu(anchor, [
+      { label: 'Čistý text', run: () => run(false) },
+      { label: 'Se značkami důrazu', run: () => run(true) },
+    ], label);
   }
 
   // ---------- Rýmy (proklik na rymovac.cz, UX Rýmy) ----------
@@ -1017,14 +1751,14 @@
     const parts = T.assembled(s);
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
-        h('button', { type: 'button', onclick: () => void copyText() }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
-        h('button', { type: 'button', onclick: () => downloadTxt() }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
+        h('button', { type: 'button', 'aria-haspopup': stressOn(s) ? 'menu' : false, onclick: (/** @type {Event} */ e) => copyText(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
+        h('button', { type: 'button', 'aria-haspopup': stressOn(s) ? 'menu' : false, onclick: (/** @type {Event} */ e) => downloadTxt(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
       ]),
       h('h1', { className: 'reader-title', text: T.songTitle(s) }),
       ...(parts.length
         ? parts.map((p) => h('section', { className: 'reader-part' }, [
           p.t.trim() ? h('h2', { text: p.t }) : null,
-          ...p.lines.map((x) => h('p', { text: x })),
+          ...p.lines.map((x) => h('p', {}, readNodes(s, x))),
         ]))
         : [h('p', { className: 'muted', text: 'Píseň je zatím prázdná. Text napíšeš v Psaní.' })]),
     );
@@ -1223,11 +1957,16 @@
   /** Panel Píseň s vzkazem (tlačítko 💬 v hlavičce, lišta vzkazu [Zobrazit]); bez vzkazu rovnou editor. */
   function openSongPanel() {
     if (view() !== 'e') setView('e');
+    helpOpen = false;
     openCombo = null;
     songPanel = true;
     if (isNarrow()) sheetOpen = true;
     if (!song().n) {
-      openNote('s');
+      // Editor prázdného vzkazu může zůstat otevřený z dřívějška – openNote by pak panel nepřekreslil.
+      if (noteEdit === 's') {
+        render();
+        focusKey('note:s');
+      } else openNote('s');
       return;
     }
     render();
@@ -1308,11 +2047,11 @@
     return h('div', { className: 'fav-line' + (it.fav ? '' : ' dim'), dataset: { favLine: it.line } }, [
       h('div', { className: 'fav-row' }, [
         h('button', {
-          type: 'button', className: 'fav-main' + (main.x.trim() ? '' : ' empty'), text: main.x.trim() ? main.x : '(prázdný řádek)',
-          title: 'Upravit v Psaní', 'aria-label': where + ': ' + (main.x.trim() ? main.x : 'prázdný řádek') + ' – upravit v Psaní',
+          type: 'button', className: 'fav-main' + (main.x.trim() ? '' : ' empty'),
+          title: 'Upravit v Psaní', 'aria-label': where + ': ' + (main.x.trim() ? readText(s, main.x) : 'prázdný řádek') + ' – upravit v Psaní',
           dataset: { focus: 'fav-main:' + it.line },
           onclick: () => setView('e', it.line),
-        }),
+        }, main.x.trim() ? readNodes(s, main.x) : [document.createTextNode('(prázdný řádek)')]),
         it.fav ? favHeart(s, it.main, it.line, 'používané varianty, ' + where) : null,
         // Místo pro ● drží srdíčka hlavní a ostatních variant pod sebou (šířka jako Používat).
         // Na telefonu zůstane jen slovo „používám“ (UX kontrola kroku 4), tečka je jen ozdoba.
@@ -1322,7 +2061,7 @@
       it.others.length ? h('ul', { className: 'fav-others', 'aria-label': 'Další oblíbené varianty, ' + where }, it.others.map((vid) => {
         const v = s.a[vid];
         return h('li', { className: 'fav-alt', dataset: { variant: vid } }, [
-          h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty'), text: v.x.trim() ? v.x : '(prázdná)' }),
+          h('span', { className: 'fav-alt-text' + (v.x.trim() ? '' : ' empty') }, v.x.trim() ? readNodes(s, v.x) : [document.createTextNode('(prázdná)')]),
           favHeart(s, vid, it.line, 'varianty ' + (line.v.indexOf(vid) + 1) + ', ' + where),
           h('button', {
             type: 'button', className: 'fav-use', text: 'Používat', dataset: { focus: 'fav-use:' + vid },
@@ -1871,6 +2610,9 @@
     ['Alt+↑ / Alt+↓', 'přepnout používanou variantu'],
     ['Alt+L', 'srdíčko (líbí se mi) používané varianty'],
     ['Alt+R', 'rýmy na slovo (rymovac.cz, nová karta)'],
+    ['Alt+P', 'přepnout důraz na slabice (píseň s důraznými slabikami)'],
+    ['Alt+Shift+P', 'ukázat / schovat důraz'],
+    ['Alt+N', 'nápověda k důrazu a slabikám'],
     ['Shift+Alt+↑ / ↓', 'označit řádky pro kombinaci'],
     ['Ctrl+K', 'uložit kombinaci z označených řádků'],
     ['Ctrl+Z / Ctrl+Shift+Z', 'zpět / znovu'],
@@ -2522,6 +3264,12 @@
 
   /** Možnosti řádku: na telefonu spodní panel (UX 2.2), na počítači pravý panel. @param {string} lid */
   function openLinePanel(lid) {
+    // ⋯ u řádku přepne list z nápovědy na Řádek (UX nápovědy 2.2).
+    if (helpOpen) {
+      helpOpen = false;
+      updateStressTools();
+      renderPanel(song());
+    }
     if (openCombo || songPanel) {
       openCombo = null;
       songPanel = false;
@@ -2541,6 +3289,8 @@
   function closeSheet(refocus) {
     if (!sheetOpen) return false;
     sheetOpen = false;
+    helpOpen = false;
+    updateStressTools();
     if (openCombo || songPanel) {
       openCombo = null;
       songPanel = false;
@@ -3137,7 +3887,7 @@
         const prev = part.r[idx - 1];
         const prevLen = M.mainText(s, prev).length;
         // Spojený text projde cleanLine (NFC), konec předchozího řádku je v něm na pozici po vyčištění.
-        const joinedLen = U.cleanPos(M.mainText(s, prev), Infinity);
+        const joinedLen = U.joinPos(M.mainText(s, prev), M.mainText(s, lid));
         e.preventDefault();
         if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
           // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
@@ -3219,8 +3969,13 @@
     } else if (e.code === 'KeyL' && e.altKey && !mod) {
       e.preventDefault();
       act({ type: 'setHeart', variant: line.m, h: !s.a[line.m].h });
+    } else if (e.code === 'KeyP' && e.altKey && !mod && !e.shiftKey) {
+      // Přepnout důraz na slabice u kurzoru nebo ve výběru (UX přízvuků 3.4, 5).
+      e.preventDefault();
+      const sel = toggleStressAt(lid, line.m, start, end);
+      if (sel) refocusAfterStress('line:' + lid, sel);
     } else if (e.key === 'Escape') {
-      if (closeSheet()) e.preventDefault();
+      if (closeHelp(false) || closeSheet()) e.preventDefault();
     } else if (e.key === 'Enter') {
       // Shift/Alt+Enter: řádek písně je vždy jeden řádek textu (textarea by vložila konec řádku).
       e.preventDefault();
@@ -3445,8 +4200,14 @@
     download(T.fileName(s, '.lyricon'), LC.codec.encodeFile(s), 'application/json');
   }
 
-  async function copyText() {
-    const txt = T.toTxt(song());
+  /** @param {HTMLElement | null} [anchor] */
+  function copyText(anchor = null) {
+    txtChoice(anchor, (marks) => void copyTxt(marks), 'Kopírovat text');
+  }
+
+  /** @param {boolean} marks */
+  async function copyTxt(marks) {
+    const txt = T.toTxt(song(), { marks });
     try {
       await writeClipboard(txt);
       toast.show('Text zkopírován.');
@@ -3455,9 +4216,12 @@
     }
   }
 
-  function downloadTxt() {
-    const s = song();
-    download(T.fileName(s, '.txt'), T.toTxt(s), 'text/plain;charset=utf-8');
+  /** @param {HTMLElement | null} [anchor] */
+  function downloadTxt(anchor = null) {
+    txtChoice(anchor, (marks) => {
+      const s = song();
+      download(T.fileName(s, '.txt'), T.toTxt(s, { marks }), 'text/plain;charset=utf-8');
+    }, 'Stáhnout TXT');
   }
 
   /** Ruční kopie, když schránka není dostupná (UX 10.4). @param {string} title @param {string} value @param {string} text */
@@ -4320,6 +5084,15 @@
       // Rýmy (UX Rýmy 5): podle e.code, na Macu ⌥R píše ®.
       e.preventDefault();
       if (view() === 'e') openRhymes();
+    } else if (e.altKey && !mod && e.shiftKey && e.code === 'KeyP') {
+      // Zobrazit důraz kdekoli v aplikaci (UX přízvuků 3.7); podle e.code, na Macu ⌥⇧P píše ∏.
+      e.preventDefault();
+      toggleStressView();
+    } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyN') {
+      // Nápověda k důrazu a slabikám (UX nápovědy): otevře / zavře, fokus zůstane v textu.
+      e.preventDefault();
+      if (helpOpen && view() === 'e') closeHelp(false);
+      else openHelp(null);
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyU') {
       e.preventDefault();
       storageDialog();
@@ -4332,6 +5105,7 @@
     } else if (e.key === 'Escape') {
       if (e.defaultPrevented) return;
       if (LC.dom.closeMenu()) return;
+      if (closeHelp(true)) return;
       if (closeSheet(true)) return;
       if (marks(song()).length) {
         clearMarks();
@@ -4350,12 +5124,14 @@
     $('redo').addEventListener('click', redo);
     $('share').addEventListener('click', () => void share());
     $('song-note').addEventListener('click', () => openSongPanel());
-    $('txt').addEventListener('click', downloadTxt);
+    $('txt').addEventListener('click', () => downloadTxt($('txt')));
     $('help').addEventListener('click', () => helpDialog());
+    $('stress-view').addEventListener('click', () => toggleStressView());
+    $('stress-help').addEventListener('click', () => (helpOpen ? closeHelp(true) : openHelp($('stress-help'))));
     // iPad 760–1099 px: TXT a Klávesové zkratky v nabídce ⋯ Další akce (redesign kap. 2).
     $('more-tools').addEventListener('click', (e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
-      { label: 'Stáhnout TXT', icon: 'file', run: () => downloadTxt() },
-      { label: 'Klávesové zkratky', icon: 'help', run: () => helpDialog() },
+      { label: 'Stáhnout TXT', icon: 'file', run: () => setTimeout(() => downloadTxt($('more-tools')), 0) },
+      { label: 'Klávesové zkratky', icon: 'keyboard', run: () => helpDialog() },
     ], 'Další akce'));
     LC.dom.hydrateIcons(document);
     $('lib-toggle').addEventListener('click', () => setLibrary(!libraryOpen()));

@@ -131,13 +131,14 @@ Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]
 
 ## 2b. Důrazné slabiky a počet slabik
 
-Tři volitelná pole, opět **bez změny verze `lc1`** (kap. 4 bod 6): nic v nich neodkazuje na jiné entity,
-`sy` visí na své variantě a zmizí s ní.
+Čtyři volitelná pole, opět **bez změny verze `lc1`** (kap. 4 bod 6): nic v nich neodkazuje na jiné entity,
+`sy` u varianty visí na své variantě a zmizí s ní.
 
 | Pole | Kde | Tvar | Význam | Výchozí (nezapisuje se) |
 |---|---|---|---|---|
 | `st` | píseň | `1` | **režim důrazných slabik**: jen s ním se text variant čte jako značení (níže) | vypnuto |
 | `lg` | píseň | `^[a-z]{2,3}$` (kód ISO 639: `cs`, `sk`, `en`…) | jazyk písně pro počítání slabik | `cs` |
+| `sy` | píseň | `1` | **počet slabik u řádků** zapnutý (nastavení písně, putuje s ní v odkazu, souboru i synchronizaci) | vypnuto |
 | `sy` | varianta | `[n, otisk]`: `n` celé 0–200, `otisk` 1–12 znaků `[0-9a-z]` | **ruční počet slabik** varianty; platí, jen když `otisk` sedí s aktuálním textem | počet se spočítá |
 
 - **Značení je v textu varianty `x`**, ne v nových polích, takže ho starší aplikace i most MCP přenesou
@@ -153,25 +154,26 @@ Tři volitelná pole, opět **bez změny verze `lc1`** (kap. 4 bod 6): nic v nic
   aplikace opravu ignoruje (ukáže spočítaný počet), dokud variantu někdo neupraví.
 - **Starší aplikace s písní v režimu důrazu** ukáže surový text (`PRAha`, `+Eva`, `*DJ*`); nic se neztratí
   a nová aplikace značení zase přečte.
-- **Validace při otevření:** `st` jiné než `0`/`1`, `lg` mimo vzor a `sy` mimo tvar se zahodí s varováním
-  `stress-dropped`, píseň se otevře. `lg: "cs"` a `st: 0` se tiše vynechají. Jazyk se nekontroluje proti
+- **Validace při otevření:** `st` a `sy` písně jiné než `0`/`1`, `lg` mimo vzor a `sy` varianty mimo tvar se
+  zahodí s varováním `stress-dropped`, píseň se otevře. `lg: "cs"`, `st: 0` a `sy: 0` se tiše vynechají. Jazyk se nekontroluje proti
   seznamu.
-- **Kanonický JSON:** píseň `…, ui, g, lg, st`, varianta `x, h, n, nb, hb, k, sy` – abecedně za
-  dřívějšími poli, takže starší aplikace (kap. 4 bod 3) zapíše stejný JSON a píseň bez nových polí má
+- **Kanonický JSON:** píseň `…, ui, g, lg, st, sy`, varianta `x, h, n, nb, hb, k, sy` – abecedně za
+  dřívějšími poli (`sy` písně přibylo po `st`, proto stojí za ním; stejné jméno jako u varianty, jiná
+  entita), takže starší aplikace (kap. 4 bod 3) zapíše stejný JSON a píseň bez nových polí má
   stejný otisk jako dřív.
-- **Op:** `setStressMode {on}`, `setLanguage {lg}` (`cs` pole odebere), `setSyllables {variant, n | null}`
+- **Op:** `setStressMode {on}`, `setSyllableMode {on}` (počet slabik u řádků), `setLanguage {lg}` (`cs` pole odebere), `setSyllables {variant, n | null}`
   (uloží `[n, otisk]`), `toggleStress {variant, at, end?}` (přepne důraz v textu, viz `src/stress.js`; po
   posunu akordů za limit délky řádku vrátí chybu `limit`). Všechny jdou vrátit krokem Zpět. Text řádků
   se při vstupu (`setText`, vložení, nová varianta) ukládá v NFC.
-- **Sloučení vráceného odkazu:** jiný režim nebo jazyk = spor (výchozí Moje). Ruční počet u varianty,
+- **Sloučení vráceného odkazu:** jiný režim důrazu, počet slabik u řádků nebo jazyk = spor (výchozí Moje). Ruční počet u varianty,
   kde žádný (platný) nemám, = položka k přidání; dva různé platné počty = spor. Přepnutý důraz je změna
   textu (nové znění).
-- **Sloučení při synchronizaci:** změna `st` nebo `lg` jen na jedné straně se přijme; dvě různé změny
+- **Sloučení při synchronizaci:** změna `st`, `sy` písně nebo `lg` jen na jedné straně se přijme; dvě různé změny
   `lg` = kopie. Nový `sy` je přídavek; změněný nebo odebraný `sy`, nebo dva různé nové = kopie.
 - **TXT:** výchozí bez značek (důrazné verzálky malými kromě prvního písmena řádku, `+` pryč, `*X*` → `X`,
   escape → znak), na požádání se značkami (`LC.text.toTxt(song, { marks: true })`).
 
-Příklad: `{…,"g":["folk"],"lg":"sk","st":1}`, `"a":{"4":{"x":"PRAha je +Eva","sy":[6,"1djd720"]}}`.
+Příklad: `{…,"g":["folk"],"lg":"sk","st":1,"sy":1}`, `"a":{"4":{"x":"PRAha je +Eva","sy":[6,"1djd720"]}}`.
 
 ## 3. Kontroly při otevření (nedůvěryhodný vstup)
 
@@ -224,7 +226,7 @@ Pravidla:
    přidanými volitelnými). Starší aplikace nové pole nezná, takže ho podle bodu 3 řadí za své známé klíče;
    kanonický tvar (a s ním otisk obsahu pro synchronizaci a sloučení) pak vyjde ve starší i novější
    aplikaci stejně jen tehdy, když nové pole i v novější aplikaci stojí za všemi ostatními. Proto jsou
-   `st` a `lg` u písně až za `g` a `sy` u varianty za `k` (kap. 2b).
+   `st` a `lg` u písně až za `g`, `sy` u písně až za `st` a `sy` u varianty za `k` (kap. 2b).
 
 Příklady takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2), štítky `g` (v1.2, kap. 2)
 a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podle rozhodnutí zadání nedělá.

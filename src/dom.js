@@ -358,6 +358,10 @@
     rename: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
     ext: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    // Důraz (UX přízvuků 4.7): A s čarou pod ním; vypnuto = totéž přeškrtnuté.
+    stress: '<path d="M6.5 16 12 4l5.5 12"/><path d="M8.6 11.5h6.8"/><path d="M4 20h16"/>',
+    stressoff: '<path d="M6.5 16 12 4l5.5 12"/><path d="M8.6 11.5h6.8"/><path d="M4 20h16"/><path d="M4 4l16 16"/>',
+    keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   };
 
   /**

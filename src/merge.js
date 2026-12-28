@@ -145,6 +145,11 @@
     return s.st ? 'zapnuté' : 'vypnuté';
   }
 
+  /** Počet slabik u řádků (sy písně). @param {Song} s */
+  function sylModeName(s) {
+    return s.sy ? 'zapnutý' : 'vypnutý';
+  }
+
   /** „7 slabik“. @param {number} n */
   function syllablesName(n) {
     return count(n, ['slabika', 'slabiky', 'slabik']);
@@ -553,9 +558,12 @@
       });
     }
 
-    // ---- spor režimu důrazných slabik a jazyka písně (kap. 2b), výchozí Moje ----
+    // ---- spor režimu důrazných slabik, počtu slabik u řádků a jazyka písně (kap. 2b), výchozí Moje ----
     if (!!theirs.st !== !!mine.st) {
       conflicts.push({ id: 'st', kind: 'stress', legend: 'Důrazné slabiky', mine: stressName(mine), theirs: stressName(theirs), theirsNew: false });
+    }
+    if (!!theirs.sy !== !!mine.sy) {
+      conflicts.push({ id: 'sy', kind: 'syllables', legend: 'Počet slabik u řádků', mine: sylModeName(mine), theirs: sylModeName(theirs), theirsNew: false });
     }
     if (langOf(theirs) !== langOf(mine)) {
       conflicts.push({ id: 'lg', kind: 'lang', legend: 'Jazyk písně', mine: langName(langOf(mine)), theirs: langName(langOf(theirs)), theirsNew: false });
@@ -867,6 +875,10 @@
       if (theirs.st) s.st = 1;
       else delete s.st;
     }
+    if (take.has('sy')) {
+      if (theirs.sy) s.sy = 1;
+      else delete s.sy;
+    }
     if (take.has('lg')) {
       if (langOf(theirs) !== 'cs') s.lg = theirs.lg;
       else delete s.lg;
@@ -936,7 +948,7 @@
    * se stejným textem, názvem, hlavní volbou, akordy, Rozhodnuto i neznámými poli; části a řádky
    * ve stejném pořadí a stejné části; přibýt smí nové entity, srdíčka, hlasy, štítky a text na konci
    * poznámek a ruční počet slabik tam, kde base žádný neměl. Stav prohlížeče (ui, f), čas a čítač se
-   * neporovnávají. Režim důrazných slabik `st` a jazyk `lg` taky ne: forSync je dorovná zvlášť
+   * neporovnávají. Režim důrazných slabik `st`, počet slabik u řádků `sy` a jazyk `lg` taky ne: forSync je dorovná zvlášť
    * (změna na jedné straně se přijme, dvě různé = spor).
    * @param {Song} base @param {Song} song
    */
@@ -1037,13 +1049,19 @@
     return null;
   }
 
-  /** Píseň s režimem důrazu a jazykem (kopie jen při změně). @param {Song} s @param {number} st @param {string} lg */
-  function withFlags(s, st, lg) {
-    if ((s.st ? 1 : 0) === st && langOf(s) === lg) return s;
+  /**
+   * Píseň s režimem důrazu, počtem slabik u řádků a jazykem (kopie jen při změně).
+   * @param {Song} s @param {{ st: number, sy: number, lg: string }} f
+   */
+  function withFlags(s, f) {
+    const { st, sy, lg } = f;
+    if ((s.st ? 1 : 0) === st && (s.sy ? 1 : 0) === sy && langOf(s) === lg) return s;
     /** @type {Song} */
     const out = { ...s };
     if (st) out.st = 1;
     else delete out.st;
+    if (sy) out.sy = 1;
+    else delete out.sy;
     if (lg !== 'cs') out.lg = lg;
     else delete out.lg;
     return out;
@@ -1064,13 +1082,15 @@
    */
   function forSync(base, mine, theirs, opts = {}) {
     if (!grows(base, mine) || !grows(base, theirs)) return { song: null, reason: 'changed' };
-    // Režim důrazných slabik a jazyk: změna jen na jedné straně oproti base se přijme, obě strany
-    // stejně = taky; dvě různé změny jazyka = spor (u zapnuto/vypnuto nastat nemůže). Obě strany pak
-    // nesou výslednou hodnotu, takže plan ani ověření spor nevidí.
-    const flags = { st: pick(base.st ? 1 : 0, mine.st ? 1 : 0, theirs.st ? 1 : 0), lg: pick(langOf(base), langOf(mine), langOf(theirs)) };
-    if (flags.st === null || flags.lg === null) return { song: null, reason: 'conflict' };
-    mine = withFlags(mine, flags.st, flags.lg);
-    theirs = withFlags(theirs, flags.st, flags.lg);
+    // Režim důrazných slabik, počet slabik u řádků a jazyk: změna jen na jedné straně oproti base se
+    // přijme, obě strany stejně = taky; dvě různé změny jazyka = spor (u zapnuto/vypnuto nastat nemůže).
+    // Obě strany pak nesou výslednou hodnotu, takže plan ani ověření spor nevidí.
+    const st = pick(base.st ? 1 : 0, mine.st ? 1 : 0, theirs.st ? 1 : 0);
+    const sy = pick(base.sy ? 1 : 0, mine.sy ? 1 : 0, theirs.sy ? 1 : 0);
+    const lg = pick(langOf(base), langOf(mine), langOf(theirs));
+    if (st === null || sy === null || lg === null) return { song: null, reason: 'conflict' };
+    mine = withFlags(mine, { st, sy, lg });
+    theirs = withFlags(theirs, { st, sy, lg });
     const own = renumberNew(base, mine, Math.max(mine.nx, theirs.nx));
     if (!own) return { song: null, reason: 'limit' };
     mine = own;

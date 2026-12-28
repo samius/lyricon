@@ -190,6 +190,8 @@
     /** { tags: string[] } – štítky písně podle pravidel LC.tags (sjednocení s knihovnou dělá volající) */
     /** { on: boolean } – režim důrazných slabik písně (`st`, docs/url-format.md kap. 2b) */
     setStressMode: (s, op) => ({ song: withOptional(s, 'st', op.on ? 1 : 0) }),
+    /** { on: boolean } – počet slabik u řádků písně (`sy` písně, docs/url-format.md kap. 2b) */
+    setSyllableMode: (s, op) => ({ song: withOptional(s, 'sy', op.on ? 1 : 0) }),
     /** { lg: string } – jazyk písně pro počet slabik (kód ISO 639, 2–3 malá písmena); výchozí cs se nezapisuje */
     setLanguage: (s, op) => {
       if (typeof op.lg !== 'string' || !LC.validate.LANG_RE.test(op.lg)) throw fail('neplatný jazyk písně');

@@ -86,9 +86,43 @@ test('kanonický JSON písně bez nových polí je stejný jako dřív; s novým
   assert.ok(!/"(st|lg|sy)"/.test(json));
   // Starší aplikace řadí `lg`, `st`, `sy` jako neznámá pole: za známými klíči, abecedně.
   const order = (obj, known) => [...known.filter((k) => k in obj), ...Object.keys(obj).filter((k) => !known.includes(k)).sort()];
-  const canon = C.canonical({ ...stressed().song, g: ['folk'] });
-  assert.deepEqual(Object.keys(canon), order(canon, C.SONG_KEYS.filter((k) => k !== 'lg' && k !== 'st')));
+  const canon = C.canonical({ ...run(stressed().song, { type: 'setSyllableMode', on: true }).song, g: ['folk'] });
+  assert.ok('sy' in canon);
+  assert.deepEqual(Object.keys(canon), order(canon, C.SONG_KEYS.filter((k) => k !== 'lg' && k !== 'st' && k !== 'sy')));
+  // Aplikace z kroku B zná `lg` a `st`, `sy` písně ne.
+  assert.deepEqual(Object.keys(canon), order(canon, C.SONG_KEYS.filter((k) => k !== 'sy')));
   for (const v of Object.values(canon.a)) assert.deepEqual(Object.keys(v), order(v, C.VARIANT_KEYS.filter((k) => k !== 'sy')));
+});
+
+test('počet slabik u řádků (sy písně): validace, kanon na konci, výchozí se nezapisuje, op a Zpět', () => {
+  const { song } = fromText('Praha\nvoda', 'X');
+  const on = run(song, { type: 'setSyllableMode', on: true }).song;
+  assert.equal(on.sy, 1);
+  assert.equal(run(on, { type: 'setSyllableMode', on: false }).song.sy, undefined);
+  assert.ok(LC.ops.TYPES.includes('setSyllableMode'));
+  const st = run(on, { type: 'setStressMode', on: true }).song;
+  const json = C.stringify(st);
+  assert.match(json, /"st":1,"sy":1\}$/);
+  assert.match(C.stringify(on), /"sy":1\}$/);
+  let r = V.validateSong(JSON.parse(json));
+  assert.deepEqual(r.warnings, []);
+  assert.equal(C.stringify(r.song), json);
+  // sy 0 = výchozí, bez varování a bez pole
+  r = V.validateSong({ ...JSON.parse(json), sy: 0 });
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.song.sy, undefined);
+  for (const bad of [2, true, '1', [1], { on: 1 }, null]) {
+    r = V.validateSong({ ...JSON.parse(json), sy: bad });
+    assert.deepEqual(r.warnings, [{ code: 'stress-dropped', count: 1 }], JSON.stringify(bad));
+    assert.equal(r.song.sy, undefined);
+    assert.equal(r.song.st, 1);
+  }
+  // Zpět vrátí vypnuto (jeden krok).
+  const h = LC.history.createHistory(song, { now: () => NOW });
+  h.commit(run(h.present, { type: 'setSyllableMode', on: true }).song);
+  assert.equal(h.present.sy, 1);
+  assert.equal(h.undo().sy, undefined);
+  assert.equal(C.stringify(h.present), C.stringify(song));
 });
 
 test('op: setStressMode, setLanguage, setSyllables (s otiskem), neplatné vstupy, Zpět', () => {
@@ -187,6 +221,24 @@ test('cleanPos: kurzor z rozloženého (NFD) pole do uloženého NFC textu – E
   assert.notEqual(prevNfd.length, 3);
   assert.equal(U.cleanPos(prevNfd, Infinity), 3);
   assert.equal(joined.slice(U.cleanPos(prevNfd, Infinity)), 'b');
+  assert.equal(U.joinPos(prevNfd, 'b'), 3);
+});
+
+test('joinPos: kurzor po spojení řádků, i když se znak na hranici složí (kombinující znak na začátku dalšího)', () => {
+  const U = LC.util;
+  const two = fromText('Kave\nxy', 'Z');
+  const p0 = two.song.r[two.lines[0]].m;
+  const n0 = two.song.r[two.lines[1]].m;
+  // Další řádek začíná samotnou čárkou (U+0301): po spojení vznikne „é“ z posledního písmena předchozího.
+  const s = { ...two.song, a: { ...two.song.a, [n0]: { ...two.song.a[n0], x: '\u0301 domů' } } };
+  const joined = run(s, { type: 'joinLine', line: two.lines[1] }).song.a[p0].x;
+  assert.equal(joined, 'Kavé domů');
+  const at = U.joinPos(s.a[p0].x, s.a[n0].x);
+  assert.equal(at, 4);
+  assert.equal(joined.slice(0, at), 'Kavé');
+  assert.equal(U.joinPos('', 'abc'), 0);
+  assert.equal(U.joinPos('ab', ''), 2);
+  assert.equal(U.joinPos('Kůň'.normalize('NFD'), 'b'), 3);
 });
 
 test('toggleStress: akord posunutý za limit délky řádku → limit (akordy se nezahodí validací)', () => {
@@ -265,14 +317,14 @@ const OLD = '9e6fa6b';
 const ROOT = path.join(__dirname, '..');
 
 /** Moduly starší aplikace v dočasné složce, nebo null (mělký klon bez té revize, např. CI). */
-function oldApp() {
+function oldApp(rev = OLD) {
   try {
-    execFileSync('git', ['cat-file', '-e', OLD + '^{commit}'], { cwd: ROOT, stdio: 'ignore' });
+    execFileSync('git', ['cat-file', '-e', rev + '^{commit}'], { cwd: ROOT, stdio: 'ignore' });
   } catch {
     return null;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyricon-old-'));
-  const tar = execFileSync('git', ['archive', OLD, 'src', 'test/load.js'], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+  const tar = execFileSync('git', ['archive', rev, 'src', 'test/load.js'], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
   execFileSync('tar', ['-x', '-C', dir], { input: tar });
   return dir;
 }
@@ -329,3 +381,38 @@ test('starší aplikace (main 9e6fa6b) přečte nový odkaz i soubor .lyricon, n
   assert.equal(edited.lg, 'sk');
   assert.equal(res.plain, input.plain, 'píseň bez nových polí: stejný kanon');
 });
+
+// Aplikace s krokem B (main 4c682a3) zná `st`, `lg` a `sy` varianty, ne `sy` písně; 9e6fa6b nezná nic z toho.
+for (const rev of [OLD, '4c682a3']) {
+  test('starší aplikace (main ' + rev + ') přenese sy písně (počet slabik u řádků) v odkazu i souboru, kanon je bajtově stejný', async (t) => {
+    const dir = oldApp(rev);
+    if (!dir) {
+      t.skip('revize ' + rev + ' v klonu není (mělký klon)');
+      return;
+    }
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const song = run(stressed().song, { type: 'setSyllableMode', on: true }).song;
+    const json = C.stringify(song);
+    const input = { z: await LC.codec.encode(song), file: LC.codec.encodeFile(song) };
+    const script = `
+      const LC = require(${JSON.stringify(path.join(dir, 'test/load.js'))});
+      (async () => {
+        const inp = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+        const d = await LC.codec.decode(inp.z);
+        const f = LC.codec.decodeFile(inp.file);
+        // Úprava ve starší aplikaci: pole písně zůstane.
+        const edited = LC.ops.apply(f.song, { type: 'setTitle', t: 'Jinak' }, { now: 1 }).song;
+        process.stdout.write(JSON.stringify({ canon: LC.canon.stringify(d.song), warnings: d.warnings, again: await LC.codec.encode(d.song),
+          file: LC.canon.stringify(f.song), edited: LC.codec.encodeFile(edited), knows: LC.canon.SONG_KEYS.includes('sy') }));
+      })().catch((e) => { console.error(e); process.exit(1); });`;
+    const res = JSON.parse(execFileSync(process.execPath, ['-e', script], { input: JSON.stringify(input), maxBuffer: 64 * 1024 * 1024 }).toString());
+    assert.equal(res.knows, false, 'starší aplikace sy písně nezná');
+    assert.deepEqual(res.warnings, []);
+    assert.equal(res.canon, json);
+    assert.equal(res.file, json);
+    assert.equal(C.stringify((await LC.codec.decode(res.again)).song), json);
+    const edited = LC.codec.decodeFile(res.edited).song;
+    assert.equal(edited.sy, 1);
+    assert.equal(edited.t, 'Jinak');
+  });
+}

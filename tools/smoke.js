@@ -69,10 +69,13 @@
 //  28. Záloha × GitHub P1–P4 (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
+//  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
+//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (Marešův song), ruční oprava,
+//     nápověda z editoru i telefonu, Esc, tip jen jednou, TXT, Čtení; 1280/390 světlý i tmavý. SMOKE_ONLY=29.
 //  30. Google Disk (tools/smoke-drive.js): přihlášení přes Google proti falešnému Google API a skutečné
 //     službě /auth/google/*, prázdný Disk, nové zařízení, obnova tokenu, offline + souběh = kopie, koš,
 //     odvolaný přístup, složka v koši, odhlášení, přechod GitHub → Disk, file://, Origin, 12 screenshotů
-//     dialogu. Jen sekce 30: SMOKE_ONLY=30. (29 je vyhrazené pro rozpracovanou větev přízvuků.)
+//     dialogu. Jen sekce 30: SMOKE_ONLY=30.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -327,7 +330,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí (review štítků D3).
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 30: './smoke-drive.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2306,7 +2309,7 @@ async function main() {
         (await u.locator('#editor .chip.on').count()) === 1 && /Pracovní verze/.test(await u.textContent('#editor .chip.on')) && !!demo.n, JSON.stringify(demo.p.map((p) => p.t)));
       await u.click('#editor .chip:has-text("Originál")');
       const dApplied = await songOf(u);
-      check('ukázka: čip Originál přepne všech 8 řádků naráz', mainX(dApplied, 0) === 'Kde domov můj,' && mainX(dApplied, 7) === 'země česká, domov můj!');
+      check('ukázka: čip Originál přepne všech 8 řádků naráz', mainX(dApplied, 0) === 'Kde DOmov můj,' && mainX(dApplied, 7) === 'země česká, domov můj!');
       await u.keyboard.press('Control+z');
       // Změna pořadí přes UI (zadání: „…včetně změny pořadí“): nová část nad sloku, kombinace dál ukazují na stejné verše.
       await u.evaluate(`lyriconDebug.act({ type: 'addPart', t: 'Refrén', lines: ['Kde domov můj?'] })`);
@@ -2316,7 +2319,7 @@ async function main() {
       await u.click('#editor .chip:has-text("Originál")');
       const dMoved = await songOf(u);
       check('ukázka: Refrén posunutý nad sloku, Originál přepne stejné verše a čipy zůstanou u sloky',
-        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === 'Kde domov můj,' && mainX(dMoved, 7) === 'země česká, domov můj!' &&
+        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === 'Kde DOmov můj,' && mainX(dMoved, 7) === 'země česká, domov můj!' &&
         (await u.locator(`[data-part="${demo.p[0].i}"] .chip`).count()) === 7, JSON.stringify(dMoved.p.map((p) => p.t)));
       await u.keyboard.press('Control+z');
       await u.keyboard.press('Control+z');
@@ -2331,7 +2334,7 @@ async function main() {
       await u.waitForSelector('dialog.help-dialog[open]');
       const helpRows = await u.locator('.help-dialog tbody tr').count();
       const helpText = await u.textContent('.help-dialog');
-      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 14 && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
+      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 17 && /Alt\+Shift\+P/.test(helpText) && /Alt\+N/.test(helpText) && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
       await shot(u, 'd34-napoveda-zkratek');
       await u.keyboard.press('Escape');
       await waitFor(u, "!document.querySelector('dialog[open]')", 3000);
@@ -2832,6 +2835,8 @@ async function main() {
     await require('./smoke-merge.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 28. záloha × GitHub P1–P4 ----------
     await require('./smoke-backup-share.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 29. důraz a počet slabik (krok C) ----------
+    await require('./smoke-stress.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 30. Google Disk ----------
     await require('./smoke-drive.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
