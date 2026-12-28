@@ -1002,6 +1002,8 @@ test('Disk, dvě složky v aplikaci (ghui): zadržené hromadné mazání má p�
     tweak.fn = null;
     await app.cloud.syncNow();
     assert.equal(unifiedShown(app.toasts), 1, 'lišta o sloučení po průchodu bez varování');
+    assert.equal(app.toasts.at(-1).text, LC.ghui.UNIFIED_TEXT);
+    assert.equal(app.toasts.at(-1).ms, 10000, 'lišta o sloučení svítí 10 s');
   } finally {
     app.restore();
   }
@@ -1018,6 +1020,7 @@ test('Disk, dvě složky v aplikaci (ghui): po „Složka Lyricon chybí, vytvo�
     tweak.fn = (r) => ({ ...r, recreated: true });
     await app.cloud.syncNow();
     assert.match(app.toasts.at(-1).text, /^Složka Lyricon na Google Disku chybí\./);
+    assert.equal(app.toasts.at(-1).ms, LC.ghui.NOTICE_MS);
     tweak.fn = null;
     await app.cloud.syncNow();
     await app.cloud.syncNow();

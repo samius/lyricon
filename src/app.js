@@ -254,7 +254,7 @@
     localIds: () => new Set(library.map((x) => x.id)),
     songCount: () => library.length,
     requestPersist: () => void persist.request().then(persistResult),
-    toast: (text, actions) => toast.show(text, actions || []),
+    toast: (text, actions, ms) => toast.show(text, actions || [], ms ? { ms } : {}),
     onSynced: (res) => synced(res),
     openSong: (id) => void switchTo(id),
     openId: () => (dirty ? song().id : null),

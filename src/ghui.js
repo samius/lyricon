@@ -36,6 +36,8 @@
   /** Krátkodobé chyby (prvních 10 min „jako offline“): GitHub, limit, přihlašovací služba (UX 7.2). */
   const TRANSIENT = ['gh-server', 'gh-rate', 'gh-auth-server'];
   /** Lišta po přechodu na starší ze dvou složek Lyricon na Disku. */
+  /** Jak dlouho svítí nečekaná lišta o složce na Disku (víc řádků, neobjeví se po akci uživatele). */
+  const NOTICE_MS = 10000;
   const UNIFIED_TEXT = 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.';
   /** Dokončení přihlášení trvá déle než obvykle (UX 3.2). */
   const LOGIN_SLOW_MS = 10000;
@@ -372,7 +374,7 @@
    *   localIds: () => Set<string>,
    *   songCount: () => number,
    *   requestPersist: () => void,
-   *   toast: (text: string, actions?: { label: string, run: () => void }[]) => void,
+   *   toast: (text: string, actions?: { label: string, run: () => void }[], ms?: number) => void,
    *   onSynced: (res: SyncResult, info: { auto: boolean, before: Set<string> }) => Promise<void> | void,
    *   onChange: () => void,
    *   deleteAllSongs: () => Promise<void>,
@@ -788,14 +790,14 @@
       if (res.recreated && !errKey) {
         // Do nové složky se nahrálo vše z tohoto zařízení: lišta o dřívějším sloučení by už neplatila.
         unifiedPending = false;
-        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
+        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.', [], NOTICE_MS);
         if (!res.error) shownBroken = res.broken.join('|');
       } else if (unifiedPending && !errKey && !res.error && !res.busy) {
         // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
         // Lišta až po průchodu bez chyby a bez varování (sloučení do starší složky doběhlo; zadržené
         // hromadné mazání má přednost a lišta o sloučení počká).
         unifiedPending = false;
-        deps.toast(UNIFIED_TEXT);
+        deps.toast(UNIFIED_TEXT, [], NOTICE_MS);
         shownBroken = res.broken.join('|');
       } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
@@ -2575,7 +2577,7 @@
     };
   }
 
-  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS, FOLDER_SCAN_MS, UNIFIED_TEXT };
+  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS, FOLDER_SCAN_MS, UNIFIED_TEXT, NOTICE_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
