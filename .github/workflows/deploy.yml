@@ -79,3 +79,13 @@ jobs:
           # Ze složky landing/, jinak by wrangler přibalil i functions/ z kořene repa.
           workingDirectory: landing
           command: pages deploy . --project-name=lyricon-landing --branch=main --commit-hash=${{ github.sha }}
+      # Kontakt (mailto) musí zůstat v HTML: zapnutá Email Address Obfuscation v zóně ho nahradí odkazem
+      # na /cdn-cgi/l/email-protection, který bez JavaScriptu nefunguje (CSP skripty blokuje). DEPLOY.md kap. 5.2.
+      - name: Ověřit kontakt na lyricon.cz bez obfuskace
+        run: |
+          for url in https://lyricon.cz/soukromi https://lyricon.cz/; do
+            html=$(curl -sSf --retry 3 --retry-delay 5 "$url")
+            n=$(printf '%s' "$html" | grep -c cdn-cgi/l/email-protection || true)
+            echo "$url: cdn-cgi/l/email-protection $n×"
+            if [ "$n" != "0" ]; then echo "::error::$url má obfuskovaný kontakt – vypni Email Address Obfuscation v zóně lyricon.cz (DEPLOY.md kap. 5.2)"; exit 1; fi
+          done
