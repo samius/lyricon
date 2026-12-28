@@ -340,7 +340,7 @@
       ]);
     }
 
-    /** Odkaz na README „Už mám jiné nástroje“ (D3). */
+    /** Odkaz na README „Už mám jiné nástroje“. */
     function otherTools() {
       return para(['Je v něm už ', code('"mcpServers"'), '? Viz ', outLink('Už mám jiné nástroje', README_OTHER_TOOLS), '.']);
     }

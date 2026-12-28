@@ -221,8 +221,8 @@
   /**
    * Víceřádkové pole s textem jednoho řádku (textarea rows=1): výška podle obsahu, aby se
    * dlouhý řádek zalamoval a nikdy neusekl (UX 3.4, 4.2). Zápisy a čtení po dávkách – pár
-   * přepočítání rozložení i pro celou píseň. Šířka se zaznamená až po nastavení výšky
-   * (kontrola kroku 2): když nová výška přidá stránce posuvník a pole se zúží, výška se hned
+   * přepočítání rozložení i pro celou píseň. Šířka se zaznamená až po nastavení výšky:
+   * když nová výška přidá stránce posuvník a pole se zúží, výška se hned
    * dopočítá pro novou šířku (synchronně, žádný snímek se starou výškou) a ResizeObserver už
    * kvůli tomu nic dalšího nespouští.
    * @param {Iterable<Element>} els
@@ -473,7 +473,7 @@
     }
     const st = widthMirror.style;
     // Nejdřív změřit všechna pole, pak zapsat šířky: střídání čtení a zápisu by vynutilo
-    // přepočet rozložení u každého pole (kontrola kroku 3).
+    // přepočet rozložení u každého pole.
     /** @type {[HTMLInputElement, number][]} */
     const widths = [];
     for (const el of els) {

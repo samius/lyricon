@@ -133,7 +133,7 @@
 
   /**
    * Kombinace jen z řádků s jediným zněním: je vždy použitá a od jiných kombinací stejných řádků
-   * se neliší (kontrola kroku 3 – nápověda v kartě kombinace a v Oblíbených).
+   * se neliší (nápověda v kartě kombinace a v Oblíbených).
    * @param {Song} song @param {Combo} combo
    */
   function isComboFixed(song, combo) {

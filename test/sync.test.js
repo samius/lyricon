@@ -535,7 +535,7 @@ test('kopie „(z odkazu)“ stejná jako píseň v repu, originál místně jin
   ok(res, { copies: [orig.id], uploaded: [res.copies[0] && res.copies[0].id], merged: ['bbbbbbbbbb>aaaaaaaaaa'] });
 });
 
-test('Duplikát synchronizované písně přejmenovaný zpět na stejný název nesplyne s originálem a odešle se (R1 v1.2)', async () => {
+test('Duplikát synchronizované písně přejmenovaný zpět na stejný název nesplyne s originálem a odešle se', async () => {
   const repo = new FakeRepo();
   const orig = song('aaaaaaaaaa', 'Noční vlak');
   const d = await synced(repo, orig);

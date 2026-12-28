@@ -198,7 +198,7 @@ module.exports = async function smokeVotes(t) {
     await p.click(`#editor [data-line="${l3}"] .text`);
     await p.keyboard.press('Alt+KeyL');
     await p.waitForSelector('dialog.sign-dialog[open]');
-    // Nápověda „např. TK“ se do pole vejde celá a bez verzálek (D3).
+    // Nápověda „např. TK“ se do pole vejde celá a bez verzálek.
     const ph = await p.evaluate(() => {
       const i = /** @type {HTMLInputElement} */ (document.querySelector('dialog.sign-dialog .sign-input'));
       const cs = getComputedStyle(i);

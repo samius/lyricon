@@ -45,7 +45,7 @@
     quota: 'Nedaří se ukládat – úložiště prohlížeče je plné.',
     'no-storage': 'Úložiště prohlížeče není dostupné, píseň je jen v adrese.',
   });
-  /** Kombinace jen z řádků s jediným zněním je vždy použitá (kontrola kroku 3). */
+  /** Kombinace jen z řádků s jediným zněním je vždy použitá. */
   const FIXED_HINT = 'Tyhle řádky mají jen jedno znění – kombinace se od ostatních zatím neliší. Přidej řádku další variantu.';
   const PART_NAMES = ['Sloka', 'Refrén', 'Předrefrén', 'Mezihra', 'Bridge'];
   /** Telefonní rozložení: úzké okno, nebo telefon na šířku (dotyk + malá výška, UX 2.2). */
@@ -336,7 +336,7 @@
     const text = kind === 'saving' && st.kind !== 'saving' ? 'Ukládám… ☁' : st.text;
     el.dataset.kind = kind;
     el.title = st.title;
-    // Čtečka: vlastní text stavu (čekání ≠ uloženo v GitHubu, D1), jen místní ukládání podle textu.
+    // Čtečka: vlastní text stavu (čekání ≠ uloženo v GitHubu), jen místní ukládání podle textu.
     const label = kind === st.kind ? st.label : text.replace(/[☁✓⚠]/g, '').trim();
     el.setAttribute('aria-label', label + (kind === 'error' ? ' – ' + st.title : '') + '. Úložiště a záloha');
     // Ikona místo znaků ☁ ✓ ⚠ (redesign kap. 2): na počítači ikona + text, na iPadu jen ikona,
@@ -344,7 +344,7 @@
     const icon = kind === 'error' ? 'warn' : kind === 'offline' ? 'cloudoff' : kind === 'ok' ? 'cloudok' : 'cloud';
     el.dataset.ico = icon;
     el.replaceChildren(h('span', { className: 'cloud-icon', 'aria-hidden': 'true' }, [LC.dom.icon(icon)]), h('span', { className: 'cloud-text', text: iconless(text) }));
-    // Z chyby do offline neříkat „zase ukládá“ (D7).
+    // Z chyby do offline neříkat „zase ukládá“.
     if ((kind === 'error') !== (cloudKind === 'error') && cloudKind !== '') {
       announceCloud(kind === 'error' ? cloudNom + ' neukládá. ' + st.title : kind === 'offline'
         ? (st.transient ? cloudNom + ' teď neodpovídá, změny se odešlou samy později.' : 'Jsi offline, změny počkají v zařízení.') : cloudNom + ' zase ukládá.');
@@ -597,7 +597,7 @@
     if (aiSongs.delete(res.song.id)) librarySig = '';
     // První úprava v této relaci: požádat o trvalé úložiště (z akce uživatele, tech v1.1 kap. 7).
     // Firefox se ptá vlastním dialogem: tam jen z klidných akcí (záloha, připojení GitHubu), ne při
-    // psaní (UX v2.0 kap. 9, bod P2 kontroly kroku 1).
+    // psaní (UX v2.0 kap. 9).
     if (!FIREFOX) void persist.request({ once: true }).then(persistResult);
     if (undoable) {
       undoable = null;
@@ -1384,7 +1384,7 @@
               onkeydown: (/** @type {KeyboardEvent} */ e) => {
                 const card = /** @type {HTMLTextAreaElement} */ (e.target);
                 if (e.code === 'KeyP' && e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
-                  // Přepnout důraz v kartě varianty (UX přízvuků 3.4, O3).
+                  // Přepnout důraz v kartě varianty (UX přízvuků 3.4).
                   e.preventDefault();
                   const sel = toggleStressAt(lid, vid, card.selectionStart || 0, card.selectionEnd || 0);
                   if (sel) refocusAfterStress('variant:' + vid, sel);
@@ -3015,7 +3015,7 @@
             h('button', {
               type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false, dataset: { lfocus: 'open:' + x.id },
               // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7). Kopie ze
-              // zálohy vždy, s názvem bez přípony, ať se datum nečte dvakrát (UX P1–P4, P3).
+              // zálohy vždy, s názvem bez přípony, ať se datum nečte dvakrát.
               'aria-label': tags.length || outside || bk ? (bk ? bk.base : t) + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
                 (bk ? ', ' + bk.label : '') + (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
               onclick: () => void switchTo(x.id),
@@ -3042,7 +3042,7 @@
         }))]
         // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru.
         : filt.active ? []
-          // První stahování z GitHubu: písně teprve přijdou, ne prázdný stav s ukázkou (D3).
+          // První stahování z GitHubu: písně teprve přijdou, ne prázdný stav s ukázkou.
           : loadingLib ? [h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])]
           : [h('div', { className: 'lib-empty' }, [
           h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
@@ -4930,7 +4930,7 @@
     if (!pm) return;
     const s = song();
     const plan = LC.merge.plan(s, pm.incoming);
-    // Dlouhý název zkrácený jako v úvodu dialogu (UX D1), celý je v hlavičce.
+    // Dlouhý název zkrácený jako v úvodu dialogu, celý je v hlavičce.
     const shown = s.t.trim() ? '„' + LC.merge.short(s.t.trim()) + '“' : 'Bez názvu';
     if (!plan.items.length && !plan.conflicts.length) {
       pendingMerge = null;
@@ -5342,13 +5342,12 @@
       on ? h('span', { className: 'ok', text: '✓ zapnuté' }) : h('span', { text: 'nepovolené.' }),
     );
     const standalone = matchMedia('(display-mode: standalone)').matches;
-    // S GitHubem nevadí, dokud ukládá (offline není chyba); bez něj co udělat (UX v1.0 kap. 8,
-    // kontrola kroku 1 P1, kontrola přihlášení D9).
+    // S GitHubem nevadí, dokud ukládá (offline není chyba); bez něj co udělat (UX v1.0 kap. 8).
     const foot = cloud && cloud.connected() ? cloud.footer() : null;
     const cn = (cloud && cloud.names()) || LC.ghui.NAMES.github;
     hint.textContent = on ? '' : foot ? (foot.error || foot.authBad ? 'Dokud ' + cn.nom + ' neukládá, jsou nové změny jen v tomto prohlížeči.' : 'Nevadí – písně jsou uložené ' + cn.loc + '.')
       : 'Prohlížeč může písně smazat, když dojde místo. ' + (!cloud ? 'Občas si stáhni zálohu knihovny.'
-        // Kde je přihlášení přes GitHub, vede na něj (kontrola přihlášení D4); file:// a bez konfigurace token.
+        // Kde je přihlášení přes GitHub, vede na něj; file:// a bez konfigurace token.
         : cloud.googleAvailable() ? 'Přihlas se přes Google nebo GitHub, nebo si občas stáhni zálohu knihovny.'
         : cloud.loginAvailable() ? 'Přihlas se přes GitHub nebo si občas stáhni zálohu knihovny.' : 'Připoj GitHub nebo si občas stáhni zálohu knihovny.') +
         (installable && !standalone ? ' Tip: nainstaluj si Lyricon jako aplikaci.' : '');
@@ -5406,7 +5405,7 @@
       },
     }));
     const ghSlot = h('div');
-    // Systémové Sdílet… jen na dotykovém zařízení, kde prohlížeč soubor zálohy sdílet dovolí (UX P1–P4, P4).
+    // Systémové Sdílet… jen na dotykovém zařízení, kde prohlížeč soubor zálohy sdílet dovolí.
     const shareBackup = canShareBackup();
     const dlg = LC.dom.dialog('Úložiště a záloha', [
       cloud ? ghSlot : h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
@@ -5429,7 +5428,7 @@
         h('p', { className: 'persist-row' }),
         h('p', { className: 'persist-hint muted hidden' }),
       ]) : null,
-      // Zavřít sekundární: nesoupeří s Přihlásit přes GitHub (kontrola přihlášení D7).
+      // Zavřít sekundární: nesoupeří s Přihlásit přes GitHub.
     ], [{ label: 'Zavřít' }], { className: 'storage-dialog' });
     // Záloha přetažená do dialogu (UX v1.1 7.2).
     dlg.addEventListener('dragover', (e) => {
@@ -5534,15 +5533,15 @@
   }
 
   /**
-   * Stáhne zálohu celé knihovny (UX v1.1 7.1), na telefonu ji pošle přes systémové Sdílet… (UX P1–P4,
-   * P4), a požádá o trvalé úložiště.
+   * Stáhne zálohu celé knihovny (UX v1.1 7.1), na telefonu ji pošle přes systémové Sdílet… a
+   * požádá o trvalé úložiště.
    * @param {HTMLElement} msg @param {HTMLButtonElement} btn @param {boolean} share
    */
   async function downloadBackup(msg, btn, share) {
     if (btn.getAttribute('aria-disabled') === 'true') return;
     // Žádost hned z kliknutí, ne až po čtení knihovny (Firefox bere jen čerstvou akci uživatele).
     const asked = persist.request();
-    // Během čtení a systémové nabídky druhý klik nic nedělá; aria-disabled, ať fokus zůstane (P4).
+    // Během čtení a systémové nabídky druhý klik nic nedělá; aria-disabled, ať fokus zůstane.
     btn.setAttribute('aria-disabled', 'true');
     try {
       await store.flush();
@@ -5564,7 +5563,7 @@
             how = 'Záloha knihovny odeslána přes Sdílet (' + n + ').';
             save = false;
           } catch (e) {
-            // Zavřená nabídka: nic. Jiné selhání (vypršela akce uživatele…): stáhnout (UX P4).
+            // Zavřená nabídka: nic. Jiné selhání (vypršela akce uživatele…): stáhnout.
             if (e instanceof DOMException && e.name === 'AbortError') {
               how = '';
               save = false;
@@ -5576,7 +5575,7 @@
       }
     } finally {
       btn.removeAttribute('aria-disabled');
-      // Po systémové nabídce fokus zpět na tlačítko, pokud je dialog pořád otevřený (P4 bod 5).
+      // Po systémové nabídce fokus zpět na tlačítko, pokud je dialog pořád otevřený.
       if (share && btn.isConnected && btn.closest('dialog[open]')) btn.focus();
     }
     persistResult(await asked);
@@ -5584,7 +5583,7 @@
 
   /**
    * Jde zálohu poslat přes systémové Sdílet…? Jen na dotykovém zařízení a se zkušebním souborem
-   * stejného jména a typu jako skutečná záloha (UX P1–P4, P4; příponu kvůli Androidu neměnit).
+   * stejného jména a typu jako skutečná záloha (příponu kvůli Androidu neměnit).
    */
   function canShareBackup() {
     try {

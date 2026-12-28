@@ -30,7 +30,7 @@
 //     Načíst změny), chybové stavy (zkrácený, novější verze, příliš velký, špatný soubor, plná kvóta), dlouhý
 //     odkaz nad 8 000 znaků, telefon.
 // 17. Krok 6: ukázková píseň z prázdné knihovny (počítač i telefon), nápověda zkratek (? i tlačítko, na telefonu
-//     z knihovny), UX drobnosti z kontroly kroku 5 (lišta vzkazu na telefonu, štítek iniciál nahoře, zástupný text
+//     z knihovny), drobnosti UI (lišta vzkazu na telefonu, štítek iniciál nahoře, zástupný text
 //     Podpisu, cizí poznámka s prázdným Podpisem, 💬 pod 360 px v knihovně), file:// bez manifestu a SW,
 //     npm run dist → dist/ z file:// i přes localhost se service workerem: cache = přesně soubory ze sw.js,
 //     offline reload, úpravy a nový odkaz bez sítě, data písní nikdy v cache.
@@ -55,18 +55,18 @@
 //     služby, obnova a vypršení tokenu, odhlášení, telefon, file://, Origin. Jen sekce 23: SMOKE_ONLY=23.
 //  24. Redesign kroky 1–2 (tools/smoke-design.js): kontrast nebezpečné položky nabídky a potvrzovacího tlačítka,
 //     rámeček fokusu, nic nepřetéká na 320/360/390 px s dlouhým názvem, SVG ikony místo emoji, iPad ⋯ Další
-//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), D9, D10,
-//     plné lišty (pod hlavičkou a spodní lištou nic neprosvítá). Jen sekce 24: SMOKE_ONLY=24.
+//     akce (TXT, Klávesové zkratky); tmavý režim (kontrast textu, žádná světlá plocha, theme-color), názvy kombinací v kartě
+//     varianty, čipy na iPadu s myší, plné lišty (pod hlavičkou a spodní lištou nic neprosvítá). Jen sekce 24: SMOKE_ONLY=24.
 //  25. Redesign krok 3 (tools/smoke-brand.js): logo v hlavičce (alt, oba režimy), manifest a ikony (rozměry, maskable
 //     a apple-touch bez průhlednosti, barvy), favicon / apple-touch / og meta na existující soubory, dist:cloudflare,
 //     landing bez chyb konzole (světlý, tmavý, 1440/390/320), přepínač „používám“. Jen sekce 25: SMOKE_ONLY=25.
 //  26. ⋯ Možnosti řádku jen ve vybraném řádku (tools/smoke-line-more.js): počet .more 0/1, místo 44 px (rozložení 390/320),
 //     přesun klepnutím a šipkou, Tab/Enter/Esc, fokus z mizejícího ⋯, smazání řádku, počítač, strom přístupnosti,
 //     kontrast v tmavém režimu, 360 řádků s jediným ⋯. Jen sekce 26: SMOKE_ONLY=26.
-//  27. Sloučení vráceného odkazu do mé verze (tools/smoke-merge.js): P2/P3 lišta bez kopie, párování jen přes id/o,
+//  27. Sloučení vráceného odkazu do mé verze (tools/smoke-merge.js): stejné id / o odkazu → lišta bez kopie, párování jen přes id/o,
 //     nic nového, Sloučit vše (nic z mé písně nechybí), kolize ID, spor, závislost kombinace, Zpět/Znovu/Vrátit,
 //     limit štítků, Otevřít jako kopii, klávesnice, 390/1280 světlý i tmavý. Jen sekce 27: SMOKE_ONLY=27.
-//  28. Záloha × GitHub P1–P4 (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
+//  28. Záloha × GitHub (tools/smoke-backup-share.js): hint Toto zařízení při chybě GitHubu, persist() ve
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
 //  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
@@ -2293,7 +2293,7 @@ async function main() {
       await ctxM.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-    // ---------- 17. Krok 6: ukázka, nápověda zkratek, UX drobnosti z kontroly kroku 5, dist/, PWA a offline ----------
+    // ---------- 17. Krok 6: ukázka, nápověda zkratek, drobnosti UI, dist/, PWA a offline ----------
     {
       const os = require('node:os');
       const web = require('./webfiles.js');
@@ -2843,7 +2843,7 @@ async function main() {
     await require('./smoke-line-more.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 27. sloučení vráceného odkazu do mé verze ----------
     await require('./smoke-merge.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-    // ---------- 28. záloha × GitHub P1–P4 ----------
+    // ---------- 28. záloha × GitHub ----------
     await require('./smoke-backup-share.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 29. důraz a počet slabik (krok C) ----------
     await require('./smoke-stress.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });

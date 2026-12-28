@@ -66,7 +66,7 @@
       else delete song.ui;
       return { kind: 'same', song };
     }
-    // P2 (stejné id) má přednost před P3 (o odkazu = id mé písně).
+    // Stejné id má přednost před o odkazu = id mé písně.
     const target = library.find((s) => s.id === incoming.id) ||
       (incoming.o ? library.find((s) => s.id === incoming.o) : undefined);
     if (target) return { kind: 'merge', song: target, incoming, plan: LC.merge.plan(target, incoming) };

@@ -169,7 +169,7 @@ function ui(storage, fake, gate = () => null) {
 
 const leftovers = (storage) => [...storage.map.keys()].filter((k) => k.startsWith(SONG) || k.startsWith(LC.sync.CONFIG_KEY) || k === LC.auth.KEY);
 
-test('B1: odpojit a smazat písně během zdrženého čtení blobu – v úložišti nezůstane píseň ani záznam synchronizace', async () => {
+test('odpojit a smazat písně během zdrženého čtení blobu – v úložišti nezůstane píseň ani záznam synchronizace', async () => {
   const { fake, rid } = await repoWithSong();
   const storage = memStorage();
   connect(storage, rid);
@@ -200,7 +200,7 @@ test('B1: odpojit a smazat písně během zdrženého čtení blobu – v úlož
   assert.equal(await cloud.syncNow(), null, 'po odpojení se nesynchronizuje');
 });
 
-test('B1: odpojit (písně nechat) během čtení blobu – zdržená píseň se nezapíše, záznamy synchronizace pryč', async () => {
+test('odpojit (písně nechat) během čtení blobu – zdržená píseň se nezapíše, záznamy synchronizace pryč', async () => {
   const { fake, rid } = await repoWithSong();
   const storage = memStorage();
   connect(storage, rid);
@@ -248,7 +248,7 @@ test('sync.stop(): průchod po zastavení nic nezapíše a skončí chybou stopp
   assert.equal((await sync.run()).error.code, 'stopped');
 });
 
-test('D1: víc karet – připojení, výměna tokenu a odpojení v jiné kartě se projeví (událost storage)', async () => {
+test('víc karet – připojení, výměna tokenu a odpojení v jiné kartě se projeví (událost storage)', async () => {
   const { fake, rid } = await repoWithSong();
   const storage = memStorage();
   const { cloud } = ui(storage, fake);
@@ -289,7 +289,7 @@ test('D1: víc karet – připojení, výměna tokenu a odpojení v jiné kartě
   assert.equal(cloud.connected(), false);
 });
 
-test('D1: odpojení v jiné kartě během synchronizace v této – zdržené stažení se nezapíše', async () => {
+test('odpojení v jiné kartě během synchronizace v této – zdržené stažení se nezapíše', async () => {
   const { fake, rid } = await repoWithSong();
   const storage = memStorage();
   connect(storage, rid);

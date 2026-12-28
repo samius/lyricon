@@ -1,5 +1,5 @@
-// Smoke 27 – sloučení vráceného odkazu do mé verze (UX sloučení kap. 9): P2 stejné id → moje píseň a lišta
-// (žádná kopie), P3 o odkazu → sloučení do písně o, cizí id bez o / stejný název → nová píseň, nic nového →
+// Smoke 27 – sloučení vráceného odkazu do mé verze (UX sloučení kap. 9): stejné id → moje píseň a
+// lišta (žádná kopie), o odkazu = moje id → sloučení do písně o, cizí id bez o / stejný název → nová píseň, nic nového →
 // „Všechno z odkazu už máš“, Sloučit vše (nové znění, nový řádek na správném místě, nová část, poznámka
 // prázdná i připojená „TK: “, srdíčko, hlasy, kombinace, štítek) a nic z mé písně nechybí, kolize ID variant,
 // spor hlavní volby (Moje / Z odkazu + zamčená položka), odškrtnutí znění zamkne kombinaci, Zpět / Znovu /
@@ -88,7 +88,7 @@ module.exports = async function smokeMerge(t) {
   const goLabel = (page) => page.textContent('dialog.merge-dialog .merge-go');
 
   try {
-    // ---------- 27.1 P2: stejné id, nové znění → moje píseň, žádná kopie, lišta „1 věc navíc“ ----------
+    // ---------- 27.1 Stejné id, nové znění → moje píseň, žádná kopie, lišta „1 věc navíc“ ----------
     const my = mine();
     const lines = LC.model.lineOrder(my);
     {
@@ -96,12 +96,12 @@ module.exports = async function smokeMerge(t) {
       const { page, errors } = await profile([my]);
       await openLink(page, theirs);
       const s = await songOf(page);
-      check('27.1 P2: otevře se moje píseň (stejné id, beze změny)', s.id === my.id && s.u === my.u && LC.canon.contentKey(s) === LC.canon.contentKey(my), s.id);
-      check('27.1 P2: v knihovně není kopie', JSON.stringify(await keys(page)) === JSON.stringify(['lyricon:song:' + my.id]), (await keys(page)).join());
+      check('27.1 stejné id: otevře se moje píseň (stejné id, beze změny)', s.id === my.id && s.u === my.u && LC.canon.contentKey(s) === LC.canon.contentKey(my), s.id);
+      check('27.1 stejné id: v knihovně není kopie', JSON.stringify(await keys(page)) === JSON.stringify(['lyricon:song:' + my.id]), (await keys(page)).join());
       const nt = await noticeText(page);
-      check('27.1 P2: lišta „Odkaz na tvoji píseň … 1 věc navíc“', nt === 'Odkaz na tvoji píseň „Nad městem svítá“. Je v něm 1 věc navíc.', nt);
-      check('27.1 P2: tlačítka Prohlédnout a sloučit / Otevřít jako kopii', (await page.evaluate(`[...document.querySelectorAll('#notice button')].map((b) => b.textContent).join('|')`)).startsWith('Prohlédnout a sloučit|Otevřít jako kopii'));
-      check('27.1 P2: adresa ukazuje moji píseň', LC.codec.extractFragment(await page.evaluate('location.href')) === LC.codec.extractFragment(await page.evaluate(`localStorage.getItem('lyricon:song:${my.id}')`)));
+      check('27.1 stejné id: lišta „Odkaz na tvoji píseň … 1 věc navíc“', nt === 'Odkaz na tvoji píseň „Nad městem svítá“. Je v něm 1 věc navíc.', nt);
+      check('27.1 stejné id: tlačítka Prohlédnout a sloučit / Otevřít jako kopii', (await page.evaluate(`[...document.querySelectorAll('#notice button')].map((b) => b.textContent).join('|')`)).startsWith('Prohlédnout a sloučit|Otevřít jako kopii'));
+      check('27.1 stejné id: adresa ukazuje moji píseň', LC.codec.extractFragment(await page.evaluate('location.href')) === LC.codec.extractFragment(await page.evaluate(`localStorage.getItem('lyricon:song:${my.id}')`)));
       // 27.12 klávesnice: Tab z lišty na Prohlédnout a sloučit, Enter → fokus na Vybrat vše (bez sporů), Esc → zpět.
       await page.focus('#notice .notice-text').catch(() => {});
       await page.evaluate(`document.querySelector('#notice').setAttribute('tabindex', '-1'); document.querySelector('#notice').focus()`);
@@ -121,17 +121,17 @@ module.exports = async function smokeMerge(t) {
       check('27.1 × lišty: nic se nezapíše, nabídka zmizí', JSON.stringify(await keys(page)) === JSON.stringify(['lyricon:song:' + my.id]) && !(await page.evaluate('lyriconDebug.merge().pending')));
     }
 
-    // ---------- 27.2 P3, 27.3 název → nová píseň, 27.4 nic nového ----------
+    // ---------- 27.2 o odkazu, 27.3 název → nová píseň, 27.4 nic nového ----------
     {
       const theirsCopy = { ...chain(my, [{ type: 'setVariantNote', variant: my.r[lines[0]].m, n: 'zkusit tišeji', b: 'TK' }]).song, id: 'f0e1d2c3b4a54968a7b6c5d4e3f2a1b0', o: my.id, t: 'Nad městem svítá (z odkazu 26. 12.)' };
       const { page, errors } = await profile([my]);
       await openLink(page, theirsCopy);
-      check('27.2 P3: cizí id s o = moje id → lišta sloučení s mou písní', (await songOf(page)).id === my.id && /^Odkaz na tvoji píseň „Nad městem svítá“\. Je v něm 1 věc navíc\.$/.test(await noticeText(page)), await noticeText(page));
+      check('27.2 o odkazu: cizí id s o = moje id → lišta sloučení s mou písní', (await songOf(page)).id === my.id && /^Odkaz na tvoji píseň „Nad městem svítá“\. Je v něm 1 věc navíc\.$/.test(await noticeText(page)), await noticeText(page));
       await openDialog(page);
       await page.click('dialog.merge-dialog .merge-go');
       await waitFor(page, `!document.querySelector('dialog.merge-dialog')`);
       const s = await songOf(page);
-      check('27.2 P3: sloučeno do písně o (poznámka od TK, název s příponou se nenabízí jako spor)', s.id === my.id && s.a[my.r[lines[0]].m].n === 'zkusit tišeji' && s.t === my.t, JSON.stringify(s.a[my.r[lines[0]].m]));
+      check('27.2 o odkazu: sloučeno do písně o (poznámka od TK, název s příponou se nenabízí jako spor)', s.id === my.id && s.a[my.r[lines[0]].m].n === 'zkusit tišeji' && s.t === my.t, JSON.stringify(s.a[my.r[lines[0]].m]));
       const stranger = { ...theirsCopy, id: '0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d', o: undefined };
       await openLink(page, stranger);
       const st = await songOf(page);
@@ -312,7 +312,7 @@ module.exports = async function smokeMerge(t) {
       check('27.11 bez chyb', errors.length === 0, errors.join(' | '));
     }
 
-    // ---------- 27.15 soubor s mou písní: lišta a toast „ze souboru“ (UX D2) ----------
+    // ---------- 27.15 soubor s mou písní: lišta a toast „ze souboru“ ----------
     {
       const theirs = chain(my, [{ type: 'addVariant', line: lines[1], x: 'znění ze souboru' }]).song;
       const { page, errors } = await profile([my]);
@@ -385,7 +385,7 @@ module.exports = async function smokeMerge(t) {
           await openLink(page, theirs);
           const tag = `${w} ${scheme}`;
           check(`27.13 ${tag}: lišta nepřetéká`, await page.evaluate(`document.documentElement.scrollWidth <= innerWidth`));
-          // UX D1: dlouhý název je v liště zkrácený jako v úvodu dialogu, tlačítka lišty jsou vidět bez rolování.
+          // Dlouhý název je v liště zkrácený jako v úvodu dialogu, tlačítka lišty jsou vidět bez rolování.
           const bar = await page.evaluate(`(() => { const n = document.querySelector('#notice'); const t = n.textContent;
             const bs = [...n.querySelectorAll('button')].filter((b) => b.textContent !== '×').map((b) => b.getBoundingClientRect());
             return { t: t.slice(0, 140), short: t.includes('„' + LC.merge.short(${JSON.stringify(LONGT)}) + '“'), full: t.includes(${JSON.stringify(LONGT)}),

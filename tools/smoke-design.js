@@ -7,7 +7,7 @@
 // ⛓ bez paddingu na telefonu, aria-label Sdílet při ukládání; krok 2: tmavý režim „modrá noc“ podle systému
 // (tokeny, theme-color, kontrast textu všude, kde je vidět, žádná světlá plocha, Smazat v nabídce, fokus,
 // potvrzení, lišta Vrátit, výběr, Oblíbené, Čtení, dialogy Úložiště / GitHub / Sdílet / AI, telefon a iPad),
-// D9 názvy kombinací na vlastním řádku karty varianty, D10 čipy v jednom řádku i na iPadu s myší; plné lišty:
+// názvy kombinací na vlastním řádku karty varianty, čipy v jednom řádku i na iPadu s myší; plné lišty:
 // hlavička a spodní lišta bez průsvitnosti, pod nimi při scrollu nic neprosvítá (pruh lišty bajt po bajtu);
 // fokus v knihovně, když tlačítko zmizí (smazaná píseň → soused, smazání synchronizací oznámené čtečce), Synchronizovat
 // během synchronizace aria-disabled s fokusem, otevřená nabídka po překreslení u nového tlačítka téže písně (i po přeřazení).
@@ -226,7 +226,7 @@ module.exports = async function smokeDesign(t) {
       await waitFor(p, `!!document.querySelector('#panel .panel-sub')`);
       const ph = await p.evaluate(`(() => { const h = document.querySelector('#panel .panel-head h2'); const sub = h.querySelector('.panel-sub'); return { text: h.textContent, w: getComputedStyle(h).fontWeight, subW: getComputedStyle(sub).fontWeight, subC: getComputedStyle(sub).color, muted: getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() }; })()`);
       check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
-      // Názvy kombinací v kartě varianty: dvě dlouhé kombinace u jedné varianty se zalomí, nic se neořízne (B1).
+      // Názvy kombinací v kartě varianty: dvě dlouhé kombinace u jedné varianty se zalomí, nic se neořízne.
       const lc = await longCombos(p);
       if (lc.both) {
         await p.evaluate(`(() => { const s = lyriconDebug.song(); const lid = ${JSON.stringify(lc.both)}; const all = [...document.querySelectorAll('#editor .line')]; const el = all.find((l) => l.dataset.line === lid); el.querySelector('.count').click(); })()`);
@@ -334,7 +334,7 @@ module.exports = async function smokeDesign(t) {
       const chainPad = await p.evaluate(`[...document.querySelectorAll('#editor .line .chain')].filter((e) => e.textContent.trim()).map((e) => getComputedStyle(e).paddingRight)`);
       check(width + ' px: ⛓N bez paddingu vpravo (oddělení od ⋯ dělá mezera řádku)', chainPad.length > 0 && chainPad.every((x) => x === '0px'), JSON.stringify(chainPad));
       if (width === 390) {
-        // Úložiště na telefonu: Připojit GitHub přes celou šířku jako ostatní tlačítka (D7).
+        // Úložiště na telefonu: Připojit GitHub přes celou šířku jako ostatní tlačítka.
         await p.click('#lib-toggle');
         await waitFor(p, `document.body.classList.contains('lib-open')`);
         await p.waitForTimeout(300);
@@ -521,7 +521,7 @@ module.exports = async function smokeDesign(t) {
       check('tmavý ' + w + ': bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
 
-    // ---------- 24g. D9: názvy kombinací v kartě varianty na vlastním řádku nad ♥ 💬 ✕ (světlý) ----------
+    // ---------- 24g. Názvy kombinací v kartě varianty na vlastním řádku nad ♥ 💬 ✕ (světlý) ----------
     for (const vp of [{ width: 1440, height: 900 }, { width: 768, height: 1024, touch: true }, { width: 320, height: 740, touch: true }]) {
       const touch = !!vp.touch;
       const { page: p, errors } = await page({ viewport: { width: vp.width, height: vp.height }, isMobile: touch, hasTouch: touch });
@@ -536,22 +536,22 @@ module.exports = async function smokeDesign(t) {
         return { tags: !!tr, full: tr ? tr.width >= fr.width - 1 : null, above: tr ? bs.every((b) => b.top >= tr.bottom - 1) : null, oneRow: bs.every((b) => Math.abs(b.top - bs[0].top) < 1), right: bs.length ? Math.abs(bs[bs.length - 1].right - fr.right) < 1.5 : true, h: Math.round(fr.height), wrap: t ? getComputedStyle(t.querySelector('.vtags-text') || t).overflowWrap : null };
       })`);
       const withTags = st.filter((x) => x.tags), without = st.filter((x) => !x.tags);
-      check(vp.width + (touch ? ' s dotykem' : '') + ': D9 názvy kombinací přes celou šířku karty nad ♥ 💬 ✕, tlačítka vpravo v jednom řádku, overflow-wrap: break-word',
+      check(vp.width + (touch ? ' s dotykem' : '') + ': názvy kombinací přes celou šířku karty nad ♥ 💬 ✕, tlačítka vpravo v jednom řádku, overflow-wrap: break-word',
         withTags.length > 0 && withTags.every((x) => x.full && x.above && x.oneRow && x.right && x.wrap === 'break-word'), JSON.stringify(st));
-      check(vp.width + (touch ? ' s dotykem' : '') + ': D9 karta bez kombinací má akce v jednom řádku (jako dřív)',
+      check(vp.width + (touch ? ' s dotykem' : '') + ': karta bez kombinací má akce v jednom řádku (jako dřív)',
         without.every((x) => x.oneRow && x.right && x.h <= (touch ? 46 : 34)), JSON.stringify(without));
       const vt = await vtagsState(p);
-      check(vp.width + ': D9 názvy kombinací celé, bez ořezu', vt.length > 0 && vt.every((v) => !v.clip && !v.nowrap && v.inFoot), JSON.stringify(vt));
+      check(vp.width + ': názvy kombinací celé, bez ořezu', vt.length > 0 && vt.every((v) => !v.clip && !v.nowrap && v.inFoot), JSON.stringify(vt));
       if (vp.width === 320) {
         // break-word nezalomí slovo, které se vejde na další řádek: žádné „Kombinac|e“.
         const split = await p.evaluate(`[...document.querySelectorAll('#panel .vtags-text')].some((t) => { const r = document.createRange(); const tx = t.firstChild; const words = [...tx.textContent.matchAll(/\\S+/g)]; return words.some((m) => { r.setStart(tx, m.index); r.setEnd(tx, m.index + m[0].length); return r.getClientRects().length > 1; }); })`);
-        check('320: D9 žádné slovo v názvu kombinace rozlomené uprostřed', !split, String(split));
+        check('320: žádné slovo v názvu kombinace rozlomené uprostřed', !split, String(split));
       }
       await shot(p, 'r3-d9-' + vp.width + (touch ? '-dotyk' : ''));
-      check(vp.width + ' D9: bez chyb konzole', errors.length === 0, errors.join(' | '));
+      check(vp.width + ' názvy kombinací: bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
 
-    // ---------- 24h. D10: iPad 768 a 1024 s myší – čipy v jednom posuvném řádku pod názvem části ----------
+    // ---------- 24h. iPad 768 a 1024 s myší – čipy v jednom posuvném řádku pod názvem části ----------
     for (const vp of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
       const { page: p, errors } = await page({ viewport: vp });
       const lc = await longCombos(p);
@@ -560,10 +560,10 @@ module.exports = async function smokeDesign(t) {
         const sel = hd.querySelector('.select-part'); const sr = sel && sel.offsetParent ? sel.getBoundingClientRect() : null;
         return { pointer: matchMedia('(pointer: fine)').matches, chips: chips.length, oneRow: chips.every((c) => Math.abs(c.top - chips[0].top) < 1), below: chips.every((c) => c.top >= t.bottom - 1), sel: sr ? Math.abs((sr.top + sr.bottom) / 2 - (t.top + t.bottom) / 2) < 4 : true, scroll: getComputedStyle(hd.querySelector('.chips')).overflowX, h: Math.round(hd.getBoundingClientRect().height) };
       })()`);
-      check(vp.width + ' s myší: D10 čipy kombinací v jednom posuvném řádku pod názvem části, Vybrat část v řádku s názvem',
+      check(vp.width + ' s myší: čipy kombinací v jednom posuvném řádku pod názvem části, Vybrat část v řádku s názvem',
         head.pointer && head.chips >= 2 && head.oneRow && head.below && head.sel && head.scroll === 'auto', JSON.stringify({ head, lc }));
       await shot(p, 'r3-d10-' + vp.width + '-mys');
-      check(vp.width + ' s myší D10: bez chyb konzole', errors.length === 0, errors.join(' | '));
+      check(vp.width + ' s myší, čipy: bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
 
     // ---------- 24i. plné lišty: pod hlavičkou ani spodní lištou nic neprosvítá (světlý i tmavý) ----------
@@ -734,7 +734,7 @@ module.exports = async function smokeDesign(t) {
       check('fokus knihovny: nabídka ⋯ smazané písně se zavře, fokus na ⋯ sousední písně (:focus-visible)',
         menuGone.was && menuGone.closed && menuGone.k === menuGone.want && menuGone.fv, JSON.stringify(menuGone));
 
-      // 3c. Překreslení přeřadí řádky (B1): nabídka ⋯ se přesune k tlačítku téže písně a Smazat smaže tu správnou.
+      // 3c. Překreslení přeřadí řádky: nabídka ⋯ se přesune k tlačítku téže písně a Smazat smaže tu správnou.
       /** Nabídka u tlačítka sel: kotva, popisek a vzdálenost horního okraje od tlačítka. */
       const menuAt = (s) => p.evaluate(`(() => { const a = document.querySelector(${JSON.stringify(s)}); const m = document.querySelector('.menu'); if (!a || !m) return null; const r = a.getBoundingClientRect(); const mr = m.getBoundingClientRect();
         return { exp: a.getAttribute('aria-expanded'), label: m.getAttribute('aria-label'), dTop: Math.round(mr.top - (r.bottom + 4)), above: mr.bottom <= r.top, inMenu: document.activeElement.matches('.menu [role="menuitem"]') }; })()`);
@@ -766,8 +766,8 @@ module.exports = async function smokeDesign(t) {
         await waitFor(p, `!document.querySelector(${JSON.stringify(sel('menu:' + tid))})`);
         r.gone = !(await stored(tid));
         r.others = (await ids()).length === all.length - 2;
-        check('fokus knihovny (B1): nabídka ⋯ má popisek „Píseň <název>“ (D1)', !!r.before && r.before.label === 'Píseň ' + tt, JSON.stringify(r.before));
-        check('fokus knihovny (B1): smazání písně nad otevřenou nabídkou → nabídka u tlačítka téže písně (|top − (bottom + 4)| < 2), Smazat smaže tu píseň',
+        check('fokus knihovny: nabídka ⋯ má popisek „Píseň <název>“', !!r.before && r.before.label === 'Píseň ' + tt, JSON.stringify(r.before));
+        check('fokus knihovny: smazání písně nad otevřenou nabídkou → nabídka u tlačítka téže písně (|top − (bottom + 4)| < 2), Smazat smaže tu píseň',
           r.was && !!r.after && r.after.exp === 'true' && r.after.inMenu && (Math.abs(r.after.dTop) < 2 || r.after.above) && /Smazat/.test(r.item) && r.gone && r.others, JSON.stringify(r));
       }
       // b) Přejmenování otevřené písně se zdrženým uložením (přesune se nahoru), nabídka ⋯ otevřená u horní písně.
@@ -792,12 +792,12 @@ module.exports = async function smokeDesign(t) {
         await waitFor(p, `!document.querySelector(${JSON.stringify(sel('menu:' + top))})`);
         r.gone = !(await stored(top));
         r.kept = await stored(oldest);
-        check('fokus knihovny (B1): přeřazení po uložení (přejmenovaná píseň nahoru) → nabídka ⋯ u tlačítka téže písně, Smazat smaže ji, ne přejmenovanou',
+        check('fokus knihovny: přeřazení po uložení (přejmenovaná píseň nahoru) → nabídka ⋯ u tlačítka téže písně, Smazat smaže ji, ne přejmenovanou',
           r.oldestAt > 0 && r.was && !!r.after && r.after.exp === 'true' && r.after.inMenu && (Math.abs(r.after.dTop) < 2 || r.after.above) && /Smazat/.test(r.item) && r.gone && r.kept, JSON.stringify(r));
       }
       check('fokus knihovny: bez chyb konzole', errors.length === 0, errors.join(' | '));
 
-      // 2. Synchronizovat během synchronizace (D2): aria-disabled, fokus zůstane na něm, další klik nic nespustí.
+      // 2. Synchronizovat během synchronizace: aria-disabled, fokus zůstane na něm, další klik nic nespustí.
       const fake = new FakeGitHub();
       const FULL = 'tomas-pise/lyricon-fokus';
       const repo = fake.addRepo(FULL);
@@ -870,7 +870,7 @@ module.exports = async function smokeDesign(t) {
       check('fokus knihovny: fokus přesunutý během synchronizace zůstane, kde ho uživatel nechal',
         s2.start.k === 'lib-sync' && s2.during.k === 'lib-sync' && !!s2.moved && s2.moved.k !== 'lib-sync' && s2.after.k === s2.moved.k && s2.after.fv, JSON.stringify(s2));
 
-      // 2b. Píseň s fokusem smazaná synchronizací (D3): fokus na sousední, jednou oznámeno do #live.
+      // 2b. Píseň s fokusem smazaná synchronizací: fokus na sousední, jednou oznámeno do #live.
       {
         const first = await g.evaluate('lyriconDebug.song().id');
         await g.click('#library .new-song');
@@ -890,7 +890,7 @@ module.exports = async function smokeDesign(t) {
         await waitFor(g, `!window.__old.isConnected && !lyriconDebug.cloud().syncing`, 10000);
         await g.waitForTimeout(300);
         const r = { path: !!path, ...(await gat()), lives: await g.evaluate('window.__lives'), want: 'open:' + second };
-        check('fokus knihovny (D3): píseň s fokusem smazaná synchronizací → fokus na sousední, jednou „Píseň „Píseň v GitHubu“ smazaná synchronizací.“ do #live',
+        check('fokus knihovny: píseň s fokusem smazaná synchronizací → fokus na sousední, jednou „Píseň „Píseň v GitHubu“ smazaná synchronizací.“ do #live',
           r.path && r.k === r.want && r.lives.filter((x) => x === 'Píseň „Píseň v GitHubu“ smazaná synchronizací.').length === 1, JSON.stringify(r));
       }
       const errs = errG.filter((e) => !/Failed to load resource: the server responded with a status of (304|404|409|422)/.test(e));

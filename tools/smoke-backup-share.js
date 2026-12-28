@@ -1,12 +1,12 @@
-// Smoke 28 – záloha × GitHub P1–P4 (pm.git zadani/lyricon-github-p1p4-ux.md) proti falešnému GitHubu
+// Smoke 28 – záloha × GitHub proti falešnému GitHubu
 // (test/fake-github.js) v procesu testu; požadavek mimo 127.0.0.1 a falešné api.github.com test shodí.
 // Trvalé úložiště je podvržené (persisted() → false, počet žádostí v sessionStorage, přežije reload),
 // systémové Sdílet (navigator.canShare / share) taky. Tokeny, účty a repa jsou vymyšlené (Tomáš TK).
-//  - P1: hint v Toto zařízení – GitHub ukládá / offline „Nevadí…“, token nefunguje „Dokud GitHub neukládá…“,
+//  - hint v Toto zařízení – GitHub ukládá / offline „Nevadí…“, token nefunguje „Dokud GitHub neukládá…“,
 //    po Vyměnit token zpátky „Nevadí…“ (vypršené přihlášení přes GitHub App hlídá smoke 23);
-//  - P2: persist() – Firefox: Připojit tokenem 1×, psaní ani v nové relaci nežádá; Chromium první úprava 1×;
-//  - P3: aria-label kopie ze zálohy vždy, 320/390 px s dlouhým názvem, z odkazu, ze zálohy a 3 štítky;
-//  - P4: Uložit zálohu knihovny… (dotyk + canShare), AbortError, NotAllowedError → stažení, bez canShare,
+//  - persist(): Firefox: Připojit tokenem 1×, psaní ani v nové relaci nežádá; Chromium první úprava 1×;
+//  - štítek ze zálohy: aria-label kopie ze zálohy vždy, 320/390 px s dlouhým názvem, z odkazu, ze zálohy a 3 štítky;
+//  - Sdílet zálohu: Uložit zálohu knihovny… (dotyk + canShare), AbortError, NotAllowedError → stažení, bez canShare,
 //    počítač, prázdná knihovna, dvojklik, persist() i ve Firefoxu; 390/1280 světlý i tmavý.
 // Jen sekce 28: SMOKE_ONLY=28.
 'use strict';
@@ -166,17 +166,17 @@ module.exports = async function smokeBackupShare(t) {
   }
 
   try {
-    // ---------- P1: hint v Toto zařízení podle stavu GitHubu ----------
+    // ---------- Hint v Toto zařízení podle stavu GitHubu ----------
     const { ctx: ctxA, page: a } = await context();
     await newSong(a, 'Noční vlak', 'Na nádraží svítí lampa', true);
     await connect(a, TOKEN_A);
     await openDialog(a);
     await waitFor(a, `!!document.querySelector('.storage-dialog .persist-hint') && document.querySelector('.storage-dialog .persist-hint').textContent !== ''`);
-    check('P1: GitHub ukládá, úložiště nepovolené → „Nevadí – písně jsou uložené v GitHubu.“', (await hint(a)) === OK_HINT, await hint(a));
+    check('hint úložiště: GitHub ukládá, úložiště nepovolené → „Nevadí – písně jsou uložené v GitHubu.“', (await hint(a)) === OK_HINT, await hint(a));
     await ctxA.setOffline(true);
     await waitFor(a, `document.querySelector('.gh-sync').disabled`);
     await a.waitForTimeout(300);
-    check('P1: offline (není chyba) → pořád „Nevadí…“', (await hint(a)) === OK_HINT, await hint(a));
+    check('hint úložiště: offline (není chyba) → pořád „Nevadí…“', (await hint(a)) === OK_HINT, await hint(a));
     await ctxA.setOffline(false);
     await waitFor(a, `!document.querySelector('.gh-sync').disabled`);
     fake.tokens.delete(TOKEN_A);
@@ -186,7 +186,7 @@ module.exports = async function smokeBackupShare(t) {
     await waitFor(a, `document.querySelector('.storage-dialog .persist-hint').textContent === ${JSON.stringify(ERR_HINT)}`, 5000);
     const errView = await a.evaluate(`(() => { const e = document.querySelector('.storage-dialog .persist-hint'); const s = getComputedStyle(e);
       return { hint: e.textContent, muted: e.classList.contains('muted'), live: e.getAttribute('aria-live') || e.getAttribute('role') || '', problem: document.querySelector('.storage-dialog .gh-problem').textContent, color: s.color }; })()`);
-    check('P1: token přestal fungovat → „Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.“ (šedě, bez živého oznámení)',
+    check('hint úložiště: token přestal fungovat → „Dokud GitHub neukládá, jsou nové změny jen v tomto prohlížeči.“ (šedě, bez živého oznámení)',
       errView.hint === ERR_HINT && errView.muted && !errView.live && /token přestal fungovat/.test(errView.problem), JSON.stringify(errView));
     await shot(a, 'z01-p1-hint-chyba-1280-svetly');
     await a.emulateMedia({ colorScheme: 'dark' });
@@ -197,7 +197,7 @@ module.exports = async function smokeBackupShare(t) {
     await a.emulateMedia({ colorScheme: 'light' });
     await shot(a, 'z04-p1-hint-chyba-390-svetly');
     const wrap = await a.evaluate(`(() => { const e = document.querySelector('.storage-dialog .persist-hint'); const d = document.querySelector('dialog.storage-dialog'); return e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= d.getBoundingClientRect().right; })()`);
-    check('P1: 390 px – věta se zalamuje v šířce dialogu', wrap);
+    check('hint úložiště: 390 px – věta se zalamuje v šířce dialogu', wrap);
     await a.setViewportSize({ width: 1280, height: 900 });
     // Oprava: nový token → hint se sám překreslí.
     fake.addToken(TOKEN_A2, [FULL]);
@@ -207,34 +207,34 @@ module.exports = async function smokeBackupShare(t) {
     await a.click('.gh-submit');
     await waitFor(a, `/Token vyměněn/.test(document.querySelector('#toast').textContent)`, 10000);
     await waitFor(a, `document.querySelector('.storage-dialog .persist-hint').textContent === ${JSON.stringify(OK_HINT)}`, 5000);
-    check('P1: po Vyměnit token se hint sám překreslí zpátky na „Nevadí…“', (await hint(a)) === OK_HINT, await hint(a));
+    check('hint úložiště: po Vyměnit token se hint sám překreslí zpátky na „Nevadí…“', (await hint(a)) === OK_HINT, await hint(a));
     await closeDialog(a);
 
-    // ---------- P2: persist() ve Firefoxu a v Chromiu ----------
+    // ---------- persist() ve Firefoxu a v Chromiu ----------
     const { page: f } = await context({ userAgent: FIREFOX });
     await newSong(f, 'Zimní', 'Sníh padá potichu', true);
     await edit(f, ' a dál');
-    check('P2 Firefox: psaní o trvalé úložiště nežádá', (await persistCalls(f)) === 0, String(await persistCalls(f)));
+    check('persist() Firefox: psaní o trvalé úložiště nežádá', (await persistCalls(f)) === 0, String(await persistCalls(f)));
     await connect(f, TOKEN_B);
-    check('P2 Firefox: Připojit tokenem = 1 žádost', (await persistCalls(f)) === 1, String(await persistCalls(f)));
+    check('persist() Firefox: Připojit tokenem = 1 žádost', (await persistCalls(f)) === 1, String(await persistCalls(f)));
     await edit(f, ' a ještě');
-    check('P2 Firefox: psaní po připojení – pořád 1 žádost', (await persistCalls(f)) === 1, String(await persistCalls(f)));
+    check('persist() Firefox: psaní po připojení – pořád 1 žádost', (await persistCalls(f)) === 1, String(await persistCalls(f)));
 
     const { page: f2 } = await context({ userAgent: FIREFOX });
     await newSong(f2, 'Jarní', 'Tráva roste', true);
     await f2.reload();
     await f2.waitForSelector('html[data-ready="1"]', { timeout: 10000 });
     await edit(f2, ' a kvete');
-    check('P2 Firefox: dvě relace (reload) s psaním = 0 žádostí', (await persistCalls(f2)) === 0, String(await persistCalls(f2)));
+    check('persist() Firefox: dvě relace (reload) s psaním = 0 žádostí', (await persistCalls(f2)) === 0, String(await persistCalls(f2)));
 
     const { page: c } = await context();
     await newSong(c, 'Letní', 'Slunce pálí', true);
-    check('P2 Chromium: první úprava = 1 žádost', (await persistCalls(c)) === 1, String(await persistCalls(c)));
+    check('persist() Chromium: první úprava = 1 žádost', (await persistCalls(c)) === 1, String(await persistCalls(c)));
     await edit(c, ' nad polem');
     await newSong(c, 'Podzimní', 'Listí padá');
-    check('P2 Chromium: další úpravy – pořád 1 žádost', (await persistCalls(c)) === 1, String(await persistCalls(c)));
+    check('persist() Chromium: další úpravy – pořád 1 žádost', (await persistCalls(c)) === 1, String(await persistCalls(c)));
 
-    // ---------- P3: štítek „ze zálohy“ a čtečka ----------
+    // ---------- Štítek „ze zálohy“ a čtečka ----------
     const OLD = new Date(2025, 11, 12, 10, 0).getTime();
     const longTitle = 'Dlouhá cesta přes hory a doly, kde vítr zpívá a déšť bubnuje do oken starých chalup'.slice(0, 80);
     const tagsLong = ['Koncert v Brně na podzim 2026', 'Akustická verze pro dva hlasy', 'Zkouška ve středu s kapelou'];
@@ -261,13 +261,13 @@ module.exports = async function smokeBackupShare(t) {
       const dlouha = rows.find((r) => r.title === longTitle);
       const jarni = rows.find((r) => r.title === 'Jarní');
       if (w === 390) {
-        check('P3: „Zimní“ se štítkem „ze zálohy 26. 12.“, celý název v popisku', !!zimni && zimni.tag === 'ze zálohy 26. 12.' && zimni.full === 'Zimní (ze zálohy 26. 12.)', JSON.stringify(zimni));
-        check('P3: aria-label kopie ze zálohy i bez štítků: „Zimní, upraveno …, ze zálohy 26. 12.“', !!zimni && zimni.label === 'Zimní, upraveno ' + date + ', ze zálohy 26. 12.', zimni && zimni.label);
-        check('P3: aria-label se štítkem písně: „Jarní, upraveno …, ze zálohy 26. 12., štítky Dejavu“', !!jarni && jarni.label === 'Jarní, upraveno ' + date + ', ze zálohy 26. 12., štítky Dejavu', jarni && jarni.label);
-        check('P3: aria-label z odkazu + ze zálohy + štítky, název bez přípony',
+        check('štítek ze zálohy: „Zimní“ se štítkem „ze zálohy 26. 12.“, celý název v popisku', !!zimni && zimni.tag === 'ze zálohy 26. 12.' && zimni.full === 'Zimní (ze zálohy 26. 12.)', JSON.stringify(zimni));
+        check('štítek ze zálohy: aria-label kopie ze zálohy i bez štítků: „Zimní, upraveno …, ze zálohy 26. 12.“', !!zimni && zimni.label === 'Zimní, upraveno ' + date + ', ze zálohy 26. 12.', zimni && zimni.label);
+        check('štítek ze zálohy: aria-label se štítkem písně: „Jarní, upraveno …, ze zálohy 26. 12., štítky Dejavu“', !!jarni && jarni.label === 'Jarní, upraveno ' + date + ', ze zálohy 26. 12., štítky Dejavu', jarni && jarni.label);
+        check('štítek ze zálohy: aria-label z odkazu + ze zálohy + štítky, název bez přípony',
           !!dlouha && dlouha.label === longTitle + ', upraveno ' + date + ', z odkazu, ze zálohy 26. 12., štítky ' + tagsLong.join(', '), dlouha && dlouha.label);
       }
-      check(`P3 ${w} px: řádek data nepřetéká, štítek ze zálohy celý, štítky písně s výpustkou`,
+      check(`štítek ze zálohy ${w} px: řádek data nepřetéká, štítek ze zálohy celý, štítky písně s výpustkou`,
         !!dlouha && rows.every((r) => r.metaFits && r.tagWhole) && dlouha.tagsCut && dlouha.tagsEllipsis, JSON.stringify(rows.map((r) => ({ ...r, label: undefined, full: undefined }))));
       await shot(n, `z0${w === 320 ? 5 : 6}-p3-stitek-${w}-svetly`);
       if (w === 390) {
@@ -284,7 +284,7 @@ module.exports = async function smokeBackupShare(t) {
       await shot(d, 'z09-p3-stitek-1280-svetly');
     }
 
-    // ---------- P4: Uložit zálohu knihovny… přes systémové Sdílet ----------
+    // ---------- Uložit zálohu knihovny… přes systémové Sdílet ----------
     const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
     const two = [songOf('Noční vlak', 'Na nádraží svítí lampa'), songOf('Ranní káva', 'Voní z kuchyně')];
     const { page: s } = await context(PHONE, [shareStub()]);
@@ -292,19 +292,19 @@ module.exports = async function smokeBackupShare(t) {
     await openDialog(s);
     let v = await backupView(s);
     const asked = await s.evaluate('window.__share.asked');
-    check('P4: dotyk + canShare → tlačítko „Uložit zálohu knihovny…“ (44 px, přes celou šířku)', v.text === 'Uložit zálohu knihovny…' && v.h >= 44 && v.w > 300, JSON.stringify(v));
-    check('P4: canShare se ptá souborem se stejným jménem a typem jako záloha', asked.length >= 1 && asked.every((x) => x.length === 1 && FILE_RE.test(x[0].split('|')[0]) && x[0].endsWith('|application/json')), JSON.stringify(asked));
-    check('P4: persist() před klikem nežádá (otevření dialogu)', (await persistCalls(s)) === 0);
+    check('Sdílet zálohu: dotyk + canShare → tlačítko „Uložit zálohu knihovny…“ (44 px, přes celou šířku)', v.text === 'Uložit zálohu knihovny…' && v.h >= 44 && v.w > 300, JSON.stringify(v));
+    check('Sdílet zálohu: canShare se ptá souborem se stejným jménem a typem jako záloha', asked.length >= 1 && asked.every((x) => x.length === 1 && FILE_RE.test(x[0].split('|')[0]) && x[0].endsWith('|application/json')), JSON.stringify(asked));
+    check('Sdílet zálohu: persist() před klikem nežádá (otevření dialogu)', (await persistCalls(s)) === 0);
     let dl = await clickBackup(s);
     let calls = await s.evaluate('window.__share.calls');
     const decoded = calls[0] ? await s.evaluate((txt) => { const a = LC.backup.decodeAny(txt); return { kind: a.kind, n: a.songs ? a.songs.length : -1 }; }, calls[0].content) : null;
-    check('P4: share 1×, 1 soubor lyricon-zaloha-knihovny-RRRR-MM-DD.lyricon-knihovna, application/json, title „Záloha knihovny Lyricon“, bez text',
+    check('Sdílet zálohu: share 1×, 1 soubor lyricon-zaloha-knihovny-RRRR-MM-DD.lyricon-knihovna, application/json, title „Záloha knihovny Lyricon“, bez text',
       calls.length === 1 && calls[0].n === 1 && FILE_RE.test(calls[0].name) && calls[0].type === 'application/json' && calls[0].title === 'Záloha knihovny Lyricon' && !calls[0].hasText && !calls[0].hasUrl,
       JSON.stringify(calls.map((x) => ({ ...x, content: x.content.length }))));
-    check('P4: sdílený soubor je záloha knihovny se 2 písněmi', !!decoded && decoded.kind === 'library' && decoded.n === 2, JSON.stringify(decoded));
+    check('Sdílet zálohu: sdílený soubor je záloha knihovny se 2 písněmi', !!decoded && decoded.kind === 'library' && decoded.n === 2, JSON.stringify(decoded));
     v = await backupView(s);
-    check('P4: bez stažení, hláška „Záloha knihovny odeslána přes Sdílet (2 písně).“, fokus na tlačítku', dl.length === 0 && v.msg === 'Záloha knihovny odeslána přes Sdílet (2 písně).' && v.focus, JSON.stringify({ dl, v }));
-    check('P4/P2: klik na Uložit zálohu knihovny… = 1 žádost o trvalé úložiště (Chromium)', (await persistCalls(s)) === 1, String(await persistCalls(s)));
+    check('Sdílet zálohu: bez stažení, hláška „Záloha knihovny odeslána přes Sdílet (2 písně).“, fokus na tlačítku', dl.length === 0 && v.msg === 'Záloha knihovny odeslána přes Sdílet (2 písně).' && v.focus, JSON.stringify({ dl, v }));
+    check('Sdílet zálohu, persist(): klik na Uložit zálohu knihovny… = 1 žádost o trvalé úložiště (Chromium)', (await persistCalls(s)) === 1, String(await persistCalls(s)));
     await shot(s, 'z10-p4-ulozit-390-svetly');
     await s.emulateMedia({ colorScheme: 'dark' });
     await shot(s, 'z11-p4-ulozit-390-tmavy');
@@ -313,18 +313,18 @@ module.exports = async function smokeBackupShare(t) {
     await s.evaluate(`(() => { document.querySelector('.storage-dialog .backup-msg').textContent = ''; window.__share.mode = 'abort'; })()`);
     dl = await clickBackup(s);
     v = await backupView(s);
-    check('P4: zavřené Sdílet (AbortError) → žádná hláška, žádné stažení, fokus na tlačítku', dl.length === 0 && v.msg === '' && v.focus && (await s.evaluate('window.__share.calls.length')) === 2, JSON.stringify({ dl, v }));
+    check('Sdílet zálohu: zavřené Sdílet (AbortError) → žádná hláška, žádné stažení, fokus na tlačítku', dl.length === 0 && v.msg === '' && v.focus && (await s.evaluate('window.__share.calls.length')) === 2, JSON.stringify({ dl, v }));
 
     await s.evaluate(`window.__share.mode = 'notallowed'`);
     dl = await clickBackup(s);
     v = await backupView(s);
-    check('P4: jiné selhání (NotAllowedError) → stažení se stejným jménem + „Sdílení se nepovedlo, záloha se místo toho stáhla (2 písně).“',
+    check('Sdílet zálohu: jiné selhání (NotAllowedError) → stažení se stejným jménem + „Sdílení se nepovedlo, záloha se místo toho stáhla (2 písně).“',
       dl.length === 1 && FILE_RE.test(dl[0]) && v.msg === 'Sdílení se nepovedlo, záloha se místo toho stáhla (2 písně).', JSON.stringify({ dl, v }));
 
     await s.evaluate(`(() => { window.__share.mode = 'ok'; window.__share.delay = 400; })()`);
     const before = await s.evaluate('window.__share.calls.length');
     dl = await clickBackup(s, 300, true);
-    check('P4: rychlý dvojklik → share 1×', (await s.evaluate('window.__share.calls.length')) === before + 1 && dl.length === 0, String((await s.evaluate('window.__share.calls.length')) - before));
+    check('Sdílet zálohu: rychlý dvojklik → share 1×', (await s.evaluate('window.__share.calls.length')) === before + 1 && dl.length === 0, String((await s.evaluate('window.__share.calls.length')) - before));
     await closeDialog(s);
 
     // canShare → false (dotyk): stažení jako dnes.
@@ -333,7 +333,7 @@ module.exports = async function smokeBackupShare(t) {
     await openDialog(s2);
     v = await backupView(s2);
     dl = await clickBackup(s2);
-    check('P4: canShare → false (dotyk) → „Stáhnout zálohu knihovny“, klik = stažení, share nezavolán',
+    check('Sdílet zálohu: canShare → false (dotyk) → „Stáhnout zálohu knihovny“, klik = stažení, share nezavolán',
       v.text === 'Stáhnout zálohu knihovny' && dl.length === 1 && FILE_RE.test(dl[0]) && (await s2.evaluate('window.__share.calls.length')) === 0 && (await backupView(s2)).msg === 'Záloha knihovny stažena (2 písně).', JSON.stringify({ v, dl }));
 
     // Bez navigator.canShare: stažení.
@@ -342,7 +342,7 @@ module.exports = async function smokeBackupShare(t) {
     await openDialog(s3);
     v = await backupView(s3);
     dl = await clickBackup(s3);
-    check('P4: prohlížeč bez navigator.canShare → „Stáhnout zálohu knihovny“, stažení', v.text === 'Stáhnout zálohu knihovny' && dl.length === 1 && !(await s3.evaluate(`'canShare' in navigator`)), JSON.stringify({ v, dl }));
+    check('Sdílet zálohu: prohlížeč bez navigator.canShare → „Stáhnout zálohu knihovny“, stažení', v.text === 'Stáhnout zálohu knihovny' && dl.length === 1 && !(await s3.evaluate(`'canShare' in navigator`)), JSON.stringify({ v, dl }));
 
     // Počítač bez dotyku, canShare → true: stažení.
     const { page: s4 } = await context({ viewport: { width: 1280, height: 900 } }, [shareStub()]);
@@ -351,7 +351,7 @@ module.exports = async function smokeBackupShare(t) {
     v = await backupView(s4);
     await shot(s4, 'z12-p4-stahnout-1280-svetly');
     dl = await clickBackup(s4);
-    check('P4: 1280 px bez dotyku (canShare → true) → „Stáhnout zálohu knihovny“, share nezavolán, stažení',
+    check('Sdílet zálohu: 1280 px bez dotyku (canShare → true) → „Stáhnout zálohu knihovny“, share nezavolán, stažení',
       v.text === 'Stáhnout zálohu knihovny' && dl.length === 1 && (await s4.evaluate('window.__share.calls.length')) === 0, JSON.stringify({ v, dl }));
 
     // Prázdná knihovna.
@@ -360,7 +360,7 @@ module.exports = async function smokeBackupShare(t) {
     const empty = await s5.evaluate('lyriconDebug.library().length');
     dl = await clickBackup(s5);
     v = await backupView(s5);
-    check('P4: prázdná knihovna → share nezavolán, „Knihovna je prázdná – zatím není co zálohovat.“',
+    check('Sdílet zálohu: prázdná knihovna → share nezavolán, „Knihovna je prázdná – zatím není co zálohovat.“',
       v.text === 'Uložit zálohu knihovny…' && (await s5.evaluate('window.__share.calls.length')) === 0 && dl.length === 0 && v.msg === 'Knihovna je prázdná – zatím není co zálohovat.', JSON.stringify({ empty, v, dl }));
 
     // Firefox (Android) UA: Uložit zálohu = 1 žádost.
@@ -368,7 +368,7 @@ module.exports = async function smokeBackupShare(t) {
     await seed(s6, two);
     await openDialog(s6);
     await clickBackup(s6);
-    check('P4/P2 Firefox: Uložit zálohu knihovny… = 1 žádost o trvalé úložiště', (await persistCalls(s6)) === 1 && (await s6.evaluate('window.__share.calls.length')) === 1, String(await persistCalls(s6)));
+    check('Sdílet zálohu, persist() Firefox: Uložit zálohu knihovny… = 1 žádost o trvalé úložiště', (await persistCalls(s6)) === 1 && (await s6.evaluate('window.__share.calls.length')) === 1, String(await persistCalls(s6)));
 
     const errs = allErrors.flat().filter((e) => !NET_NOISE.test(e));
     check('záloha × GitHub: bez chyb konzole', errs.length === 0, errs.join(' | '));

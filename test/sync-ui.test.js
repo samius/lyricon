@@ -434,9 +434,9 @@ test('jiná karta drží synchronizaci (busy): automatika to zkusí znovu za 5 s
   assert.deepEqual(c.pending(), [UI.PULL_MS], 'po úspěchu zase každé 2 min');
 });
 
-test('ukazatel a patička: D1 čtečka, D2 první synchronizace, D3 knihovna, D5 offline s počtem, D6 GitHub neodpovídá, D8 limit', async () => {
+test('ukazatel a patička: čtečka, první synchronizace, knihovna, offline s počtem, GitHub neodpovídá, limit', async () => {
   const { fake, cloud, state, storage, clock: c } = await setup();
-  // D2 + D3: první synchronizace (at = 0) hned „Ukládám… ☁“ a knihovna „Načítám písně z GitHubu…“.
+  // První synchronizace (at = 0) hned „Ukládám… ☁“ a knihovna „Načítám písně z GitHubu…“.
   for (const id of ['cccccccccc', 'dddddddddd']) fake.put(FULL, 'lyricon/songs/' + id + '.lyricon', LC.sync.fileText(song(id, 'P ' + id)));
   let mid = null;
   fake.hooks.push(() => {
@@ -448,12 +448,12 @@ test('ukazatel a patička: D1 čtečka, D2 první synchronizace, D3 knihovna, D5
   assert.equal(mid.status.text, 'Ukládám… ☁');
   assert.match(mid.loading, /^Načítám písně z GitHubu…/);
   assert.equal(cloud.loading(), null, 'po první synchronizaci už ne');
-  // D1: čekání a uloženo zní pro čtečku jinak.
+  // Čekání a uloženo zní pro čtečku jinak.
   assert.equal(cloud.status().label, 'Uloženo v GitHubu');
   put(storage, song('aaaaaaaaaa', 'Noční vlak'));
   cloud.edited();
   assert.equal(cloud.status().label, 'Uloženo v zařízení, do GitHubu se odešle za chvíli');
-  // D5: offline s počtem čekajících změn.
+  // Offline s počtem čekajících změn.
   state.online = false;
   await c.advance(UI.PUSH_IDLE_MS);
   await settle();
@@ -475,7 +475,7 @@ test('ukazatel a patička: D1 čtečka, D2 první synchronizace, D3 knihovna, D5
   cloud.refresh();
   await settle();
   assert.equal(await footerIs(cloud, 'Offline'), 'Offline');
-  // D6: GitHub neodpovídá (internet je) – jiný popisek.
+  // GitHub neodpovídá (internet je) – jiný popisek.
   state.online = true;
   fake.failing = 100;
   await cloud.pull();
@@ -484,7 +484,7 @@ test('ukazatel a patička: D1 čtečka, D2 první synchronizace, D3 knihovna, D5
   assert.equal(cloud.status().title, 'GitHub teď neodpovídá. Změny se odešlou samy později.');
   assert.equal(cloud.footer().sub, 'GitHub teď neodpovídá. Změny se odešlou samy později.');
   fake.failing = 0;
-  // D8: limit požadavků – aplikace to zkusí sama.
+  // Limit požadavků – aplikace to zkusí sama.
   const at = new Date(2026, 11, 26, 14, 35).getTime();
   assert.equal(UI.runError('gh-rate', { owner: 'a', repo: 'b', branch: '' }, { retryAt: at }).text, 'Zkusím to znovu v 14:35.');
 });

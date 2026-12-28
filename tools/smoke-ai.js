@@ -477,14 +477,14 @@ module.exports = async function smokeAi(t) {
         helpOutdated === OUTDATED_HELP + OUTDATED_DESKTOP + OUTDATED_END, JSON.stringify(helpOutdated));
       check(`AI: ${os} – Řešení potíží: node, nástroje lyricon_*, git, zastaralý, jiné nástroje, README`,
         /node --version hlásí „command not found“/.test(all.text) && /claude mcp list/.test(all.text) && /Chyba s gitem/.test(all.text) && /lyricon-mcp je zastaralý/.test(all.text) && /Už mám jiné nástroje v claude_desktop_config\.json/.test(all.text) && /Podrobný návod \(README\) ↗/.test(all.text));
-      const D4 = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
+      const settingsMenu = os === 'mac' ? 'menu Claude → Settings… (Nastavení) → Developer → Edit Config' : '☰ → File (Soubor) → Settings… (Nastavení) → Developer → Edit Config';
       const gitOs = os === 'mac' ? 'Když se Mac zeptá na instalaci nástrojů pro vývojáře, potvrď ji a počkej na dokončení.' : 'Když hlásí, že git nezná, nainstaluj ho z git-scm.com ↗ (otevře se v novém okně) a PowerShell otevři znovu.';
       const other = await q.evaluate(`[...document.querySelectorAll('dialog.ai-dialog .ai-desktop a')].filter((a) => /Už mám jiné nástroje/.test(a.textContent)).map((a) => a.href)`);
-      check(`AI: ${os} – D1 věta o gitu pro systém, D4 menu Settings…, D3 odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', D5 PowerShell' : ''),
-        all.text.includes(gitOs) && all.text.includes(D4) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
+      check(`AI: ${os} – věta o gitu pro systém, menu Settings…, odkaz „Už mám jiné nástroje“ v obou Desktop sekcích` + (os === 'win' ? ', PowerShell' : ''),
+        all.text.includes(gitOs) && all.text.includes(settingsMenu) && other.length === 2 && other.every((h) => h === 'https://github.com/samius/lyricon/blob/main/mcp/README.md#u%C5%BE-m%C3%A1m-jin%C3%A9-n%C3%A1stroje') &&
         (os !== 'win' || all.text.includes('V PowerShellu (Start → napiš PowerShell) spusť:')), JSON.stringify(other));
       check(`AI: ${os} – žádné placeholder cesty`, !/\/cesta|tvoje-adresa|nahraď svou|cestu nahraď|<adresa|\/home\/|C:\\Users/i.test(all.text), (all.text.match(/.{0,30}(\/cesta|tvoje-adresa|nahraď svou|cestu nahraď).{0,30}/i) || [''])[0]);
-      // Kopírovat zkopíruje přesný text bez zalomení (P1, P2, P3).
+      // Kopírovat zkopíruje přesný text bez zalomení.
       for (const label of ['Kopírovat příkaz pro Claude Code', 'Kopírovat příkaz pro Terminál na Macu', 'Kopírovat nastavení pro Claude Desktop ve Windows', 'Kopírovat příkaz pro odebrání lyricon z Claude Code']) {
         await q.evaluate(`navigator.clipboard.writeText('')`);
         await q.click(`dialog.ai-dialog .ai-code button[aria-label="${label}"]`);

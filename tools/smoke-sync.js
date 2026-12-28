@@ -345,11 +345,11 @@ module.exports = async function smokeSync(t) {
     const prog = await c.textContent('.gh-busy');
     check('průběh: „Načítám písně z GitHubu… N z 40“', /^Načítám písně z GitHubu… \d+ z 40$/.test(prog), prog);
     await shot(c, 's12-prubeh');
-    // D3: knihovna při první synchronizaci místo prázdného stavu s ukázkou ukazuje průběh.
+    // Knihovna při první synchronizaci místo prázdného stavu s ukázkou ukazuje průběh.
     await c.evaluate(`document.querySelector('dialog.storage-dialog[open]').close()`);
     await waitFor(c, `!!document.querySelector('#library .lib-loading')`, 5000);
     const libLoad = await c.evaluate(`(() => { const e = document.querySelector('#library .lib-loading'); return { text: e ? e.textContent : '', demo: !!document.querySelector('#library .demo-song'), ind: document.querySelector('#cloud').querySelector('.cloud-text').textContent }; })()`);
-    check('první synchronizace: knihovna „Načítám písně z GitHubu… N z 40“, bez Otevřít ukázkovou píseň, ukazatel „Ukládám…“ (D3, D2)',
+    check('první synchronizace: knihovna „Načítám písně z GitHubu… N z 40“, bez Otevřít ukázkovou píseň, ukazatel „Ukládám…“',
       /^Načítám písně z GitHubu… \d+ z 40$/.test(libLoad.text) && !libLoad.demo && libLoad.ind === 'Ukládám…', JSON.stringify(libLoad));
     await shot(c, 'r2-d3-knihovna-nacitam');
     blobHold = null;
@@ -371,7 +371,7 @@ module.exports = async function smokeSync(t) {
     await a2.click('.gh-do-disconnect');
     await waitFor(a2, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`);
     await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent) && lyriconDebug.song().id !== ${JSON.stringify(openId)}`, 5000);
-    check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ byla smazána v jiné kartě, proto se tady zavřela.“ (D4), editor prázdný',
+    check('jiná karta smazala otevřenou píseň: lišta „Píseň „…“ byla smazána v jiné kartě, proto se tady zavřela.“, editor prázdný',
       (await noticeText(a)) === 'Píseň „' + openT + '“ byla smazána v jiné kartě, proto se tady zavřela.' && (await a.evaluate('lyriconDebug.song().id')) !== openId, await noticeText(a));
     await shot(a, 's13-smazano-v-jine-karte');
     await a.click('.line .text');
