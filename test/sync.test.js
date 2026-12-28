@@ -1355,6 +1355,24 @@ function xorshift(seed) {
 const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
 
 /**
+ * Složená úprava pro fuzz akordů: akord za koncem předchozího řádku (délka + 0…4), akord na pozici 0
+ * řádku `lid`, pak joinLine. Null, když řádek nemá předchozí řádek ve stejné části.
+ * @returns {object[] | null}
+ */
+function joinWithChords(song, lid, rand, pick) {
+  const part = song.p.find((p) => p.r.includes(lid));
+  const idx = part ? part.r.indexOf(lid) : -1;
+  if (idx < 1) return null;
+  const prev = song.r[part.r[idx - 1]];
+  const at = Array.from(song.a[prev.m].x).length + Math.floor(rand() * 5);
+  return [
+    { type: 'setChord', variant: prev.m, at, chord: pick(['Am', 'G', 'C', 'F#m']) },
+    { type: 'setChord', variant: song.r[lid].m, at: 0, chord: pick(['Am', 'G', 'C']) },
+    { type: 'joinLine', line: lid },
+  ];
+}
+
+/**
  * Náhodné platné úpravy jednoho zařízení; additive = jen přídavky (ty se mají sloučit).
  * band = i hlasy a Rozhodnuto, chords = i akordy (jen na vyžádání, ať se náhodné řady starších seedů nemění).
  */
@@ -1417,11 +1435,13 @@ function randomEdits(song, rand, n, who, additive, band = false, chords = false)
       ...(chords ? [
         () => ({ type: 'splitLine', line: lid, at: Math.floor(rand() * 12) }),
         () => ({ type: 'joinLine', line: lid }),
+        // Složená úprava: akord za koncem předchozího řádku, akord na začátku tohoto, pak spojení řádků.
+        () => joinWithChords(song, lid, rand, pick),
       ] : []),
     ];
     try {
       const o = pick(additive || rand() < 0.7 ? add : other)();
-      if (o) song = op(song, o);
+      if (o) song = (Array.isArray(o) ? o : [o]).reduce((cur, x) => op(cur, x), song);
     } catch {
       /* neplatná operace – přeskočit */
     }

@@ -501,6 +501,24 @@ function chordAt(x, rand) {
 }
 
 /**
+ * Složená úprava pro fuzz akordů: akord za koncem předchozího řádku (délka + 0…4), akord na pozici 0
+ * řádku `lid`, pak joinLine. Null, když řádek nemá předchozí řádek ve stejné části.
+ * @returns {object[] | null}
+ */
+function joinWithChords(song, lid, rand, pick) {
+  const part = song.p.find((p) => p.r.includes(lid));
+  const idx = part ? part.r.indexOf(lid) : -1;
+  if (idx < 1) return null;
+  const prev = song.r[part.r[idx - 1]];
+  const at = Array.from(song.a[prev.m].x).length + Math.floor(rand() * 5);
+  return [
+    { type: 'setChord', variant: prev.m, at, chord: pick(['Am', 'G', 'C', 'F#m']) },
+    { type: 'setChord', variant: song.r[lid].m, at: 0, chord: pick(['Am', 'G', 'C']) },
+    { type: 'joinLine', line: lid },
+  ];
+}
+
+/**
  * Náhodné úpravy jedné strany (jen platné operace). band = i hlasy a Rozhodnuto, chords = i akordy a
  * rozdělení / spojení řádků (jen na vyžádání, ať se náhodné řady starších seedů nemění).
  */
@@ -552,12 +570,14 @@ function edit(song, rand, n, who, words = WORDS, band = false, chords = false) {
         () => ({ type: 'transposeChords', n: -1, variant: vid }),
         () => ({ type: 'splitLine', line: lid, at: Math.floor(rand() * 12) }),
         () => ({ type: 'joinLine', line: lid }),
+        // Složená úprava: akord za koncem předchozího řádku, akord na začátku tohoto, pak spojení řádků.
+        () => joinWithChords(song, lid, rand, pick),
       ] : []),
     ];
     let next;
     try {
       const o = pick(ops)();
-      if (o) next = run(song, o).song;
+      if (o) next = (Array.isArray(o) ? o : [o]).reduce((cur, x) => run(cur, x).song, song);
     } catch {
       /* neplatná operace (např. kombinace s jedním řádkem) – přeskočit */
     }
