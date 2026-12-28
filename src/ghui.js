@@ -31,8 +31,14 @@
   const SAVING_AFTER_MS = 1000;
   /** Synchronizaci drží jiná karta (Web Locks): krátký opakovaný pokus, ne až za 2 min. */
   const BUSY_RETRY_MS = 5000;
+  /** Google Disk: výpis složek knihovny (dvě složky → přechod na nejstarší) při startu a pak nejvýš jednou za hodinu. */
+  const FOLDER_SCAN_MS = 3600000;
   /** Krátkodobé chyby (prvních 10 min „jako offline“): GitHub, limit, přihlašovací služba (UX 7.2). */
   const TRANSIENT = ['gh-server', 'gh-rate', 'gh-auth-server'];
+  /** Lišta po přechodu na starší ze dvou složek Lyricon na Disku. */
+  /** Jak dlouho svítí nečekaná lišta o složce na Disku (víc řádků, neobjeví se po akci uživatele). */
+  const NOTICE_MS = 10000;
+  const UNIFIED_TEXT = 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.';
   /** Dokončení přihlášení trvá déle než obvykle (UX 3.2). */
   const LOGIN_SLOW_MS = 10000;
   /** Předvybrané repo (UX 3.3) a název repa z Vytvořit repo (UX 3.4). */
@@ -368,7 +374,7 @@
    *   localIds: () => Set<string>,
    *   songCount: () => number,
    *   requestPersist: () => void,
-   *   toast: (text: string, actions?: { label: string, run: () => void }[]) => void,
+   *   toast: (text: string, actions?: { label: string, run: () => void }[], ms?: number) => void,
    *   onSynced: (res: SyncResult, info: { auto: boolean, before: Set<string> }) => Promise<void> | void,
    *   onChange: () => void,
    *   deleteAllSongs: () => Promise<void>,
@@ -491,6 +497,8 @@
     let shownErr = '';
     /** Poškozené soubory, které už lišta ohlásila. */
     let shownBroken = '';
+    /** Přešlo se na starší složku Disku, lišta o sloučení čeká na první průchod bez chyby. */
+    let unifiedPending = false;
     /** Odeslání po klidu (tech 3.2): časovač a čas první neodeslané úpravy. @type {any} */
     let pushTimer = null;
     let firstEdit = 0;
@@ -509,6 +517,8 @@
     let gen = 0;
     /** Probíhá odpojení (čeká na doběhnutí průchodu a mazání písní). */
     let leaving = false;
+    /** Kdy naposled proběhl výpis složek knihovny na Disku (0 = od startu / nového nastavení ještě ne). */
+    let folderScanAt = 0;
 
     /** Poskytovatel Google Disku pro aktuální připojení. */
     function driveProvider() {
@@ -521,6 +531,12 @@
           if (g !== gen || leaving || dcfg !== c) return;
           c.fid = fid;
           D.patchConfig(storage, { fid });
+        },
+        scan: {
+          due: () => !folderScanAt || now() - folderScanAt >= FOLDER_SCAN_MS,
+          done: () => {
+            if (g === gen) folderScanAt = now();
+          },
         },
       });
     }
@@ -560,9 +576,11 @@
       // Starý synchronizátor (jiné nastavení / odpojení) už nesmí nic zapsat.
       if (syncer) syncer.stop();
       gen++;
+      folderScanAt = 0;
       failSince = 0;
       shownErr = '';
       shownBroken = '';
+      unifiedPending = false;
       clearPush();
       const drive = !!dcfg;
       syncer = conn() ? LC.sync.createSync({
@@ -767,10 +785,25 @@
       const err = res.busy ? null : currentError(isAuto);
       const errKey = err && err.warn ? err.title : '';
       const kind = kindNow();
+      if (res.unified) unifiedPending = true;
       // Složka Lyricon chyběla a založila se nová (UX Google Disk kap. 4): lišta místo souhrnu.
       if (res.recreated && !errKey) {
-        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.');
+        // Do nové složky se nahrálo vše z tohoto zařízení: lišta o dřívějším sloučení by už neplatila.
+        unifiedPending = false;
+        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.', [], NOTICE_MS);
         if (!res.error) shownBroken = res.broken.join('|');
+      } else if (unifiedPending && !errKey && !res.error && !res.busy) {
+        // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
+        // Lišta až po průchodu bez chyby a bez varování (sloučení do starší složky doběhlo; zadržené
+        // hromadné mazání má přednost a lišta o sloučení počká).
+        // Souhrn průchodu (kopie, sloučené písně, poškozené soubory) se připojí, ať se neztratí.
+        unifiedPending = false;
+        const broken = res.broken.join('|');
+        const sum = autoSummary(res, openId);
+        const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken, kind) : '';
+        const text = [UNIFIED_TEXT, sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
+        deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : [], NOTICE_MS);
+        shownBroken = broken;
       } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
         const broken = res.broken.join('|');
@@ -2549,7 +2582,7 @@
     };
   }
 
-  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS };
+  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS, FOLDER_SCAN_MS, UNIFIED_TEXT, NOTICE_MS };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

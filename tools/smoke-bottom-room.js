@@ -3,7 +3,7 @@
 // odscrollovaná na dno: Použít kombinaci → lišta s Vrátit a místo 200 px pod písní; lišta zmizí po 10 s →
 // scrollY i poloha řádku beze změny, místo zůstává; znovu lišta a zmizení změnou varianty v kartě kombinace →
 // beze skoku; odscrollování nahoru → místo pryč, obsah na obrazovce se nepohne; návrat na dno → dno bez
-// místa, bez skoku. Přepnutí pohledu a jiná píseň místo odeberou. Počítač 1280 px: lišta místo nepřidá.
+// místa, bez skoku. Přepnutí pohledu a jiná píseň (i s viditelnou lištou) místo odeberou. Počítač 1280 px: lišta místo nepřidá.
 // Jen sekce 33: SMOKE_ONLY=33.
 'use strict';
 
@@ -149,6 +149,22 @@ module.exports = async function smokeBottomRoom(t) {
     await waitFor(p, `document.body.dataset.mode === 'r'`);
     const s9 = await state(p, ids.l2);
     check('33: 390 px: přepnutí na Čtení odebere místo pod písní', s8.room && !s9.room, JSON.stringify({ s8, s9 }));
+    // 8. jiná píseň (nová prázdná z knihovny) místo odebere, i když je lišta ještě vidět.
+    await p.tap('.bottom-bar [data-view="e"]');
+    await p.waitForSelector('#editor .line .text');
+    await toBottom(p);
+    await p.tap(chip(ids.b));
+    await waitFor(p, `document.querySelector('${chip(ids.b)}.on') !== null && !document.getElementById('toast').classList.contains('hidden')`);
+    const s10 = await state(p, ids.l2);
+    const prev = await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.song().id);
+    await p.tap('#lib-toggle');
+    await p.tap('#library .new-song');
+    await p.tap('.menu button:has-text("Prázdná")');
+    await waitFor(p, `lyriconDebug.song().id !== ${JSON.stringify(prev)} && document.querySelectorAll('#editor .line').length === 1`);
+    await settle(p);
+    const s11 = await state(p, ids.l2);
+    check('33: 390 px: jiná píseň odebere místo pod písní i s viditelnou lištou', s10.room && s10.toast && !s11.room && s11.pad !== '200px' && !s11.toast,
+      JSON.stringify({ s10, s11 }));
     check('33: 390 px: bez chyb konzole', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }

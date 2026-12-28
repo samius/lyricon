@@ -9,6 +9,10 @@
 //    zařízeních) = nejstarší. Uložená je podle id; prepare() na začátku každého průchodu ověří, že
 //    existuje a není v koši – jinak najde jinou / založí novou (id() se změní → sync.js zahodí záznamy
 //    a jen slučuje, nikdy „co chybí, smaž“).
+//  - Dvě složky po souběžném prvním připojení (Disk čerstvou složku druhého zařízení ještě nevypsal):
+//    prepare() při startu synchronizace a pak nejvýš jednou za interval (env.scan, hlídá volající)
+//    vypíše složky Lyriconu; je-li nejstarší jiná než uložená, přepne se na ni (`unified`) a sync.js
+//    sloučí jako u jiného úložiště. Mladší složka zůstane na Disku beze změny (nic do koše).
 //  - rev = headRevisionId souboru (verze obsahu; změna metadat ho nemění). read(name, rev) čte přesně
 //    tuto verzi (revisions/<rev>?alt=media), takže jde přečíst i poslední dorovnaná verze pro slučování;
 //    zmizelá revize = gh-not-found (sync.js pak udělá kopii).
@@ -88,9 +92,11 @@
    *   auth: { token(): Promise<string>, refresh(failed?: string): Promise<boolean> },
    *   fid?: string | null,
    *   onFolder?: (fid: string) => void,
+   *   scan?: { due(): boolean, done(): void },
    *   now?: () => number,
    * }} env fid = uložená složka (null = zatím žádná, locate ji najde nebo založí); onFolder = složka se
-   *   změnila (prepare našel jinou nebo založil novou) – volající si ji uloží do nastavení
+   *   změnila (prepare našel jinou nebo založil novou) – volající si ji uloží do nastavení; scan = má
+   *   prepare vypsat složky a přejít na nejstarší (due), výpis proběhl (done); bez scan se nevypisují
    */
   function createDrive(env) {
     const SyncError = LC.sync.SyncError;
@@ -232,6 +238,13 @@
       return { fid: mine, created: true };
     }
 
+    /** Přejde na jinou složku (seznam souborů se zahodí) a ohlásí ji volajícímu. @param {string} id */
+    function use(id) {
+      fid = id;
+      ids = new Map();
+      if (env.onFolder) env.onFolder(fid);
+    }
+
     /** Existuje uložená složka a není v koši? */
     async function folderOk() {
       if (!fid) return false;
@@ -289,16 +302,37 @@
       locate,
       /**
        * Začátek průchodu (sync.js, před výpočtem sync-of): uložená složka existuje? Jinak najde jinou
-       * složku Lyricon, nebo založí novou; `recreated` = založila se nová (UI to ohlásí).
-       * @returns {Promise<{ recreated: boolean }>}
+       * složku Lyricon, nebo založí novou; `recreated` = založila se nová (UI to ohlásí). Když je výpis
+       * složek na řadě (env.scan) a nejstarší složka Lyriconu je jiná než uložená, přejde na ni;
+       * `unified` = přešla (UI to ohlásí). Mladší složky se nemění. Přechod jen když je uložená složka
+       * ve výpisu; chyba výpisu (kromě gh-auth) průchod neshodí a výpis se zkusí příště.
+       * @returns {Promise<{ recreated: boolean, unified?: boolean }>}
        */
       async prepare() {
-        if (await folderOk()) return { recreated: false };
+        const scan = env.scan && env.scan.due() ? env.scan : null;
+        if (await folderOk()) {
+          if (!scan) return { recreated: false };
+          /** @type {any[]} */
+          let found;
+          try {
+            found = await folders();
+          } catch (e) {
+            // Výpis složek je jen pojistka: chyba neshodí průchod, zkusí se příště (done() se nevolá).
+            // Neplatné přihlášení ale platí pro celý průchod.
+            if (e && /** @type {any} */ (e).code === 'gh-auth') throw e;
+            return { recreated: false };
+          }
+          scan.done();
+          // Přepnout jen tehdy, když je uložená složka ve výpisu: jinak (zpoždění výpisu, složka bez
+          // appProperties) by nejstarší z výpisu mohla být mladší než uložená.
+          if (!found.length || found[0].id === fid || !found.some((f) => f.id === fid)) return { recreated: false };
+          use(found[0].id);
+          return { recreated: false, unified: true };
+        }
         const had = !!fid;
         const loc = await locate();
-        fid = loc.fid;
-        ids = new Map();
-        if (env.onFolder) env.onFolder(fid);
+        if (scan) scan.done();
+        use(loc.fid);
         return { recreated: had && loc.created };
       },
       async check() {
