@@ -315,9 +315,160 @@
     return '';
   }
 
+
+  // ---------- zápis akordů (UX akordů kap. 3.2, 3.3, 4.2, 4.3) ----------
+
+  /**
+   * Začátky slov v zápisu varianty (kódové body). Značky důrazu mezery nemají, takže slovo začíná
+   * i značkou „+“ (akord na ní patří k písmenu za ní).
+   * @param {string} x
+   */
+  function wordStarts(x) {
+    const cps = Array.from(x);
+    /** @type {number[]} */
+    const out = [];
+    for (let i = 0; i < cps.length; i++) if (!isSpace(cps[i]) && (i === 0 || isSpace(cps[i - 1]))) out.push(i);
+    return out;
+  }
+
+  /**
+   * Místo akordu v zápisu varianty (kódový bod): v písni s důrazem jsou značka „+“ (a jiné značky před
+   * písmenem) a písmeno za ní jedno místo – vrací pozici písmena, stejně jako pás slabik. Bez důrazu
+   * a za koncem textu (čekající akordy) beze změny.
+   * @param {string} x @param {number} at @param {boolean} st @param {string} lg
+   */
+  function placeAt(x, at, st, lg) {
+    if (!st || at < 0 || at >= Array.from(x).length) return at;
+    const p = LC.stress.parse(x, true, lg);
+    return p.map[LC.stress.toPlain(p, at)];
+  }
+
+  /**
+   * Začátek dalšího (dir 1) nebo předchozího (dir −1) slova od pozice `at`; null = žádné není
+   * (bublina na posledním slově zavře, UX akordů 3.2).
+   * @param {string} x @param {number} at @param {1 | -1} dir
+   * @returns {number | null}
+   */
+  function nextWord(x, at, dir) {
+    const starts = wordStarts(x);
+    if (dir > 0) {
+      const n = starts.find((w) => w > at);
+      return n === undefined ? null : n;
+    }
+    // Uvnitř slova: předchozí slovo je to před ním (ne začátek téhož slova).
+    const cps = Array.from(x);
+    let from = at;
+    if (at < cps.length && !isSpace(cps[at])) while (from > 0 && !isSpace(cps[from - 1])) from--;
+    for (let i = starts.length - 1; i >= 0; i--) if (starts[i] < from) return starts[i];
+    return null;
+  }
+
+  /**
+   * Slovo a slabika textu ke čtení nad pozicí `at` zápisu (popisek bubliny „Akord nad „lampy““ a pole
+   * pro čtečku). Nad mezerou další slovo; za koncem textu prázdné.
+   * @param {string} x @param {number} at @param {boolean} st @param {string} lg
+   * @returns {{ word: string, syllable: string }}
+   */
+  function placeInfo(x, at, st, lg) {
+    const p = LC.stress.parse(x, st, lg);
+    const pi = st ? LC.stress.toPlain(p, at) : Math.min(at, p.read.length);
+    const cps = Array.from(p.read);
+    const word = wordAt(cps, pi) || '';
+    let i = pi;
+    while (i < cps.length && isSpace(cps[i])) i++;
+    const y = p.syl.find((q) => q.from <= i && i < q.to);
+    return { word, syllable: y ? cps.slice(y.from, y.to).join('') : word };
+  }
+
+  /**
+   * @typedef {{ text: string, syllable: string, word: string, at: number,
+   *   chords: { pos: number, chord: string }[] }} BandSeg
+   *   segment pásu slabik: text (s interpunkcí slova), slabika a slovo pro popisek, at = začátek
+   *   segmentu v zápisu (kódový bod v x, sem se zapisuje nový akord), akordy v segmentu (pos = uložená
+   *   pozice) v pořadí
+   * @typedef {{ words: BandSeg[][], segs: BandSeg[], exact: boolean }} Band
+   *   exact = řádek má akord mimo začátek slabiky nebo dva v jedné slabice (věta o přesné poloze)
+   */
+
+  /**
+   * Pás slabik pro zápis akordů (UX akordů 4.3): slova jako skupiny segmentů po slabikách (interpunkce
+   * drží slabiku), slovo bez slabik (číslice, *DJ*) je jeden segment. Akord patří do segmentu, ve kterém
+   * leží; nad mezerou do dalšího segmentu, za koncem textu do posledního. `view` = volby zobrazení
+   * (viewOpts): akordy po transpozici / capu a v pravopisu jako vrstva v Psaní (jen k zobrazení, zápis
+   * je pak zablokovaný); bez něj akordy doslova.
+   * @param {string} x @param {Chords | undefined} k uložené akordy varianty (bez transpozice)
+   * @param {boolean} st @param {string} lg @param {ReturnType<typeof viewOpts> | null} [view]
+   * @returns {Band}
+   */
+  function band(x, k, st, lg, view = null) {
+    const p = LC.stress.parse(x, st, lg);
+    const ch = Array.from(p.read);
+    const lower = Array.from(p.read.toLocaleLowerCase('cs'));
+    /** @type {BandSeg[][]} */
+    const words = [];
+    /** @type {{ seg: BandSeg, a: number, b: number }[]} */
+    const flat = [];
+    let i = 0;
+    while (i < ch.length) {
+      if (isSpace(ch[i])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < ch.length && !isSpace(ch[j])) j++;
+      const syls = p.syl.filter((y) => y.from >= i && y.from < j);
+      const word = lower.slice(i, j).join('');
+      /** @type {BandSeg[]} */
+      const segs = [];
+      const bounds = syls.length ? syls.map((y, n) => [n === 0 ? i : y.from, n === syls.length - 1 ? j : syls[n + 1].from, y.from, y.to]) : [[i, j, i, j]];
+      for (const [a, b, sa, sb] of bounds) {
+        const seg = { text: ch.slice(a, b).join(''), syllable: lower.slice(sa, sb).join(''), word, at: p.map[a], chords: /** @type {{ pos: number, chord: string }[]} */ ([]) };
+        segs.push(seg);
+        flat.push({ seg, a, b });
+      }
+      words.push(segs);
+      i = j;
+    }
+    let exact = false;
+    if (flat.length) {
+      for (const it of LC.chords.display(x, k, { ...(view || {}), st, lg })) {
+        const hit = flat.find((f) => it.at < f.b) || flat[flat.length - 1];
+        if (it.at < hit.a || it.at >= hit.b) exact = true;
+        else if (it.at !== hit.a) exact = true;
+        if (hit.seg.chords.length) exact = true;
+        hit.seg.chords.push({ pos: it.pos, chord: view ? it.chord : it.text });
+      }
+    }
+    return { words, segs: flat.map((f) => f.seg), exact };
+  }
+
+  /**
+   * Čipy rychlého zápisu (UX akordů 3.3): akordy, které píseň už má, nejčastější první (při shodě
+   * podle prvního výskytu v pořadí písně), nejvýš `max`.
+   * @param {Song} song @param {number} [max]
+   */
+  function topChords(song, max = 8) {
+    /** @type {Map<string, number>} */
+    const n = new Map();
+    for (const c of LC.chords.chordTexts(song, true)) n.set(c, (n.get(c) || 0) + 1);
+    for (const c of LC.chords.chordTexts(song)) if (!n.has(c)) n.set(c, 0.5);
+    // Řazení je stabilní: při shodě zůstane pořadí prvního výskytu (pořadí vložení do mapy).
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
+  }
+
+  /**
+   * Akordy, na kterých se zápis zastaví (UX akordů 3.5 bod 7): transpozice nebo capo ≠ 0 → zápis
+   * zablokovaný, vrací hlášku; jinak null.
+   * @param {ChordKeyView} v
+   */
+  function writeBlocked(v) {
+    if (!v.t && !v.c) return null;
+    return 'Akordy jsou transponované (' + (v.t ? signed(v.t) : 'capo ' + v.c) + '). Pro úpravy je vrať do původní tóniny.';
+  }
+
   const api = {
     KEYS, KEY_MAX, createPrefs, hasChords, viewOpts, items, speak, wordAt, describe, readPieces, signed, badge,
-    buttonLabel, readerNote, semitones, keyName,
+    buttonLabel, readerNote, semitones, keyName, wordStarts, placeAt, nextWord, placeInfo, band, topChords, writeBlocked,
   };
   LC.chordui = api;
   if (typeof module === 'object' && module) module.exports = api;

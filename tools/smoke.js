@@ -88,7 +88,9 @@
 //     pohledu místo odebere; 1280 px beze změny. SMOKE_ONLY=33.
 //  34. Zobrazení akordů (tools/smoke-chords.js): štítek nad písmenem (zalomený řádek, důraz, karta varianty),
 //     srážky, transpozice/capo/♯♭/H-B, reload drží nastavení, odkaz ho nenese, TXT, Alt+Shift+K, Čtení,
-//     Oblíbené, telefon, forced-colors, výkon 360 řádků × 4 akordy. SMOKE_ONLY=34.
+//     Oblíbené, telefon, forced-colors, výkon 360 řádků × 4 akordy. Zápis akordů (tools/smoke-chord-input.js):
+//     Alt+K a bublina klávesnicí i myší, jedno otevření = jedno Zpět, srážky, posun s textem v živé vrstvě,
+//     karta varianty, blokace při transpozici, telefon: Přidat akordy, pás slabik, čipy, ◀ ▶ dotykem. SMOKE_ONLY=34.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -2350,7 +2352,7 @@ async function main() {
       await u.waitForSelector('dialog.help-dialog[open]');
       const helpRows = await u.locator('.help-dialog tbody tr').count();
       const helpText = await u.textContent('.help-dialog');
-      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 18 && /Alt\+Shift\+P/.test(helpText) && /Alt\+Shift\+K/.test(helpText) && /Alt\+N/.test(helpText) && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
+      check('? mimo text: nápověda klávesových zkratek (UX 12)', helpRows === 19 && /akord u kurzoru/.test(helpText) && /Alt\+Shift\+P/.test(helpText) && /Alt\+Shift\+K/.test(helpText) && /Alt\+N/.test(helpText) && /Alt\+U/.test(helpText) && /Alt\+R/.test(helpText) && /Ctrl\+Shift\+S/.test(helpText) && /Alt\+1 \/ 2 \/ 3/.test(helpText) && /Na Macu ⌘ místo Ctrl/.test(helpText), String(helpRows));
       await shot(u, 'd34-napoveda-zkratek');
       await u.keyboard.press('Escape');
       await waitFor(u, "!document.querySelector('dialog[open]')", 3000);

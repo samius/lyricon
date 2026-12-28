@@ -266,6 +266,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
 | Ctrl+\ | knihovna |
 | Alt+1 / Alt+2 / Alt+3 | Psaní / Oblíbené / Čtení |
 | Alt+U | Úložiště a záloha |
+| Alt+K | akord u kurzoru: bublina nad písmenem (v řádku i v kartě varianty) |
 | Alt+Shift+K | zobrazí / skryje akordy (jen v písni s akordy) |
 | Esc | zavře menu, dialog, panel řádku; zruší označení řádků; zavře kartu kombinace, knihovnu |
 | ? (mimo psaní textu) | nápověda klávesových zkratek (také `?` v hlavičce, na telefonu v knihovně) |
@@ -371,8 +372,18 @@ na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / �
 ### Akordy
 
 Píseň s akordy ukazuje v Psaní nad písmenem štítek akordu, ve Čtení, Oblíbených, kombinacích a kartě
-varianty akord nad textem. Píseň bez akordů vypadá jako dřív. Zadávání akordů v aplikaci přijde v dalším kroku,
-akordy zatím přicházejí odkazem, souborem nebo od AI.
+varianty akord nad textem. Píseň bez akordů vypadá jako dřív (jediné navíc je **Přidat akordy** dole
+v panelu Řádek).
+
+- **Zápis na počítači:** **Alt+K** v řádku (nebo v kartě varianty) otevře bublinu nad písmenem u kurzoru. Napiš akord,
+  **Mezera / Tab** uloží a skočí na další slovo (Shift+Tab na předchozí), **Enter** uloží a zavře, **Alt+← / →** posune
+  akord o znak, **Esc** zavře bez uložení rozepsaného. Prázdné pole na místě s akordem akord smaže. Klik myší na akord
+  ho otevře k úpravě. Celé jedno otevření bubliny vrátí jedno **Zpět**.
+- **Zápis dotykem:** panel Řádek → **AKORDY**: pás slabik používané varianty, ťuknutí vybere slabiku, pod ním pole,
+  **◀ ▶** (posun o slabiku) a čipy akordů, které píseň už má (ťuknutí uloží a jde na další slabiku).
+- Akordy se zapisují vždy do varianty, kterou upravuješ. Uloží se, jak je napíšeš (jen první písmeno a–h se zvětší:
+  `am` → `Am`); nerozpoznaný zápis (`N.C.`, `x2`) se uloží beze změny a transpozice ho nemění.
+- Během transpozice nebo capa akordy psát nejde – aplikace nabídne **Vrátit tóninu**.
 
 - Tlačítko **♪** v hlavičce (jen v písni s akordy) otevře nabídku: **Zobrazit akordy** (Alt+Shift+K),
   **Transpozice** −/+, **Capo**, **Posuvky** (podle tóniny / ♯ / ♭) a **Zápis** (H, B česky / B, B♭ anglicky).
@@ -522,6 +533,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | v1.1 kroky 5–6: přihlášení přes GitHub App – úvod, zrušení, 0 instalací (sám na instalaci), žádné repo, výběr repa, veřejné repo, první synchronizace, kód ani token v adrese/historii/Referer, chyba služby (telefon), obnova tokenu, vypršení a Přihlásit znovu, odhlášení, `file://` jen vlastní token, Origin | smoke 23 (`tools/smoke-login.js`: vlastní http server s aplikací, falešným `config.js` a skutečnou `server/github-auth.mjs`, falešný GitHub přes `context.route`; `SMOKE_ONLY=23`); unit `auth-functions` (služba: Origin, PKCE, chyby, hlavičky), `auth` (PKCE, state, obnova pod zámkem, vypršení), `login-ui` (fáze toku, Setup URL, přechod z vlastního tokenu) |
 | kapela a (2. část): sloučení souběžných úprav v synchronizaci – přídavky na dvou zařízeních (otevřená píseň lišta „sloučena“, neotevřená „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit], při psaní Načíst změny → „sloučena“), v repu jeden soubor, druhé zařízení stáhne stejný obsah, pak žádné zápisy; spor / přepis / smazání = kopie jako dřív | smoke 22 (`tools/smoke-sync.js`); unit `sync` (sloučení, důvody pro kopii, chybějící base, výpadek čtení base i zápisu uprostřed, 409 → nové sloučení / kopie, smazání vs přídavek, dvě zařízení 3 kola, vlastnosti nad dvěma zařízeními `SYNC_MERGE_SEEDS`, výchozí 1–150), `merge` (`grows`, `forSync`), `gh` (base z blobu přes falešný GitHub), `ghui`/`sync-ui` (texty) |
 | v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, otevřená píseň sloučená / smazaná synchronizací jiné karty (správná příčina v liště), Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
+| kapela akordy C: zápis akordů – Alt+K, bublina (Mezera / Tab / Shift+Tab / Enter / Esc / Alt+←→, klik na akord, klik dovnitř i mimo), jedno otevření = jedno Zpět, srážky a posun akordů s textem v živé vrstvě po psaní, karta varianty, telefon: Přidat akordy, pás slabik, čipy, ◀ ▶, Smazat (CDP dotyk), blokace při transpozici, čtečka (popisky, oznámení, pás s roving tabindex) | smoke 34 (`tools/smoke-chord-input.js`; `SMOKE_ONLY=34`); unit `chordui` (další slovo, slabika, pás slabik, čipy, blokace), `history` (hold) |
 | kapela akordy B: zobrazení akordů – sólo píseň bez akordů nic navíc, štítek nad písmenem (zalomený řádek, důraz s fokusem i bez, karta varianty), srážky, popis pro čtečku, transpozice / capo / posuvky / zápis, reload drží nastavení, odkaz ho nenese, TXT s akordy / jen text, Alt+Shift+K, Čtení (prázdný řádek s akordy, „akord a moll:“), Oblíbené, telefon, forced-colors, výkon 360 řádků × 4 akordy | smoke 34 (`tools/smoke-chords.js`; `SMOKE_ONLY=34`); unit `chordui` (nastavení zařízení, štítky, texty pro čtečku, úseky), `merge`/`sync` (fuzz akordů za koncem textu, splitLine/joinLine) |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)

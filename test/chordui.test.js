@@ -174,3 +174,86 @@ test('texty: odznak, popisek tlačítka, Čtení, půltóny, tónina pro nabídk
   assert.equal(C.keyName(minor, 2, v), 'Hm');
   assert.equal(C.keyName(withChords('ticho', [[[0, 'N.C.']]]).song, 2, v), null);
 });
+
+test('zápis: další / předchozí slovo pro Mezeru a Tab bubliny (UX akordů 3.2)', () => {
+  const x = 'Když  Praha spí, a +Eva';
+  assert.deepEqual(C.wordStarts(x), [0, 6, 12, 17, 19]);
+  assert.equal(C.nextWord(x, 0, 1), 6);
+  assert.equal(C.nextWord(x, 4, 1), 6, 'z mezery na další slovo');
+  assert.equal(C.nextWord(x, 8, 1), 12, 'ze středu slova na další');
+  assert.equal(C.nextWord(x, 19, 1), null, 'poslední slovo = konec');
+  assert.equal(C.nextWord(x, 8, -1), 0, 'ze středu slova na předchozí slovo, ne začátek téhož');
+  assert.equal(C.nextWord(x, 6, -1), 0);
+  assert.equal(C.nextWord(x, 5, -1), 0, 'z mezery na slovo před ní');
+  assert.equal(C.nextWord(x, 2, -1), null);
+  assert.equal(C.nextWord('', 0, 1), null);
+});
+
+test('zápis: značka důrazu „+“ a písmeno za ní jsou jedno místo (jako pás slabik)', () => {
+  const x = '+Praha spí a Pra+ha';
+  assert.equal(C.placeAt(x, 0, true, 'cs'), 1, '„+“ na začátku slova → písmeno za ním');
+  assert.equal(C.placeAt(x, 1, true, 'cs'), 1);
+  assert.equal(C.placeAt(x, 16, true, 'cs'), 17, '„+“ uvnitř slova');
+  assert.equal(C.placeAt(x, 0, false, 'cs'), 0, 'bez důrazu je „+“ obyčejný znak');
+  assert.equal(C.placeAt('ab', 4, true, 'cs'), 4, 'čekající akord za koncem textu zůstane');
+  const b = C.band(x, [[1, 'G']], true, 'cs');
+  assert.equal(b.segs[0].at, C.placeAt(x, C.wordStarts(x)[0], true, 'cs'), 'bublina i pás píšou na stejné místo');
+});
+
+test('zápis: pás slabik při transpozici ukazuje akordy jako vrstva (viewOpts), bez ní doslova', () => {
+  const song = withChords('Když Praha spí', [[[0, 'Am'], [5, 'G']]]).song;
+  const vid = song.r[song.p[0].r[0]].m;
+  const view = C.viewOpts(song, { t: 2, c: 0, names: 'cs', acc: 'auto' });
+  const shown = C.band(song.a[vid].x, song.a[vid].k, false, 'cs', view);
+  assert.deepEqual(shown.segs.filter((g) => g.chords.length).map((g) => g.chords[0].chord), ['Hm', 'A']);
+  const raw = C.band(song.a[vid].x, song.a[vid].k, false, 'cs');
+  assert.deepEqual(raw.segs.filter((g) => g.chords.length).map((g) => g.chords[0].chord), ['Am', 'G']);
+});
+
+test('zápis: slovo a slabika nad pozicí (popisek bubliny), v písni s důrazem text ke čtení', () => {
+  assert.deepEqual(C.placeInfo('Když Praha spí', 5, false, 'cs'), { word: 'Praha', syllable: 'Pra' });
+  assert.deepEqual(C.placeInfo('Když Praha spí', 8, false, 'cs'), { word: 'Praha', syllable: 'ha' });
+  assert.deepEqual(C.placeInfo('Když Praha spí', 4, false, 'cs'), { word: 'Praha', syllable: 'Pra' }, 'nad mezerou další slovo');
+  assert.deepEqual(C.placeInfo('Když Praha', 10, false, 'cs'), { word: '', syllable: '' }, 'za koncem');
+  assert.deepEqual(C.placeInfo('Když PRAha', 6, true, 'cs'), { word: 'praha', syllable: 'pra' }, 'důraz: verzálky malými');
+  assert.deepEqual(C.placeInfo('a +Eva', 2, true, 'cs'), { word: 'Eva', syllable: 'E' }, 'pozice na značce + patří k písmenu za ní');
+});
+
+test('zápis: pás slabik – segmenty, akordy v segmentech, začátek segmentu v zápisu, věta o přesné poloze', () => {
+  const b = C.band('domů přes most, kde', [[0, 'F'], [10, 'G/H']], false, 'cs');
+  assert.deepEqual(b.words.map((w) => w.map((s) => s.text)), [['do', 'mů'], ['přes'], ['most,'], ['kde']], 'interpunkce drží slabiku');
+  assert.deepEqual(b.segs.map((s) => s.at), [0, 2, 5, 10, 16]);
+  assert.deepEqual(b.segs.map((s) => s.chords.map((c) => c.chord).join()), ['F', '', '', 'G/H', '']);
+  assert.equal(b.segs[1].word, 'domů');
+  assert.equal(b.segs[1].syllable, 'mů');
+  assert.equal(b.exact, false);
+  // akord uprostřed slabiky, dva v jedné slabice, akord nad mezerou a za koncem
+  assert.equal(C.band('domů', [[1, 'F']], false, 'cs').exact, true);
+  const two = C.band('domů přes', [[5, 'C'], [6, 'D'], [40, 'E']], false, 'cs');
+  assert.deepEqual(two.segs.map((s) => s.chords.map((c) => c.pos + c.chord).join()), ['', '', '5C,6D,40E']);
+  assert.equal(two.exact, true);
+  assert.deepEqual(C.band('do  mů', [[2, 'C']], false, 'cs').segs.map((s) => s.chords.length), [0, 1], 'nad mezerou do dalšího segmentu');
+  // slovo bez slabik (číslo) je jeden segment; prázdný řádek nemá segmenty
+  assert.deepEqual(C.band('2x hej', undefined, false, 'cs').words.map((w) => w.length), [1, 1]);
+  assert.deepEqual(C.band('   ', [[0, 'C']], false, 'cs').segs, []);
+  // důraz: začátek segmentu je pozice v zápisu (za značkou), akord se mapuje přes text ke čtení
+  const st = C.band('a +Eva', [[2, 'G']], true, 'cs');
+  assert.deepEqual(st.segs.map((s) => s.text), ['a', 'E', 'va']);
+  assert.deepEqual(st.segs.map((s) => s.at), [0, 3, 4]);
+  assert.deepEqual(st.segs.map((s) => s.chords.map((c) => c.chord).join()), ['', 'G', '']);
+});
+
+test('zápis: čipy akordů písně – nejčastější první, při shodě pořadí v písni, nejvýš 8', () => {
+  const { song } = withChords('a b c\nd e f', [[[0, 'C'], [2, 'G'], [4, 'Am']], [[0, 'G'], [4, 'F']]]);
+  assert.deepEqual(C.topChords(song), ['G', 'C', 'Am', 'F']);
+  assert.deepEqual(C.topChords(song, 2), ['G', 'C']);
+  const many = withChords('a b c d e f g h i j', [Array.from({ length: 10 }, (_, i) => [i * 2, 'X' + i])]);
+  assert.equal(C.topChords(many.song).length, 8);
+});
+
+test('zápis: při transpozici nebo capu zablokovaný s hláškou (UX akordů 3.5 bod 7)', () => {
+  assert.equal(C.writeBlocked({ t: 0, c: 0 }), null);
+  assert.equal(C.writeBlocked({ t: 2, c: 0 }), 'Akordy jsou transponované (+2). Pro úpravy je vrať do původní tóniny.');
+  assert.equal(C.writeBlocked({ t: -1, c: 3 }), 'Akordy jsou transponované (−1). Pro úpravy je vrať do původní tóniny.');
+  assert.equal(C.writeBlocked({ t: 0, c: 3 }), 'Akordy jsou transponované (capo 3). Pro úpravy je vrať do původní tóniny.');
+});

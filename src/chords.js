@@ -24,8 +24,9 @@
    * @typedef {{ names?: ChordNames, acc?: AccMode, flat?: boolean, style?: AccStyle }} TransposeOpts
    *   flat = pravopis posuvek daný tóninou písně (spelling); bez něj podle samotného akordu
    * @typedef {{ root: number, minor: boolean, flat: boolean }} ChordKey tónina = první rozpoznaný akord
-   * @typedef {{ at: number, chord: string, text: string, known: boolean }} ChordView
-   *   at = index v textu bez značek (plain), chord = zobrazený (po transpozici), text = uložený zápis
+   * @typedef {{ at: number, pos: number, chord: string, text: string, known: boolean }} ChordView
+   *   at = index v textu bez značek (plain), pos = uložená pozice (kódový bod v x), chord = zobrazený
+   *   (po transpozici), text = uložený zápis
    */
 
   /** Výšky přirozených kořenů; B podle zápisu. */
@@ -287,7 +288,7 @@
     return k.map(([pos, text]) => {
       const xi = Math.min(pos, xLen);
       const at = p ? LC.stress.toPlain(p, xi) : xi;
-      return { at, chord: shift ? transpose(text, shift, opts) : text, text, known: !!parse(text, names) };
+      return { at, pos, chord: shift ? transpose(text, shift, opts) : text, text, known: !!parse(text, names) };
     });
   }
 

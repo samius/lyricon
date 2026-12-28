@@ -179,6 +179,7 @@ test('effective: vlastní k varianty, jinak k řádku; display: pozice v textu b
   const st = K.display('A+no PRAha', [[0, 'C'], [1, 'G'], [5, 'Am']], { st: true });
   assert.deepEqual(st.map((c) => c.at), [0, 1, 4]);
   assert.deepEqual(K.display('A+no', [[1, 'G']]).map((c) => c.at), [1], 'bez režimu doslova');
+  assert.deepEqual(K.display('A+no PRAha', [[1, 'G'], [50, 'C']], { st: true }).map((c) => c.pos), [1, 50], 'pos = uložená pozice (zápis akordu, úprava v bublině)');
   const tr = K.display('Když Praha', [[0, 'Am'], [5, 'N.C.']], { shift: 2 });
   assert.deepEqual(tr.map((c) => [c.chord, c.text, c.known]), [['Hm', 'Am', true], ['N.C.', 'N.C.', false]]);
   assert.deepEqual(K.display('x', undefined), []);

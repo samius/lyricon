@@ -662,4 +662,9 @@ module.exports = async function smokeChords(t) {
     check(`34: výkon ${vp.name} bez chyb v konzoli`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
+
+  // ---------- zápis akordů (krok C) ----------
+  await require('./smoke-chord-input.js')(t, { labelsIn, alignBad });
 };
+module.exports.labelsIn = labelsIn;
+module.exports.alignBad = alignBad;
