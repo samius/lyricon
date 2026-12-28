@@ -49,12 +49,13 @@
       },
       /**
        * Zapíše nový stav. Se stejným `mergeKey` jako minulý zápis (a do `mergeMs` od něj)
-       * se kroky sloučí – Zpět pak vrátí stav před prvním z nich.
-       * @param {Song} next @param {string} [mergeKey]
+       * se kroky sloučí – Zpět pak vrátí stav před prvním z nich. `hold` = sloučit bez ohledu na pauzu
+       * (jedno otevření bubliny akordů = jeden krok, dokud ho nic jiného nepřeruší).
+       * @param {Song} next @param {string} [mergeKey] @param {boolean} [hold]
        */
-      commit(next, mergeKey) {
+      commit(next, mergeKey, hold = false) {
         const t = now();
-        const merge = mergeKey && mergeKey === lastKey && t - lastTime < mergeMs && past.length > 0;
+        const merge = mergeKey && mergeKey === lastKey && (hold || t - lastTime < mergeMs) && past.length > 0;
         if (!merge) {
           past.push(present);
           if (past.length > limit) past = past.slice(past.length - limit);

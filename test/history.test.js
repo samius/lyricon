@@ -91,3 +91,21 @@ test('revert zahodí poslední krok bez možnosti Znovu', () => {
   assert.equal(h.canRedo, false);
   assert.equal(h.canUndo, false);
 });
+
+test('hold: kroky se stejným klíčem se sloučí i po pauze (jedno otevření bubliny akordů = jeden krok)', () => {
+  const { song, lines } = fromText('Když Praha spí');
+  const v = song.r[lines[0]].m;
+  const now = clock();
+  const h = LC.history.createHistory(song, { now });
+  let s = song;
+  for (const [at, chord] of [[0, 'Am'], [5, 'G'], [11, 'C']]) {
+    s = run(s, { type: 'setChord', variant: v, at, chord }).song;
+    h.commit(s, 'chord-ed:1', true);
+    now.advance(5000);
+  }
+  s = run(s, { type: 'setChord', variant: v, at: 0, chord: 'Dm' }).song;
+  h.commit(s, 'chord-ed:2', true);
+  assert.deepEqual(h.undo().a[v].k, [[0, 'Am'], [5, 'G'], [11, 'C']]);
+  assert.equal(h.undo().a[v].k, undefined);
+  assert.ok(!h.canUndo);
+});
