@@ -1503,3 +1503,100 @@ body.marking .layout { padding-bottom: 96px; }
   .syl-n { min-height: 44px; }
   .band-syl { min-width: 44px; min-height: 44px; }
 }
+
+/* ---------- hlasy s iniciálami a Rozhodnuto (UX hlasování kapely) ---------- */
+/* Psaní: ♥ a za ním počet od 2 hlasů (zlatá, tabulková čísla); ✓ místo počtu variant u rozhodnutého řádku. */
+.line .mark { width: auto; min-width: 24px; gap: 1px; }
+.mark-n { font: var(--text-caption); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+.chip .heart-mark .mark-n { margin-left: 1px; }
+.chip.on .heart-mark .mark-n { color: var(--on-primary); }
+.line .count.decided, .line:not(.multi) .count.decided { color: var(--primary); }
+.line .count.decided .ico { width: 16px; height: 16px; }
+/* Srdíčko = můj hlas: plné = můj, prázdné zlaté = hlasovali jiní, jinak šedé (DESIGN.md: barva nikdy sama – i tvar). */
+.heart.others, .variant .vfoot .heart.others, .combo-card .heart.others { color: var(--accent); }
+.fav-row .heart:not(.on):not(.others), .fav-alt .heart:not(.on):not(.others), .fav-vote .heart:not(.on):not(.others) { color: var(--text-muted); }
+/* Text hlasů „3 · ty, JN, PM“: tlačítko hned za srdíčkem, nejvýš 52 % řádku akcí, pak „…“. */
+button.votes, .variant .vfoot button.votes {
+  min-width: 0; max-width: 52%; padding: 0 var(--space-2); background: transparent;
+  color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums;
+}
+button.votes:hover { background: var(--hover); color: var(--text); }
+.votes-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.votes strong, .fav-vote-sub strong { color: var(--text); font-weight: 600; }
+.combo-card .combo-head button.votes { flex: none; max-width: 40%; }
+/* Panel: pruh Rozhodnuto, štítek u používané varianty, sbalené ostatní, řádek Rozhodnuto pod variantami. */
+.decided-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m);
+  background: var(--primary-tint); color: var(--text); font: var(--text-subhead);
+}
+.decided-bar > .ico { flex: none; width: 18px; height: 18px; color: var(--primary); }
+.decided-text { flex: 1 1 auto; min-width: 0; }
+.decided-bar .undecide { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-subhead); }
+.decided-tag { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: auto; padding-left: var(--space-2); color: var(--primary); font: var(--text-caption); font-weight: 600; }
+.decided-tag .ico { width: 14px; height: 14px; }
+.variant .radio.locked input[type="radio"] { opacity: 0.45; cursor: not-allowed; }
+.variant .radio.locked { cursor: not-allowed; }
+.others-toggle { margin-top: var(--space-3); background: transparent; color: var(--primary); padding: 0 var(--space-3); }
+.others-toggle:hover { background: var(--hover); }
+.others-toggle .ico { width: 18px; height: 18px; }
+.decide-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--separator);
+}
+.decide-text { flex: 1 1 12em; color: var(--text-muted); font: var(--text-caption); }
+button.decide { min-height: var(--control-h-s); padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-subhead); font-weight: 500; }
+button.decide:hover { background: var(--primary-tint-hover); }
+button.decide .ico { width: 16px; height: 16px; }
+/* Dialogy Hlasy a Podepiš svůj hlas (malé, max 400 px). */
+.votes-dialog, .sign-dialog { max-width: min(400px, calc(100vw - 32px)); }
+.votes-quote { font: var(--text-lyric-s); overflow-wrap: anywhere; }
+.votes-top:empty { display: none; }
+.votes-top { margin-bottom: var(--space-3); }
+.votes-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; border-top: 1px solid var(--separator); }
+.votes-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--separator); }
+.votes-who { min-width: 0; overflow-wrap: anywhere; }
+.votes-who .hint { display: block; margin: 0; }
+.votes-remove { flex: none; min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-subhead); }
+.sign-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-2); font: var(--text-subhead); }
+.sign-input { width: 8ch; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); text-transform: uppercase; }
+/* Oblíbené: Řadit V písni | Podle hlasů (segment jako přepínač pohledů). */
+.fav-sort { display: inline-flex; flex: none; padding: var(--space-1); border-radius: var(--radius-m); background: var(--surface-2); }
+.fav-sort button { min-height: 32px; padding: 0 var(--space-4); border-radius: 8px; background: transparent; color: var(--text-muted); font: var(--text-subhead); }
+.fav-sort button:hover { background: var(--hover); color: var(--text); }
+.fav-sort button[aria-pressed="true"] { background: var(--surface-raised); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.fav-votes { list-style: none; margin: 0; padding: 0; }
+.fav-vote {
+  display: grid; grid-template-columns: 2.25em minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--separator);
+}
+.fav-n { align-self: start; padding-top: var(--space-1); text-align: right; color: var(--accent); font: var(--text-headline); font-variant-numeric: tabular-nums; }
+.fav-vote-body { min-width: 0; display: grid; }
+.fav-vote-text { display: block; min-height: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); background: transparent; text-align: left; white-space: normal; overflow-wrap: anywhere; font: var(--text-lyric-s); color: var(--text); cursor: text; }
+.fav-vote-text strong { font: var(--text-headline); }
+.fav-vote-text:hover { background: var(--hover); }
+.fav-vote-text.empty { font-style: italic; color: var(--text-muted); }
+.fav-vote-sub { padding: 0 var(--space-2); color: var(--text-muted); font: var(--text-caption); overflow-wrap: anywhere; }
+.fav-vote .heart { flex: none; min-width: var(--control-h); padding: 0; background: transparent; color: var(--accent); }
+.fav-vote .heart:hover { background: var(--hover); }
+.fav-used.decided { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
+.fav-used.decided .ico { width: 14px; height: 14px; }
+.fav-more { margin: 0 0 var(--space-2) var(--space-6); min-height: var(--control-h-s); padding: 0 var(--space-3); background: transparent; color: var(--primary); font: var(--text-subhead); }
+.fav-more:hover { background: var(--hover); }
+.fav-row button.votes, .fav-alt button.votes { flex: none; max-width: 40%; }
+@media (max-width: 759px), (pointer: coarse) {
+  button.votes, .variant .vfoot button.votes, .undecide, .others-toggle, button.decide, .votes-remove, .fav-more, .fav-sort button, .sign-input { min-height: 44px; }
+  .decided-bar .undecide { min-height: 44px; }
+  .fav-vote .heart { min-width: 44px; min-height: 44px; }
+}
+/* Telefon: v Oblíbených podle hlasů Používat pod textem (UX hlasování kap. 9). */
+@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
+  .fav-vote { grid-template-columns: 2em minmax(0, 1fr) auto; }
+  .fav-vote > .fav-use, .fav-vote > .fav-used { grid-column: 2; grid-row: 2; justify-self: start; width: auto; }
+  .fav-vote > .heart { grid-column: 3; grid-row: 1; }
+  .fav-vote > .fav-used:empty { display: none; }
+  .favs-head .fav-sort { order: 2; }
+}
+@media (prefers-color-scheme: dark) {
+  .fav-sort button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
+}

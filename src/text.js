@@ -196,7 +196,32 @@
     return RHYME_BASE + encodeURIComponent(word);
   }
 
-  const api = { rhymeWord, rhymeUrl, RHYME_BASE, vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName };
+  /** Kolik jmen se vejde do textu hlasů, zbytek „+N“ (UX hlasování 4.2). */
+  const VOTE_NAMES = 3;
+
+  /**
+   * Hlasy u srdíčka pro rozhraní (UX hlasování kap. 2, 4.2). `me` = moje iniciály (může být prázdné).
+   *  - `mine`: srdíčko je můj hlas (bez iniciál je moje i srdíčko bez jména),
+   *  - `others`: hlasoval i někdo jiný (s iniciálami se počítá i hlas bez jména) – jen pak je vidět text,
+   *  - `names`: „ty“ první, ostatní v pořadí `hb`, hlas bez jména = „bez jména“,
+   *  - `text` „3 · ty, JN, PM“ (nad 3 jména „+N“), `label` „3 hlasy: ty, JN, PM“ pro čtečku.
+   * @param {{ h?: number, hb?: string[] }} o @param {string} me
+   */
+  function voteView(o, me) {
+    const who = M.voters(o);
+    const n = M.votes(o);
+    const anon = !!o.h && !who.length;
+    const mine = me ? who.includes(me) : anon;
+    const rest = who.filter((x) => x !== me);
+    const others = me ? rest.length > 0 || anon : who.length > 0;
+    const names = anon ? ['bez jména'] : (mine ? ['ty'] : []).concat(rest);
+    const more = names.length - VOTE_NAMES;
+    const text = n + ' · ' + names.slice(0, VOTE_NAMES).join(', ') + (more > 0 ? ' +' + more : '');
+    const label = count(n, ['hlas', 'hlasy', 'hlasů']) + (anon ? ' bez jména' : ': ' + names.join(', '));
+    return { n, mine, others, anon, names, text, label };
+  }
+
+  const api = { rhymeWord, rhymeUrl, RHYME_BASE, vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName, voteView };
   LC.text = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

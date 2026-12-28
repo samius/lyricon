@@ -251,7 +251,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
 | ↑ / ↓ | v zalomeném řádku po vizuálních řádcích, z první / poslední přejde na předchozí / další řádek |
 | Ctrl+Enter | nová varianta řádku (kopie používaného znění); nezměněná nebo prázdná po Esc / odchodu zmizí |
 | Alt+↑ / Alt+↓ | přepne používanou variantu |
-| Alt+L | srdíčko (líbí se mi) používané varianty |
+| Alt+L | můj hlas (líbí se mi) u používané varianty |
 | Shift+Alt+↑ / ↓ | přidá k označení pro kombinaci úsek od řádku, kde se začalo (jiné označené řádky zůstanou) |
 | Ctrl+K | uloží kombinaci z označených řádků |
 | Ctrl+Z / Ctrl+Shift+Z | zpět / znovu |

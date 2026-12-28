@@ -146,3 +146,25 @@ test('favorites: ostatní oblíbené varianty pod řádkem podle počtu hlasů',
   const line = M.favorites(s).parts[0].items.find((it) => 'line' in it && it.line === '2');
   assert.deepEqual(/** @type {any} */ (line).others, ['6', '5']);
 });
+
+test('voteView: texty hlasů (ty první, bez jména, +N, sólo bez textu)', () => {
+  const T = LC.text;
+  assert.deepEqual(T.voteView({}, 'TK'), { n: 0, mine: false, others: false, anon: false, names: [], text: '0 · ', label: '0 hlasů: ' });
+  // Jen můj hlas: žádný text (others false).
+  let v = T.voteView({ h: 1, hb: ['TK'] }, 'TK');
+  assert.deepEqual([v.mine, v.others], [true, false]);
+  v = T.voteView({ h: 1, hb: ['JN', 'TK', 'PM'] }, 'TK');
+  assert.deepEqual([v.mine, v.others, v.text, v.label], [true, true, '3 · ty, JN, PM', '3 hlasy: ty, JN, PM']);
+  v = T.voteView({ h: 1, hb: ['JN'] }, 'TK');
+  assert.deepEqual([v.mine, v.others, v.text], [false, true, '1 · JN']);
+  v = T.voteView({ h: 1, hb: ['A', 'B', 'C', 'TK', 'D', 'E'] }, 'TK');
+  assert.equal(v.text, '6 · ty, A, B +3');
+  assert.equal(v.label, '6 hlasů: ty, A, B, C, D, E');
+  // Hlas bez jména: s iniciálami cizí, bez iniciál můj.
+  v = T.voteView({ h: 1 }, 'TK');
+  assert.deepEqual([v.mine, v.others, v.text, v.label], [false, true, '1 · bez jména', '1 hlas bez jména']);
+  v = T.voteView({ h: 1 }, '');
+  assert.deepEqual([v.mine, v.others], [true, false]);
+  v = T.voteView({ h: 1, hb: ['JN'] }, '');
+  assert.deepEqual([v.mine, v.others, v.text], [false, true, '1 · JN']);
+});
