@@ -2,11 +2,14 @@
 // sólo píseň bez akordů nic navíc (tlačítko, vrstva, klíče v localStorage); štítek nad svým písmenem
 // (±1 px) i v zalomeném řádku, v písni s důrazem s fokusem i bez; srážky štítků se posunou; popis pro
 // čtečku (aria-describedby); nabídka Akordy: transpozice, capo, ♯/♭, zápis H/B, odznak, poznámka ve Čtení;
+// Tab / Shift+Tab z kraje nabídky ji zavře; Přepsat akordy a jedno Zpět;
 // reload nastavení drží, adresa písně se transpozicí nemění, odkaz v novém profilu transpozici nenese;
-// TXT Text s akordy / Jen text; Alt+Shift+K; Čtení (sloupce „akord nad textem“, prázdný řádek s akordy,
-// „akord a moll:“ pro čtečku), Oblíbené (řádek i kombinace), karta varianty; telefon 390 px tmavý
-// s dotykem bez vodorovného posuvu; forced-colors; výkon překreslení 360 řádků × 4 akordy proti stejné
-// písni bez akordů (cíl ≤ +15 %, kontrola s rezervou pro zátěž atlasu); štítky jen u řádků blízko obrazovky. Jen sekce 34: SMOKE_ONLY=34.
+// TXT Text s akordy / Jen text; Alt+Shift+K (jen v písni s akordy); Čtení (sloupce „akord nad textem“,
+// spojovník u slova roztaženého akordem, prázdný řádek s akordy, „akord a moll:“ pro čtečku), Oblíbené
+// (řádek, kombinace, prázdný řádek s akordy), karta varianty; telefon 390 px tmavý s dotykem bez
+// vodorovného posuvu; forced-colors; výkon překreslení 360 řádků × 4 akordy proti stejné písni bez
+// akordů na 1440 i 390 px (cíl ≤ +15 %, kontrola s rezervou pro zátěž atlasu); štítky jen u řádků
+// blízko obrazovky. Jen sekce 34: SMOKE_ONLY=34.
 'use strict';
 
 const fs = require('node:fs');
@@ -135,6 +138,12 @@ const clickMenu = (page, text) => page.evaluate((t) => {
 
 /** @param {any} page @param {string} v */
 const view = (page, v) => page.evaluate((v) => /** @type {HTMLElement} */ (document.querySelector(`.top button[data-view="${v}"], button[data-view="${v}"]`)).click(), v);
+
+/** Výkon překreslení: okno a nejvyšší poměr s akordy / bez akordů. */
+const PERF = [
+  { name: '1440', ctx: { viewport: { width: 1440, height: 900 } }, max: 1.35 },
+  { name: '390', ctx: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, max: 1.25 },
+];
 
 module.exports = async function smokeChords(t) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
@@ -489,8 +498,9 @@ module.exports = async function smokeChords(t) {
   }
 
   // ---------- výkon: 360 řádků × 4 akordy ----------
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Počítač 1440 a telefon 390 zvlášť (na telefonu se víc řádků zalomí a štítky se posouvají častěji).
+  for (const vp of PERF) {
+    const ctx = await browser.newContext(vp.ctx);
     const { page: p, errors } = await open(ctx, fileUrl);
     await p.waitForSelector('.line .text');
     await p.evaluate(() => {
@@ -540,12 +550,12 @@ module.exports = async function smokeChords(t) {
     const lazy = await p.evaluate(() => ({ painted: document.querySelectorAll('#editor .stress-layer').length, labels: document.querySelectorAll('#editor .stress-layer .ch').length }));
     await p.evaluate(() => /** @type {HTMLElement} */ ([...document.querySelectorAll('#editor .line')].pop()).scrollIntoView());
     await waitFor(p, `!!document.querySelector('#editor .line:last-of-type .stress-layer .ch') || [...document.querySelectorAll('#editor .line')].pop().querySelectorAll('.stress-layer .ch').length === 4`);
-    check('34: výkon: štítky jen u řádků blízko obrazovky, po posunu na konec i u posledního řádku', lazy.painted > 5 && lazy.painted < 120 && lazy.labels === lazy.painted * 4, JSON.stringify(lazy));
+    check(`34: výkon ${vp.name}: štítky jen u řádků blízko obrazovky, po posunu na konec i u posledního řádku`, lazy.painted > 5 && lazy.painted < 120 && lazy.labels === lazy.painted * 4, JSON.stringify(lazy));
     const ratio = withC.ms / without.ms;
-    console.log(`   výkon 360 řádků: bez akordů ${without.ms.toFixed(1)} ms (styl ${without.style.toFixed(1)}), s akordy ${withC.ms.toFixed(1)} ms (styl ${withC.style.toFixed(1)}), poměr ${ratio.toFixed(2)}`);
-    // Cíl +15 % platí pro klidný stroj; na sdíleném atlasu kontrola s rezervou, čísla jdou do výpisu.
-    check('34: výkon: překreslení 360 řádků × 4 akordy nejvýš +35 % proti stejné písni bez akordů (cíl +15 %)', ratio <= 1.35, `${without.ms.toFixed(1)} → ${withC.ms.toFixed(1)} ms`);
-    check('34: výkon bez chyb v konzoli', errors.length === 0, errors.join(' | '));
+    console.log(`   výkon 360 řádků ${vp.name}: bez akordů ${without.ms.toFixed(1)} ms (styl ${without.style.toFixed(1)}), s akordy ${withC.ms.toFixed(1)} ms (styl ${withC.style.toFixed(1)}), poměr ${ratio.toFixed(2)}`);
+    // Cíl +15 % platí pro klidný stroj; na sdíleném atlasu kontrola s rezervou na šum, čísla jdou do výpisu.
+    check(`34: výkon ${vp.name}: překreslení 360 řádků × 4 akordy nejvýš +${Math.round((vp.max - 1) * 100)} % proti stejné písni bez akordů (cíl +15 %)`, ratio <= vp.max, `${without.ms.toFixed(1)} → ${withC.ms.toFixed(1)} ms`);
+    check(`34: výkon ${vp.name} bez chyb v konzoli`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 };
