@@ -1435,10 +1435,15 @@ body.marking .layout { padding-bottom: 96px; }
 @supports not (-webkit-text-stroke: 1px) { .stress-b { text-shadow: 0.03em 0 0 currentColor; } }
 /* Vysoký kontrast (forced-colors): prohlížeč by poli vnutil barvu textu a zápis by se překryl s vrstvou.
    Pole zůstane průhledné (forced-color-adjust: none) a kurzor i rámeček fokusu dostanou systémové barvy;
-   vrstvu režim přebarví sám, takže podtržení i tučné zůstanou vidět. */
+   vrstvu režim přebarví sám, takže podtržení i tučné zůstanou vidět. Výběr: vrstva je tu pod polem, takže výběr
+   překryje její text plochou Highlight a vybraný text kreslí samo pole v HighlightText (systémový pár s kontrastem);
+   jinak by text vrstvy v CanvasText ležel na Highlight. Při určení pozice z vrstvy (.hit) jde vrstva nahoru. */
 @media (forced-colors: active) {
-  .stress-wrap > textarea.stressed { forced-color-adjust: none; color: transparent; caret-color: CanvasText; background: transparent; }
+  .stress-wrap { isolation: isolate; }
+  .stress-wrap > textarea.stressed { forced-color-adjust: none; color: transparent; caret-color: CanvasText; background: transparent; position: relative; z-index: 1; }
+  .stress-wrap > textarea.stressed::selection { background: Highlight; color: HighlightText; }
   .stress-wrap > textarea.stressed:focus { outline-color: Highlight; }
+  .stress-layer.hit { z-index: 2; }
 }
 /* Počet slabik u řádku: sloupec u pravého okraje, čísla pod sebou; v kartě varianty první v řádku akcí. */
 .line .syl { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 1px; width: 32px; min-height: 32px; color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
