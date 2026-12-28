@@ -1411,6 +1411,9 @@ function randomEdits(song, rand, n, who, additive, band = false, chords = false)
     } catch {
       /* neplatná operace – přeskočit */
     }
+    for (const x of [...Object.values(song.a), ...Object.values(song.r)]) {
+      if (x.k !== undefined) assert.ok(LC.validate.validChords(x.k), 'po op: platné akordy ' + JSON.stringify(x.k));
+    }
   }
   return song;
 }

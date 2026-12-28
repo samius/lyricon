@@ -487,8 +487,18 @@ function rng(seed) {
 
 const WORDS = ['svítá', 'město', 'tma', 'ráno', 'most', 'řeka', 'ulice', 'spí', 'dál', 'zpívej'];
 
-/** Náhodné úpravy jedné strany (jen platné operace). */
-function edit(song, rand, n, who, words = WORDS, band = false) {
+/** Akordy všech řádků a variant jsou platné (op nesmí vyrobit akordy, které by validace zahodila). */
+function chordsValid(song, msg) {
+  for (const o of [...Object.values(song.a), ...Object.values(song.r)]) {
+    if (o.k !== undefined) assert.ok(LC.validate.validChords(o.k), msg + ': platné akordy ' + JSON.stringify(o.k));
+  }
+}
+
+/**
+ * Náhodné úpravy jedné strany (jen platné operace). band = i hlasy a Rozhodnuto, chords = i akordy a
+ * rozdělení / spojení řádků (jen na vyžádání, ať se náhodné řady starších seedů nemění).
+ */
+function edit(song, rand, n, who, words = WORDS, band = false, chords = false) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const word = () => (words === WORDS ? pick(words) + ' ' + pick(words) : pick(words));
   for (let k = 0; k < n; k++) {
@@ -522,11 +532,25 @@ function edit(song, rand, n, who, words = WORDS, band = false) {
         () => ({ type: 'setVote', variant: vid, by: pick(['JN', 'PM']), on: rand() < 0.8 }),
         () => ({ type: 'setDecided', line: lid, d: rand() < 0.8 }),
       ] : []),
+      // Akordy (krok A): i čekající za koncem textu, rozdělení a spojení řádků s akordy.
+      ...(chords ? [
+        () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 16), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        () => ({ type: 'setChord', variant: vid, at: Math.floor(rand() * 16), chord: pick(['Am', 'G', 'C', 'F#m', 'N.C.', '']) }),
+        () => ({ type: 'transposeChords', n: 1 + Math.floor(rand() * 11) }),
+        () => ({ type: 'transposeChords', n: -1, variant: vid }),
+        () => ({ type: 'splitLine', line: lid, at: Math.floor(rand() * 12) }),
+        () => ({ type: 'joinLine', line: lid }),
+      ] : []),
     ];
+    let next;
     try {
-      song = run(song, pick(ops)()).song;
+      next = run(song, pick(ops)()).song;
     } catch {
       /* neplatná operace (např. kombinace s jedním řádkem) – přeskočit */
+    }
+    if (next) {
+      chordsValid(next, 'po op');
+      song = next;
     }
   }
   if (rand() < 0.5) {
@@ -539,15 +563,17 @@ function edit(song, rand, n, who, words = WORDS, band = false) {
 }
 
 test('vlastnosti: nic nezmizí, nová ID bez kolize, platný výsledek, sloučit dvakrát = jednou, spor jen s volbou', () => {
-  // Víc případů: MERGE_SEEDS=1-3000 npm test (výchozí 1-300 a 1001-1150). Seedy nad 1000 přidávají hlasy
-  // a Rozhodnuto, takže rozsah přes 1000 (např. 1-3000) je zahrne.
+  // Víc případů: MERGE_SEEDS=1-3000 npm test (výchozí 1-300, 1001-1150 a 2001-2150). Seedy nad 1000 přidávají hlasy
+  // a Rozhodnuto, nad 2000 i akordy, takže rozsah přes 2000 (např. 1-3000) je zahrne.
   const [from, to] = (process.env.MERGE_SEEDS || '1-300').split('-').map(Number);
-  for (const seed of [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env.MERGE_SEEDS ? [] : Array.from({ length: 150 }, (_, i) => 1001 + i))]) {
+  const extra = process.env.MERGE_SEEDS ? [] : [1001, 2001].flatMap((f) => Array.from({ length: 150 }, (_, i) => f + i));
+  for (const seed of [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...extra]) {
     const rand = rng(seed * 7919);
     const { song } = base();
     const band = seed > 1000;
-    const mine = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK', WORDS, band);
-    const theirs = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK', WORDS, band);
+    const chords = seed > 2000;
+    const mine = edit(song, rand, 1 + Math.floor(rand() * 20), 'MK', WORDS, band, chords);
+    const theirs = edit(song, rand, 1 + Math.floor(rand() * 20), 'TK', WORDS, band, chords);
     const p = Mg.plan(mine, theirs);
     const msg = 'seed ' + seed;
     // Vše + všechny spory na Z odkazu.
@@ -555,6 +581,7 @@ test('vlastnosti: nic nezmizí, nová ID bez kolize, platný výsledek, sloučit
     assert.doesNotThrow(() => keepsMine(mine, full), msg);
     freshIds(mine, full);
     assert.doesNotThrow(() => valid(full), msg);
+    chordsValid(full, msg);
     const r2 = Mg.plan(full, theirs);
     assert.deepEqual(r2.conflicts, [], msg + ': podruhé žádný spor');
     assert.deepEqual(r2.items.filter((i) => !i.disabled), [], msg + ': podruhé nic nového (kromě položek nad limit)');
