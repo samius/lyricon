@@ -17,7 +17,7 @@ Lyricon na Google Disku (`src/gauth.js`, `src/gdrive.js`). Souběžné přídavk
 **Sloučení vráceného odkazu:** když autor otevře odkaz na svou píseň s cizími úpravami, lišta nabídne
 **Sloučit do mé verze** nebo Otevřít jako kopii.
 **v1.2:** akce knihovny pro AI (`src/actions.js`, nástroje `lyricon_*`), štítky písně (pole `g`) a formát
-pro kapelu (hlasy u srdíček, Rozhodnuto, akordy – zatím jen v datech, bez UI, viz
+pro kapelu (hlasy u srdíček, Rozhodnuto, akordy, viz
 [docs/url-format.md](docs/url-format.md) kap. 2a).
 **Most `lyricon-mcp`** ([mcp/README.md](mcp/README.md)) – MCP server přes stdio pro Claude Code
 a Claude Desktop, spojení s otevřenou kartou přes WebSocket jen na 127.0.0.1, párování jednorázovým kódem.
@@ -266,6 +266,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
 | Ctrl+\ | knihovna |
 | Alt+1 / Alt+2 / Alt+3 | Psaní / Oblíbené / Čtení |
 | Alt+U | Úložiště a záloha |
+| Alt+Shift+K | zobrazí / skryje akordy (jen v písni s akordy) |
 | Esc | zavře menu, dialog, panel řádku; zruší označení řádků; zavře kartu kombinace, knihovnu |
 | ? (mimo psaní textu) | nápověda klávesových zkratek (také `?` v hlavičce, na telefonu v knihovně) |
 
@@ -366,6 +367,20 @@ místo]; píseň zůstane v paměti i v adrese a po uvolnění místa se zase ul
 
 Na telefonu (< 760 px, i telefon na šířku s výškou do 500 px) jsou možnosti řádku ve spodním panelu (klepnutí na číslo variant nebo `⋯`
 na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / Čtení) jsou ve spodní liště.
+
+### Akordy
+
+Píseň s akordy ukazuje v Psaní nad písmenem štítek akordu, ve Čtení, Oblíbených, kombinacích a kartě
+varianty akord nad textem. Píseň bez akordů vypadá jako dřív. Zadávání akordů v aplikaci přijde v dalším kroku,
+akordy zatím přicházejí odkazem, souborem nebo od AI.
+
+- Tlačítko **♪** v hlavičce (jen v písni s akordy) otevře nabídku: **Zobrazit akordy** (Alt+Shift+K),
+  **Transpozice** −/+, **Capo**, **Posuvky** (podle tóniny / ♯ / ♭) a **Zápis** (H, B česky / B, B♭ anglicky).
+- Transpozice a capo jsou jen zobrazení na tomto zařízení (u každé písně zvlášť, klíče `lyricon:chord-*`).
+  Odkaz ani soubor je nenesou. **Přepsat akordy v písni o …** transpozici do písně zapíše (Zpět ji vrátí).
+- **Stáhnout TXT** a **Kopírovat text** nabídnou **Text s akordy** (řádek akordů nad řádkem textu, jak je vidíš),
+  **Jen text** a v písni s důrazem **Se značkami důrazu**.
+- Čtečka obrazovky: u řádku v Psaní popis „Akordy: a moll nad Když, …“, ve Čtení „akord a moll:“ před slovem.
 
 <!-- napoveda:duraz -->
 ### Důraz a slabiky
@@ -507,6 +522,7 @@ Smoke potřebuje Chromium pro Playwright (`npx playwright-core install chromium-
 | v1.1 kroky 5–6: přihlášení přes GitHub App – úvod, zrušení, 0 instalací (sám na instalaci), žádné repo, výběr repa, veřejné repo, první synchronizace, kód ani token v adrese/historii/Referer, chyba služby (telefon), obnova tokenu, vypršení a Přihlásit znovu, odhlášení, `file://` jen vlastní token, Origin | smoke 23 (`tools/smoke-login.js`: vlastní http server s aplikací, falešným `config.js` a skutečnou `server/github-auth.mjs`, falešný GitHub přes `context.route`; `SMOKE_ONLY=23`); unit `auth-functions` (služba: Origin, PKCE, chyby, hlavičky), `auth` (PKCE, state, obnova pod zámkem, vypršení), `login-ui` (fáze toku, Setup URL, přechod z vlastního tokenu) |
 | kapela a (2. část): sloučení souběžných úprav v synchronizaci – přídavky na dvou zařízeních (otevřená píseň lišta „sloučena“, neotevřená „1 píseň se změnila na dvou zařízeních – změny jsou sloučené.“ [Zobrazit], při psaní Načíst změny → „sloučena“), v repu jeden soubor, druhé zařízení stáhne stejný obsah, pak žádné zápisy; spor / přepis / smazání = kopie jako dřív | smoke 22 (`tools/smoke-sync.js`); unit `sync` (sloučení, důvody pro kopii, chybějící base, výpadek čtení base i zápisu uprostřed, 409 → nové sloučení / kopie, smazání vs přídavek, dvě zařízení 3 kola, vlastnosti nad dvěma zařízeními `SYNC_MERGE_SEEDS`, výchozí 1–150), `merge` (`grows`, `forSync`), `gh` (base z blobu přes falešný GitHub), `ghui`/`sync-ui` (texty) |
 | v1.1 krok 4: automatická synchronizace – odeslání po klidu / max při psaní, stahování při startu a po čase, ukazatel v hlavičce (stavy, telefon, klik), přenačtení otevřené písně, kopie otevřené i jiné písně (lišty, Otevřít verzi, Zobrazit), smazání i z GitHubu, smazání jinde, chyba tokenu jen jednou, offline, průběh 40 písní, TXT v Pokročilých, smazaná píseň v jiné kartě se neuloží zpět, otevřená píseň sloučená / smazaná synchronizací jiné karty (správná příčina v liště), Firefox persist jen z klidných akcí, štítek „ze zálohy“ | smoke 22 (`tools/smoke-sync.js`, zkrácené časy; `SMOKE_ONLY=22`); unit `sync-ui` (falešné hodiny: 15 s / 3 min / 2 min, tiché lišty, 10 min výpadku, Web Lock obsazený, TXT, množná čísla, `store.drop`) |
+| kapela akordy B: zobrazení akordů – sólo píseň bez akordů nic navíc, štítek nad písmenem (zalomený řádek, důraz s fokusem i bez, karta varianty), srážky, popis pro čtečku, transpozice / capo / posuvky / zápis, reload drží nastavení, odkaz ho nenese, TXT s akordy / jen text, Alt+Shift+K, Čtení (prázdný řádek s akordy, „akord a moll:“), Oblíbené, telefon, forced-colors, výkon 360 řádků × 4 akordy | smoke 34 (`tools/smoke-chords.js`; `SMOKE_ONLY=34`); unit `chordui` (nastavení zařízení, štítky, texty pro čtečku, úseky), `merge`/`sync` (fuzz akordů za koncem textu, splitLine/joinLine) |
 
 **Ručně v prohlížeči** (headless Chromium to neověří): instalace PWA (Chrome, Android, iOS Safari)
 a spuštění z ikony bez sítě; Firefox a Safari, hlavně z `file://` (localStorage, CSP, `CompressionStream`);
@@ -612,12 +628,13 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 | `src/webmcp.js` | WebMCP adaptér: tytéž akce přes `navigator.modelContext`, jen když ho prohlížeč nabízí |
 | `src/aiconnect.js` | spojení s mostem lyricon-mcp (porty, hello, párování, resume, volání akcí, zrušení; jediné místo s `WebSocket`) |
 | `src/aiui.js` | připojení AI v rozhraní: patička, dialog s kódem a návodem, ukazatel ✦ AI, lišty a přehled změn, potvrzení smazání |
+| `src/chordui.js` | akordy v UI bez DOM: nastavení zařízení (zobrazení, transpozice a capo u písně, posuvky, zápis), štítky k zobrazení, texty pro čtečku, úseky „akord nad textem“ |
 | `src/ghui.js` | sekce GitHub v dialogu Úložiště a záloha, texty chyb, výsledek synchronizace, patička, automatická synchronizace a stav ukazatele v hlavičce |
 | `src/dom.js` | prvky rozhraní: menu, dialog, lišta |
 | `src/demo.js` | ukázková píseň (pracovní verze hymny Kde domov můj, volné dílo) |
 | `src/app.js` | aplikace: knihovna, editor, panel řádku, kombinace (označení, karta, čipy), Oblíbené, Čtení, poznámky, Sdílet, Vložit odkaz nebo soubor, nápověda zkratek, Úložiště a záloha |
 | `src/pwa.js` | manifest a registrace service workeru (jen HTTPS / localhost) |
-| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`, `smoke-design.js`, `smoke-brand.js`), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`), `check-app.js` (`npm run check:app`) |
+| `tools/` | `smoke.js` (+ `smoke-github.js`, `smoke-sync.js`, `smoke-login.js`, `smoke-ai.js`, `smoke-tags.js`, `smoke-design.js`, `smoke-brand.js`, `smoke-chords.js` …), `e2e-claude.js` (`npm run e2e`), `lint.js`, `webfiles.js` (soubory pro web, `npm run sw`), `dist.js`, `icons.js`, `mcp-tools.js` (`npm run mcp:tools`), `check-app.js` (`npm run check:app`) |
 | `mcp/` | most `lyricon-mcp` (samostatný balíček, závislost `ws`): `index.js` spuštění a volby, `mcp.js` MCP přes stdio bez SDK, `bridge.js` WebSocket na 127.0.0.1, párování, předávání volání; `tools.json` = definice nástrojů generované z `src/actions.js`; návod [mcp/README.md](mcp/README.md) |
 | `docs/mcp-protocol.md` | protokol most ↔ aplikace (zprávy, párování, kódy zavření a chyb) |
 | `test/` | unit testy; `fake-github.js` = falešný GitHub (unit i smoke), `fake-provider.js` = poskytovatel v paměti |

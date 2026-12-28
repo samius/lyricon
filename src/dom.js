@@ -361,6 +361,9 @@
     // Důraz (UX přízvuků 4.7): A s čarou pod ním; vypnuto = totéž přeškrtnuté.
     stress: '<path d="M6.5 16 12 4l5.5 12"/><path d="M8.6 11.5h6.8"/><path d="M4 20h16"/>',
     stressoff: '<path d="M6.5 16 12 4l5.5 12"/><path d="M8.6 11.5h6.8"/><path d="M4 20h16"/><path d="M4 4l16 16"/>',
+    // Akordy (UX akordů 4.4): nota; skryté akordy přeškrtnutá (stav nese tvar, ne jen barva).
+    chord: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    chordoff: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M3 3l18 18"/>',
     keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   };
 
