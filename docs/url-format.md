@@ -100,7 +100,7 @@ Významy:
 
 Do odkazu nepatří: historie Zpět, scroll, otevřené panely, kurzor, dialogy, jiné písně knihovny.
 
-## 2a. Formát pro kapelu (od v1.2, zatím bez UI)
+## 2a. Formát pro kapelu (od v1.2)
 
 Volitelná pole pro hlasování kapely a akordy, navržená tak, aby se kvůli nim **neměnila verze `lc1`**
 (kap. 4 bod 6): starší aplikace je přenese jako neznámá pole, nic v nich neodkazuje na entity, které by
@@ -112,7 +112,28 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
 | `d` | řádek | `1` | **Rozhodnuto**: znění řádku je vybrané (používaná varianta `m`) |
 | `k` | varianta, řádek | pole 1–200 dvojic `[pozice, akord]` | **akordy nad textem**. `pozice` = celé číslo 0–2000, index znaku (kódového bodu) v textu varianty, před kterým akord začíná, ostře rostoucí; `akord` = 1–16 znaků bez mezer a řídicích znaků (`Am`, `G/H`, `F#m7`, `N.C.`). `k` u varianty patří k jejímu textu; `k` u řádku platí pro varianty řádku bez vlastního `k`. Pozice za koncem textu se při zobrazení přichytí na konec |
 
-- Transpozice je jen zobrazení (akordy se při ní nepřepisují).
+- Transpozice a capo jsou jen zobrazení na zařízení (akordy se při nich nepřepisují, do písně ani do `ui` se
+  nic neukládá). Zápis H/B (česky `H` = h, `B` = b; anglicky `B` = h, `Bb` = b) je nastavení zařízení, do písně
+  se nepíše; píseň s akordem `H` se čte česky vždy.
+- **Akordy (logika `src/chords.js`):** ukládá se, co autor napsal (NFC, bez bílých znaků, ≤ 16 znaků). Rozpoznaný
+  zápis = kořen `A`–`H` s posuvkou (`#` `♯` `b` `♭`, česky `is` / `es` / `s`: `Fis`, `Es`, `As`), libovolná kvalita
+  z běžných částí (`m`, `mi`, `maj7`, `sus4`, `dim`, `add9`, `6/9`, `7b9`…) a bas za `/` (`G/H`, `D/F#`); `Esus4` je
+  E + sus4, ne Es. Nerozpoznaný zápis (`N.C.`, `%`, `x2`, `(Am)`) zůstává doslova a transpozice ho nemění.
+  Transpozice přepočítá kořen i bas, kvalita zůstane, posuvky ve stylu autora; křížky / béčka podle tóniny
+  (první rozpoznaný akord písně po transpozici: dur F, B, Es, As, Des a moll d, g, c, f, b béčky).
+- **Úpravy akordů (op):** `setChord {variant, at, chord}` nastaví / nahradí / (prázdný `chord`) smaže akord na
+  pozici `at` (pozice za koncem textu se přichytí na konec, obsazený konec = chyba `taken`, nad 200 akordů
+  `limit`); `moveChord {variant, from, to}` přesune (obsazené místo = `taken`); `setChords {variant, k}` nastaví
+  všechny naráz (`[]` = bez akordů); `transposeChords {n, variant?, names?, acc?}` trvale přepíše akordy celé
+  písně (varianty i řádky) nebo jedné varianty o `n` půltónů (sdílená změna tóniny; akord delší než 16 znaků =
+  `limit`). Akordy se zapisují vždy do varianty: první úprava v řádku s `k` řádku ho předá variantám bez
+  vlastního `k` a z řádku ho odebere (co se zobrazí, se nemění). Nová aplikace `k` řádku sama nevytváří.
+- **Akordy jedou s textem:** `setText` posune akordy podle změny textu (psaní před akordem ho posune, akord na
+  smazaném textu jde na začátek smazaného úseku, při srážce na nejbližší volné místo; akordy se nemažou, při
+  prázdném řádku čekají za koncem), `splitLine` pošle akordy od místa rozdělení na nový řádek, `joinLine` je
+  připojí nad svůj text, `addVariant` bez `x` (kopie hlavního znění) zkopíruje i akordy, s vlastním `x` je nová
+  varianta bez akordů. `toggleStress` posouvá vlastní akordy varianty o značky důrazu. Totéž platí pro úpravy
+  od AI (MCP); nástroje MCP akordy nevypisují ani nemění.
 - **Starší aplikace:** srdíčko odebrané starší verzí nechá `hb` jako neznámé pole; nová aplikace `hb` bez
   `h` při otevření tiše vynechá (jako `nb` bez `n`) a do kanonického JSON ho nezapíše. Text změněný starší
   verzí nechá pozice akordů beze změny (akordy se mohou posunout vůči slovům, nic se neztratí).
@@ -134,6 +155,10 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
   k přijetí, jen když je hlavní volba stejná; ve sporu hlavní volby ho převezme volba *Z odkazu*. Synchronizace
   sloučí přidané hlasy i nové Rozhodnuto; odebraný hlas nebo zrušené Rozhodnuto souběžně se změnou na druhém
   zařízení = kopie.
+- **Sloučení akordů:** porovnávají se akordy platné pro variantu (vlastní `k`, jinak `k` řádku) spárovaných
+  znění se stejným textem. U mě žádné → položka *Akordy u „…“* (převezme se jako `k` varianty), oba jiné → spor
+  (výchozí Moje). Synchronizace dorovná `k` variant i řádků třícestně proti poslední společné verzi: změna jen
+  na jedné straně se přijme (i smazání), dvě různé změny téže varianty = kopie. Změna textu zůstává přepisem.
 
 Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]]}}`,
 `"r":{"3":{"m":"5","v":["5","6"],"d":1}}`.
