@@ -3139,6 +3139,7 @@
     open: (/** @type {string} */ id) => switchTo(id),
     notify: aiNotify,
     status: aiStatus,
+    sign: () => signState.sign,
   };
 
   /**

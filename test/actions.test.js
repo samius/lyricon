@@ -674,3 +674,34 @@ test('store.replace: píseň otevřená v editoru během await kódování → d
   assert.equal(all.songs.length, 2, 'úhoz uživatele je v kopii');
   assert.ok(all.songs.some((x) => x.song.o === s.id && x.song.n === 'uživatel'));
 });
+
+test('hlasy a Rozhodnuto pro AI: srdíčko = hlas uživatele, cizí hlas zůstane, rozhodnutý řádek nejde přepnout', async () => {
+  let s = song('vote000001');
+  const [l1] = LC.model.lineOrder(s);
+  s = run(s, { type: 'addVariant', line: l1, x: 'Na nádraží zhasla lampa' }).song;
+  const v1 = s.r[l1].m;
+  const v2 = s.r[l1].v[1];
+  s = run(s, { type: 'setVote', variant: v2, by: 'JN', on: true }).song;
+  s = run(s, { type: 'setDecided', line: l1, d: true }).song;
+  let sign = '';
+  const env = setup([s], { sign: () => sign });
+  let data = await ok(env.call('lyricon_get_song', { id: s.id }));
+  assert.match(data.text, /Na nádraží svítí lampa {2}\[rozhodnuto\]/);
+  assert.match(data.text, /↳ Na nádraží zhasla lampa ♥ 1 \(JN\)/);
+  data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  const line = data.parts[0].lines[0];
+  assert.equal(line.decided, true);
+  assert.deepEqual(line.variants[1].votes, ['JN']);
+  // Bez iniciál a s cizím jménem u varianty: chyba, nic se nezmění.
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setHeart', variant: v2, h: false }] }), 'invalid', /initials/);
+  // S iniciálami: h false neodebere cizí hlas, h true přidá můj.
+  sign = 'TK';
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setHeart', variant: v2, h: false }] }));
+  data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  assert.deepEqual(data.parts[0].lines[0].variants[1].votes, ['JN']);
+  await ok(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setHeart', variant: v2, h: true }, { type: 'setHeart', variant: v1, h: true }] }));
+  data = await ok(env.call('lyricon_get_song', { id: s.id, format: 'structure' }));
+  assert.deepEqual(data.parts[0].lines[0].variants[1].votes, ['JN', 'TK']);
+  assert.deepEqual(data.parts[0].lines[0].variants[0].votes, ['TK']);
+  await fails(env.call('lyricon_edit_song', { id: s.id, baseHash: data.hash, ops: [{ type: 'setMain', line: l1, variant: v2 }] }), 'invalid', /Line is decided/);
+});
