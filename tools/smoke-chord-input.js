@@ -362,6 +362,8 @@ module.exports = async function smokeChordInput(t, helpers) {
     check('34: telefon: čip Am uloží akord a výběr jde na další slabiku', (await kOf(p, l1)) === '0Am 5Am' && chip === 'Am' &&
       (await p.evaluate(() => document.querySelector('#panel .cband-seg[aria-current="true"] .cband-t')?.textContent)) === 'ha');
     await tap('#panel .cband-seg[aria-label^="když"]');
+    const touchFocus = await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.dataset.focus);
+    check('34: telefon: ťuknutí na slabiku nechá fokus na segmentu (bez klávesnice)', touchFocus === 'cband:' + l1 + ':0', String(touchFocus));
     const blockedMove = await p.evaluate(() => /** @type {HTMLButtonElement} */ (document.querySelector('#panel .cband-move[aria-label="Posunout akord doprava"]')).disabled);
     check('34: telefon: ▶ nejde na slabiku, která akord má (přes jiný akord nepřeskočí)', blockedMove);
     await tap('#panel .cband-seg[aria-label^="pra"]');
@@ -399,6 +401,278 @@ module.exports = async function smokeChordInput(t, helpers) {
     await tap('#panel .chord-unblock');
     check('34: telefon: Vrátit tóninu vrátí pole do pásu', await p.evaluate(() => !document.querySelector('#panel .chord-block')));
     check('34: telefon: zápis bez chyb v konzoli', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ---------- opravy po kontrole: 1280, světlý (myš, klávesnice) ----------
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const { page: p, errors } = await open(ctx, fileUrl);
+    await p.waitForSelector('.line .text');
+    const filler = Array.from({ length: 30 }, (_, i) => 'výplň ' + (i + 1));
+    const ids = await p.evaluate((lines) => {
+      const D = /** @type {any} */ (globalThis).lyriconDebug;
+      const old = D.song().p.map((/** @type {any} */ x) => x.i);
+      D.act({ type: 'insertParts', index: 0, parts: [{ t: 'Sloka 1', lines }] });
+      for (const pid of old) D.act({ type: 'deletePart', part: pid });
+      if (D.song().n) D.act({ type: 'setSongNote', n: '' });
+      const r = D.song().p[0].r;
+      const s = D.song();
+      // Řádek „ab“ s čekajícími akordy za koncem textu (krok A: po spojení řádků).
+      D.act({ type: 'setChords', variant: s.r[r[2]].m, k: [[0, 'Am'], [4, 'G'], [6, 'C']] });
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      return r;
+    }, ['Když Praha spí a Eva jde', 'domů přes most', 'ab', '+Praha spí', 'Pra+ha', ...filler]);
+    const [l1, l2, l3, l4, l5] = ids;
+    const focusInfo = () => p.evaluate(() => {
+      const a = document.activeElement;
+      return a instanceof HTMLElement ? { key: a.dataset.focus || a.className || a.tagName, caret: a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement ? a.selectionStart : null, sel: a instanceof HTMLInputElement ? a.selectionEnd === a.value.length && a.selectionStart === 0 : null } : null;
+    });
+    /** Tab (opravdové stisky), dokud fokus nedojde na prvek podle selektoru. @param {string} sel */
+    const tabTo = async (sel) => {
+      for (let i = 0; i < 80; i++) {
+        if (await p.evaluate((sel) => !!document.activeElement?.matches(sel), sel)) return true;
+        await p.keyboard.press('Tab');
+      }
+      return false;
+    };
+    const clickEl = async (/** @type {string} */ sel) => {
+      const el = await p.$(sel);
+      const bb = el && (await el.boundingBox());
+      if (!bb) throw new Error('nenalezeno ' + sel);
+      await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    };
+
+    // Čekající akord za koncem textu: klik na G otevře jeho úpravu, přepsání ho změní, prázdné pole smaže.
+    await p.click(`${lineSel(l3)} .text`);
+    await clickEl(`${lineSel(l3)} .stress-layer .ch[data-pos="4"]`);
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const pend = await bubble(p);
+    const pendEd = await p.evaluate((sel) => [...document.querySelectorAll(sel + ' .stress-layer .ch.ed')].map((e) => e.textContent).join(' '), lineSel(l3));
+    check('34: oprava: klik na čekající akord za koncem textu otevře jeho úpravu (pole „G“ označené, rámeček na G)',
+      pend.open && pend.value === 'G' && pend.selected && pendEd === 'G', JSON.stringify({ pend, pendEd }));
+    await p.keyboard.type('D');
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    check('34: oprava: přepsání čekajícího akordu ho upraví na místě (žádný nový akord)', (await kOf(p, l3)) === '0Am 4D 6C', await kOf(p, l3));
+    await clickEl(`${lineSel(l3)} .stress-layer .ch[data-pos="6"]`);
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const pend2 = (await bubble(p)).value;
+    await p.keyboard.press('Backspace');
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    check('34: oprava: prázdné pole na čekajícím akordu ho smaže', pend2 === 'C' && (await kOf(p, l3)) === '0Am 4D', JSON.stringify({ pend2, k: await kOf(p, l3) }));
+
+    // Klávesy, které bublina neobsluhuje, jdou zkratkám aplikace (Alt+U = úložiště).
+    await p.click(`${lineSel(l2)} .text`);
+    await p.keyboard.press('Home');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    await p.keyboard.type('E');
+    await p.keyboard.press('Alt+KeyU');
+    await p.waitForTimeout(150);
+    const altU = await p.evaluate(() => !!document.querySelector('dialog[open]'));
+    check('34: oprava: zkratka aplikace z bubliny funguje (Alt+U otevře úložiště, napsaný akord se uloží)', altU && (await kOf(p, l2)) === '0E', JSON.stringify({ altU, k: await kOf(p, l2) }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(100);
+
+    // Klik z otevřené bubliny na tlačítko v panelu se neztratí.
+    await p.click(`${lineSel(l1)} .text`);
+    await p.keyboard.press('Home');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    await p.keyboard.type('Am');
+    await clickEl('#panel .mark-more');
+    await p.waitForTimeout(500);
+    const markedB = await p.evaluate(() => document.querySelectorAll('#editor .line.marked').length);
+    check('34: oprava: rozepsaný akord v bublině + klik na „Vybrat více řádků“ → akord uložen a řádek označený',
+      markedB === 1 && (await kOf(p, l1)) === '0Am', JSON.stringify({ markedB, k: await kOf(p, l1) }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(100);
+
+    // Pás: klik myší na slabiku dá fokus do pole (označený obsah); rozepsané + klik na Vybrat více řádků.
+    await p.click(`${lineSel(l1)} .text`);
+    await waitFor(p, `!!document.querySelector('#panel .cband-seg')`);
+    await clickEl('#panel .cband-seg[aria-label^="pra"]');
+    await p.waitForTimeout(100);
+    const mouseSeg = await focusInfo();
+    check('34: oprava: klik myší na slabiku pásu dá fokus do pole akordu', !!mouseSeg && mouseSeg.key === 'cband-in:' + l1, JSON.stringify(mouseSeg));
+    await clickEl('#panel .cband-seg[aria-label^="když"]');
+    await p.waitForTimeout(100);
+    const mouseSeg2 = await focusInfo();
+    check('34: oprava: klik myší na slabiku s akordem – pole s označeným akordem', !!mouseSeg2 && mouseSeg2.key === 'cband-in:' + l1 && mouseSeg2.sel === true, JSON.stringify(mouseSeg2));
+    await clickEl('#panel .cband-seg[aria-label^="pra"]');
+    await p.waitForTimeout(100);
+    await p.keyboard.type('d');
+    await p.keyboard.press('Enter');
+    check('34: oprava: oznámení z pásu má slovo tak, jak je v textu („Akord D nad Praha.“)', (await live(p)) === 'Akord D nad Praha.', await live(p));
+    await clickEl('#panel .cband-seg[aria-label^="spí"]');
+    await p.waitForTimeout(100);
+    await p.keyboard.type('G');
+    await clickEl('#panel .mark-more');
+    await p.waitForTimeout(500);
+    const markedP = await p.evaluate(() => document.querySelectorAll('#editor .line.marked').length);
+    check('34: oprava: rozepsaný akord v poli pásu + klik na „Vybrat více řádků“ → akord uložen a řádek označený',
+      markedP === 1 && (await kOf(p, l1)) === '0Am 5D 11G', JSON.stringify({ markedP, k: await kOf(p, l1) }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(100);
+
+    // Upozornění pod polem: živá oblast zůstává vykreslená, mění se jen text.
+    await p.click(`${lineSel(l2)} .text`);
+    await p.keyboard.press('End');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const warnState = () => p.evaluate(() => [...document.querySelectorAll('.chord-ed .ce-warn, #panel .ce-warn')].map((w) => getComputedStyle(w).display + ':' + w.textContent));
+    const w0 = await warnState();
+    await p.keyboard.type('x2');
+    const w1 = await warnState();
+    await p.keyboard.press('Escape');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    check('34: oprava: upozornění bubliny je vykreslené i prázdné (živá oblast), text se jen změní',
+      w0.length === 1 && w0[0] === 'block:' && w1[0] === 'block:Tento zápis neznám – uloží se, jak je, a transpozice ho nezmění.', JSON.stringify({ w0, w1 }));
+    await clickEl('#panel .cband-seg[aria-label^="most"]');
+    await p.waitForTimeout(100);
+    const wb0 = await warnState();
+    await p.keyboard.type('x2');
+    const wb1 = await warnState();
+    await p.keyboard.press('Control+KeyA');
+    await p.keyboard.press('Backspace');
+    check('34: oprava: upozornění pod polem pásu je vykreslené i prázdné, text se jen změní',
+      wb0.length === 1 && wb0[0] === 'block:' && /^block:Tento zápis neznám/.test(wb1[0] || ''), JSON.stringify({ wb0, wb1 }));
+
+    // Značka důrazu „+“: bublina i pás píšou na totéž písmeno, akord na „+“ patří k písmenu za ní.
+    await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setStressMode', on: true }));
+    await p.click(`${lineSel(l4)} .text`);
+    await p.keyboard.press('Home');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    await p.keyboard.type('G');
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    const plusK = await kOf(p, l4);
+    await p.keyboard.press('Home');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const plusB = await bubble(p);
+    await p.keyboard.press('Escape');
+    const plusBand = await p.evaluate(() => document.querySelector('#panel .cband-seg')?.getAttribute('aria-label'));
+    check('34: oprava: důraz „+“ – Alt+K před „+“ zapíše akord na písmeno za ním (jako pás), na písmenu je pak předvyplněný',
+      plusK === '1G' && plusB.value === 'G' && plusBand === 'pra, slovo praha, akord G', JSON.stringify({ plusK, plusB, plusBand }));
+    await p.evaluate((lid) => {
+      const D = /** @type {any} */ (globalThis).lyriconDebug;
+      const s = D.song();
+      D.act({ type: 'setChords', variant: s.r[lid].m, k: [[3, 'Am']] });
+    }, l5);
+    await p.click(`${lineSel(l5)} .text`);
+    await p.keyboard.press('End');
+    for (let i = 0; i < 2; i++) await p.keyboard.press('ArrowLeft');
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const plusOld = (await bubble(p)).value;
+    await p.keyboard.type('D');
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    check('34: oprava: akord uložený na „+“ se v bublině upraví na místě – nevzniknou dva akordy na jednom písmenu',
+      plusOld === 'Am' && (await kOf(p, l5)) === '3D', JSON.stringify({ plusOld, k: await kOf(p, l5) }));
+    await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setStressMode', on: false }));
+
+    // Bublina nepřekryje hlavičku: řádek kousek pod hlavičkou → bublina pod řádek.
+    const headGeo = async (/** @type {number} */ y) => {
+      await p.evaluate(([sel, y]) => {
+        const row = document.querySelector(String(sel));
+        if (row) window.scrollBy(0, row.getBoundingClientRect().top - Number(y));
+      }, [lineSel(l2), y]);
+      await p.click(`${lineSel(l2)} .text`);
+      await p.keyboard.press('Home');
+      await p.keyboard.press('Alt+KeyK');
+      await waitFor(p, `!!document.querySelector('.chord-ed')`);
+      const g = await p.evaluate((sel) => {
+        const ed = document.querySelector('.chord-ed')?.getBoundingClientRect();
+        const head = document.querySelector('header.top')?.getBoundingClientRect();
+        const row = document.querySelector(sel)?.getBoundingClientRect();
+        return ed && head && row ? { top: Math.round(ed.top), bottom: Math.round(ed.bottom), head: Math.round(head.bottom), rowTop: Math.round(row.top), rowBottom: Math.round(row.bottom) } : null;
+      }, lineSel(l2));
+      await p.keyboard.press('Escape');
+      await waitFor(p, `!document.querySelector('.chord-ed')`);
+      return g;
+    };
+    const g150 = await headGeo(150);
+    const g400 = await headGeo(400);
+    check('34: oprava: řádek 150 px od horního okraje – bublina nepřekryje hlavičku (dá se pod řádek)',
+      !!g150 && g150.top >= g150.head + 8 && g150.top >= g150.rowTop, JSON.stringify(g150));
+    check('34: oprava: řádek níž – bublina dál nad řádkem', !!g400 && g400.bottom <= g400.rowTop, JSON.stringify(g400));
+    await p.evaluate(() => window.scrollTo(0, 0));
+
+    // Transpozice: pás ukazuje akordy jako vrstva, bez věty o klikání; Vrátit tóninu vrátí fokus.
+    await p.click('#chords');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.click('.chord-pop .cp-plus');
+    await p.click('.chord-pop .cp-plus');
+    await p.keyboard.press('Escape');
+    await p.click(`${lineSel(l1)} .text`);
+    await waitFor(p, `!!document.querySelector('#panel .chord-block')`);
+    const tr = await p.evaluate(() => ({
+      ch: [...document.querySelectorAll('#panel .cband-seg.has .cband-ch')].map((e) => e.textContent).join(' '),
+      label: document.querySelector('#panel .cband-seg')?.getAttribute('aria-label'),
+      hint: [...document.querySelectorAll('#panel .hint')].some((x) => x.textContent === 'Klikni na slabiku nebo použij Alt+K v řádku.'),
+    }));
+    check('34: oprava: při transpozici pás ukazuje akordy jako řádek (Hm E A) i ve výslovnosti, věta „Klikni na slabiku…“ chybí',
+      tr.ch === 'Hm E A' && tr.label === 'když, akord h moll' && !tr.hint, JSON.stringify(tr));
+    // Vrátit tóninu v panelu klávesnicí → fokus na segment pásu (Tab cestou vybere jiný řádek, panel ukazuje ten).
+    check('34: oprava: Tabem na „Vrátit tóninu“ v panelu', await tabTo('#panel .chord-unblock'));
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(100);
+    const fPanel = await focusInfo();
+    check('34: oprava: Vrátit tóninu v panelu (Enter) → fokus na segment pásu, ne body',
+      !!fPanel && /^cband:[^:]+:\d+$/.test(String(fPanel.key)) && !(await p.$('#panel .chord-block')), JSON.stringify(fPanel));
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Tab');
+    const afterPanel = await focusInfo();
+    check('34: oprava: po Vrátit tóninu Enter vybere slabiku a Tab jde do pole', !!fPanel && !!afterPanel && afterPanel.key === 'cband-in:' + String(fPanel.key).split(':')[1], JSON.stringify(afterPanel));
+    // Toast po zablokovaném Alt+K: Vrátit tóninu → fokus zpět do řádku na kurzor, Alt+K hned otevře bublinu.
+    await p.click('#chords');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.click('.chord-pop .cp-plus');
+    await p.keyboard.press('Escape');
+    await p.click(`${lineSel(l2)} .text`);
+    await p.keyboard.press('Home');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Alt+KeyK');
+    await p.waitForTimeout(150);
+    check('34: oprava: Tabem na „Vrátit tóninu“ v toastu', await tabTo('#toast button'));
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(100);
+    const fToast = await focusInfo();
+    await p.keyboard.press('Alt+KeyK');
+    await p.waitForTimeout(150);
+    const reopened = await bubble(p);
+    check('34: oprava: Vrátit tóninu v toastu → fokus zpět do řádku na kurzor, Alt+K hned otevře bublinu',
+      !!fToast && fToast.key === 'line:' + l2 && fToast.caret === 1 && reopened.open, JSON.stringify({ fToast, reopened }));
+    await p.keyboard.press('Escape');
+    // Blokaci spustil segment pásu (klik myší) → Vrátit tóninu v toastu vrátí fokus na segment.
+    await p.click('#chords');
+    await waitFor(p, `!!document.querySelector('.chord-pop')`);
+    await p.click('.chord-pop .cp-plus');
+    await p.keyboard.press('Escape');
+    await p.click(`${lineSel(l1)} .text`);
+    await waitFor(p, `!!document.querySelector('#panel .cband-seg')`);
+    await clickEl('#panel .cband-seg[aria-label^="spí"]');
+    await p.waitForTimeout(150);
+    await clickEl('#toast button');
+    await p.waitForTimeout(100);
+    const fSeg = await focusInfo();
+    check('34: oprava: blokaci spustil segment pásu → Vrátit tóninu v toastu dá fokus zpět na segment',
+      !!fSeg && String(fSeg.key).startsWith('cband:' + l1 + ':'), JSON.stringify(fSeg));
+
+    // Forced-colors: segmenty pásu mají hranici (vypadají jako tlačítka).
+    await p.emulateMedia({ forcedColors: 'active' });
+    await p.click(`${lineSel(l1)} .text`);
+    await waitFor(p, `!!document.querySelector('#panel .cband-seg')`);
+    const fc = await p.evaluate(() => [...document.querySelectorAll('#panel .cband-seg')].every((e) => getComputedStyle(e).borderTopStyle === 'solid' && getComputedStyle(e).borderLeftStyle === 'solid'));
+    check('34: oprava: forced-colors – každý segment pásu má hranici', fc);
+    await p.emulateMedia({ forcedColors: 'none' });
+    check('34: oprava: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 };
