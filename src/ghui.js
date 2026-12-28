@@ -38,6 +38,8 @@
   /** Lišta po přechodu na starší ze dvou složek Lyricon na Disku. */
   /** Jak dlouho svítí nečekaná lišta o složce na Disku (víc řádků, neobjeví se po akci uživatele). */
   const NOTICE_MS = 10000;
+  /** Doba lišty podle délky textu: nejméně NOTICE_MS, jinak 300 ms na slovo (dlouhé souhrny se stihnou přečíst). @param {string} text */
+  const noticeMs = (text) => Math.max(NOTICE_MS, text.split(/\s+/).filter(Boolean).length * 300);
   const UNIFIED_TEXT = 'Na Google Disku byly dvě složky Lyricon. Písně se sloučily do starší z nich a Lyricon teď používá jen ji. Nemusíš nic dělat.';
   /** Dokončení přihlášení trvá déle než obvykle (UX 3.2). */
   const LOGIN_SLOW_MS = 10000;
@@ -790,7 +792,8 @@
       if (res.recreated && !errKey) {
         // Do nové složky se nahrálo vše z tohoto zařízení: lišta o dřívějším sloučení by už neplatila.
         unifiedPending = false;
-        deps.toast('Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.', [], NOTICE_MS);
+        const text = 'Složka Lyricon na Google Disku chybí. Vytvořila se nová a písně z tohoto zařízení se do ní nahrály.';
+        deps.toast(text, [], noticeMs(text));
         if (!res.error) shownBroken = res.broken.join('|');
       } else if (unifiedPending && !errKey && !res.error && !res.busy) {
         // Dvě složky Lyricon (souběžné první připojení): přešlo se na starší, mladší zůstala beze změny.
@@ -802,7 +805,7 @@
         const sum = autoSummary(res, openId);
         const brokenNew = broken && broken !== shownBroken ? brokenText(res.broken, kind) : '';
         const text = [UNIFIED_TEXT, sum ? sum.text : '', brokenNew].filter(Boolean).join(' ');
-        deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : [], NOTICE_MS);
+        deps.toast(text, sum && sum.show && deps.openSong ? [{ label: 'Zobrazit', run: () => /** @type {any} */ (deps.openSong)(sum.show) }] : [], noticeMs(text));
         shownBroken = broken;
       } else if (isAuto) {
         // Automatika: chyba jen jednou při vzniku, stažené změny tiše, kopie a smazání lištou.
@@ -2582,7 +2585,7 @@
     };
   }
 
-  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS, FOLDER_SCAN_MS, UNIFIED_TEXT, NOTICE_MS };
+  const api = { create, formError, runError, driveError, NAMES, resultLines, summary, autoSummary, keptText, restoredText, joinedText, brokenText, brokenParts, where, PUSH_IDLE_MS, PUSH_MAX_MS, PULL_MS, TRANSIENT_MS, BUSY_RETRY_MS, FOLDER_SCAN_MS, UNIFIED_TEXT, NOTICE_MS, noticeMs };
   LC.ghui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

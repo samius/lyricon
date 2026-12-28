@@ -966,6 +966,8 @@ async function unifiedApp(fake, tweak) {
   assert.equal((await b.sync.run()).error, null);
   /** @type {{ text: string, actions: any[], ms: number | undefined }[]} */
   const toasts = [];
+  /** @type {string[]} */
+  const opened = [];
   const googleFetch = appFetch(fake);
   const orig = S.createSync;
   S.createSync = (env) => {
@@ -983,9 +985,9 @@ async function unifiedApp(fake, tweak) {
     flush: async () => {}, localIds: () => new Set(), songCount: () => 0, requestPersist: () => {},
     toast: (text, actions, ms) => toasts.push({ text, actions: actions || [], ms }),
     onSynced: () => {}, onChange: () => {}, deleteAllSongs: async () => {}, openDialog: () => {},
-    openSong: () => {},
+    openSong: (id) => opened.push(id),
   });
-  return { cloud, toasts, older, storage: b.storage, restore: () => (S.createSync = orig) };
+  return { cloud, toasts, opened, older, storage: b.storage, restore: () => (S.createSync = orig) };
 }
 
 const unifiedShown = (toasts) => toasts.filter((x) => x.text.startsWith(LC.ghui.UNIFIED_TEXT)).length;
@@ -1036,12 +1038,21 @@ test('Disk, dvě složky v aplikaci (ghui): souhrn průchodu s přechodem se př
   const tweak = { fn: (r) => ({ ...r, copies: [{ id: 'kopie00001', from: 'dddddddddd' }], broken: ['vadna.lyricon'] }) };
   const app = await unifiedApp(fake, tweak);
   try {
+    const before = app.toasts.length;
     await app.cloud.syncNow();
+    assert.equal(app.toasts.length, before + 1, 'jedna lišta');
     const last = app.toasts.at(-1);
     assert.equal(last.text, LC.ghui.UNIFIED_TEXT + ' 1 píseň se změnila na dvou zařízeních – máš obě verze. '
       + LC.ghui.brokenText(['vadna.lyricon'], 'gdrive'));
     assert.deepEqual(last.actions.map((a) => a.label), ['Zobrazit']);
-    assert.equal(last.ms, LC.ghui.NOTICE_MS);
+    // Dlouhý souhrn svítí podle počtu slov (300 ms na slovo), ne jen NOTICE_MS.
+    const words = last.text.split(/\s+/).filter(Boolean).length;
+    assert.ok(words * 300 > LC.ghui.NOTICE_MS, 'souhrn je delší než 10 s čtení: ' + words + ' slov');
+    assert.equal(last.ms, words * 300);
+    // Zobrazit otevře kopii a žádnou další lištu nepřidá.
+    last.actions[0].run();
+    assert.deepEqual(app.opened, ['kopie00001']);
+    assert.equal(app.toasts.length, before + 1, 'po Zobrazit pořád jen jedna lišta');
   } finally {
     app.restore();
   }

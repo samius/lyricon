@@ -1112,7 +1112,7 @@ body.marking .layout { padding-bottom: 96px; }
 .favs-label { color: var(--accent); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; }
 /* „Jen řádky s ♥“: checkbox role=switch kreslený jako HIG přepínač (stejné chování). */
 .fav-only { display: inline-flex; align-items: center; gap: var(--space-3); font: var(--text-subhead); color: var(--text-muted); cursor: pointer; min-height: var(--control-h); }
-.fav-only input {
+.fav-only input, .cp-switch input {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
@@ -1125,10 +1125,10 @@ body.marking .layout { padding-bottom: 96px; }
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease);
 }
-.fav-only input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-1); transition: left var(--dur-fast) var(--ease); }
-.fav-only input:checked { background: var(--primary); }
-.fav-only input:checked::after { left: 18px; }
-@media (prefers-reduced-motion: reduce) { .fav-only input, .fav-only input::after { transition: none; } }
+.fav-only input::after, .cp-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-1); transition: left var(--dur-fast) var(--ease); }
+.fav-only input:checked, .cp-switch input:checked { background: var(--primary); }
+.fav-only input:checked::after, .cp-switch input:checked::after { left: 18px; }
+@media (prefers-reduced-motion: reduce) { .fav-only input, .fav-only input::after, .cp-switch input, .cp-switch input::after { transition: none; } }
 .favs-empty { font: var(--text-body); color: var(--text-muted); max-width: 44ch; margin: var(--space-6) 0; }
 .fav-part { margin-bottom: var(--space-7); }
 .fav-part h2 { margin: 0 0 var(--space-3); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--primary); }
@@ -1608,4 +1608,83 @@ button.decide .ico { width: 16px; height: 16px; }
 }
 @media (prefers-color-scheme: dark) {
   .fav-sort button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
+}
+
+/* ---------- akordy: zobrazení (UX akordů kap. 4, 6, 10, 11) ---------- */
+/* Pole s akordy: vizuální řádek 60 px (karta varianty 52 px, v rem kvůli zvětšenému písmu); vrstva má
+   stejnou výšku řádku, štítek akordu stojí nad svým znakem (spodní hrana = horní hrana písmene). Bez
+   důrazu je text vrstvy průhledný (text kreslí pole), vidět jsou jen štítky. */
+.stress-wrap > textarea { width: 100%; }
+.line .chord-wrap > .text, .line .chord-wrap > .stress-layer { line-height: 3.75rem; }
+.variant .chord-wrap > .vtext, .variant .chord-wrap > .stress-layer { line-height: 3.25rem; }
+.chord-wrap > .stress-layer { overflow: visible; }
+.stress-layer.chord-only { color: transparent; }
+.ch-at { position: relative; }
+.stress-layer .ch { position: absolute; left: 0; bottom: 100%; margin-left: -2px; padding: 0 2px; border-radius: 4px; font: 600 0.875rem/1rem var(--font-sans); color: var(--primary); white-space: nowrap; pointer-events: none; -webkit-text-stroke: 0; }
+.variant .stress-layer .ch { font: 600 0.8125rem/1rem var(--font-sans); }
+.ch.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+/* Ikony u okraje řádku zarovnané na text prvního vizuálního řádku, ne na akord (polovina přidané výšky). */
+.line.has-chords > .count, .line.has-chords > .ai-mark, .line.has-chords > .mark, .line.has-chords > .note-mark,
+.line.has-chords > .chain, .line.has-chords > .syl, .line.has-chords > .more { margin-top: 1rem; }
+.variant.has-chords > .radio { margin-top: 0.875rem; }
+/* Čtení, Oblíbené, kombinace: sloupec „akord nad textem“; slovo s akordy se nezalomí. */
+.cs { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; white-space: pre; }
+.cs .c { min-height: 1.25rem; padding-right: 0.4em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
+.cs .ch { color: var(--primary); }
+.cs .ch.unk { color: var(--text-muted); }
+.w { display: inline-block; white-space: nowrap; }
+/* Sloupec roztažený akordem uprostřed slova: spojovník, ať se slovo čte jako jedno (la‑ mpy). */
+.cs.cut .t::after { content: "\2011"; content: "\2011" / ""; color: var(--text-muted); }
+.favs .cs .c { min-height: 1rem; font: 600 0.875rem/1rem var(--font-sans); }
+.combo-text .cs .c, .fav-alt-text .cs .c, .fav-combo-text .cs .c, .fav-vote-text .cs .c { min-height: 1rem; font: 600 0.8125rem/1rem var(--font-sans); }
+.reader-title.with-note { margin-bottom: var(--space-2); }
+.reader-note { margin: 0 0 var(--space-7); font: var(--text-footnote); color: var(--text-muted); }
+/* Hlavička: Akordy se stavem (+2, c3); zobrazené = --primary na --primary-tint, skryté přeškrtnutá nota. */
+.chord-btn { gap: var(--space-1); }
+.chord-btn.on { background: var(--primary-tint); color: var(--primary); }
+.chord-btn .badge { font: 600 0.75rem/1rem var(--font-sans); font-variant-numeric: tabular-nums; }
+/* Nabídka Akordy (popover jako ostatní nabídky). */
+.chord-pop { position: fixed; z-index: 50; width: 300px; max-width: calc(100vw - 16px); padding: var(--space-4) var(--space-5); background: var(--surface-raised); border: 1px solid var(--separator); border-radius: var(--radius-l); box-shadow: var(--shadow-3); }
+.cp-title { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
+.cp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
+.cp-lab { font: var(--text-callout); color: var(--text); }
+.cp-lab small { display: block; font: var(--text-caption); color: var(--text-muted); }
+.cp-switch { cursor: pointer; }
+.cp-switch .cp-key { margin: 0 0 0 auto; }
+.cp-step { display: flex; align-items: center; gap: var(--space-2); }
+.cp-minus, .cp-plus { width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--fill); color: var(--text); font: 600 1.125rem/1 var(--font-sans); }
+.cp-minus:hover, .cp-plus:hover { background: var(--fill-hover); }
+.cp-t { min-width: 2.5em; text-align: center; font: var(--text-headline); font-variant-numeric: tabular-nums; }
+.cp-capo { min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--text); font: var(--text-body); }
+.seg { display: inline-flex; flex: none; padding: 2px; border-radius: var(--radius-m); background: var(--surface-2); }
+.seg-opt { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 28px; padding: 0 var(--space-3); border-radius: 8px; font: var(--text-footnote); color: var(--text-muted); cursor: pointer; }
+.seg-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg-opt.on { background: var(--surface-raised); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.seg-opt:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.seg-opt .acc { font-size: 1.25em; line-height: 1; }
+.cp-sep { margin: var(--space-3) 0; border-top: 1px solid var(--separator); }
+.cp-reset, .cp-rewrite { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 500; }
+.cp-reset:hover, .cp-rewrite:hover { background: var(--primary-tint-hover); }
+.chord-pop:focus { outline: none; }
+.chord-pop .hint { margin: var(--space-2) 0; }
+.chord-pop :disabled, .chord-pop .seg-opt:has(:disabled) { opacity: 0.45; cursor: default; }
+@media (max-width: 759px), (pointer: coarse) {
+  .cs .c { font: 600 0.9375rem/1.25rem var(--font-sans); }
+  .favs .cs .c { font: 600 0.875rem/1rem var(--font-sans); }
+  .combo-text .cs .c, .fav-alt-text .cs .c, .fav-combo-text .cs .c, .fav-vote-text .cs .c { font: 600 0.8125rem/1rem var(--font-sans); }
+  .chord-btn { min-height: 44px; }
+  .chord-pop { width: calc(100vw - 16px); }
+  .cp-minus, .cp-plus { width: 44px; min-width: 44px; min-height: 44px; }
+  .cp-capo { min-height: 44px; }
+  .seg-opt { min-width: 44px; min-height: 44px; }
+  .cp-reset, .cp-rewrite { min-height: 44px; }
+}
+@media (max-width: 359px) {
+  .chord-btn .badge { display: none; }
+}
+/* Vysoký kontrast: akordy systémovou barvou textu (stav nese tvar, ne barva). */
+@media (forced-colors: active) {
+  .stress-layer .ch, .cs .c, .cs .ch { color: CanvasText; forced-color-adjust: none; }
+  .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
+  .seg-opt.on { outline: 2px solid Highlight; }
 }
