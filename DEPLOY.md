@@ -279,8 +279,12 @@ nejsou potřeba. SSL/TLS režim *Full (strict)*, *Always Use HTTPS* zapnuto.
 Kontrola po nasazení (kontakt na úvodní stránce a v Zásadách musí zůstat čitelný i bez JavaScriptu; zapnutá
 Email Address Obfuscation by mailto nahradila odkazem na `/cdn-cgi/l/email-protection`):
 `curl -s https://lyricon.cz/soukromi | grep -c cdn-cgi/l/email-protection` → `0` a
-`curl -s https://lyricon.cz/ | grep -c cdn-cgi/l/email-protection` → `0`. Totéž kontroluje poslední krok
-workflow `deploy` (po nasazení úvodní stránky selže, když obfuskaci někdo znovu zapne).
+`curl -s https://lyricon.cz/ | grep -c cdn-cgi/l/email-protection` → `0`; stránka přitom musí obsahovat
+`href="mailto:` (jinak curl nedostal naši stránku, ale třeba challenge Cloudflare). Totéž kontroluje poslední
+krok workflow `deploy`: selže (`::error::`), jen když stránku načte, má v ní kontakt (`href="mailto:` nebo
+jeho náhradu) a výskyt `cdn-cgi/l/email-protection` je nenulový. Když se stránka nenačte (třeba 403 od
+challenge) nebo v ní kontakt vůbec není, jen vypíše `::warning::` a nasazení neshodí – pak kontakt ověř
+ručně příkazy výše.
 
 ### 5.3 Zvláštnosti Pages
 
