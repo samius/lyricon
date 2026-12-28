@@ -205,7 +205,7 @@
 
   <h2 id="hosting">Hosting: Cloudflare</h2>
   <p>Aplikace, tahle stránka i přihlašovací služba běží na Cloudflare Pages. Při každém stažení stránky nebo přihlášení zpracovává Cloudflare technické údaje o připojení, například IP adresu, podle svých zásad ochrany soukromí. Vlastní měření ani sledování návštěvníků nemáme.</p>
-  <p>Cloudflare navíc do stránek sám vkládá svůj ověřovací skript (ochrana proti robotům) a posílá prohlížeči pokyn hlásit mu chyby spojení (Network Error Logging). Ten skript naše stránky svou bezpečnostní politikou (CSP) blokují, takže se v prohlížeči nespustí a žádné cookies neuloží. Hlášení chyb spojení může prohlížeč Cloudflaru poslat; obsahují jen technické údaje o připojení, písně ne.</p>
+  <p>Cloudflare navíc do stránek sám vkládá svůj ověřovací skript (ochrana proti robotům) a posílá prohlížeči pokyn, aby mu 7 dní hlásil nepovedená spojení (Network Error Logging). Ten skript naše stránky svou bezpečnostní politikou (CSP) blokují, takže se v prohlížeči nespustí a žádné cookies neuloží. Když se stránku nepodaří načíst, může prohlížeč Cloudflaru poslat hlášení: adresu stránky (bez části za #, kde má aplikace odkaz na píseň), typ chyby, čas a prohlížeč; Cloudflare přitom vidí i tvou IP adresu. Obsah písní v hlášení není.</p>
 
   <h2 id="rymy">Rýmy: rymovac.cz</h2>
   <p>Odkaz Rýmy u řádku otevře v nové kartě web rymovac.cz a pošle tam jen to jedno slovo, a to jen když na odkaz klikneš. rymovac.cz je cizí web s vlastními pravidly.</p>
