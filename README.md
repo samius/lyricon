@@ -64,9 +64,10 @@ lyricon-mcp jen na tomto počítači, `ws://127.0.0.1`; co AI přečte, je souč
 Úložiště prohlížeče je pro každý původ zvlášť: písně z `file://`, z `localhost:8000` a z webu jsou
 tři různé knihovny. Mezi nimi se píseň přenese odkazem nebo souborem (níže).
 
-**Ukázka:** v prázdné knihovně (a vždy v menu **+ Nová píseň**) je **Ukázková píseň** „Marešův song“ –
-rozepsaná pracovní verze hymny Kde domov můj (text J. K. Tyl, hudba F. Škroup, volné dílo) s variantami
-řádků, srdíčky, sedmi kombinacemi, štítky, poznámkami spoluautorů u variant a poznámkou k písni. Každé
+**Ukázka:** v prázdné knihovně (a vždy v menu **+ Nová píseň**) je **Ukázková píseň** „Marešův Blues“ –
+rozepsaný blues na slova hymny Kde domov můj (text J. K. Tyl, volné dílo) s variantami řádků, akordy
+(i na konci řádku), důrazem a počtem slabik, srdíčky s hlasy, pěti kombinacemi, poznámkami spoluautorů
+u variant a vzkazem k písni. Každé
 otevření založí novou píseň, kterou jde upravit nebo smazat. Nezměněná ukázka se do GitHubu neodesílá.
 
 ### Instalace (PWA)
