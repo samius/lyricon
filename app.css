@@ -1704,6 +1704,10 @@ button.decide .ico { width: 16px; height: 16px; }
 .song-btn .lbl { font: var(--text-callout); font-weight: 500; }
 .song-btn.on { background: var(--primary-tint); color: var(--primary); }
 .song-btn .badge { font: 600 0.75rem/1rem var(--font-sans); font-variant-numeric: tabular-nums; }
+.song-btn .badge .bt + .bc { margin-left: 0.25em; }
+@media (max-width: 399px) {
+  .song-btn .badge .bc, .song-btn .badge.capo-only { display: none; }
+}
 .sb-ico { position: relative; display: inline-flex; }
 .sb-dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 /* Panel Píseň: sekce oddělené linkou, řádky nastavení (přepínač, krokovač, výběr) 44 px. */

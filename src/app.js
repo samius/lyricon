@@ -2143,7 +2143,11 @@
       btn.replaceChildren(
         h('span', { className: 'sb-ico' }, [LC.dom.icon('chord'), ...(s.n ? [h('span', { className: 'sb-dot' })] : [])]),
         h('span', { className: 'lbl', text: 'Píseň' }),
-        ...(b ? [h('span', { className: 'badge', text: b, 'aria-hidden': 'true' })] : []),
+        // Pod 400 px jen transpozice (capo zůstane v popisku tlačítka a v Čtení), ať se název písně vejde.
+        ...(b ? [h('span', { className: 'badge' + (key.t ? '' : ' capo-only'), 'aria-hidden': 'true' }, [
+          ...(key.t ? [h('span', { className: 'bt', text: LC.chordui.badge({ t: key.t, c: 0 }) })] : []),
+          ...(key.c ? [h('span', { className: 'bc', text: LC.chordui.badge({ t: 0, c: key.c }) })] : []),
+        ])] : []),
       );
     }
   }
