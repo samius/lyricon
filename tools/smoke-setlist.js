@@ -81,8 +81,8 @@ module.exports = async function smokeSetlist(t) {
     const p = /** @type {HTMLElement} */ (el.parentElement).getBoundingClientRect();
     return { left: Math.round(r.left - p.left), popup: el.getAttribute('aria-haspopup') };
   });
-  check('35: Čtení má vlevo „Pořadí písní“ (aria-haspopup dialog), pak Kopírovat text a Stáhnout TXT',
-    JSON.stringify(tools) === JSON.stringify(['Pořadí písní', 'Kopírovat text', 'Stáhnout TXT']) && lead.left === 0 && lead.popup === 'dialog', JSON.stringify({ tools, lead }));
+  check('35: Čtení má vlevo „Pořadí písní“ (aria-haspopup dialog), pak Zpěvník, Kopírovat text a Stáhnout TXT',
+    JSON.stringify(tools) === JSON.stringify(['Pořadí písní', 'Zpěvník', 'Kopírovat text', 'Stáhnout TXT']) && lead.left === 0 && lead.popup === 'dialog', JSON.stringify({ tools, lead }));
   // Přepnutí na Čtení uloží pohled písně (ui) se zpožděním: počkat, ať se do porovnání nepočítá.
   await page.evaluate('lyriconDebug.flush()');
   await page.waitForTimeout(600);
