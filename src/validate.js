@@ -339,8 +339,8 @@
   }
 
   /**
-   * Platné akordy: 1–200 dvojic [pozice, akord], pozice celé číslo 0…2000 rostoucí, akord 1–16
-   * znaků bez mezer a řídicích znaků.
+   * Platné akordy: 1–200 dvojic [pozice, akord], pozice celé číslo −1…2000 neklesající (stejná pozice
+   * víckrát = sekvence v pořadí hraní, −1 = začátek řádku), akord 1–16 znaků bez mezer a řídicích znaků.
    * @param {unknown} k
    */
   function validChords(k) {
@@ -349,7 +349,7 @@
     for (const x of k) {
       if (!Array.isArray(x) || x.length !== 2) return false;
       const [p, c] = x;
-      if (!Number.isInteger(p) || p <= prev || p > L.lineText) return false;
+      if (!Number.isInteger(p) || p < prev || p > L.lineText) return false;
       if (typeof c !== 'string' || c.length === 0 || c.length > L.chordText || /[\s\u0000-\u001f\u007f]/.test(c)) return false;
       prev = p;
     }
