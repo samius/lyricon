@@ -1007,6 +1007,9 @@ body.marking .layout { padding-bottom: 96px; }
 .hint { color: var(--text-muted); font: var(--text-caption); margin: var(--space-3) 0 0; }
 .empty-panel { color: var(--text-muted); font: var(--text-subhead); }
 .mark-more { margin-top: var(--space-4); }
+/* Smazat řádek v panelu Řádek: poslední, tlačítko bez výplně v barvě mazání (jako položka nabídky). */
+.del-line { display: flex; gap: var(--space-2); margin-top: var(--space-4); background: transparent; color: var(--danger); font-weight: 400; }
+.del-line:hover, .del-line:focus-visible { background: var(--danger-tint); color: var(--danger); }
 .panel .combo-list-title { margin-top: var(--space-6); }
 .combo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .combo-open { display: flex; justify-content: flex-start; gap: var(--space-3); width: 100%; text-align: left; margin: 0; padding: 0 var(--space-4); border: 1px solid var(--separator); background: var(--surface); font-weight: 400; }
@@ -1122,7 +1125,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   button.part-menu { min-width: 44px; justify-content: flex-start; padding-left: var(--space-2); }
   .chip, .combo-where, .combo-close, .combo-variant { min-height: 44px; }
   .combo-card .heart, .combo-menu { min-width: 44px; min-height: 44px; }
-  .mark-more, .combo-open { min-height: 44px; }
+  .mark-more, .combo-open, .del-line { min-height: 44px; }
   .menu button { min-height: 44px; }
   .views button { min-height: 40px; }
   .select-part { min-height: 44px; }
