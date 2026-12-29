@@ -379,7 +379,7 @@
 
   /** Věta nápovědy k PDF podle platformy (UX 6.2). @param {'ios' | 'android' | 'other'} p */
   function pdfHint(p) {
-    if (p === 'ios') return 'Po klepnutí na Tisk: v náhledu tisku klepni na Sdílet ↑ → Uložit do Souborů. Vznikne PDF. Když se okno tisku neotevře, otevři Lyricon v Safari.';
+    if (p === 'ios') return 'V náhledu tisku klepni na Sdílet ↑ → Uložit do Souborů. Vznikne PDF. Když se okno tisku neotevře, otevři Lyricon v Safari.';
     if (p === 'android') return 'V okně tisku zvol tiskárnu „Uložit jako PDF“.';
     return 'V okně tisku zvol „Uložit jako PDF“ a vypni Záhlaví a zápatí.';
   }

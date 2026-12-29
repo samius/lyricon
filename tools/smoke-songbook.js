@@ -182,6 +182,14 @@ module.exports = async function smokeSongbook(t) {
   check('36 název: titulní strana a uložení u štítku', (await page.textContent('.sb-screen .sb-cover-title')) === 'Koncert Vánoce' &&
     await page.evaluate(() => JSON.parse(localStorage.getItem('lyricon:setlists') || '{}').koncert.t === 'Koncert Vánoce'));
 
+  // Enter na odkazu obsahu v náhledu: posun na píseň a fokus na její nadpis.
+  await page.focus('.sb-screen .sb-toc a[data-n="3"]');
+  await page.keyboard.press('Enter');
+  check('36 odkaz obsahu (Enter): fokus na nadpis písně 3', await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a.classList.contains('sb-title') && /** @type {HTMLElement} */ (a.closest('.sb-song')).dataset.n === '3' && a.textContent === '3.Ranní vlak';
+  }));
+
   // 6. Tisk: window.print, výtisk v body, jen on v tiskovém médiu, PDF.
   const title0 = await page.title();
   await page.click('.sb-top .sb-print-btn');
@@ -226,9 +234,24 @@ module.exports = async function smokeSongbook(t) {
   for (const id of [ids.most, ids.nocni, ids.ranni]) await page.click('.sb-opts [data-k="on:' + id + '"]');
   await built(page, 3);
 
-  // 8. Jen tato píseň: bez titulní strany a čísel.
+  // 8. Jen tato píseň: bez titulní strany a čísel. Posunutý náhled se po změně výběru vrátí nahoru.
+  await page.$eval('.sb-preview', (el) => (el.scrollTop = 600));
+  const scrolled = await page.$eval('.sb-preview', (el) => el.scrollTop);
   await page.selectOption('.sb-src', 'one');
   await built(page, 1);
+  check('36 změna výběru písní: náhled od začátku', scrolled > 0 && (await page.$eval('.sb-preview', (el) => el.scrollTop)) === 0, String(scrolled));
+  check('36 jen tato píseň: sekce Obsah zpěvníku i s Názvem schovaná', await page.isHidden('.sb-opts .sb-name-row') && await page.isHidden('.sb-opts h3:has-text("Obsah zpěvníku")'));
+  // Název napsaný a smazaný (pole je schované, obsluha ale nesmí název PDF přepsat na „Zpěvník“).
+  await page.$eval('.sb-name', (el) => {
+    const i = /** @type {HTMLInputElement} */ (el);
+    for (const v of ['x', '']) {
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    }
+  });
+  await page.click('.sb-top .sb-print-btn');
+  check('36 jen tato píseň: název PDF = název písně', (await page.evaluate(() => document.title)) === 'Noční město', await page.evaluate(() => document.title));
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   check('36 jen tato píseň: bez titulní strany, čísla a pořadí', (await page.$$('.sb-screen .sb-cover')).length === 0 && await page.isHidden('.sb-opts .setlist-editor') &&
     await page.isHidden('.sb-opts .sb-check:has-text("Titulní strana")') && (await page.textContent('.sb-heading')) === 'Zpěvník · 1 píseň' &&
     await page.$eval('.sb-screen .sb-song .sb-n', (e) => getComputedStyle(e).display === 'none'));
@@ -262,6 +285,45 @@ module.exports = async function smokeSongbook(t) {
   await page.emulateMedia({ media: 'screen' });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   check('36 Ctrl+P: afterprint uklidí', (await page.$$('body > .sb-print')).length === 0);
+
+  // 10b. Ctrl+P na obrazovce Zpěvník, než je náhled hotový (dekódování čeká): otevřená píseň, ne prázdný
+  // dokument; po dostavění zpěvník. Návrat na stránku (visibilitychange) výtisk uklidí i bez afterprint.
+  await page.click('.top [data-view="r"]');
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const LCg = /** @type {any} */ (globalThis).LC;
+    w.__origDecode = LCg.codec.decode;
+    w.__gate = new Promise((r) => (w.__open = r));
+    LCg.codec.decode = async (/** @type {string} */ u) => {
+      await w.__gate;
+      return w.__origDecode(u);
+    };
+  });
+  await openBook(page);
+  const early = await page.evaluate(() => {
+    window.dispatchEvent(new Event('beforeprint'));
+    const el = document.querySelector('body > .sb-print');
+    return { empty: document.querySelectorAll('.sb-screen .sb-doc .sb-song').length, songs: el ? [...el.querySelectorAll('.sb-song .sb-title')].map((x) => /** @type {HTMLElement} */ (x).innerText) : null, cover: el ? el.querySelectorAll('.sb-cover').length : -1 };
+  });
+  check('36 Ctrl+P během přípravy (prázdný náhled): tiskne se otevřená píseň', early.empty === 0 && JSON.stringify(early.songs) === JSON.stringify(['Noční město']) && early.cover === 0, JSON.stringify(early));
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__open();
+    /** @type {any} */ (globalThis).LC.codec.decode = w.__origDecode;
+  });
+  await built(page, 3);
+  const ready = await page.evaluate(() => {
+    window.dispatchEvent(new Event('beforeprint'));
+    const el = document.querySelector('body > .sb-print');
+    return el ? { songs: el.querySelectorAll('.sb-song').length, cover: el.querySelectorAll('.sb-cover').length, title: document.title } : null;
+  });
+  check('36 Ctrl+P s hotovým náhledem: tiskne se zpěvník', !!ready && ready.songs === 3 && ready.cover === 1 && ready.title === 'Koncert Vánoce', JSON.stringify(ready));
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+  check('36 bez afterprint: návrat na stránku výtisk uklidí a vrátí název', (await page.$$('body > .sb-print')).length === 0 && (await page.title()) === title0);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sb-screen', { state: 'detached' });
 
   // 11. Nečitelná píseň: vynechá se a nad náhledem je hláška.
   await page.click('.top [data-view="r"]');
@@ -390,6 +452,9 @@ module.exports = async function smokeSongbook(t) {
     check('36 telefon: Hotovo zavře list', await pp.evaluate(() => !document.querySelector('.sb-opts.open')));
     await pp.tap('.sb-bottom .sb-print-btn');
     check('36 telefon: Tisk / PDF tiskne', await pp.evaluate(() => /** @type {any} */ (window).__prints === 1 && !!document.querySelector('body > .sb-print')));
+    await pp.waitForTimeout(1100);
+    await pp.tap('.sb-preview');
+    check('36 telefon: bez afterprint (iOS) uklidí výtisk první dotek', (await pp.$$('body > .sb-print')).length === 0);
     check('36 telefon: bez chyb v konzoli', perr.length === 0, perr.join(' | '));
     await pctx.close();
   }

@@ -272,7 +272,7 @@ test('chybějící písně a nápověda k PDF podle platformy', () => {
   assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 0 }), 'other');
   assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' }), 'android');
   assert.equal(SB.platformOf({}), 'other');
-  assert.match(SB.pdfHint('ios'), /^Po klepnutí na Tisk: .*Uložit do Souborů\. Vznikne PDF\./);
+  assert.equal(SB.pdfHint('ios'), 'V náhledu tisku klepni na Sdílet ↑ → Uložit do Souborů. Vznikne PDF. Když se okno tisku neotevře, otevři Lyricon v Safari.');
   assert.equal(SB.pdfHint('android'), 'V okně tisku zvol tiskárnu „Uložit jako PDF“.');
   assert.equal(SB.pdfHint('other'), 'V okně tisku zvol „Uložit jako PDF“ a vypni Záhlaví a zápatí.');
 });
