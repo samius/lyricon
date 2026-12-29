@@ -3505,6 +3505,7 @@
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
         h('button', { type: 'button', className: 'reader-lead', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-order' }, onclick: (/** @type {Event} */ e) => openSetlist(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('order'), h('span', { text: 'Pořadí písní' })]),
+        h('button', { type: 'button', className: 'reader-book', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-book' }, onclick: (/** @type {Event} */ e) => openSongbook(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('songbook'), h('span', { text: 'Zpěvník' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => copyText(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => downloadTxt(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
       ]),
@@ -3876,6 +3877,495 @@
     setlistDlg = editor ? { paint: editor.paint } : null;
     const first = /** @type {HTMLElement | null} */ (dlg.querySelector(editor ? '.setlist-tag' : '.dialog-buttons button'));
     if (first) first.focus();
+  }
+
+  // ---------- zpěvník (UX koncertu kap. 2.3, 2.4, 3.7, 5, 6; tech kap. 4, 5) ----------
+
+  /** Otevřená obrazovka Zpěvník (překreslí se po načtení knihovny), její dokument a název PDF. @type {{ paint: () => void, doc: HTMLElement, title: string } | null} */
+  let bookScreen = null;
+  /** Tiskový výtisk (kopie náhledu nebo otevřená píseň), název stránky před tiskem a čas přípravy. @type {{ el: HTMLElement, title: string, at: number } | null} */
+  let printJob = null;
+
+  /** Možnosti zpěvníku na tomto zařízení (lyricon:songbook). */
+  function bookOptions() {
+    return LC.songbook.options(prefGet(LC.songbook.OPTIONS_KEY));
+  }
+
+  /** Akordy zpěvníku: S akordy / Bez (výchozí podle Zobrazit akordy), transpozice a capo ano / ne. @param {ReturnType<typeof LC.songbook.options>} o @returns {ChordMode} */
+  function bookChordMode(o) {
+    return { show: o.chords === null ? chordPrefs.show() : o.chords, plain: !o.key };
+  }
+
+  /**
+   * Jedna píseň zpěvníku: „n. Název“ (číslo skryje třída no-num), capo a transpozice (jen s akordy a
+   * ≠ 0), tělo jako Čtení s nadpisy částí h3. Prázdná píseň = jen název (číslo sedí s obsahem).
+   * @param {Song} s @param {ChordMode} mode
+   */
+  function bookSong(s, mode) {
+    const cv = chordView(s, mode);
+    const note = cv.on ? LC.chordui.readerNote(cv.key) : '';
+    return h('article', { className: 'sb-song' }, [
+      h('h2', { className: 'sb-title' }, [h('span', { className: 'sb-n' }), h('span', { text: T.songTitle(s) })]),
+      note ? h('p', { className: 'sb-meta', text: note }) : null,
+      ...songBody(s, { level: 3, chords: mode }),
+    ]);
+  }
+
+  /** Číslo písně do nadpisu a data-n (kotva obsahu). @param {HTMLElement} art @param {number} n */
+  function numberSong(art, n) {
+    art.dataset.n = String(n);
+    const el = art.querySelector('.sb-n');
+    if (el) el.textContent = n + '.';
+  }
+
+  /**
+   * Titulní strana s obsahem (UX 3.7, 6.1): název, „9 písní · 28. 12. 2026“, obsah s čísly písní a
+   * odkazy (v PDF z Chromia klikací).
+   * @param {string} title @param {{ n: number, title: string }[]} toc
+   */
+  function bookCover(title, toc) {
+    return h('section', { className: 'sb-sheet sb-cover' }, [
+      h('h1', { className: 'sb-cover-title', text: title || 'Zpěvník' }),
+      h('p', { className: 'sb-cover-sub', text: LC.songbook.coverLine(toc.length, new Date()) }),
+      h('nav', { className: 'sb-toc', 'aria-label': 'Obsah' }, [
+        h('h2', { text: 'Obsah' }),
+        h('ol', {}, toc.map((it) => h('li', {}, [h('a', { href: '#sb-' + it.n, dataset: { n: String(it.n) } }, [
+          h('span', { className: 'sb-n', text: String(it.n) }), h('span', { text: it.title }),
+        ])]))),
+      ]),
+    ]);
+  }
+
+  /** Třídy dokumentu podle možností (písmo, číslování, stránky). @param {HTMLElement} doc @param {ReturnType<typeof LC.songbook.options>} o @param {boolean} num */
+  function bookClasses(doc, o, num) {
+    doc.className = 'sb-doc sb-font-' + o.font + (num ? '' : ' no-num') + (o.pages === 'page' ? ' per-page' : '');
+  }
+
+  /**
+   * Výtisk: tiskne se vždy samostatný prvek přímo v body (tiskové CSS skryje všechno ostatní, i obrazovku
+   * Zpěvník – modální dialog v top layer by se přes stránky nezalomil). Na obrazovce Zpěvník je to kopie
+   * náhledu (stejné DOM včetně spočítaných spojovníků), jinak otevřená píseň vzhledem zpěvníku (Ctrl+P,
+   * tisk z menu prohlížeče) bez titulní strany a čísla. Mimo tisk leží mimo obrazovku v šířce tisku,
+   * ne display:none – spojovníky u akordů se měří na rozloženém DOM.
+   */
+  function preparePrint() {
+    clearPrint();
+    /** @type {HTMLElement} */
+    let el;
+    if (bookScreen) {
+      el = /** @type {HTMLElement} */ (bookScreen.doc.cloneNode(true));
+      for (const a of /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.sb-song[data-n]')])) a.id = 'sb-' + a.dataset.n;
+    } else {
+      const o = bookOptions();
+      el = h('div', {}, [h('section', { className: 'sb-sheet' }, [bookSong(song(), bookChordMode(o))])]);
+      bookClasses(el, o, false);
+    }
+    el.removeAttribute('id');
+    el.classList.add('sb-print');
+    el.setAttribute('lang', 'cs');
+    document.body.appendChild(el);
+    if (!bookScreen && chordView(song()).has) fixChordLabels(el);
+    printJob = { el, title: document.title, at: performance.now() };
+    if (bookScreen && bookScreen.title) document.title = bookScreen.title;
+  }
+
+  /** Úklid po tisku (afterprint; na iOS nespolehlivé, proto i před dalším tiskem a po zavření Zpěvníku). */
+  function clearPrint() {
+    if (!printJob) return;
+    printJob.el.remove();
+    document.title = printJob.title;
+    printJob = null;
+  }
+
+  /**
+   * Výchozí zdroj zpěvníku (UX 2.3): štítek filtru, má-li ho filtr právě jeden, jinak první štítek
+   * otevřené písně, jinak jen tato píseň.
+   * @param {Map<string, { tag: string, songs: number }>} lib @returns {string} 't:<klíč>' nebo 'one'
+   */
+  function defaultBookSource(lib) {
+    if (tagFilter.sel.length === 1 && lib.has(tagFilter.sel[0])) return 't:' + tagFilter.sel[0];
+    const own = LC.tags.of(song()).map((t) => LC.tags.key(t)).find((k) => lib.has(k));
+    return own ? 't:' + own : 'one';
+  }
+
+  /**
+   * Obrazovka Zpěvník přes celé okno (UX 3.7): náhled na A4 (to samé DOM, které se tiskne) a možnosti
+   * (na telefonu list zdola). Písně se dekódují z úložiště (otevřená píseň z paměti), hotové písně se
+   * pamatují, takže změna pořadí jen přeskládá DOM. Nic se nezapisuje do písní.
+   * @param {HTMLElement | null} [anchor]
+   */
+  function openSongbook(anchor = null) {
+    if (document.querySelector('dialog[open]')) return;
+    const SB = LC.songbook;
+    const lib = libTags();
+    const tags = [...lib.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+    const cur = song();
+    let src = defaultBookSource(lib);
+    let o = bookOptions();
+    const saveOpts = () => prefSet(SB.OPTIONS_KEY, JSON.stringify(o));
+    const canPrint = typeof window.print === 'function';
+    const hintText = canPrint ? SB.pdfHint(SB.platformOf(navigator)) : 'Tento prohlížeč neumí tisknout. Otevři Lyricon v Safari, Chromu nebo Edge.';
+    const uid = Math.random().toString(36).slice(2, 8);
+
+    // --- hlavička, náhled, spodní lišta ---
+    const titleEl = h('h2', { id: 'sb-h-' + uid, className: 'sb-heading' });
+    const printBtn = (/** @type {string} */ label, /** @type {string} */ cls) => h('button', { type: 'button', className: 'primary sb-print-btn ' + cls, onclick: () => doPrint() }, [LC.dom.icon('print'), h('span', { text: label })]);
+    const topPrint = printBtn('Vytisknout / Uložit jako PDF', 'sb-wide');
+    const bottomPrint = printBtn('Tisk / PDF', '');
+    const optsBtn = h('button', { type: 'button', className: 'sb-opts-btn', 'aria-haspopup': 'dialog', onclick: () => openSheet() }, [LC.dom.icon('sliders'), h('span', { text: 'Možnosti' })]);
+    const top = h('header', { className: 'sb-top' }, [
+      h('button', { type: 'button', className: 'icon', 'aria-label': 'Zavřít zpěvník', title: 'Zavřít (Esc)', onclick: () => dlg.close() }, [LC.dom.icon('x')]),
+      titleEl,
+      h('p', { className: 'sb-hint sb-hint-top' + (canPrint ? '' : ' sb-bad'), text: hintText }),
+      topPrint,
+    ]);
+    const progress = h('p', { className: 'sb-progress', role: 'status', tabIndex: -1 });
+    const broken = h('p', { className: 'sb-broken hidden', role: 'alert' });
+    const doc = h('div', { className: 'sb-doc' });
+    const scale = h('div', { className: 'sb-scale' }, [doc]);
+    const holder = h('div', { className: 'sb-holder' }, [scale]);
+    const preview = h('div', { className: 'sb-preview', role: 'region', 'aria-label': 'Náhled zpěvníku' }, [
+      h('p', { className: 'sb-hint sb-hint-in' + (canPrint ? '' : ' sb-bad'), text: hintText }),
+      h('p', { className: 'sb-hint', text: 'Náhled na A4. Přesné konce stránek ukáže okno tisku.' }),
+      broken, progress, holder,
+    ]);
+    const bottom = h('div', { className: 'sb-bottom' }, [optsBtn, bottomPrint]);
+
+    // --- možnosti ---
+    const select = /** @type {HTMLSelectElement} */ (h('select', { className: 'sb-src', 'aria-label': 'Písně' }, [
+      ...tags.map((t) => h('option', { value: 't:' + LC.tags.key(t.tag), text: 'Se štítkem: ' + t.tag + ' · ' + t.songs })),
+      h('option', { value: 'one', text: 'Jen „' + T.songTitle(cur) + '“' }),
+      h('option', { value: 'all', text: 'Všechny písně · ' + libSongs().length }),
+    ]));
+    select.value = src;
+    const listKey = () => (src === 'all' ? SB.ALL : src.startsWith('t:') ? src.slice(2) : null);
+    const editor = setlistEditor(listKey() ?? SB.ALL, { onChange: () => schedule(150) });
+    const nameIn = /** @type {HTMLInputElement} */ (h('input', { type: 'text', className: 'sb-name', id: 'sb-name-' + uid, maxLength: 200, autocomplete: 'off' }));
+    /** @param {string} label @param {boolean} on @param {(v: boolean) => void} set @param {string} [cls] */
+    const check = (label, on, set, cls = '') => {
+      const box = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: on, onchange: () => set(box.checked) }));
+      return { el: h('label', { className: 'sb-check ' + cls }, [box, h('span', { className: 'sb-check-t', text: label })]), box };
+    };
+    /** @param {string} label @param {[string, string][]} choices @param {() => string} get @param {(v: string) => void} set */
+    const seg = (label, choices, get, set) => {
+      const name = 'sb-' + label + '-' + uid;
+      const el = h('div', { className: 'seg', role: 'radiogroup', 'aria-label': label });
+      const paint = () => el.replaceChildren(...choices.map(([v, text]) => h('label', { className: 'seg-opt' + (v === get() ? ' on' : '') }, [
+        h('input', { type: 'radio', name, value: v, checked: v === get(), onchange: () => {
+          set(v);
+          paint();
+          const r = /** @type {HTMLInputElement | null} */ (el.querySelector('input:checked'));
+          if (r) r.focus();
+        } }),
+        h('span', { text }),
+      ])));
+      paint();
+      return { el, paint };
+    };
+    const coverChk = check('Titulní strana s obsahem', o.cover, (v) => {
+      o = { ...o, cover: v };
+      saveOpts();
+      assemble();
+    });
+    const numChk = check('Očíslovat písně', o.num, (v) => {
+      o = { ...o, num: v };
+      saveOpts();
+      assemble();
+    });
+    const chordSeg = seg('Akordy', [['on', 'S akordy'], ['off', 'Bez akordů']], () => (bookChordMode(o).show ? 'on' : 'off'), (v) => {
+      o = { ...o, chords: v === 'on' };
+      saveOpts();
+      schedule(0);
+    });
+    const keyChk = check('Transpozice a capo z tohoto zařízení', o.key, (v) => {
+      o = { ...o, key: v };
+      saveOpts();
+      schedule(0);
+    });
+    const keyHint = h('p', { className: 'hint sb-key-hint', id: 'sb-key-' + uid });
+    keyChk.box.setAttribute('aria-describedby', keyHint.id);
+    const pagesSeg = seg('Stránky', [['flow', 'Plynule'], ['page', 'Píseň na stránku']], () => o.pages, (v) => {
+      o = { ...o, pages: v === 'page' ? 'page' : 'flow' };
+      saveOpts();
+      assemble();
+    });
+    const fontSeg = seg('Písmo', [['s', 'Menší'], ['m', 'Běžné'], ['l', 'Větší']], () => o.font, (v) => {
+      o = { ...o, font: v === 's' || v === 'l' ? v : 'm' };
+      saveOpts();
+      assemble();
+      fixChordLabels(doc, docScale());
+    });
+    const chordGroup = h('div', { className: 'sb-group' }, [h('h3', { text: 'Akordy' }), chordSeg.el, keyChk.el, keyHint]);
+    const titleGroup = h('div', { className: 'sb-name-row' }, [h('label', { for: nameIn.id, text: 'Název' }), nameIn]);
+    const done = h('button', { type: 'button', className: 'primary sb-done', onclick: () => closeSheet() }, [h('span', { text: 'Hotovo' })]);
+    const sheetTitle = h('h2', { className: 'sb-sheet-title', id: 'sb-o-' + uid, text: 'Možnosti zpěvníku' });
+    const opts = h('aside', { className: 'sb-opts', 'aria-label': 'Možnosti zpěvníku' }, [
+      sheetTitle,
+      h('h3', { text: 'Písně' }), select, editor.el,
+      h('h3', { text: 'Obsah zpěvníku' }), titleGroup, coverChk.el, numChk.el,
+      chordGroup,
+      h('h3', { text: 'Stránky' }), pagesSeg.el, h('p', { className: 'hint', text: 'Plynule: píseň, která se vejde na stránku, se nerozdělí.' }),
+      h('div', { className: 'sb-font-row' }, [h('span', { className: 'sb-font-lab', text: 'Písmo' }), fontSeg.el]),
+      done,
+    ]);
+    const scrim = h('div', { className: 'sb-scrim hidden', 'aria-hidden': 'true', onclick: () => closeSheet() });
+    const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { className: 'sb-screen', 'aria-labelledby': titleEl.id }, [
+      top, h('div', { className: 'sb-body' }, [preview, opts]), bottom, scrim,
+    ]));
+
+    // --- telefon: možnosti jako list zdola ---
+    let sheetOpen = false;
+    const openSheet = () => {
+      sheetOpen = true;
+      opts.classList.add('open');
+      opts.setAttribute('role', 'dialog');
+      opts.setAttribute('aria-labelledby', sheetTitle.id);
+      opts.removeAttribute('aria-label');
+      scrim.classList.remove('hidden');
+      for (const el of [top, preview, bottom]) el.inert = true;
+      select.focus();
+    };
+    const closeSheet = () => {
+      if (!sheetOpen) return;
+      sheetOpen = false;
+      opts.classList.remove('open');
+      opts.removeAttribute('role');
+      opts.removeAttribute('aria-labelledby');
+      opts.setAttribute('aria-label', 'Možnosti zpěvníku');
+      scrim.classList.add('hidden');
+      for (const el of [top, preview, bottom]) el.inert = false;
+      optsBtn.focus();
+    };
+    const phone = window.matchMedia('(max-width: 759px)');
+    const onPhone = () => {
+      if (!phone.matches) closeSheet();
+    };
+    phone.addEventListener('change', onPhone);
+
+    // --- stavba náhledu ---
+    /** Hotové písně: id → { url, sig, el, song }. @type {Map<string, { url: string | null, sig: string, el: HTMLElement, song: Song }>} */
+    const built = new Map();
+    /** Dekódované písně (podle URL v úložišti). @type {Map<string, { url: string, song: Song }>} */
+    const decoded = new Map();
+    /** Písně v náhledu v pořadí. @type {{ id: string, title: string, el: HTMLElement, song: Song }[]} */
+    let shown = [];
+    let gen = 0;
+    let busy = false;
+    /** @type {any} */
+    let timer = null;
+    const docScale = () => {
+      const w = doc.offsetWidth;
+      return w ? doc.getBoundingClientRect().width / w : 1;
+    };
+    /** @param {number} ms */
+    const schedule = (ms) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void rebuild();
+      }, ms);
+    };
+    const bookName = () => {
+      const k = listKey();
+      const tagName = k && lib.has(k) ? LC.tagui.display(k, lib) : '';
+      return SB.bookTitle(nameIn.value, tagName);
+    };
+    /** Vybrané písně v pořadí (bez písní knihovny, které se mezitím smazaly). */
+    const picked = () => (src === 'one' ? [{ id: cur.id, t: cur.t }] : editor.songs().map((x) => ({ id: x.id, t: x.t })));
+
+    /** Přeskládá hotové písně do listů podle možností (bez nové stavby písní). */
+    function assemble() {
+      const one = src === 'one';
+      const num = !one && o.num;
+      bookClasses(doc, o, num);
+      shown.forEach((x, i) => numberSong(x.el, i + 1));
+      /** @type {HTMLElement[]} */
+      const sheets = [];
+      if (!one && o.cover && shown.length) sheets.push(bookCover(bookName(), shown.map((x, i) => ({ n: i + 1, title: x.title }))));
+      if (o.pages === 'page') for (const x of shown) sheets.push(h('section', { className: 'sb-sheet' }, [x.el]));
+      else if (shown.length) sheets.push(h('section', { className: 'sb-sheet' }, shown.map((x) => x.el)));
+      doc.replaceChildren(...sheets);
+      titleEl.textContent = SB.heading(shown.length);
+      bookScreen = { paint: () => {
+        editor.paint();
+        schedule(150);
+      }, doc, title: bookName() || (one ? T.songTitle(cur) : 'Zpěvník') };
+      fit();
+      paintState();
+    }
+
+    /** Stav tlačítek tisku, skupiny akordů, popisku transpozice a voleb pro jednu píseň. */
+    function paintState() {
+      const one = src === 'one';
+      editor.el.classList.toggle('hidden', one);
+      titleGroup.classList.toggle('hidden', false);
+      coverChk.el.classList.toggle('hidden', one);
+      numChk.el.classList.toggle('hidden', one);
+      const withChords = shown.filter((x) => LC.chordui.hasChords(x.song));
+      chordGroup.classList.toggle('hidden', !withChords.length);
+      keyChk.el.classList.toggle('hidden', !bookChordMode(o).show);
+      keyHint.classList.toggle('hidden', !bookChordMode(o).show);
+      const keys = withChords.map((x) => ({ title: x.title, ...chordPrefs.key(x.id) }));
+      keyHint.textContent = SB.keyNote(keys);
+      const none = !keys.some((k) => k.t || k.c);
+      keyChk.box.disabled = none;
+      const blocked = !canPrint || busy || !shown.length;
+      for (const b of [topPrint, bottomPrint]) b.setAttribute('aria-disabled', blocked ? 'true' : 'false');
+    }
+
+    /** Dekóduje vybrané písně (s ukazatelem po 300 ms), postaví chybějící a přeskládá náhled. */
+    async function rebuild() {
+      const my = ++gen;
+      const list = picked();
+      const mode = bookChordMode(o);
+      const sig = (mode.show ? 's' : '-') + (mode.plain ? 'p' : 'k') + chordVer;
+      busy = true;
+      paintState();
+      const t0 = performance.now();
+      let lastPaint = 0;
+      /** @type {{ id: string, title: string, el: HTMLElement, song: Song }[]} */
+      const next = [];
+      /** @type {string[]} */
+      const bad = [];
+      /** @type {HTMLElement[]} */
+      const fresh = [];
+      for (let i = 0; i < list.length; i++) {
+        const { id, t } = list[i];
+        const now = performance.now();
+        if (now - t0 > 300 && now - lastPaint > 250) {
+          lastPaint = now;
+          progress.textContent = 'Připravuji ' + (i + 1) + ' z ' + list.length + '…';
+        }
+        /** @type {Song | null} */
+        let s = null;
+        let url = null;
+        if (id === song().id) s = song();
+        else {
+          url = store.urlOf(id);
+          const d = url ? decoded.get(id) : undefined;
+          if (d && d.url === url) s = d.song;
+          else if (url) {
+            try {
+              s = (await LC.codec.decode(url)).song;
+              decoded.set(id, { url, song: s });
+            } catch {
+              s = null;
+            }
+            if (my !== gen) return;
+          }
+        }
+        if (!s) {
+          bad.push(SB.title({ t }));
+          continue;
+        }
+        const old = built.get(id);
+        let el;
+        if (old && old.song === s && old.sig === sig) el = old.el;
+        else {
+          el = bookSong(s, mode);
+          built.set(id, { url, sig, el, song: s });
+          fresh.push(el);
+        }
+        next.push({ id, title: T.songTitle(s), el, song: s });
+      }
+      if (my !== gen) return;
+      busy = false;
+      progress.textContent = '';
+      shown = next;
+      broken.textContent = SB.brokenNote(bad);
+      broken.classList.toggle('hidden', !bad.length);
+      assemble();
+      if (fresh.length) fixChordLabels(fresh, docScale());
+    }
+
+    // --- náhled: zmenšení na šířku plochy (A4 = 794 px), výška podle zmenšení ---
+    function fit() {
+      const cs = getComputedStyle(preview);
+      const avail = preview.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const k = avail > 0 ? Math.min(1, avail / 794) : 1;
+      scale.style.transform = k < 1 ? 'scale(' + k + ')' : '';
+      holder.style.width = Math.round(794 * k) + 'px';
+      holder.style.height = Math.ceil(scale.offsetHeight * k) + 'px';
+    }
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(preview);
+    ro.observe(scale);
+
+    // Odkazy obsahu v náhledu jen posunou (adresa stránky nese píseň, kotva by ji přepsala).
+    doc.addEventListener('click', (e) => {
+      const a = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('a[data-n]'));
+      if (!a) return;
+      e.preventDefault();
+      const target = doc.querySelector('.sb-song[data-n="' + CSS.escape(a.dataset.n || '') + '"]');
+      if (target) target.scrollIntoView({ block: 'start' });
+    });
+
+    // --- obsluha možností ---
+    const paintName = () => {
+      const k = listKey();
+      const tagName = k && lib.has(k) ? LC.tagui.display(k, lib) : '';
+      nameIn.value = k !== null ? setlists.get(k).t || tagName : '';
+      nameIn.placeholder = tagName || 'Zpěvník';
+    };
+    select.addEventListener('change', () => {
+      src = select.value;
+      const k = listKey();
+      if (k !== null) editor.setTag(k);
+      paintName();
+      schedule(0);
+    });
+    nameIn.addEventListener('input', () => {
+      const k = listKey();
+      if (k !== null) setlists.set(k, { ...setlists.get(k), t: nameIn.value });
+      const h1 = doc.querySelector('.sb-cover-title');
+      if (h1) h1.textContent = bookName() || 'Zpěvník';
+      if (bookScreen) bookScreen.title = bookName() || 'Zpěvník';
+    });
+
+    /** Tisk (UX 2.3, 6): jen s hotovým náhledem a aspoň jednou písní. */
+    function doPrint() {
+      if (!canPrint) return;
+      if (busy) {
+        progress.focus();
+        return;
+      }
+      if (!shown.length) {
+        if (phone.matches && !sheetOpen) openSheet();
+        const warn = /** @type {HTMLElement | null} */ (opts.querySelector('.setlist-warn:not(.hidden), .setlist-empty:not(.hidden)'));
+        if (warn) {
+          warn.tabIndex = -1;
+          warn.focus();
+        } else select.focus();
+        return;
+      }
+      preparePrint();
+      window.print();
+    }
+
+    dlg.addEventListener('cancel', (e) => {
+      if (!sheetOpen) return;
+      e.preventDefault();
+      closeSheet();
+    });
+    dlg.addEventListener('close', () => {
+      gen++;
+      if (timer) clearTimeout(timer);
+      ro.disconnect();
+      phone.removeEventListener('change', onPhone);
+      bookScreen = null;
+      clearPrint();
+      dlg.remove();
+      const back = anchor && anchor.isConnected ? anchor : /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-book"]'));
+      if (back) setTimeout(() => back.focus(), 0);
+    });
+
+    paintName();
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    assemble();
+    const closeBtn = /** @type {HTMLElement} */ (top.querySelector('button'));
+    closeBtn.focus();
+    void rebuild();
   }
 
   // ---------- poznámky s iniciálami (UX 8, 8.1) ----------
@@ -4875,6 +5365,7 @@
     library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) }));
     renderLibrary();
     if (setlistDlg) setlistDlg.paint();
+    if (bookScreen) bookScreen.paint();
   });
 
   /** Po uložení otevřené písně: přehled knihovny z paměti (bez dekódování). */
@@ -7411,6 +7902,13 @@
     document.querySelectorAll('button[data-view]').forEach((b) => b.addEventListener('click', () => setView(/** @type {'e' | 'f' | 'r'} */ (/** @type {HTMLElement} */ (b).dataset.view))));
     $('title').addEventListener('input', (e) => act({ type: 'setTitle', t: inputValue(e) }, { merge: 'title', render: false }));
     document.addEventListener('keydown', globalKey);
+    // Tisk z menu prohlížeče / Ctrl+P (UX koncertu 2.4): zpěvník, nebo otevřená píseň jeho vzhledem –
+    // rozhraní aplikace se netiskne nikdy.
+    window.addEventListener('beforeprint', () => {
+      if (printJob && performance.now() - printJob.at < 2000) return;
+      preparePrint();
+    });
+    window.addEventListener('afterprint', () => clearPrint());
     // Spodní lišta se při psaní na telefonu schová (otevřená klávesnice, UX 2.2).
     document.addEventListener('focusin', (e) => {
       const t = /** @type {HTMLElement} */ (e.target);
