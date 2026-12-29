@@ -4,8 +4,7 @@
 // Ruční nástroj (headless Chromium z playwright-core), není součástí npm test:
 //   npm run landing:shots [-- <výstupní složka>]     výchozí složka landing/img
 // Výstupy (světlý i tmavý režim, -light / -dark):
-//   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s variantami,
-//                                   dole celý první řádek „V kombinacích“
+//   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s akordy a variantami
 //   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), horní část končící celým řádkem
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
@@ -71,6 +70,11 @@ async function waitFor(p, expr, ms = 5000) {
         if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
         return route.fulfill({ status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
       });
+      // Tipy k důrazu a akordům (jednorázové lišty) jsou na snímcích už zavřené.
+      await ctx.addInitScript(() => {
+        localStorage.setItem('lyricon:stress-tip', '1');
+        localStorage.setItem('lyricon:chord-tip', '1');
+      });
       const p = await ctx.newPage();
       const blur = async () => {
         await p.evaluate(`document.activeElement && document.activeElement.blur()`);
@@ -91,12 +95,11 @@ async function waitFor(p, expr, ms = 5000) {
         await p.waitForTimeout(700);
         await save(await p.screenshot({ clip: { x: 0, y: 0, width: 390, height: 580 } }), 560, 833, 'varianty' + sfx);
       } else {
-        // Řádek 2 ukázky má víc znění: vybraný řádek ukáže panel Řádek se zněními.
-        await p.locator('#editor .line.multi textarea.text').first().click();
+        // Řádek 3 ukázky (Voda hučí) má akordy, víc znění a poznámku: panel Řádek ukáže znění s akordy.
+        await p.locator('#editor .line.multi textarea.text').nth(2).click();
         await waitFor(p, `document.querySelectorAll('#panel .variant').length >= 2`);
         await p.waitForTimeout(400);
-        // Vyšší okno jen pro tenhle snímek: dole je celý první řádek „V kombinacích“, další ještě ne.
-        // Dialogy níž se fotí v původní výšce okna.
+        // Vyšší okno jen pro tenhle snímek; dialogy níž se fotí v původní výšce okna.
         await p.setViewportSize({ width: 980, height: 665 });
         await p.waitForTimeout(300);
         await save(await p.screenshot(), 1400, 950, 'psani' + sfx);
