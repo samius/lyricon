@@ -262,9 +262,9 @@ module.exports = async function smokeDesign(t) {
       check(vp.width + ': ⋯ Další akce = Stáhnout TXT, Klávesové zkratky', JSON.stringify(items) === JSON.stringify(['Stáhnout TXT', 'Klávesové zkratky']), JSON.stringify(items));
       const dl = p.waitForEvent('download');
       await p.evaluate(`[...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Stáhnout TXT').click()`);
-      // Ukázka má důrazné slabiky → TXT se ještě zeptá Čistý text / Se značkami důrazu.
-      await waitFor(p, `[...document.querySelectorAll('.menu button')].some((b) => b.textContent === 'Čistý text')`);
-      await p.evaluate(`[...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Čistý text').click()`);
+      // Ukázka má akordy → TXT se ještě zeptá Text s akordy / Jen text / Se značkami důrazu.
+      await waitFor(p, `[...document.querySelectorAll('.menu button')].some((b) => b.textContent === 'Jen text')`);
+      await p.evaluate(`[...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Jen text').click()`);
       const file = await dl;
       check(vp.width + ': Stáhnout TXT z ⋯ stáhne .txt', /\.txt$/.test(file.suggestedFilename()), file.suggestedFilename());
       await p.click('#more-tools');

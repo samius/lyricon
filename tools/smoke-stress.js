@@ -34,6 +34,16 @@ const STRESS_LINES = [
   ['země česká, domov můj!', 'Vždyť je to můj vlastní dům!'],
   ['ZEmě česká, DOmov můj!'],
 ];
+/** Kombinace k pevnému textu ({ číslo řádku: index varianty }): list Řádek je s nimi dost dlouhý na posunutí. */
+const STRESS_COMBOS = [
+  { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 },
+  { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+  { 3: 2, 4: 2 },
+  { 3: 0, 4: 0, 5: 2, 6: 3 },
+  { 1: 1, 2: 1, 3: 3, 4: 3 },
+  { 1: 1, 2: 1, 3: 4, 4: 4 },
+  { 1: 1, 2: 4, 5: 3, 6: 4 },
+];
 
 module.exports = async function smokeStress(t) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
@@ -64,10 +74,17 @@ module.exports = async function smokeStress(t) {
       D.act({ type: 'insertParts', index: 0, parts: [{ t: 'Sloka', lines: lines.map((l) => l[0]) }] });
       for (const pid of old) D.act({ type: 'deletePart', part: pid });
       const lids = D.song().p[0].r;
+      const vids = lids.map((lid) => [D.song().r[lid].m]);
       lines.forEach((l, i) => l.slice(1).forEach((x, j) => {
         const v = D.act({ type: 'addVariant', line: lids[i], x }).created[0];
+        vids[i].push(v);
         if (j === 0) D.act({ type: 'setMain', line: lids[i], variant: v });
       }));
+      for (const c of ${JSON.stringify(STRESS_COMBOS)}) {
+        const m = {};
+        for (const [line, v] of Object.entries(c)) m[lids[Number(line) - 1]] = vids[Number(line) - 1][v];
+        D.act({ type: 'addCombo', m });
+      }
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     })()`);
     await waitFor(p, `document.querySelectorAll('#editor .line').length === 9 && document.querySelectorAll('#editor .line.multi').length === 8`);
