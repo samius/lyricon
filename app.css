@@ -1682,8 +1682,8 @@ button.decide .ico { width: 16px; height: 16px; }
 .ch-start .ch { left: auto; right: 4px; }
 .ch-end .ch { left: 6px; }
 .ch-end .ch::after { bottom: -6px; left: -5px; background: currentColor; }
-/* Sekvence: akordy jednoho místa vedle sebe v jednom štítku. */
-.ch.seq { word-spacing: 0.15em; }
+/* Sekvence: akordy jednoho místa vedle sebe v jednom štítku, mezi nimi ~0,4em (mezera mezi místy je 12 px). */
+.ch.seq { word-spacing: 0.05em; }
 .ch .chq.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
 /* Ikony u okraje řádku zarovnané na text prvního vizuálního řádku, ne na akord (polovina přidané výšky). */
 .line.has-chords > .count, .line.has-chords > .ai-mark, .line.has-chords > .mark, .line.has-chords > .note-mark,
@@ -1691,7 +1691,7 @@ button.decide .ico { width: 16px; height: 16px; }
 .variant.has-chords > .radio { margin-top: 0.875rem; }
 /* Čtení, Oblíbené, kombinace: sloupec „akord nad textem“; slovo s akordy se nezalomí. */
 .cs { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; white-space: pre; }
-.cs .c { min-height: 1.25rem; padding-right: 0.4em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
+.cs .c { min-height: 1.25rem; padding-right: 0.8em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
 .cs .ch { color: var(--primary); }
 .cs .ch.unk { color: var(--text-muted); }
 .w { display: inline-block; white-space: nowrap; }

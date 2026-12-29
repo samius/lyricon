@@ -1978,9 +1978,13 @@
     return out;
   }
 
+  /** Nejmenší mezera mezi štítky dvou míst v poli (px, --space-3); uvnitř sekvence je ~0,4em. */
+  const CHORD_GAP = 12;
+
   /**
-   * Srážky štítků v polích (UX akordů 4.1): štítek, který by překryl předchozí ve stejném vizuálním
-   * řádku, se posune doprava (konec předchozího + 6 px). Jedno čtení všech poloh, pak zápis. Ve
+   * Srážky štítků v polích (UX akordů 4.1, akordy-pozice kap. 2): štítek, který by se ve stejném
+   * vizuálním řádku přiblížil předchozímu místu na méně než 12 px, se posune doprava (mezera mezi místy
+   * je víc než mezera uvnitř sekvence). Jedno čtení všech poloh, pak zápis. Ve
    * Čtení: spojovník u sloupce uprostřed slova, který akord roztáhl (UX akordů 4.5).
    * `scale` = zmenšení obsahu (náhled zpěvníku přes transform): rozdíl šířek se měří ve zmenšených px.
    * @param {ParentNode | ParentNode[]} root @param {number} [scale]
@@ -2027,7 +2031,7 @@
       // Začátek řádku (akordy-pozice kap. 2): visící štítek, který se nevejde, se posune do textu.
       const start = el.parentElement && el.parentElement.classList.contains('ch-start') && r.left < edge ? edge - r.left : 0;
       const left = r.left + start;
-      const dx = start + (Math.abs(r.top - top) < 2 && left < right + 6 ? right + 6 - left : 0);
+      const dx = start + (Math.abs(r.top - top) < 2 && left < right + CHORD_GAP ? right + CHORD_GAP - left : 0);
       if (dx) moves.push([el, dx]);
       top = r.top;
       right = r.right + dx;

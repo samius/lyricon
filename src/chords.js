@@ -295,17 +295,18 @@
 
   /**
    * Odsazení textu řádku pod řádkem akordů (TXT): akordy začátku řádku (at −1) stojí před textem, text
-   * se odsadí o jejich šířku + 1 mezeru. Bez nich 0.
+   * se odsadí o jejich šířku + 2 mezery (jako mezi místy, ať akord na prvním písmenu nevypadá jako
+   * pokračování sekvence). Bez nich 0.
    * @param {{ at: number, chord: string }[]} items
    */
   function chordIndent(items) {
     const start = items.filter((it) => it.at < 0);
-    return start.length ? Array.from(start.map((it) => it.chord).join(' ')).length + 1 : 0;
+    return start.length ? Array.from(start.map((it) => it.chord).join(' ')).length + 2 : 0;
   }
 
   /**
-   * Řádek akordů pro text pevné šířky (TXT): akord ve sloupci svého znaku, srážka → hned za předchozím
-   * s jednou mezerou (sekvence = akordy oddělené mezerou). Akordy začátku řádku (at −1) od sloupce 0,
+   * Řádek akordů pro text pevné šířky (TXT): akord ve sloupci svého znaku, srážka → za předchozím
+   * místem aspoň se 2 mezerami, akordy sekvence (stejné místo) oddělené 1 mezerou. Akordy začátku řádku (at −1) od sloupce 0,
    * text se pak odsadí (chordIndent); akordy konce řádku (at ≥ `len`, délka textu) 1 mezeru za textem.
    * Bez mezer na konci.
    * @param {{ at: number, chord: string }[]} items @param {number} [len] délka textu (bez ní bez konce)
@@ -314,9 +315,12 @@
     const indent = chordIndent(items);
     let out = '';
     let col = 0;
+    let prev = NaN;
     for (const it of items) {
       const want = it.at < 0 ? 0 : indent + (it.at >= len && len > 0 ? len + 1 : it.at);
-      const at = col ? Math.max(want, col + 1) : want;
+      const place = it.at >= len && len > 0 ? len : it.at;
+      const at = col ? (place === prev ? col + 1 : Math.max(want, col + 2)) : want;
+      prev = place;
       out += ' '.repeat(at - col) + it.chord;
       col = at + Array.from(it.chord).length;
     }

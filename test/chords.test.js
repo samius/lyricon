@@ -185,7 +185,7 @@ test('effective: vlastní k varianty, jinak k řádku; display: pozice v textu b
   assert.deepEqual(K.display('x', undefined), []);
   // Řádek akordů pro TXT: sloupec = znak, srážka → za předchozím s mezerou.
   assert.equal(K.chordLine([{ at: 0, chord: 'Am' }, { at: 5, chord: 'G' }]), 'Am   G');
-  assert.equal(K.chordLine([{ at: 0, chord: 'Esus4' }, { at: 2, chord: 'E' }, { at: 2, chord: 'D' }]), 'Esus4 E D');
+  assert.equal(K.chordLine([{ at: 0, chord: 'Esus4' }, { at: 2, chord: 'E' }, { at: 2, chord: 'D' }]), 'Esus4  E D', 'mezi místy 2 mezery, v sekvenci 1');
   assert.equal(K.chordLine([{ at: 3, chord: 'C' }]), '   C');
   assert.equal(K.chordLine([]), '');
 });
@@ -561,13 +561,13 @@ test('lomené akordy: bas se transponuje zvlášť, posuvka basu jako u kořene 
 
 test('TXT s akordy: začátek řádku odsadí text, mezera, sekvence vedle sebe, konec 1 mezeru za textem', () => {
   const { song } = withChords('Když Praha spí', [[[-1, 'G'], [-1, 'D'], [0, 'Am'], [4, 'E'], [11, 'C'], [11, 'G'], [11, 'Am'], [14, 'E7']]]);
-  assert.equal(LC.text.toTxt(song, { chords: true }), 'Noční město\n\n[Sloka 1]\nG D Am  E      C G Am E7\n    Když Praha spí\n');
-  assert.equal(LC.text.toTxt(song, { chords: { t: 2 } }), 'Noční město\n\n[Sloka 1]\nA E Hm  F#     D A Hm F#7\n    Když Praha spí\n');
+  assert.equal(LC.text.toTxt(song, { chords: true }), 'Noční město\n\n[Sloka 1]\nG D  Am  E      C G Am  E7\n     Když Praha spí\n');
+  assert.equal(LC.text.toTxt(song, { chords: { t: 2 } }), 'Noční město\n\n[Sloka 1]\nA E  Hm  F#     D A Hm  F#7\n     Když Praha spí\n');
   // Konec řádku: 1 mezera za textem.
   const end = withChords('Praha', [[[0, 'C'], [5, 'G']]]);
   assert.equal(LC.text.toTxt(end.song, { chords: true }), 'Noční město\n\n[Sloka 1]\nC     G\nPraha\n');
-  assert.equal(K.chordLine([{ at: -1, chord: 'G' }, { at: 2, chord: 'C' }], 5), 'G   C');
-  assert.equal(K.chordIndent([{ at: -1, chord: 'G' }, { at: -1, chord: 'D' }]), 4);
+  assert.equal(K.chordLine([{ at: -1, chord: 'G' }, { at: 2, chord: 'C' }], 5), 'G    C');
+  assert.equal(K.chordIndent([{ at: -1, chord: 'G' }, { at: -1, chord: 'D' }]), 5);
   assert.equal(K.chordIndent([{ at: 0, chord: 'G' }]), 0);
 });
 
