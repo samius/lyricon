@@ -269,6 +269,16 @@ test('akordy: akord ze smazaného „+“ se zachová, bez místa se přidá do 
   assert.deepEqual(S.shiftChords([[-1, 'D'], [0, 'C'], [1, 'G']], [{ at: 0, del: 1 }]), [[-1, 'D'], [0, 'C'], [0, 'G']]);
 });
 
+test('akordy: začátek řádku (−1) přežije přepnutí důrazu i u textu v NFD', () => {
+  const song = empty();
+  const lid = song.p[0].r[0];
+  const vid = song.r[lid].m;
+  const s = { ...song, st: 1, a: { ...song.a, [vid]: { ...song.a[vid], x: 'noční město'.normalize('NFD'), k: [[-1, 'A'], [0, 'B']] } } };
+  const r = run(s, { type: 'toggleStress', variant: vid, at: 0 });
+  assert.notEqual(r.song.a[vid].x, s.a[vid].x, 'důraz se přepnul');
+  assert.deepEqual(r.song.a[vid].k, [[-1, 'A'], [0, 'B']]);
+});
+
 test('výkon: dlouhý řádek a dlouhé slovo v rozumném čase, cache omezená součtem délek', () => {
   const words = ['praha', 'moucha', 'neumím', 'jablko', 'vltava', 'miluju', 'auto', 'neuron'];
   let x = '';
