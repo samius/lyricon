@@ -1831,11 +1831,33 @@
   const LAYER_END = String.fromCharCode(0x2060);
 
   /**
-   * Akordy písně v zobrazení: má píseň akordy, jsou zobrazené, transpozice a capo, volby zobrazení.
-   * Píseň je neměnná, takže se počítá jednou na verzi písně a nastavení.
-   * @param {Song} s
+   * Zobrazení akordů jinak než podle nastavení zařízení (zpěvník): `show` = akordy ano / ne,
+   * `plain` = akordy, jak jsou napsané (bez transpozice a capa z tohoto zařízení).
+   * @typedef {{ show: boolean, plain: boolean }} ChordMode
    */
-  function chordView(s) {
+  /** @type {WeakMap<Song, Map<string, ReturnType<typeof chordView>>>} */
+  const chordModeCache = new WeakMap();
+
+  /**
+   * Akordy písně v zobrazení: má píseň akordy, jsou zobrazené, transpozice a capo, volby zobrazení.
+   * Píseň je neměnná, takže se počítá jednou na verzi písně a nastavení. `mode` = zobrazení zpěvníku.
+   * @param {Song} s @param {ChordMode} [mode]
+   * @returns {{ ver: number, has: boolean, on: boolean, key: { t: number, c: number }, opts: ReturnType<typeof LC.chordui.viewOpts> | null }}
+   */
+  function chordView(s, mode) {
+    if (mode) {
+      let m = chordModeCache.get(s);
+      if (!m) chordModeCache.set(s, (m = new Map()));
+      const sig = chordVer + (mode.show ? 's' : '-') + (mode.plain ? 'p' : 'k');
+      let c = m.get(sig);
+      if (!c) {
+        const has = LC.chordui.hasChords(s);
+        const key = mode.plain ? { t: 0, c: 0 } : chordPrefs.key(s.id);
+        c = { ver: chordVer, has, on: has && mode.show, key, opts: has ? LC.chordui.viewOpts(s, { ...key, names: chordPrefs.names(), acc: chordPrefs.acc() }) : null };
+        m.set(sig, c);
+      }
+      return c;
+    }
     let c = chordCache.get(s);
     if (!c || c.ver !== chordVer) {
       const has = LC.chordui.hasChords(s);
@@ -1851,21 +1873,21 @@
 
   /**
    * Akordy varianty k zobrazení (prázdné, když jsou akordy skryté). `raw` = pozice v zápisu 1:1.
-   * @param {Song} s @param {string} vid @param {string | undefined} lid @param {boolean} [raw]
+   * @param {Song} s @param {string} vid @param {string | undefined} lid @param {boolean} [raw] @param {ChordMode} [mode]
    * @returns {ChordView[]}
    */
-  function lineChords(s, vid, lid, raw = false) {
-    const cv = chordView(s);
+  function lineChords(s, vid, lid, raw = false, mode = undefined) {
+    const cv = chordView(s, mode);
     return cv.on && cv.opts ? LC.chordui.items(s, vid, lid, cv.opts, raw) : [];
   }
 
   /**
    * Štítek akordu; nerozpoznaný se při transpozici nebo capu odliší (UX akordů 5.5). `s` = píseň,
    * ke které akord patří (zpěvník a hraní ukazují i jiné písně než otevřenou).
-   * @param {{ chord: string, known: boolean }} it @param {Song} s
+   * @param {{ chord: string, known: boolean }} it @param {Song} s @param {ChordMode} [mode]
    */
-  function chordLabel(it, s) {
-    const unk = !it.known && !!(chordView(s).opts || { shift: 0 }).shift;
+  function chordLabel(it, s, mode) {
+    const unk = !it.known && !!(chordView(s, mode).opts || { shift: 0 }).shift;
     const pos = 'pos' in it ? /** @type {{ pos: number }} */ (it).pos : undefined;
     return h('span', {
       className: 'ch' + (unk ? ' unk' : ''), text: it.chord,
@@ -1929,9 +1951,10 @@
    * Srážky štítků v polích (UX akordů 4.1): štítek, který by překryl předchozí ve stejném vizuálním
    * řádku, se posune doprava (konec předchozího + 6 px). Jedno čtení všech poloh, pak zápis. Ve
    * Čtení: spojovník u sloupce uprostřed slova, který akord roztáhl (UX akordů 4.5).
-   * @param {ParentNode | ParentNode[]} root
+   * `scale` = zmenšení obsahu (náhled zpěvníku přes transform): rozdíl šířek se měří ve zmenšených px.
+   * @param {ParentNode | ParentNode[]} root @param {number} [scale]
    */
-  function fixChordLabels(root) {
+  function fixChordLabels(root, scale = 1) {
     const roots = Array.isArray(root) ? root : [root];
     const all = (/** @type {string} */ sel) => /** @type {HTMLElement[]} */ (roots.flatMap((r) => Array.from(r.querySelectorAll(sel))));
     const labels = all('.stress-layer .ch');
@@ -1946,7 +1969,7 @@
       const t = el.querySelector('.t');
       if (!t) return false;
       range.selectNodeContents(t);
-      return el.getBoundingClientRect().width - range.getBoundingClientRect().width > 1;
+      return el.getBoundingClientRect().width - range.getBoundingClientRect().width > scale;
     });
     /** @type {Element | null} */
     let layer = null;
@@ -1988,15 +2011,16 @@
    * „akord nad textem“, slovo s akordy se nezalomí, před sloupcem akord pro čtečku. Null = varianta
    * bez akordů (nebo skryté akordy).
    * Řádek bez textu s akordy ukáže akordy nad zástupným textem `empty` (Oblíbené).
-   * @param {Song} s @param {string} vid @param {string | undefined} lid @param {string} [empty]
+   * `mode` = zobrazení zpěvníku (jinak nastavení zařízení).
+   * @param {Song} s @param {string} vid @param {string | undefined} lid @param {string} [empty] @param {ChordMode} [mode]
    * @returns {Node[] | null}
    */
-  function chordNodes(s, vid, lid, empty) {
-    const its = lineChords(s, vid, lid);
+  function chordNodes(s, vid, lid, empty, mode) {
+    const its = lineChords(s, vid, lid, false, mode);
     if (!its.length) return null;
     const x = s.a[vid].x;
     const text = readText(s, x);
-    const names = (chordView(s).opts || { names: 'cs' }).names;
+    const names = (chordView(s, mode).opts || { names: 'cs' }).names;
     // Podtržení důrazu podle znaků textu ke čtení.
     /** @type {boolean[]} */
     const on = [];
@@ -2021,7 +2045,7 @@
     };
     const col = (/** @type {{ chords: { chord: string, known: boolean }[], t: string, mid: boolean }} */ c) => h('span', { className: 'cs' + (c.mid ? ' mid' : '') }, [
       h('span', { className: 'sr-only', text: 'akord ' + c.chords.map((x) => LC.chordui.speak(x.chord, names)).join(', ') + ': ' }),
-      h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x, s)]).filter((n) => !!n)),
+      h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x, s, mode)]).filter((n) => !!n)),
       h('span', { className: 't' }, run(c.t)),
     ]);
     if (empty !== undefined && !text.trim()) {
@@ -2036,10 +2060,10 @@
 
   /**
    * Text varianty ke čtení: s akordy (třída ch-line na prvku), jinak s podtrženým důrazem.
-   * @param {HTMLElement} el @param {Song} s @param {string} vid @param {string | undefined} lid
+   * @param {HTMLElement} el @param {Song} s @param {string} vid @param {string | undefined} lid @param {ChordMode} [mode]
    */
-  function fillLyric(el, s, vid, lid) {
-    const nodes = chordNodes(s, vid, lid);
+  function fillLyric(el, s, vid, lid, mode) {
+    const nodes = chordNodes(s, vid, lid, undefined, mode);
     el.classList.toggle('ch-line', !!nodes);
     el.replaceChildren(...(nodes || readNodes(s, s.a[vid].x)));
     return el;
@@ -3494,20 +3518,22 @@
    * Tělo písně ke čtení (Čtení, zpěvník, hraní): části s nadpisem a používané varianty řádků,
    * bez prázdných řádků; řádek bez textu s čekajícími akordy se ukáže, když jsou akordy zobrazené.
    * Akordy, transpozice a capo podle nastavení zařízení pro tuto píseň (ne podle otevřené písně).
-   * `level` = úroveň nadpisů částí (výchozí 2), `empty` = věta pro píseň bez textu.
-   * @param {Song} s @param {{ level?: number, empty?: string }} [opts]
+   * `level` = úroveň nadpisů částí (výchozí 2), `empty` = věta pro píseň bez textu, `chords` =
+   * zobrazení akordů zpěvníku (jinak podle nastavení zařízení).
+   * @param {Song} s @param {{ level?: number, empty?: string, chords?: ChordMode }} [opts]
    * @returns {HTMLElement[]}
    */
   function songBody(s, opts = {}) {
     const tag = 'h' + Math.min(6, Math.max(1, opts.level || 2));
+    const mode = opts.chords;
     const parts = s.p.map((part) => ({
       t: part.t,
-      lines: part.r.map((lid) => ({ lid, vid: s.r[lid].m })).filter((l) => s.a[l.vid].x.trim() !== '' || lineChords(s, l.vid, l.lid).length > 0),
+      lines: part.r.map((lid) => ({ lid, vid: s.r[lid].m })).filter((l) => s.a[l.vid].x.trim() !== '' || lineChords(s, l.vid, l.lid, false, mode).length > 0),
     })).filter((p) => p.lines.length);
     if (!parts.length) return opts.empty ? [h('p', { className: 'muted', text: opts.empty })] : [];
     return parts.map((p) => h('section', { className: 'reader-part' }, [
       p.t.trim() ? h(tag, { text: p.t }) : null,
-      ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid)),
+      ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid, mode)),
     ]));
   }
 
