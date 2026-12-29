@@ -3535,8 +3535,10 @@
       if (b.p) return h('p', {}, b.p.map(run));
       if (b.ul) return h('ul', {}, b.ul.map((/** @type {[string, string][]} */ it) => h('li', {}, it.map(run))));
       const t = b.table;
-      const lyric = t.head[0] === 'Napíšeš';
-      return h('table', { className: 'help-table' + (lyric ? ' lyric' : '') }, [
+      // Tabulka akordů má 3 sloupce (Napíšeš | Uvidíš | Po transpozici), tabulka důrazu 2 s textem písně.
+      const chordTable = t.head.length === 3;
+      const lyric = t.head[0] === 'Napíšeš' && !chordTable;
+      return h('table', { className: 'help-table' + (lyric ? ' lyric' : '') + (chordTable ? ' chords' : '') }, [
         h('caption', { className: 'sr-only', text: caption }),
         h('thead', {}, [h('tr', {}, t.head.map((/** @type {string} */ x) => h('th', { scope: 'col', text: x })))]),
         h('tbody', {}, t.rows.map((/** @type {[string, string][][]} */ row) => h('tr', {}, row.map((cell, k) => {
