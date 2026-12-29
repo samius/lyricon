@@ -231,6 +231,11 @@ module.exports = async function smokeSongbook(t) {
   check('36 0 vybraných: hláška a tisk aria-disabled', await page.isVisible('.sb-opts .setlist-warn') && (await page.getAttribute('.sb-top .sb-print-btn', 'aria-disabled')) === 'true');
   await page.click('.sb-top .sb-print-btn', { force: true });
   check('36 0 vybraných: klik na tisk = fokus na hlášku, nic se netiskne', await page.evaluate(() => /** @type {any} */ (window).__prints === 1 && !!document.activeElement && document.activeElement.classList.contains('setlist-warn')));
+  // Ctrl+P (beforeprint) s prázdným náhledem: tiskne se otevřená píseň, nikdy prázdný dokument.
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  const empty = await page.evaluate(() => ({ songs: document.querySelectorAll('body > .sb-print .sb-song').length, title: document.querySelector('body > .sb-print .sb-title')?.textContent }));
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  check('36 0 vybraných: Ctrl+P tiskne otevřenou píseň, ne prázdný dokument', empty.songs === 1 && empty.title === 'Noční město', JSON.stringify(empty));
   for (const id of [ids.most, ids.nocni, ids.ranni]) await page.click('.sb-opts [data-k="on:' + id + '"]');
   await built(page, 3);
 
