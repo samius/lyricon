@@ -197,6 +197,11 @@
   const toast = {
     /** @type {typeof baseToast.show} */
     show(text, actions, opts = {}) {
+      // Během hraní se hlášky aplikace neukazují (UX koncertu 3.4); poslední počká na konec hraní.
+      if (stage) {
+        stageToast = { text, actions, opts };
+        return;
+      }
       const onHide = opts.onHide;
       baseToast.show(text, actions, { ...opts, onHide: () => {
         if (onHide) onHide();
@@ -3504,7 +3509,7 @@
     const note = cv.on ? LC.chordui.readerNote(cv.key) : '';
     $('reader').replaceChildren(
       h('div', { className: 'reader-tools' }, [
-        h('button', { type: 'button', className: 'reader-lead', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-order' }, onclick: (/** @type {Event} */ e) => openSetlist(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('order'), h('span', { text: 'Pořadí písní' })]),
+        h('button', { type: 'button', className: 'reader-lead', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-play' }, onclick: (/** @type {Event} */ e) => openPlay(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('play'), h('span', { text: 'Hrát' })]),
         h('button', { type: 'button', className: 'reader-book', 'aria-haspopup': 'dialog', dataset: { focus: 'reader-book' }, onclick: (/** @type {Event} */ e) => openSongbook(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('songbook'), h('span', { text: 'Zpěvník' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => copyText(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('copy'), h('span', { text: 'Kopírovat text' })]),
         h('button', { type: 'button', 'aria-haspopup': menu, onclick: (/** @type {Event} */ e) => downloadTxt(/** @type {HTMLElement} */ (e.currentTarget)) }, [LC.dom.icon('file'), h('span', { text: 'Stáhnout TXT' })]),
@@ -3520,8 +3525,9 @@
    * bez prázdných řádků; řádek bez textu s čekajícími akordy se ukáže, když jsou akordy zobrazené.
    * Akordy, transpozice a capo podle nastavení zařízení pro tuto píseň (ne podle otevřené písně).
    * `level` = úroveň nadpisů částí (výchozí 2), `empty` = věta pro píseň bez textu, `chords` =
-   * zobrazení akordů zpěvníku (jinak podle nastavení zařízení).
-   * @param {Song} s @param {{ level?: number, empty?: string, chords?: ChordMode }} [opts]
+   * zobrazení akordů zpěvníku (jinak podle nastavení zařízení), `line` = úprava řádku (hraní: značky
+   * a poznámky nad řádkem; vrací prvky na místo řádku).
+   * @param {Song} s @param {{ level?: number, empty?: string, chords?: ChordMode, line?: (el: HTMLElement, lid: string, vid: string) => HTMLElement[] }} [opts]
    * @returns {HTMLElement[]}
    */
   function songBody(s, opts = {}) {
@@ -3534,7 +3540,10 @@
     if (!parts.length) return opts.empty ? [h('p', { className: 'muted', text: opts.empty })] : [];
     return parts.map((p) => h('section', { className: 'reader-part' }, [
       p.t.trim() ? h(tag, { text: p.t }) : null,
-      ...p.lines.map((l) => fillLyric(h('p'), s, l.vid, l.lid, mode)),
+      ...p.lines.flatMap((l) => {
+        const el = fillLyric(h('p'), s, l.vid, l.lid, mode);
+        return opts.line ? opts.line(el, l.lid, l.vid) : [el];
+      }),
     ]));
   }
 
@@ -3847,36 +3856,1046 @@
     return first ? LC.tags.key(first.tag) : '';
   }
 
+  // ---------- hraní: dialog Hrát (UX koncertu kap. 2.1, 3.2) ----------
+
+  /** Nastavení hraní na tomto zařízení (lyricon:stage): velikost písma, režim z minula. */
+  function stageSettings() {
+    return LC.stage.settings(prefGet(LC.stage.KEY));
+  }
+
+  /** @param {Partial<ReturnType<typeof LC.stage.settings>> & { tag?: string | null }} v */
+  function saveStageSettings(v) {
+    let old = {};
+    try {
+      const raw = prefGet(LC.stage.KEY);
+      const o = raw ? JSON.parse(raw) : null;
+      if (o && typeof o === 'object' && !Array.isArray(o)) old = o;
+    } catch {
+      /* poškozené nastavení se přepíše */
+    }
+    prefSet(LC.stage.KEY, JSON.stringify({ ...old, ...v }));
+  }
+
+  /** Štítek z minula (klíč), nebo null. */
+  function lastStageTag() {
+    try {
+      const o = JSON.parse(prefGet(LC.stage.KEY) || 'null');
+      return o && typeof o.tag === 'string' ? o.tag : null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
-   * Dialog Pořadí písní: výběr štítku a komponenta Pořadí písní. Krok hraní z něj udělá dialog Hrát
-   * (přibude zdroj „Jen tato píseň“, Režim a Začít).
-   * @param {HTMLElement | null} [anchor]
+   * Požádá o celou obrazovku (koncert). Jen synchronně v obsluze kliknutí – po await by prohlížeč
+   * žádost odmítl. Na iPhonu fullscreenEnabled = false (Safari ho dává jen videu), odmítnutí = nic.
    */
-  function openSetlist(anchor = null) {
+  function requestStageFullscreen() {
+    const root = document.documentElement;
+    if (!document.fullscreenEnabled || document.fullscreenElement || typeof root.requestFullscreen !== 'function') return;
+    try {
+      void root.requestFullscreen().catch(() => {
+        /* odmítnuto: koncert běží v okně */
+      });
+    } catch {
+      /* odmítnuto: koncert běží v okně */
+    }
+  }
+
+  function exitStageFullscreen() {
+    if (!document.fullscreenElement || typeof document.exitFullscreen !== 'function') return;
+    try {
+      void document.exitFullscreen().catch(() => {
+        /* už není v celé obrazovce */
+      });
+    } catch {
+      /* už není v celé obrazovce */
+    }
+  }
+
+  /**
+   * Dialog Hrát (UX 3.2): písně (jen tato / se štítkem a jejich pořadí), režim a Začít. Z nabídky Písně
+   * během hraní (`cont`) se jen změní pořadí a pokračuje se písní, která hrála.
+   * @param {HTMLElement | null} [anchor] @param {{ id: string, src: string, mode: 'rehearsal' | 'concert' } | null} [cont]
+   */
+  function openPlay(anchor = null, cont = null) {
+    if (!cont && document.querySelector('dialog[open]')) return;
+    const ST = LC.stage;
     const lib = libTags();
     const tags = [...lib.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
-    const start = defaultSetlistTag(lib);
-    const select = /** @type {HTMLSelectElement} */ (h('select', { className: 'setlist-tag', 'aria-label': 'Štítek' }, tags.map((t) => h('option', {
-      value: LC.tags.key(t.tag), text: t.tag + ' · ' + t.songs, selected: LC.tags.key(t.tag) === start,
-    }))));
-    const editor = tags.length ? setlistEditor(start) : null;
-    if (editor) select.addEventListener('change', () => editor.setTag(select.value));
-    const dlg = LC.dom.dialog('Pořadí písní', [
-      h('h3', { text: 'Písně' }),
-      ...(editor
-        ? [h('label', { className: 'setlist-pick' }, [h('span', { text: 'Se štítkem' }), select]), editor.el]
-        : [h('p', { className: 'muted', text: 'Žádná píseň nemá štítek. Štítek přidáš v Psaní nad textem písně.' })]),
-    ], [{ label: 'Hotovo', primary: true }], {
-      className: 'setlist-dialog',
-      onClose: () => {
-        setlistDlg = null;
-        const back = anchor && anchor.isConnected ? anchor : /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-order"]'));
-        if (back) setTimeout(() => back.focus(), 0);
+    const cur = song();
+    const curId = cont ? cont.id : cur.id;
+    const saved = stageSettings();
+    const ownKeys = LC.tags.of(cur).map((t) => LC.tags.key(t)).filter((k) => lib.has(k));
+    let src = cont ? cont.src : tags.length ? ST.defaultSource(tagFilter.sel, ownKeys, lastStageTag()) : 'one';
+    if (src.startsWith('t:') && !lib.has(src.slice(2))) src = 'one';
+    let mode = cont ? cont.mode : saved.mode;
+    const uid = Math.random().toString(36).slice(2, 8);
+    const firstTag = src.startsWith('t:') ? src.slice(2) : defaultSetlistTag(lib);
+
+    const radio = (/** @type {string} */ value, /** @type {boolean} */ disabled) => /** @type {HTMLInputElement} */ (h('input', {
+      type: 'radio', name: 'play-src-' + uid, value, checked: value === (src === 'one' ? 'one' : 'tag'), disabled,
+      onchange: () => {
+        src = value === 'one' ? 'one' : 't:' + select.value;
+        paint();
       },
+    }));
+    const select = /** @type {HTMLSelectElement} */ (h('select', { className: 'setlist-tag', 'aria-label': 'Štítek', disabled: !tags.length }, tags.map((t) => h('option', {
+      value: LC.tags.key(t.tag), text: LC.tagui.display(LC.tags.key(t.tag), lib) + ' · ' + t.songs, selected: LC.tags.key(t.tag) === firstTag,
+    }))));
+    const oneRadio = radio('one', false);
+    const tagRadio = radio('tag', !tags.length);
+    const editor = tags.length ? setlistEditor(firstTag || select.value, { onChange: () => paint() }) : null;
+    select.addEventListener('change', () => {
+      if (editor) editor.setTag(select.value);
+      src = 't:' + select.value;
+      tagRadio.checked = true;
+      paint();
     });
-    setlistDlg = editor ? { paint: editor.paint } : null;
-    const first = /** @type {HTMLElement | null} */ (dlg.querySelector(editor ? '.setlist-tag' : '.dialog-buttons button'));
+    const srcBox = h('div', { className: 'play-src', role: 'radiogroup', 'aria-label': 'Písně' }, [
+      h('label', { className: 'play-opt' }, [oneRadio, h('span', { text: 'Jen „' + T.songTitle(cur) + '“' })]),
+      h('div', { className: 'play-opt play-opt-tag' }, [
+        h('label', { className: 'play-opt-l' }, [tagRadio, h('span', { text: 'Se štítkem' })]),
+        tags.length ? select : h('span', { className: 'muted play-none', text: 'Žádná píseň nemá štítek.' }),
+      ]),
+    ]);
+    if (cont) srcBox.classList.add('hidden');
+    const modeDesc = h('p', { className: 'hint play-mode-desc' });
+    const modeName = 'play-mode-' + uid;
+    const modeSeg = h('div', { className: 'seg play-mode', role: 'radiogroup', 'aria-label': 'Režim' });
+    const paintMode = () => {
+      modeSeg.replaceChildren(...[['rehearsal', 'Zkouška'], ['concert', 'Koncert']].map(([v, text]) => h('label', { className: 'seg-opt' + (v === mode ? ' on' : '') }, [
+        h('input', { type: 'radio', name: modeName, value: v, checked: v === mode, onchange: () => {
+          mode = v === 'concert' ? 'concert' : 'rehearsal';
+          paintMode();
+          const r = /** @type {HTMLInputElement | null} */ (modeSeg.querySelector('input:checked'));
+          if (r) r.focus();
+        } }),
+        h('span', { text }),
+      ])));
+      modeDesc.textContent = mode === 'concert'
+        ? 'Koncert: celá obrazovka, jen text a akordy, bez poznámek a hlášek.'
+        : 'Zkouška: lišta s ovládáním, poznámky kapely a nerozhodnuté řádky.';
+    };
+    paintMode();
+
+    const fromBtn = h('button', { type: 'button', className: 'play-from', onclick: () => start(curId) });
+    const goBtn = h('button', { type: 'button', className: 'primary play-go', onclick: () => start(null) }, [LC.dom.icon('play'), h('span')]);
+    const buttons = h('div', { className: 'dialog-buttons' }, [
+      h('button', { type: 'button', text: 'Zrušit', onclick: () => dlg.close() }),
+      fromBtn, goBtn,
+    ]);
+    const titleId = 'play-h-' + uid;
+    const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { className: 'dialog play-dialog setlist-dialog', 'aria-labelledby': titleId }, [
+      h('h2', { id: titleId, text: 'Hrát' }),
+      h('h3', { text: 'Písně' }),
+      srcBox,
+      editor ? editor.el : null,
+      h('h3', { text: 'Režim' }),
+      modeSeg, modeDesc,
+      buttons,
+    ]));
+
+    /** Zařazené písně podle zdroje. */
+    const picked = () => (src === 'one' ? [curId] : editor ? editor.songs().map((x) => x.id) : []);
+
+    function paint() {
+      const one = src === 'one';
+      if (editor) editor.el.classList.toggle('hidden', one);
+      const ids = picked();
+      const at = ids.indexOf(curId);
+      const goText = cont ? 'Pokračovat' : one ? 'Začít' : 'Začít od 1. písně';
+      /** @type {HTMLElement} */ (goBtn.querySelector('span')).textContent = goText;
+      goBtn.setAttribute('aria-disabled', ids.length ? 'false' : 'true');
+      const showFrom = !cont && !one && at > 0;
+      fromBtn.classList.toggle('hidden', !showFrom);
+      fromBtn.textContent = showFrom ? 'Od „' + T.songTitle(cur) + '“' : '';
+      setlistDlg = editor && !one ? { paint: editor.paint } : null;
+    }
+
+    /** Začít (synchronně v kliku: koncert žádá o celou obrazovku jen z gesta). @param {string | null} fromId */
+    function start(fromId) {
+      const ids = picked();
+      if (!ids.length) {
+        const warn = /** @type {HTMLElement | null} */ (dlg.querySelector('.setlist-warn:not(.hidden), .setlist-empty:not(.hidden)'));
+        if (warn) {
+          warn.tabIndex = -1;
+          warn.focus();
+        }
+        return;
+      }
+      let i = fromId ? ids.indexOf(fromId) : 0;
+      if (cont) i = Math.max(0, ids.indexOf(cont.id));
+      if (i < 0) i = 0;
+      saveStageSettings({ mode, ...(src.startsWith('t:') ? { tag: src.slice(2) } : {}) });
+      if (mode === 'concert') requestStageFullscreen();
+      started = true;
+      dlg.close();
+      const run = { src, ids, i, mode };
+      if (cont && stage) stage.restart(run);
+      else startStage(run, anchor);
+    }
+
+    let started = false;
+    dlg.addEventListener('close', () => {
+      setlistDlg = null;
+      dlg.remove();
+      if (started && !cont) return;
+      const back = cont ? stage && stage.focusTarget() : anchor && anchor.isConnected ? anchor : /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-play"]'));
+      if (back) setTimeout(() => back.focus(), 0);
+    });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    paint();
+    const first = /** @type {HTMLElement | null} */ (cont ? editor && editor.el.querySelector('input, button') : dlg.querySelector('input[type=radio]:checked'));
     if (first) first.focus();
+  }
+
+  // ---------- hraní: zkouška a koncert (UX koncertu kap. 2.2, 3.3–3.6, 5, 8; tech kap. 2) ----------
+
+  /**
+   * Běžící hraní (null = nehraje se). Píseň se čte z úložiště a dekóduje, neotevírá se v editoru:
+   * žádná změna adresy, `lyricon:last`, ui ani uložení.
+   * @type {null | { run: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }, restart: (r: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }) => void, focusTarget: () => HTMLElement | null, libraryChanged: () => void, end: () => void }}
+   */
+  let stage = null;
+  /** Hláška aplikace odložená do konce hraní (poslední vyhrává). @type {null | { text: string, actions: any, opts: any }} */
+  let stageToast = null;
+
+  /** @param {string | null} v */
+  function sessionSet(v) {
+    try {
+      if (v === null) globalThis.sessionStorage.removeItem(LC.stage.RUN_KEY);
+      else globalThis.sessionStorage.setItem(LC.stage.RUN_KEY, v);
+    } catch {
+      /* bez sessionStorage: obnovení stránky hraní neobnoví */
+    }
+  }
+
+  function sessionRun() {
+    try {
+      return LC.stage.run(globalThis.sessionStorage.getItem(LC.stage.RUN_KEY));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Spustí hraní (UX 2.1 bod 5). Fokus na plochu písně, Wake Lock, v koncertu lišta na 4 s.
+   * @param {{ src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }} startRun @param {HTMLElement | null} [anchor]
+   */
+  function startStage(startRun, anchor = null) {
+    if (stage) return;
+    const ST = LC.stage;
+    let run = { ...startRun, ids: startRun.ids.slice() };
+    const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const uid = Math.random().toString(36).slice(2, 8);
+
+    // --- prvky ---
+    const live = h('p', { className: 'sr-only', 'aria-live': 'polite' });
+    const say = (/** @type {string} */ text) => {
+      live.textContent = '';
+      setTimeout(() => (live.textContent = text), 50);
+    };
+    const iconBtn = (/** @type {string} */ name, /** @type {string} */ label, /** @type {() => void} */ run2, /** @type {string} */ cls = '') => h('button', {
+      type: 'button', className: 'icon ' + cls, 'aria-label': label, title: label, onclick: run2,
+    }, [LC.dom.icon(name)]);
+    const closeBtn = iconBtn('x', 'Ukončit hraní', () => end(), 'stage-close');
+    const prevBtn = iconBtn('left', 'Předchozí píseň', () => void goSong(-1, 'start'), 'stage-prev');
+    const nextBtn = iconBtn('right', 'Další píseň', () => void goSong(1, 'start'), 'stage-next-btn');
+    const posBtn = h('button', { type: 'button', className: 'stage-pos', 'aria-haspopup': 'dialog', onclick: () => togglePop('list') });
+    const posText = h('span', { className: 'stage-pos-text' });
+    const modeTag = h('span', { className: 'stage-mode', 'aria-hidden': 'true' });
+    const aaBtn = h('button', { type: 'button', className: 'icon stage-aa', 'aria-label': 'Zobrazení', title: 'Zobrazení', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => togglePop('aa') }, [h('span', { className: 'stage-aa-t', 'aria-hidden': 'true', text: 'Aa' })]);
+    const chordBtn = h('button', { type: 'button', className: 'icon chord-btn stage-chords', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => togglePop('chords') });
+    const editBtn = h('button', { type: 'button', className: 'stage-edit', 'aria-label': 'Upravit v Psaní', title: 'Upravit v Psaní', onclick: () => end({ edit: true, lid: topLine() }) }, [LC.dom.icon('pen'), h('span', { className: 'stage-edit-t', text: 'Upravit' })]);
+    const bar = h('header', { className: 'stage-bar', role: 'toolbar', 'aria-label': 'Ovládání hraní' }, [
+      closeBtn, prevBtn, posBtn, nextBtn, h('span', { className: 'stage-bar-gap' }), modeTag, aaBtn, chordBtn, editBtn,
+    ]);
+    const col = h('div', { className: 'stage-col' });
+    const scroller = h('div', { className: 'stage-scroll', tabIndex: -1 }, [col]);
+    const notice = h('p', { className: 'stage-notice hidden', role: 'status' });
+    const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { className: 'stage', 'aria-label': 'Hraní' }, [bar, scroller, notice, live]));
+
+    // --- stav ---
+    /** Dekódované písně: id → { url, song }. @type {Map<string, { url: string | null, song: Song }>} */
+    const cache = new Map();
+    /** Píseň na ploše. @type {Song | null} */
+    let shown = null;
+    let shownId = '';
+    let gen = 0;
+    /** @type {any} */
+    let barTimer = null;
+    /** @type {any} */
+    let cursorTimer = null;
+    /** @type {any} */
+    let noticeTimer = null;
+    /** Otevřená nabídka. @type {null | { kind: 'aa' | 'list' | 'chords', el: HTMLElement, btn: HTMLElement }} */
+    let pop = null;
+    /** @type {WakeLockSentinel | null} */
+    let lock = null;
+    /** Wake Lock: null = zatím nevíme, true = drží, false = prohlížeč nedá. @type {boolean | null} */
+    let wakeOk = null;
+    /** Cíl plynulého posunu, který ještě běží (další stisk počítá od něj). @type {null | { top: number, at: number }} */
+    let goal = null;
+    let ended = false;
+    /** Čas posledního Esc obslouženého v onKey (cancel dialogu po něm se nepočítá). */
+    let escAt = -1e9;
+
+    const concert = () => run.mode === 'concert';
+    const settings = () => stageSettings();
+    const level = () => ST.sizeOf(settings(), innerWidth);
+    const nameOf = (/** @type {string} */ id) => {
+      if (shown && id === shownId) return T.songTitle(shown);
+      const c = cache.get(id);
+      if (c) return T.songTitle(c.song);
+      const e = library.find((x) => x.id === id);
+      return e ? LC.songbook.title(e) : 'Bez názvu';
+    };
+    const listName = () => {
+      if (!run.src.startsWith('t:')) return '';
+      const lib = libTags();
+      const k = run.src.slice(2);
+      return lib.has(k) ? LC.tagui.display(k, lib) : k;
+    };
+    const saveRun = () => sessionSet(ST.runText(run));
+    /** Prvky bez prázdných míst (replaceChildren null nebere). @param {(Node | null | false | undefined)[]} list @returns {Node[]} */
+    const kids = (list) => /** @type {Node[]} */ (list.filter(Boolean));
+
+    /** Píseň podle id: otevřená z paměti, jinak z úložiště (dekódovaná jednou na verzi). null = smazaná, 'bad' = nejde přečíst. @param {string} id */
+    async function load(id) {
+      if (id === song().id && (dirty || store.urlOf(id) === null)) return song();
+      const url = store.urlOf(id);
+      if (!url) return id === song().id ? song() : null;
+      const c = cache.get(id);
+      if (c && c.url === url) return c.song;
+      try {
+        const s = (await LC.codec.decode(url)).song;
+        cache.set(id, { url, song: s });
+        return s;
+      } catch {
+        return /** @type {'bad'} */ ('bad');
+      }
+    }
+
+    // --- vykreslení ---
+    function applySize() {
+      const sz = ST.SIZES[level() - 1];
+      dlg.style.setProperty('--play-size', sz.size / 16 + 'rem');
+      dlg.style.setProperty('--play-lh', sz.lh / 16 + 'rem');
+    }
+
+    function paintBar() {
+      const n = run.ids.length;
+      const i = run.i;
+      const title = shown ? T.songTitle(shown) : nameOf(run.ids[i]);
+      dlg.classList.toggle('concert', concert());
+      dlg.classList.toggle('rehearsal', !concert());
+      dlg.setAttribute('aria-label', concert() ? 'Hraní – koncert' : 'Hraní – zkouška');
+      modeTag.textContent = concert() ? 'Koncert' : 'Zkouška';
+      const multi = n > 1;
+      prevBtn.classList.toggle('hidden', !multi);
+      nextBtn.classList.toggle('hidden', !multi);
+      prevBtn.setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
+      nextBtn.setAttribute('aria-disabled', i >= n - 1 ? 'true' : 'false');
+      prevBtn.setAttribute('aria-label', i > 0 ? 'Předchozí píseň: ' + nameOf(run.ids[i - 1]) : 'Předchozí píseň');
+      prevBtn.title = /** @type {string} */ (prevBtn.getAttribute('aria-label'));
+      nextBtn.setAttribute('aria-label', i < n - 1 ? 'Další píseň: ' + nameOf(run.ids[i + 1]) : 'Další píseň');
+      nextBtn.title = /** @type {string} */ (nextBtn.getAttribute('aria-label'));
+      posText.textContent = title;
+      if (multi) {
+        posBtn.replaceChildren(h('span', { className: 'stage-pos-n', text: ST.position(i, n) }), posText, LC.dom.icon('down'));
+        posBtn.setAttribute('aria-label', ST.positionLabel(i, n, title));
+        posBtn.removeAttribute('aria-disabled');
+        posBtn.classList.remove('single');
+      } else {
+        posBtn.replaceChildren(posText);
+        posBtn.setAttribute('aria-label', title);
+        posBtn.setAttribute('aria-disabled', 'true');
+        posBtn.classList.add('single');
+      }
+      const has = !!shown && chordView(shown).has;
+      chordBtn.classList.toggle('hidden', !has);
+      if (shown && has) {
+        const cv = chordView(shown);
+        const on = chordPrefs.show();
+        const b = LC.chordui.badge(cv.key);
+        chordBtn.classList.toggle('on', on);
+        chordBtn.setAttribute('aria-label', LC.chordui.buttonLabel(cv.key, on));
+        chordBtn.replaceChildren(LC.dom.icon(on ? 'chord' : 'chordoff'), ...(b ? [h('span', { className: 'badge', text: b, 'aria-hidden': 'true' })] : []));
+      }
+      editBtn.classList.toggle('hidden', concert());
+    }
+
+    /**
+     * Tělo hrané písně: název (h1), meta, ve zkoušce poznámka písně, poznámky variant a značka
+     * nerozhodnutých řádků; na konci karta Další.
+     * @param {Song} s
+     */
+    function paintSong(s) {
+      const rehearsal = !concert();
+      const cv = chordView(s);
+      const keyNote = cv.on ? LC.chordui.readerNote(cv.key) : '';
+      const meta = ST.meta(keyNote, rehearsal ? LC.tags.of(s).map((t) => LC.tagui.display(t, libTags())) : []);
+      /** @type {(el: HTMLElement, lid: string, vid: string) => HTMLElement[]} */
+      const line = (el, lid, vid) => {
+        el.dataset.lid = lid;
+        if (!rehearsal) return [el];
+        const ln = s.r[lid];
+        const v = s.a[vid];
+        const und = ST.undecided(ln);
+        if (und) el.classList.add('stage-undecided');
+        if (!und && !v.n) return [el];
+        return [h('div', { className: 'stage-cap' }, [
+          und ? h('span', { className: 'stage-und', text: ST.undecidedText(ln.v.length) }) : null,
+          v.n ? noteView(v, false) : null,
+        ]), el];
+      };
+      col.replaceChildren(...kids([
+        concert() && run.ids.length > 1 ? h('p', { className: 'stage-corner', 'aria-hidden': 'true', text: ST.position(run.i, run.ids.length) }) : null,
+        h('h1', { className: 'stage-title', text: T.songTitle(s) }),
+        meta ? h('p', { className: 'stage-meta', text: meta }) : null,
+        rehearsal && s.n ? noteView(s, false) : null,
+        ...songBody(s, { level: 2, empty: 'Píseň je zatím prázdná.', line }),
+        nextCard(),
+      ]));
+      if (cv.on) fixChordLabels(col);
+    }
+
+    /** Karta Další na konci písně (UX 3.4); poslední píseň „Konec seznamu.“, jedna píseň nic. */
+    function nextCard() {
+      const n = run.ids.length;
+      if (n < 2) return null;
+      if (run.i >= n - 1) return h('section', { className: 'stage-next stage-end' }, [h('p', { text: 'Konec seznamu.' })]);
+      const id = run.ids[run.i + 1];
+      const c = cache.get(id);
+      const s = c ? c.song : null;
+      const key = s && chordView(s).on ? LC.chordui.keyName(s, chordView(s).key.t, { names: chordPrefs.names(), acc: chordPrefs.acc() }) : null;
+      return h('section', { className: 'stage-next', 'aria-label': 'Další píseň' }, [
+        h('p', { className: 'stage-next-lab', text: 'Další · ' + (run.i + 2) + '/' + n }),
+        h('div', { className: 'stage-next-row' }, [
+          h('div', { className: 'stage-next-info' }, [
+            h('p', { className: 'stage-next-title', text: nameOf(id) }),
+            key ? h('p', { className: 'stage-next-key', text: key }) : null,
+          ]),
+          h('button', { type: 'button', className: 'primary stage-next-go', onclick: () => void goSong(1, 'start') }, [h('span', { text: 'Další píseň' }), LC.dom.icon('right')]),
+        ]),
+      ]);
+    }
+
+    /** Stav místo písně (načítání, nečitelná píseň). @param {string} text @param {boolean} [skip] */
+    function paintState(text, skip = false) {
+      col.replaceChildren(...kids([
+        h('h1', { className: 'stage-title', text: nameOf(run.ids[run.i]) }),
+        h('p', { className: 'stage-state' + (skip ? ' bad' : ''), role: skip ? 'alert' : 'status', text }),
+        skip ? h('button', { type: 'button', className: 'primary stage-skip', text: 'Přeskočit', onclick: () => void goSong(1, 'start') }) : null,
+      ]));
+    }
+
+    /** Řádek nahoře na ploše (Upravit, zachování polohy). */
+    function topLine() {
+      const top = scroller.getBoundingClientRect().top + (concert() ? 0 : 0);
+      for (const el of /** @type {HTMLElement[]} */ ([...col.querySelectorAll('[data-lid]')])) {
+        if (el.getBoundingClientRect().bottom > top + 1) return el.dataset.lid || null;
+      }
+      return null;
+    }
+
+    /** Překreslí hranou píseň a podrží první viditelný řádek na místě. @param {Song} s */
+    function repaintKeep(s) {
+      const lid = topLine();
+      const el = lid ? col.querySelector('[data-lid="' + CSS.escape(lid) + '"]') : null;
+      const off = el ? el.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0;
+      shown = s;
+      paintSong(s);
+      paintBar();
+      const again = lid ? col.querySelector('[data-lid="' + CSS.escape(lid) + '"]') : null;
+      if (again) scroller.scrollTop += again.getBoundingClientRect().top - scroller.getBoundingClientRect().top - off;
+    }
+
+    /**
+     * Přejde na píseň run.ids[i] (začátek nebo konec). Smazanou píseň přeskočí ve stejném směru.
+     * @param {number} i @param {'start' | 'end'} at @param {number} [dir] směr přeskakování smazaných
+     */
+    async function show(i, at, dir = 1) {
+      const my = ++gen;
+      closePop(false);
+      run.i = i;
+      saveRun();
+      const id = run.ids[i];
+      // Načítání: do 300 ms nic, pak „Načítám…“.
+      const slow = setTimeout(() => {
+        if (my === gen) paintState('Načítám…');
+      }, 300);
+      const s = await load(id);
+      clearTimeout(slow);
+      if (my !== gen || ended) return;
+      if (s === null) {
+        // Smazaná píseň: přeskočit (UX 5), v seznamu zůstane do konce hraní.
+        const j = i + dir;
+        if (j >= 0 && j < run.ids.length) {
+          void show(j, at, dir);
+          return;
+        }
+        paintState('Píseň „' + nameOf(id) + '“ se nepodařilo načíst.', i < run.ids.length - 1);
+        paintBar();
+        return;
+      }
+      if (s === 'bad') {
+        shown = null;
+        shownId = id;
+        paintBar();
+        paintState('Píseň „' + nameOf(id) + '“ se nepodařilo načíst.', i < run.ids.length - 1);
+        return;
+      }
+      shown = s;
+      shownId = id;
+      paintSong(s);
+      paintBar();
+      goal = null;
+      scroller.scrollTop = at === 'end' ? scroller.scrollHeight : 0;
+      say(ST.announceSong(i, run.ids.length, T.songTitle(s)));
+      if (concert()) peekBar();
+      // Další píseň dopředu (přepnutí bez čekání; karta Další dostane tóninu).
+      const next = run.ids[i + 1];
+      if (next) {
+        void load(next).then((n) => {
+          if (my === gen && n && n !== 'bad' && !ended && shown === s) {
+            const card = col.querySelector('.stage-next');
+            const fresh = nextCard();
+            if (card && fresh) card.replaceWith(fresh);
+          }
+        });
+      }
+    }
+
+    /**
+     * Přepne o `delta` písní (Přeskočit u nečitelné písně = o jednu dál).
+     * @param {number} delta @param {'start' | 'end'} at
+     */
+    async function goSong(delta, at) {
+      const j = run.i + delta;
+      if (j < 0 || j >= run.ids.length) return;
+      await show(j, at, delta < 0 ? -1 : 1);
+    }
+
+    // --- posun ---
+    function lineHeight() {
+      return parseFloat(getComputedStyle(col).lineHeight) || ST.SIZES[level() - 1].lh;
+    }
+
+    /** @param {number} top */
+    function scrollToTop(top) {
+      const smooth = !reduced();
+      goal = smooth ? { top, at: performance.now() } : null;
+      scroller.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+    }
+
+    /** Aktuální poloha (běžící plynulý posun se počítá svým cílem). */
+    function curTop() {
+      if (goal && performance.now() - goal.at < 600 && Math.abs(scroller.scrollTop - goal.top) > 1) return goal.top;
+      goal = null;
+      return scroller.scrollTop;
+    }
+
+    function forward() {
+      if (!shown) {
+        void goSong(1, 'start');
+        return;
+      }
+      const card = /** @type {HTMLElement | null} */ (col.querySelector('.stage-next'));
+      const height = scroller.scrollHeight;
+      const r = ST.forward({
+        top: curTop(), view: scroller.clientHeight, height, cardBottom: card ? relBottom(card) : height,
+        step: LC.songbook.pageStep(scroller.clientHeight, lineHeight()), last: run.i >= run.ids.length - 1,
+      });
+      if (r.kind === 'scroll') scrollToTop(r.top);
+      else if (r.kind === 'song') void goSong(1, 'start');
+    }
+
+    /** Spodní hrana prvku v souřadnicích obsahu plochy. @param {HTMLElement} el */
+    function relBottom(el) {
+      return el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    }
+
+    function backward() {
+      const r = ST.backward({ top: curTop(), step: LC.songbook.pageStep(scroller.clientHeight, lineHeight()), first: run.i === 0 });
+      if (r.kind === 'scroll') scrollToTop(r.top);
+      else if (r.kind === 'song') void goSong(-1, 'end');
+    }
+
+    /** @param {number} delta */
+    function resize(delta) {
+      const next = ST.stepLevel(level(), delta);
+      if (next === level()) return;
+      saveStageSettings({ size: next });
+      applySize();
+      if (shown) repaintKeep(shown);
+      if (pop && pop.kind === 'aa') paintPop();
+      say(ST.sizeText(next));
+    }
+
+    /** @param {'rehearsal' | 'concert'} m */
+    function setMode(m) {
+      if (m === run.mode) return;
+      // Zkouška → koncert je gesto (klik v nabídce): celá obrazovka; koncert → zkouška ji ukončí.
+      if (m === 'concert') requestStageFullscreen();
+      else exitStageFullscreen();
+      run.mode = m;
+      saveRun();
+      saveStageSettings({ mode: m });
+      if (shown) repaintKeep(shown);
+      else paintBar();
+      showBar(m === 'concert');
+    }
+
+    // --- lišta koncertu ---
+    function showBar(auto = true) {
+      dlg.classList.add('bar-on');
+      if (barTimer) clearTimeout(barTimer);
+      barTimer = auto && concert() ? setTimeout(hideBarSoon, ST.BAR_MS) : null;
+    }
+    function peekBar() {
+      showBar(true);
+    }
+    function hideBarSoon() {
+      barTimer = null;
+      if (!concert()) return;
+      // Lišta s fokusem nebo s otevřenou nabídkou zůstane.
+      if (pop || bar.contains(document.activeElement)) {
+        barTimer = setTimeout(hideBarSoon, ST.BAR_MS);
+        return;
+      }
+      dlg.classList.remove('bar-on');
+    }
+
+    // --- nabídky (Aa, Písně, Akordy) ---
+    /** @param {boolean} refocus */
+    function closePop(refocus) {
+      if (!pop) return false;
+      const p = pop;
+      pop = null;
+      p.el.remove();
+      p.btn.setAttribute('aria-expanded', 'false');
+      if (refocus) p.btn.focus();
+      if (concert()) showBar(true);
+      return true;
+    }
+
+    /** @param {'aa' | 'list' | 'chords'} kind */
+    function togglePop(kind) {
+      if (pop && pop.kind === kind) {
+        closePop(true);
+        return;
+      }
+      if (kind === 'list' && run.ids.length < 2) return;
+      closePop(false);
+      const btn = kind === 'aa' ? aaBtn : kind === 'list' ? posBtn : chordBtn;
+      const label = kind === 'aa' ? 'Zobrazení' : kind === 'list' ? 'Písně' : 'Akordy';
+      const el = h('div', { className: 'stage-pop stage-pop-' + kind, role: 'dialog', 'aria-label': label, tabindex: '-1' });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closePop(true);
+        }
+      });
+      el.addEventListener('focusout', (e) => {
+        const to = /** @type {Node | null} */ (e.relatedTarget);
+        if (to && pop && pop.el === el && !el.contains(to) && to !== btn) closePop(false);
+      });
+      pop = { kind, el, btn };
+      btn.setAttribute('aria-expanded', 'true');
+      dlg.appendChild(el);
+      paintPop();
+      showBar(false);
+      const first = /** @type {HTMLElement | null} */ (kind === 'list' ? el.querySelector('[aria-current="true"]') : el.querySelector('input, button'));
+      (first || el).focus();
+      if (kind === 'list' && first) first.scrollIntoView({ block: 'nearest' });
+    }
+
+    function paintPop() {
+      if (!pop) return;
+      const el = pop.el;
+      const active = el.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.pk : '';
+      el.replaceChildren(...kids(pop.kind === 'aa' ? aaContent() : pop.kind === 'list' ? listContent() : chordContent()));
+      const r = pop.btn.getBoundingClientRect();
+      const w = el.offsetWidth;
+      el.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+      if (pop.kind === 'list') el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      el.style.top = r.bottom + 4 + 'px';
+      if (active) {
+        const again = /** @type {HTMLElement | null} */ (el.querySelector('[data-pk="' + CSS.escape(active) + '"]'));
+        if (again && !(/** @type {HTMLButtonElement} */ (again).disabled)) again.focus();
+      }
+    }
+
+    function aaContent() {
+      const lvl = level();
+      const has = !!shown && chordView(shown).has;
+      return [
+        h('h3', { className: 'cp-title', text: 'Zobrazení' }),
+        h('div', { className: 'cp-row' }, [
+          h('span', { className: 'cp-lab', text: 'Velikost písma' }),
+          h('span', { className: 'cp-step' }, [
+            h('button', { type: 'button', className: 'cp-minus', text: 'A−', 'aria-label': 'Menší písmo', disabled: lvl <= 1, dataset: { pk: 'minus' }, onclick: () => resize(-1) }),
+            h('output', { className: 'cp-t stage-lvl', text: lvl + ' z ' + ST.SIZES.length }),
+            h('button', { type: 'button', className: 'cp-plus', text: 'A+', 'aria-label': 'Větší písmo', disabled: lvl >= ST.SIZES.length, dataset: { pk: 'plus' }, onclick: () => resize(1) }),
+          ]),
+        ]),
+        has ? h('label', { className: 'cp-row cp-switch' }, [
+          h('span', { className: 'cp-lab', text: 'Zobrazit akordy' }),
+          h('input', { type: 'checkbox', role: 'switch', checked: chordPrefs.show(), dataset: { pk: 'show' }, onchange: () => toggleChords() }),
+        ]) : null,
+        h('div', { className: 'cp-row' }, [
+          h('span', { className: 'cp-lab', id: 'st-mode-' + uid, text: 'Režim' }),
+          h('div', { className: 'seg', role: 'radiogroup', 'aria-labelledby': 'st-mode-' + uid }, [['rehearsal', 'Zkouška'], ['concert', 'Koncert']].map(([v, text]) => h('label', { className: 'seg-opt' + (v === run.mode ? ' on' : '') }, [
+            h('input', { type: 'radio', name: 'st-mode-' + uid, value: v, checked: v === run.mode, dataset: { pk: 'mode:' + v }, onchange: () => {
+              setMode(v === 'concert' ? 'concert' : 'rehearsal');
+              paintPop();
+            } }),
+            h('span', { text }),
+          ]))),
+        ]),
+        h('div', { className: 'cp-sep', role: 'separator' }),
+        h('p', { className: 'hint stage-keys', text: 'Ovládání: pedál, mezerník, PageDown nebo šipka dolů/vpravo = dál; Shift+mezerník, PageUp nebo šipka nahoru/vlevo = zpět; N / P = další / předchozí píseň; Esc = konec.' }),
+        h('p', { className: 'hint stage-wake', text: wakeOk === false
+          ? 'Obrazovka může během hraní zhasnout – prohlížeč ji neumí držet rozsvícenou. Vypni uspání v nastavení zařízení.'
+          : 'Obrazovka během hraní nezhasne.' }),
+      ];
+    }
+
+    function listContent() {
+      const n = run.ids.length;
+      return [
+        h('h3', { className: 'cp-title', text: ST.listHeading(listName(), n) }),
+        h('ol', { className: 'stage-list' }, run.ids.map((id, i) => h('li', {}, [h('button', {
+          type: 'button', className: 'stage-list-item', 'aria-current': i === run.i ? 'true' : false, dataset: { pk: 'song:' + i },
+          onclick: () => void show(i, 'start'),
+        }, [h('span', { className: 'stage-list-n', text: String(i + 1) }), h('span', { className: 'stage-list-t', text: nameOf(id) })])]))),
+        h('div', { className: 'cp-sep', role: 'separator' }),
+        h('button', { type: 'button', className: 'stage-reorder', text: 'Změnit pořadí…', dataset: { pk: 'reorder' }, onclick: () => {
+          closePop(false);
+          openPlay(posBtn, { id: run.ids[run.i], src: run.src, mode: run.mode });
+        } }),
+      ];
+    }
+
+    function chordContent() {
+      const s = shown;
+      if (!s) return [];
+      const cv = chordView(s);
+      const on = chordPrefs.show();
+      const { t, c } = cv.key;
+      const v = { names: chordPrefs.names(), acc: chordPrefs.acc() };
+      const from = LC.chordui.keyName(s, 0, v);
+      const to = LC.chordui.keyName(s, t, v);
+      const play = LC.chordui.keyName(s, t - c, v);
+      const setKey = (/** @type {{ t?: number, c?: number }} */ k) => {
+        const cur = chordPrefs.key(s.id);
+        chordPrefs.setKey(s.id, { t: k.t !== undefined ? k.t : cur.t, c: k.c !== undefined ? k.c : cur.c });
+        chordVer++;
+        repaintKeep(s);
+        paintPop();
+        if (k.t !== undefined) {
+          const key = LC.chordui.keyName(s, k.t, v);
+          say('Transpozice ' + LC.chordui.signed(k.t) + (key ? ', tónina ' + key : '') + '.');
+        }
+      };
+      return [
+        h('h3', { className: 'cp-title', text: 'Akordy' }),
+        h('label', { className: 'cp-row cp-switch' }, [
+          h('span', { className: 'cp-lab', text: 'Zobrazit akordy' }),
+          h('input', { type: 'checkbox', role: 'switch', checked: on, dataset: { pk: 'show' }, onchange: () => toggleChords() }),
+        ]),
+        h('div', { className: 'cp-row' }, [
+          h('span', { className: 'cp-lab' }, [document.createTextNode('Transpozice'), h('small', { text: from && to && t ? from + ' → ' + to : '' })]),
+          h('span', { className: 'cp-step' }, [
+            h('button', { type: 'button', className: 'cp-minus', text: '−', 'aria-label': 'O půltón níž', disabled: !on || t <= -11, dataset: { pk: 'minus' }, onclick: () => setKey({ t: t - 1 }) }),
+            h('output', { className: 'cp-t', text: LC.chordui.signed(t), 'aria-label': 'Transpozice' }),
+            h('button', { type: 'button', className: 'cp-plus', text: '+', 'aria-label': 'O půltón výš', disabled: !on || t >= 11, dataset: { pk: 'plus' }, onclick: () => setKey({ t: t + 1 }) }),
+          ]),
+        ]),
+        h('div', { className: 'cp-row' }, [
+          h('label', { className: 'cp-lab', for: 'st-capo-' + uid }, [document.createTextNode('Capo'), h('small', { text: c && play && to ? 'Hraješ jako: ' + play + ' (zní ' + to + ')' : '' })]),
+          h('select', {
+            id: 'st-capo-' + uid, className: 'cp-capo', disabled: !on, dataset: { pk: 'capo' },
+            onchange: (/** @type {Event} */ e) => setKey({ c: Number(/** @type {HTMLSelectElement} */ (e.target).value) }),
+          }, Array.from({ length: 12 }, (_, i) => h('option', { value: String(i), text: i ? String(i) : 'Bez capa', selected: i === c }))),
+        ]),
+        h('p', { className: 'hint', text: 'Transpozice a capo platí jen na tomto zařízení.' }),
+      ];
+    }
+
+    function toggleChords() {
+      chordPrefs.setShow(!chordPrefs.show());
+      chordVer++;
+      if (shown) repaintKeep(shown);
+      paintPop();
+      say(chordPrefs.show() ? 'Akordy se zobrazují.' : 'Akordy jsou skryté.');
+    }
+
+    // --- krátká věta v hraní (tip na iPhonu) ---
+    /** @param {string} text @param {number} ms */
+    function flash(text, ms) {
+      notice.textContent = text;
+      notice.classList.remove('hidden');
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => notice.classList.add('hidden'), ms);
+    }
+
+    // --- Wake Lock (tech 2.3) ---
+    async function wake() {
+      if (ended || document.visibilityState !== 'visible') return;
+      if (lock && !lock.released) return;
+      const wl = /** @type {any} */ (navigator).wakeLock;
+      if (!wl || typeof wl.request !== 'function') {
+        wakeOk = false;
+        return;
+      }
+      try {
+        const l = await wl.request('screen');
+        if (ended) {
+          void l.release();
+          return;
+        }
+        lock = l;
+        wakeOk = true;
+      } catch {
+        wakeOk = false;
+      }
+      if (pop && pop.kind === 'aa') paintPop();
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void wake();
+    };
+    const onFullscreen = () => {
+      void wake();
+      // Celá obrazovka skončila (Esc prohlížeče): koncert běží dál v okně, fokus zůstane v hraní.
+      if (!document.fullscreenElement && !dlg.contains(document.activeElement)) scroller.focus({ preventScroll: true });
+    };
+
+    // --- klávesy a pedál ---
+    /** @param {KeyboardEvent} e */
+    function onKey(e) {
+      if (ended) return;
+      // Nad hraním je jiný dialog (Změnit pořadí): klávesy patří jemu.
+      const top = [...document.querySelectorAll('dialog[open]')].pop();
+      if (top !== dlg) return;
+      const t = /** @type {HTMLElement} */ (e.target);
+      if (pop && pop.el.contains(t)) return;
+      if (e.key === 'Tab') {
+        // Tab z plochy písně vede do lišty (v koncertu ji ukáže), ne na kartu Další pod textem.
+        if (!e.shiftKey && t === scroller) {
+          e.preventDefault();
+          closeBtn.focus();
+        }
+        if (concert()) showBar(true);
+        return;
+      }
+      const action = ST.keyAction(e);
+      if (!action) return;
+      // Enter a mezerník na tlačítku patří tlačítku (lišta, karta Další, Přeskočit).
+      if ((e.key === 'Enter' || e.key === ' ') && t.closest('button, input, select, a')) return;
+      if (action === 'exit') {
+        e.preventDefault();
+        escAt = performance.now();
+        if (closePop(true)) return;
+        // V celé obrazovce první Esc ukončí jen ji (prohlížeč ho obvykle spolkne sám).
+        if (document.fullscreenElement) {
+          exitStageFullscreen();
+          return;
+        }
+        end();
+        return;
+      }
+      e.preventDefault();
+      if (e.repeat) return;
+      if (action === 'next') forward();
+      else if (action === 'prev') backward();
+      else if (action === 'nextSong') void goSong(1, 'start');
+      else if (action === 'prevSong') void goSong(-1, 'start');
+      else if (action === 'home') scrollToTop(0);
+      else if (action === 'end') scrollToTop(scroller.scrollHeight - scroller.clientHeight);
+      else if (action === 'bigger') resize(1);
+      else if (action === 'smaller') resize(-1);
+    }
+
+    // --- ťuk (UX 3.4) ---
+    /** @type {null | { x: number, y: number, t: number, id: number }} */
+    let down = null;
+    scroller.addEventListener('pointerdown', (e) => {
+      if (zonesHint) dropZonesHint();
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    });
+    scroller.addEventListener('pointercancel', () => (down = null));
+    scroller.addEventListener('pointerup', (e) => {
+      const d = down;
+      down = null;
+      if (!d || d.id !== e.pointerId) return;
+      if (/** @type {HTMLElement} */ (e.target).closest('button, a, input, select, label, .stage-next, .note')) return;
+      if (!ST.isTap(d, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return;
+      // Označený text (myš) není ťuk.
+      const sel = getSelection();
+      if (sel && !sel.isCollapsed && String(sel).trim()) return;
+      if (pop) {
+        closePop(false);
+        return;
+      }
+      const r = dlg.getBoundingClientRect();
+      const band = concert() ? Math.max(ST.TOP_BAND, bar.offsetHeight) : 0;
+      const z = ST.zone(e.clientX - r.left, e.clientY - r.top, r.width, band);
+      if (z === 'controls') showBar(true);
+      else if (z === 'prev') backward();
+      else forward();
+      scroller.focus({ preventScroll: true });
+    });
+    // Myš: lišta koncertu u horního okraje, kurzor se po 2 s bez pohybu schová.
+    dlg.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      dlg.classList.remove('no-cursor');
+      if (cursorTimer) clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(() => dlg.classList.add('no-cursor'), ST.CURSOR_MS);
+      if (concert() && e.clientY < ST.TOP_BAND) showBar(true);
+    });
+    dlg.addEventListener('pointerdown', (e) => {
+      if (pop && !pop.el.contains(/** @type {Node} */ (e.target)) && !pop.btn.contains(/** @type {Node} */ (e.target))) closePop(false);
+    }, true);
+    bar.addEventListener('focusin', () => showBar(false));
+    bar.addEventListener('focusout', () => {
+      if (concert()) showBar(true);
+    });
+
+    // --- nápověda zón na dotyku (jednou na zařízení) ---
+    /** @type {HTMLElement | null} */
+    let zonesHint = null;
+    function dropZonesHint() {
+      if (!zonesHint) return;
+      zonesHint.remove();
+      zonesHint = null;
+      prefSet(ST.ZONES_KEY, '1');
+    }
+    if (matchMedia('(pointer: coarse)').matches && prefGet(ST.ZONES_KEY) !== '1') {
+      zonesHint = h('div', { className: 'stage-zones', 'aria-hidden': 'true' }, [
+        h('div', { className: 'stage-zone stage-zone-prev' }, [h('p', { className: 'stage-zone-t', text: '‹ Zpět' })]),
+        h('div', { className: 'stage-zone stage-zone-next' }, [
+          h('p', { className: 'stage-zone-t', text: 'Dál ›' }),
+          h('p', { text: 'Ťuknutí, pedál, mezerník nebo šipky.' }),
+          h('p', { text: 'Ovládání: ťukni na horní okraj.' }),
+        ]),
+      ]);
+      zonesHint.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dropZonesHint();
+      });
+      dlg.appendChild(zonesHint);
+    }
+
+    // --- konec ---
+    /**
+     * Konec hraní (UX 2.1 bod 6, 7): zpět do Čtení naposledy hrané písně (otevře se jako z knihovny),
+     * fokus na Hrát; `edit` = Upravit (Psaní na řádku `lid`, který byl nahoře).
+     * @param {{ edit?: boolean, lid?: string | null }} [opts]
+     */
+    function end(opts = {}) {
+      if (ended) return;
+      ended = true;
+      gen++;
+      const lastId = shownId || run.ids[run.i];
+      const edit = !!opts.edit;
+      if (barTimer) clearTimeout(barTimer);
+      if (cursorTimer) clearTimeout(cursorTimer);
+      if (noticeTimer) clearTimeout(noticeTimer);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      if (lock && !lock.released) void lock.release().catch(() => {
+        /* zámek už uvolnil prohlížeč */
+      });
+      lock = null;
+      exitStageFullscreen();
+      sessionSet(null);
+      stage = null;
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      void (async () => {
+        if (lastId !== song().id && store.urlOf(lastId)) await switchTo(lastId, {});
+        // Nastavení akordů se mohlo změnit (transpozice, Zobrazit akordy) – překreslit aplikaci.
+        if (edit) setView('e', opts.lid || undefined);
+        else if (view() !== 'r') setView('r');
+        else render();
+        if (!edit) {
+          const back = /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-play"]'));
+          if (back) back.focus();
+          else if (anchor && anchor.isConnected) anchor.focus();
+        }
+        const t = stageToast;
+        stageToast = null;
+        if (t) toast.show(t.text, t.actions, t.opts);
+      })();
+    }
+
+    dlg.addEventListener('cancel', (e) => {
+      // Esc obslouží onKey (nabídka, celá obrazovka, konec); sem se dostane jen bez něj.
+      e.preventDefault();
+      if (!pop && performance.now() - escAt > 300) end();
+    });
+
+    stage = {
+      run,
+      /** Změnit pořadí… → Pokračovat: nový seznam, hraje dál píseň, která hrála. */
+      restart(r) {
+        const was = run.mode;
+        run = { ...r, ids: r.ids.slice() };
+        if (was !== run.mode && run.mode === 'rehearsal') exitStageFullscreen();
+        if (stage) stage.run = run;
+        saveRun();
+        const id = shownId;
+        const i = run.ids.indexOf(id);
+        if (i >= 0 && shown) {
+          run.i = i;
+          saveRun();
+          repaintKeep(shown);
+          scroller.focus({ preventScroll: true });
+        } else void show(run.i, 'start').then(() => scroller.focus({ preventScroll: true }));
+      },
+      focusTarget: () => (dlg.isConnected ? posBtn : null),
+      /** Změna písní odjinud (synchronizace, jiná karta, uložení): zkouška překreslí hned, koncert až při přechodu. */
+      libraryChanged() {
+        if (ended || concert() || !shownId) return;
+        const id = shownId;
+        void load(id).then((s) => {
+          if (ended || concert() || shownId !== id || !s || s === 'bad' || s === shown) return;
+          repaintKeep(s);
+        });
+      },
+      end: () => end(),
+    };
+
+    // --- start ---
+    applySize();
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    paintBar();
+    saveRun();
+    scroller.focus({ preventScroll: true });
+    void show(run.i, 'start').then(() => {
+      if (!dlg.contains(document.activeElement)) scroller.focus({ preventScroll: true });
+    });
+    void wake();
+    if (concert()) {
+      showBar(true);
+      // iPhone v Safari: celá obrazovka nejde – jednou tip na instalaci na plochu (UX 3.4).
+      const standalone = matchMedia('(display-mode: standalone)').matches || !!(/** @type {any} */ (navigator).standalone);
+      if (!document.fullscreenEnabled && ST.isIPhone(navigator) && !standalone && prefGet(ST.IOS_TIP_KEY) !== '1') {
+        prefSet(ST.IOS_TIP_KEY, '1');
+        flash('Bez lišt prohlížeče: Sdílet → Přidat na plochu a hraj z ikony.', 6000);
+      }
+    }
   }
 
   // ---------- zpěvník (UX koncertu kap. 2.3, 2.4, 3.7, 5, 6; tech kap. 4, 5) ----------
@@ -5390,6 +6409,9 @@
       ]),
       h('p', { className: 'hint', text: mac ? 'Na Windows a Linuxu Ctrl místo ⌘ a Alt místo ⌥.' : 'Na Macu ⌘ místo Ctrl a ⌥ místo Alt.' }),
       // Slib „nic neposíláme“ s jedinou výjimkou (UX Rýmy kap. 7).
+      // Hraní (UX koncertu kap. 7): jeden řádek a věta o pedálu (tabulka zkratek se nemění).
+      h('p', { className: 'hint help-play', text: 'Hraní: mezerník / PageDown = dál, Shift+mezerník / PageUp = zpět, N / P = další / předchozí píseň, + / − = písmo, Esc = konec' }),
+      h('p', { className: 'hint help-pedal', text: 'Pedál: přepni ho do režimu šipek nebo PageUp/PageDown. Mediální klávesy stránka nezachytí.' }),
       h('p', { className: 'hint help-tags', text: 'Štítky: + Štítek nad textem písně v Psaní. Enter nebo čárka štítek přidá, ↑ ↓ vybere návrh, Tab ho převezme do pole, Esc pole zavře. V knihovně je filtr podle štítků (víc štítků = písně se všemi).' }),
       h('p', { className: 'hint help-privacy', text: 'Lyricon nic neposílá na žádný server (kromě úložiště, které si připojíš – GitHubu nebo Google Disku). Jediná výjimka: když klikneš na Rýmy, otevře se rymovac.cz s tím jedním slovem.' }),
     ], [{ label: 'Zavřít', primary: true }], { className: 'help-dialog' });
@@ -5404,6 +6426,7 @@
     renderLibrary();
     if (setlistDlg) setlistDlg.paint();
     if (bookScreen) bookScreen.paint();
+    if (stage) stage.libraryChanged();
   });
 
   /** Po uložení otevřené písně: přehled knihovny z paměti (bez dekódování). */
@@ -5416,6 +6439,7 @@
     else library.push(entry);
     library.sort((a, b) => b.u - a.u);
     renderLibrary();
+    if (stage) stage.libraryChanged();
   }
 
   /** @param {boolean} open */
@@ -8104,6 +9128,9 @@
     tagFilter.restore(libTags());
     render();
     if (!opened) focusLine(firstLine(), 0);
+    // Obnovení stránky uprostřed hraní: stejná píseň ve stejném režimu (bez celé obrazovky – chybí gesto).
+    const playing = sessionRun();
+    if (playing) startStage(playing);
     // Obnovení stránky v připojené kartě: znovu připojit klíčem relace, bez kódu (UX MCP 3.5).
     if (aiConnector.hasSaved) void aiConnector.resumeAll();
     // GitHub: při startu stáhnout změny a odeslat, co čeká (tech 3.2, obnova po zavření karty).
@@ -8150,6 +9177,8 @@
     aiConnect: (code) => aiConnector.connect(code),
     /** Smoke: zkrácené časování automatické synchronizace (ms). @param {any} t */
     syncTiming: (t) => cloud && cloud.setTiming(t),
+    /** Smoke: hláška aplikace (během hraní se odloží do konce). @param {string} text */
+    toast: (text) => toast.show(text),
     /** Smoke: stav ukazatele GitHubu a poslední výsledek synchronizace. */
     cloud: () => (cloud ? { status: cloud.status(), syncing: cloud.syncing, last: cloud.last } : null),
   };

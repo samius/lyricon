@@ -1041,7 +1041,7 @@ body.marking .layout { padding-bottom: 96px; }
 /* ---------- čtení ---------- */
 .reader-tools { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; margin-bottom: var(--space-6); }
 .reader-tools .ico { width: 18px; height: 18px; }
-/* Vstup do pořadí písní a Zpěvník vlevo, Kopírovat a TXT vpravo (UX koncertu 3.1). */
+/* Hrát a Zpěvník vlevo, Kopírovat a TXT vpravo (UX koncertu 3.1). */
 .reader-tools .reader-book { margin-right: auto; }
 .reader-tools .reader-lead { background: var(--primary-tint); color: var(--primary); font-weight: 600; }
 .reader-tools .reader-lead:hover { background: var(--primary-tint-hover); }
@@ -1092,6 +1092,120 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 @media (forced-colors: active) {
   .setlist.dragging .setlist-row.dragging { outline: 2px solid CanvasText; }
   .setlist-key { border: 1px solid CanvasText; }
+}
+/* ---------- dialog Hrát (UX koncertu 3.2) ---------- */
+.play-src { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
+.play-opt, .play-opt-l { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; font: var(--text-callout); cursor: pointer; }
+.play-opt input, .play-opt-l input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.play-opt-tag { flex-wrap: wrap; cursor: default; }
+.play-opt-tag .setlist-tag { flex: 0 1 auto; min-width: 0; }
+.play-none { font: var(--text-subhead); }
+.play-opt-l:has(input:disabled) { color: var(--text-muted); cursor: default; }
+.play-mode-desc { margin: var(--space-3) 0 0; }
+.play-go .ico { width: 16px; height: 16px; }
+.play-go[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+@media (max-width: 759px), (pointer: coarse) {
+  .play-opt, .play-opt-l { min-height: 44px; }
+}
+
+/* ---------- hraní: zkouška a koncert (UX koncertu 3.3–3.6, 8, 9) ---------- */
+/* Celá plocha nad hlavičkou i spodní lištou; velikost písma z --play-size / --play-lh (stupně 1–5). */
+.stage { --play-size: 1.75rem; --play-lh: 2.5rem; width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; color: var(--text); background: var(--bg); overflow: hidden; }
+.stage[open] { display: flex; flex-direction: column; }
+.stage::backdrop { background: var(--bg); }
+.stage-bar { position: relative; z-index: 2; flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: var(--top-h); padding: var(--safe-t) calc(var(--space-3) + var(--safe-r)) 0 calc(var(--space-2) + var(--safe-l)); background: var(--bar-solid); border-bottom: 1px solid var(--separator); }
+.stage-bar button.icon { min-width: 44px; min-height: 44px; }
+.stage-bar button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.stage-bar button[aria-disabled="true"]:hover { background: transparent; }
+.stage-pos { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: 0 var(--space-3); background: transparent; color: var(--text); font: var(--text-headline); }
+.stage-pos:hover { background: var(--hover); }
+.stage-pos.single { cursor: default; }
+.stage-pos.single:hover { background: transparent; }
+.stage-pos-n { flex: none; font: var(--text-callout); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.stage-pos-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-pos .ico { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.stage-bar-gap { flex: 1 1 auto; }
+.stage-mode { flex: none; padding: 2px 8px; border-radius: var(--radius-full); background: var(--primary-tint); color: var(--primary); font: var(--text-caption); font-weight: 600; letter-spacing: var(--tracking-section); text-transform: uppercase; }
+.stage-aa-t { font: 600 1.0625rem/1 var(--font-serif); }
+.stage-edit { flex: none; min-height: var(--control-h); }
+.stage-edit .ico { width: 18px; height: 18px; }
+.stage-scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: manipulation; -webkit-user-select: text; }
+.stage-scroll:focus { outline: none; }
+.stage.no-cursor .stage-scroll { cursor: none; }
+.stage-col { position: relative; max-width: 46rem; margin: 0 auto; padding: var(--space-6) calc(var(--space-6) + var(--safe-r)) calc(var(--space-9) + var(--safe-b)) calc(var(--space-6) + var(--safe-l)); font: 400 var(--play-size)/var(--play-lh) var(--font-serif); }
+.stage-title { margin: 0 0 var(--space-2); font: 700 calc(1.15 * var(--play-size))/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.stage-meta { margin: 0 0 var(--space-5); font: var(--text-subhead); color: var(--text-muted); }
+.stage-col > .note { margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--surface); font: var(--text-callout); }
+.stage-col .reader-part { margin: var(--space-6) 0 0; }
+.stage-col .reader-part > h2 { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--primary); }
+.stage-col .reader-part p { margin: 0; font: inherit; overflow-wrap: anywhere; }
+.stage-col .cs .c { min-height: 1.3em; font: 600 0.68em/1.3 var(--font-sans); color: var(--primary); }
+.stage-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin: var(--space-3) 0 0; font: var(--text-footnote); color: var(--text-muted); }
+.stage-cap .note { width: auto; margin: 0; padding: 0; font: var(--text-footnote); }
+.stage-und { font-weight: 600; }
+/* Nerozhodnutý řádek: svislá čárka vlevo (tvar + popisek, ne jen barva). */
+.stage-col p.stage-undecided { margin-left: calc(-1 * var(--space-4)); padding-left: calc(var(--space-4) - 3px); border-left: 3px solid var(--border); }
+.stage-state { margin: var(--space-6) 0; font: var(--text-body); color: var(--text-muted); }
+.stage-state.bad { color: var(--danger); font-weight: 600; }
+/* Koncert: číslo písně vpravo nahoře jen na začátku písně (odjede s textem). */
+.stage-corner { position: absolute; top: var(--space-3); right: calc(var(--space-5) + var(--safe-r)); margin: 0; font: var(--text-caption); color: var(--text-muted); }
+/* Karta Další na konci písně. */
+.stage-next { margin: var(--space-9) 0 0; padding: var(--space-6) 0 0; border-top: 1px solid var(--separator); font: var(--text-body); }
+.stage-next p { margin: 0; }
+.stage-next-lab { font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
+.stage-next-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-2) 0 0; }
+.stage-next-info { min-width: 0; }
+.stage-next-title { font: 600 1.375rem/1.75rem var(--font-serif); overflow-wrap: anywhere; }
+.stage-next-key { font: var(--text-callout); color: var(--primary); }
+.stage-next-go { min-height: 44px; }
+.stage-next-go .ico { width: 18px; height: 18px; }
+.stage-end p { font: var(--text-callout); color: var(--text-muted); }
+.stage-notice { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--space-6) + var(--safe-b)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: var(--space-3) var(--space-5); border-radius: var(--radius-m); background: var(--surface-raised); box-shadow: var(--shadow-2); font: var(--text-subhead); }
+/* Nabídky Zobrazení, Písně a Akordy (jako nabídka Akordy). */
+.stage-pop { position: fixed; z-index: 4; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--top-h) - 24px); overflow-y: auto; padding: var(--space-4) var(--space-5); background: var(--surface-raised); border: 1px solid var(--separator); border-radius: var(--radius-l); box-shadow: var(--shadow-3); }
+.stage-pop:focus { outline: none; }
+.stage-pop .hint { margin: var(--space-2) 0; }
+.stage-pop :disabled { opacity: 0.45; cursor: default; }
+.stage-lvl { min-width: 3.5em; font: var(--text-callout); }
+.stage-list { list-style: none; margin: 0; padding: 0; }
+.stage-list-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0 var(--space-3); background: transparent; color: var(--text); text-align: left; justify-content: flex-start; font: var(--text-callout); }
+.stage-list-item:hover { background: var(--hover); }
+.stage-list-item[aria-current="true"] { background: var(--primary-tint); color: var(--primary); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary); }
+.stage-list-n { flex: none; min-width: 1.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.stage-list-t { min-width: 0; overflow-wrap: anywhere; }
+.stage-reorder { width: 100%; min-height: 44px; justify-content: flex-start; background: transparent; color: var(--primary); }
+.stage-reorder:hover { background: var(--hover); }
+/* Koncert: lišta jen na ťuk / myš nahoře / Tab / 4 s po startu, přes text. */
+.stage.concert .stage-bar { position: absolute; top: 0; left: 0; right: 0; box-shadow: var(--shadow-2); transform: translateY(-100%); opacity: 0; transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.stage.concert.bar-on .stage-bar { transform: none; opacity: 1; }
+.stage.concert .stage-col { padding-top: calc(var(--space-8) + var(--safe-t)); }
+/* Nápověda zón ťuku (první start na dotyku). */
+.stage-zones { position: absolute; z-index: 3; inset: 0; display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3); padding: calc(var(--top-h) + var(--safe-t) + var(--space-3)) calc(var(--space-3) + var(--safe-r)) calc(var(--space-3) + var(--safe-b)) calc(var(--space-3) + var(--safe-l)); background: rgba(0, 0, 0, 0.35); }
+.stage-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); border: 2px dashed var(--surface-raised); border-radius: var(--radius-l); color: #fff; font: var(--text-callout); text-align: center; }
+.stage-zone p { margin: 0; }
+.stage-zone-t { font: var(--text-title-2); }
+@media (max-width: 759px) {
+  .stage-col { padding-left: calc(var(--space-5) + var(--safe-l)); padding-right: calc(var(--space-5) + var(--safe-r)); }
+  .stage-mode, .stage-edit-t { display: none; }
+  .stage-edit { min-width: 44px; min-height: 44px; padding: 0 var(--space-2); background: transparent; color: var(--text-muted); }
+  .stage-bar { gap: 0; }
+  .stage-pos { padding: 0 var(--space-2); gap: var(--space-2); }
+  .stage-pop { left: 8px !important; width: calc(100vw - 16px); }
+  .stage-next-go { flex: 1 1 100%; }
+}
+@media (max-width: 759px), (pointer: coarse) {
+  .stage-pop .cp-minus, .stage-pop .cp-plus { width: 44px; min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage.concert .stage-bar { transition: none; }
+}
+@media (forced-colors: active) {
+  .stage-bar, .stage-pop, .stage-notice { border: 1px solid CanvasText; }
+  .stage-next { border-top-color: CanvasText; }
+  .stage-col p.stage-undecided { border-left-color: CanvasText; }
+  .stage-mode { border: 1px solid CanvasText; }
+  .stage-list-item[aria-current="true"] { outline: 2px solid CanvasText; }
+  .stage-zone { border-color: CanvasText; color: CanvasText; background: Canvas; }
 }
 .reader-title { font: var(--text-reader-title); margin: 0 0 var(--space-7); overflow-wrap: anywhere; }
 .reader-part { margin-bottom: var(--space-7); }

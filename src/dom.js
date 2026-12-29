@@ -369,6 +369,8 @@
     // Pořadí písní (UX koncertu kap. 4): očíslovaný seznam; úchyt pro přesun tahem = dva sloupce teček.
     order: '<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
     // Zpěvník (UX koncertu 3.1, 3.7): kniha, tiskárna, posuvníky možností.
+    // Hrát (UX koncertu 3.1): trojúhelník.
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
     songbook: '<path d="M5 4.5h11a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2zM5 17.5a2 2 0 0 1 2-2h11M9 8h5"/>',
     print: '<path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/>',
     sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5v5M8 14.5v5"/>',
