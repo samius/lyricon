@@ -103,7 +103,7 @@
   /**
    * Nové `o` po změně zobrazeného pořadí: místa id, které se nezobrazují (píseň bez štítku), zůstanou,
    * zobrazená id se do svých míst doplní v novém pořadí, nová na konec. Nad MAX_IDS vypadnou nejdřív
-   * nezobrazená id, která nejsou ani v knihovně (`known`), pak nejstarší nezobrazená (od začátku),
+   * nezobrazená id, která nejsou ani v knihovně (`known`), pak nezobrazená od začátku pořadí,
    * takže se nové pořadí zobrazených písní neztratí.
    * @param {Setlist | null | undefined} saved @param {string[]} visible zobrazené id v novém pořadí
    * @param {Iterable<string>} [known] id všech písní knihovny
