@@ -3954,9 +3954,9 @@
    */
   function preparePrint() {
     clearPrint();
-    // Náhled se teprve staví a nic v něm není (Ctrl+P hned po otevření Zpěvníku): tiskne se otevřená
-    // píseň jako mimo Zpěvník, nikdy prázdný dokument.
-    const book = bookScreen && !(bookScreen.busy() && !bookScreen.doc.querySelector('.sb-song')) ? bookScreen : null;
+    // V náhledu není žádná píseň (0 vybraných, Ctrl+P hned po otevření) nebo se právě přestavuje (starý
+    // náhled = předchozí výběr): tiskne se otevřená píseň jako mimo Zpěvník, nikdy prázdný dokument.
+    const book = bookScreen && !bookScreen.busy() && bookScreen.doc.querySelector('.sb-song') ? bookScreen : null;
     /** @type {HTMLElement} */
     let el;
     if (book) {
