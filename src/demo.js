@@ -1,64 +1,83 @@
 // @ts-check
-// Ukázková píseň: rozepsaná „pracovní verze“ české hymny (původní text J. K. Tyl, hudba F. Škroup –
-// volné dílo). Ukazuje varianty, srdíčka s hlasy dvou spoluautorů, pojmenované kombinace, poznámky
-// k variantám i k písni.
+// Ukázková píseň „Marešův Blues“: rozepsaný blues na slova české hymny (původní text J. K. Tyl –
+// volné dílo). Ukazuje varianty, akordy (i za koncem řádku), důraz a počet slabik, srdíčka s hlasy,
+// pojmenované kombinace, poznámky k variantám i vzkaz k písni.
 // Skládá se stejnými operacemi jako úpravy v editoru, takže je vždy platná.
 (function (LC) {
   'use strict';
 
-  const TITLE = 'Marešův song';
-  const TAGS = ['hymna', 'rozepsáno'];
-  const PART = 'Sloka';
-  const NOTE = 'text J. K. Tyl, hudba F. Škroup, volné dílo';
+  const TITLE = 'Marešův Blues';
+  const PART = 'Sloka 1';
+  /** Vzkaz k písni s iniciálami autora vzkazu. */
+  const NOTE = { n: 'To není špatné... to nasdílej celému národu', b: 'FŠ' };
 
   // Celý text na jednom místě: řádek = [hlavní znění, ...varianty]. Píseň má zapnuté důrazné slabiky
-  // (`st`) a počet slabik u řádků (`sy`), verzálky jádra = důraz (DOmov); text bez značek je beze změny. Kombinace, srdíčka a poznámka
-  // níž odkazují na řádky a varianty jen čísly, takže změna znění je úprava jednoho řetězce.
+  // (`st`) a počet slabik u řádků (`sy`); verzálky jádra a „+“ = důraz (HUčí, +Kde). Akordy, kombinace,
+  // srdíčka a poznámky níž odkazují na řádky a varianty jen čísly, takže změna znění je úprava jednoho řetězce.
   const LINES = [
-    /* 1 */ ['Kde DOmov můj,', 'Kde DOmov mám,'],
-    /* 2 */ ['kde DOmov můj?', 'to nevím sám.', 'Nepovím vám.', 'Snad někde tam.', 'to dobře znám.'],
-    /* 3 */ ['Voda hučí po lučinách,', 'Tam za vodou, za lučinou,', 'vybaven jsa mapou starou,', 'Sbalím batoh se svačinou,', 'Kdybych věděl, kde se skrývá,'],
-    /* 4 */ ['bory šumí po skalinách,', 'sbalím batoh se svačinou,', 'vydám se tam přímou čarou.', 'vydám se tam za rodinou.', 'sotva bych se tázal zpěvem.'],
-    /* 5 */ ['V sadě skví se jara květ,', 'Vidím známý hlohu květ,', 'Takových míst máme dost,', 'Kde však mám své bydliště,'],
-    /* 6 */ ['zemský ráj to na pohled!', 'tudy už jsem jednou šel!', 'jsem na místě, odkud jsem vyšel!', 'chtělo by to přesnější popis.', 'zjistím zítra na poště.'],
-    /* 7 */ ['A to je ta krásná země,', 'A tu cosi svitlo ve mně,'],
-    /* 8 */ ['země česká, domov můj!', 'Vždyť je to můj vlastní dům!'],
-    /* 9 */ ['ZEmě česká, DOmov můj!'],
+    /* 1 */ ['+Kde domov můj', 'Kde domov mám'],
+    /* 2 */ ['+Kde domov můj', 'To nevím sám', 'Nepovím vám'],
+    /* 3 */ ['Voda HUčí po luČInách', 'Tam za vodou, za lučinou'],
+    /* 4 */ ['Bory ŠUmí po skaLInách', 'Sbalím batoh se svačinou'],
+    /* 5 */ ['V sadě SKVÍ se jara KVĚT', 'Vidím známý hlohu květ', 'Své trvalé bydliště'],
+    /* 6 */ ['Zemský RÁJ to na poHLED', 'Už jsem zbrázdil celý svět', 'Zjistím zítra na poště'],
+    /* 7 */ ['A to JE ta krásná ZEmě', 'A tu cosi svitlo ve mě'],
+    /* 8 */ ['Země ČEská, domov MŮJ', 'Vždyť je to můj vlastní dům'],
+    /* 9 */ ['Země ČEská, domov MŮJ'],
+  ];
+
+  /** Hlavní (používaná) varianta řádku, kde to není první znění: { číslo řádku: index varianty }. */
+  const MAIN = { 1: 1, 2: 2 };
+
+  /**
+   * Akordy variant: [číslo řádku, index varianty, k] (pozice v textu se značkami, docs/url-format.md kap. 2a).
+   * `END` = za koncem textu (konec řádku): F patří na konec řádku, ne na začátek dalšího.
+   * @type {[number, number, [number | 'END', string][]][]}
+   */
+  const CHORDS = [
+    [1, 0, [[1, 'C'], [11, 'G7']]],
+    [2, 0, [[11, 'C']]],
+    [3, 0, [[5, 'F'], [15, 'C']]],
+    [4, 0, [[5, 'F'], [16, 'C']]],
+    [5, 0, [[7, 'G7'], [20, 'C']]],
+    [6, 0, [[7, 'G7'], [19, 'C']]],
+    [7, 0, [[5, 'E'], [18, 'Ami'], ['END', 'F']]],
+    [8, 0, [[5, 'C'], [12, 'G7'], [18, 'Ami'], ['END', 'F']]],
+    [9, 0, [[5, 'C'], [12, 'G7'], [18, 'C']]],
   ];
 
   /**
    * Kombinace: m = { číslo řádku (od 1): index varianty (0 = hlavní znění) }, hb = hlasy u srdíčka.
-   * @type {{ t: string, m: Record<number, number>, hb?: string[], open?: boolean }[]}
+   * @type {{ t: string, m: Record<number, number>, hb?: string[] }[]}
    */
   const COMBOS = [
-    { t: 'Originál (J. K. Tyl, 1834)', m: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 } },
-    { t: 'Pracovní verze', m: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 }, hb: ['JKT'], open: true },
-    { t: 'S mapou', m: { 3: 2, 4: 2 } },
-    { t: 'Kartografická', m: { 3: 0, 4: 0, 5: 2, 6: 3 } },
-    { t: 'Cestovatelská', m: { 1: 1, 2: 1, 3: 3, 4: 3 } },
-    { t: 'Filozofická', m: { 1: 1, 2: 1, 3: 4, 4: 4 } },
-    { t: 'Úřední', m: { 1: 1, 2: 4, 5: 3, 6: 4 }, hb: ['FŠ'] },
+    { t: 'final?', m: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 } },
+    { t: 'mám-sám', m: { 1: 1, 2: 1 } },
+    { t: 'mám-vám', m: { 1: 1, 2: 2 }, hb: ['FŠ'] },
+    { t: 'Cestovatelská', m: { 1: 1, 2: 2, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 0 } },
+    { t: 'byrokracie', m: { 1: 1, 2: 1, 5: 2, 6: 2 }, hb: ['FŠ'] },
   ];
 
   /**
    * Srdíčka u variant: [číslo řádku, index varianty, hlasy (iniciály, docs/url-format.md kap. 2a)].
    * @type {[number, number, string[]][]}
    */
-  const HEARTS = [[2, 1, ['FŠ']], [3, 1, ['JKT']], [7, 1, ['FŠ', 'JKT']]];
+  const HEARTS = [[9, 0, ['FŠ']]];
 
   /**
    * Poznámky spoluautorů u variant: at = [číslo řádku, index varianty].
    * @type {{ at: [number, number], n: string, b: string }[]}
    */
   const VARIANT_NOTES = [
-    { at: [1, 1], n: 'První dva verše bych ponechal shodné. Hudbu už mám.', b: 'FŠ' },
-    { at: [3, 2], n: 'Mapu mám, jen nevím, kterým koncem nahoru.', b: 'JKT' },
+    { at: [2, 1], n: 'Tady bych zopakoval první verš', b: 'FŠ' },
+    { at: [3, 0], n: 'Asi by mohly šumět i jinde, ale na "skalinám" není žádnej jinej rým', b: 'JKT' },
+    { at: [5, 2], n: 'tohle mi k těm skalinám moc nesedí, dávám to do sekce Byrokratická', b: 'FŠ' },
+    { at: [9, 0], n: 'To opakování tomů dá grády', b: 'FŠ' },
   ];
 
   /**
    * Starší ukázky z dřívějších verzí: název a otisk obsahu (canon.contentKey) nedotčené písně. Kdo některou
-   * má v knihovně z dřívější verze, té se synchronizace také neodesílá. „Ranní tramvaj“ = první ukázka,
-   * „Marešův song“ = ukázka před zapnutím důrazných slabik a počtu slabik.
+   * má v knihovně z dřívější verze, té se synchronizace také neodesílá. „Ranní tramvaj“ = první ukázka.
    * @type {readonly { TITLE: string, KEY: string }[]}
    */
   const LEGACY = Object.freeze([
@@ -75,35 +94,6 @@
       'sto zpívá,"},"k":{"x":"Jedu dál, i když se stmívá,","h":1},"h":{"x":"každá zastávka má svůj hlas."}}',
       ',"c":[{"i":"l","t":"Rým sklo – uteklo","h":1,"m":{"7":"8","b":"c"}},{"i":"m","t":"Rým kruh – vzduch"',
       ',"m":{"7":"i","b":"j"}}]}',
-      ].join(''),
-    }),
-    Object.freeze({
-      TITLE: 'Marešův song',
-      KEY: [
-      '{"n":"text J. K. Tyl, hudba F. Škroup, volné dílo","p":[{"i":"4","t":"Sloka","r":["5","7","9","b","d',
-      '","f","h","j","l"]}],"r":{"5":{"m":"n","v":["6","n"]},"7":{"m":"o","v":["8","o","p","q","r"]},"9":{"',
-      'm":"s","v":["a","s","t","u","v"]},"b":{"m":"w","v":["c","w","x","y","z"]},"d":{"m":"10","v":["e","10',
-      '","11","12"]},"f":{"m":"13","v":["g","13","14","15","16"]},"h":{"m":"17","v":["i","17"]},"j":{"m":"1',
-      '8","v":["k","18"]},"l":{"m":"m","v":["m"]}},"a":{"6":{"x":"Kde domov můj,"},"8":{"x":"kde domov můj?',
-      '"},"10":{"x":"Vidím známý hlohu květ,"},"11":{"x":"Takových míst máme dost,"},"12":{"x":"Kde však má',
-      'm své bydliště,"},"13":{"x":"tudy už jsem jednou šel!"},"14":{"x":"jsem na místě, odkud jsem vyšel!"',
-      '},"15":{"x":"chtělo by to přesnější popis."},"16":{"x":"zjistím zítra na poště."},"17":{"x":"A tu co',
-      'si svitlo ve mně,","h":1,"hb":["FŠ","JKT"]},"18":{"x":"Vždyť je to můj vlastní dům!"},"n":{"x":"Kde ',
-      'domov mám,","n":"První dva verše bych ponechal shodné. Hudbu už mám.","nb":"FŠ"},"o":{"x":"to nevím ',
-      'sám.","h":1,"hb":["FŠ"]},"p":{"x":"Nepovím vám."},"q":{"x":"Snad někde tam."},"r":{"x":"to dobře zná',
-      'm."},"a":{"x":"Voda hučí po lučinách,"},"s":{"x":"Tam za vodou, za lučinou,","h":1,"hb":["JKT"]},"t"',
-      ':{"x":"vybaven jsa mapou starou,","n":"Mapu mám, jen nevím, kterým koncem nahoru.","nb":"JKT"},"u":{',
-      '"x":"Sbalím batoh se svačinou,"},"v":{"x":"Kdybych věděl, kde se skrývá,"},"c":{"x":"bory šumí po sk',
-      'alinách,"},"w":{"x":"sbalím batoh se svačinou,"},"x":{"x":"vydám se tam přímou čarou."},"y":{"x":"vy',
-      'dám se tam za rodinou."},"z":{"x":"sotva bych se tázal zpěvem."},"e":{"x":"V sadě skví se jara květ,',
-      '"},"g":{"x":"zemský ráj to na pohled!"},"i":{"x":"A to je ta krásná země,"},"k":{"x":"země česká, do',
-      'mov můj!"},"m":{"x":"Země česká, domov můj!"}},"c":[{"i":"19","t":"Originál (J. K. Tyl, 1834)","m":{',
-      '"5":"6","7":"8","9":"a","b":"c","d":"e","f":"g","h":"i","j":"k"}},{"i":"1a","t":"Pracovní verze","h"',
-      ':1,"m":{"5":"n","7":"o","9":"s","b":"w","d":"10","f":"13","h":"17","j":"18"},"hb":["JKT"]},{"i":"1b"',
-      ',"t":"S mapou","m":{"9":"t","b":"x"}},{"i":"1c","t":"Kartografická","m":{"9":"a","b":"c","d":"11","f',
-      '":"15"}},{"i":"1d","t":"Cestovatelská","m":{"5":"n","7":"o","9":"u","b":"y"}},{"i":"1e","t":"Filozof',
-      'ická","m":{"5":"n","7":"o","9":"v","b":"z"}},{"i":"1f","t":"Úřední","h":1,"m":{"5":"n","7":"r","d":"',
-      '12","f":"16"},"hb":["FŠ"]}],"g":["hymna","rozepsáno"]}',
       ].join(''),
     }),
   ]);
@@ -135,34 +125,22 @@
     });
     /** @param {number} line @param {number} v */
     const vid = (line, v) => vids[line - 1][v];
-    run({ type: 'setTags', tags: TAGS });
-    for (const [line, v] of HEARTS) run({ type: 'setHeart', variant: vid(line, v), h: true });
+    for (const [line, v, k] of CHORDS) {
+      const len = Array.from(LINES[line - 1][v]).length;
+      run({ type: 'setChords', variant: vid(line, v), k: k.map(([p, c]) => [p === 'END' ? len : p, c]) });
+    }
+    for (const [line, v] of Object.entries(MAIN)) run({ type: 'setMain', line: lids[Number(line) - 1], variant: vid(Number(line), v) });
+    for (const [line, v, hb] of HEARTS) for (const by of hb) run({ type: 'setVote', variant: vid(line, v), by, on: true });
     for (const vn of VARIANT_NOTES) run({ type: 'setVariantNote', variant: vid(vn.at[0], vn.at[1]), n: vn.n, b: vn.b });
-    let open = '';
-    /** @type {[string, string[]][]} hlasy kombinací: [ID kombinace, iniciály] */
-    const comboVotes = [];
     for (const c of COMBOS) {
       /** @type {Record<string, string>} */
       const m = {};
       for (const [line, v] of Object.entries(c.m)) m[lids[Number(line) - 1]] = vid(Number(line), v);
       const k = run({ type: 'addCombo', m, t: c.t });
-      if (c.hb) {
-        run({ type: 'setComboHeart', combo: k, h: true });
-        comboVotes.push([k, c.hb]);
-      }
-      if (c.open) open = k;
+      for (const by of c.hb || []) run({ type: 'setVote', combo: k, by, on: true });
     }
-    if (open) run({ type: 'applyCombo', combo: open });
-    run({ type: 'setSongNote', n: NOTE });
-    // Hlasy `hb` zatím nemají vlastní op (kap. 2a), doplní se na hotové srdíčka.
-    const a = { ...song.a };
-    for (const [line, v, hb] of HEARTS) {
-      const id = vid(line, v);
-      a[id] = { ...a[id], hb: hb.slice() };
-    }
-    const votes = new Map(comboVotes);
-    const c = (song.c || []).map((k) => (votes.has(k.i) ? { ...k, hb: /** @type {string[]} */ (votes.get(k.i)).slice() } : k));
-    return { ...song, a, c };
+    run({ type: 'setSongNote', n: NOTE.n, b: NOTE.b });
+    return song;
   }
 
   const api = { create, TITLE, LEGACY };

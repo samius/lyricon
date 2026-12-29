@@ -658,34 +658,6 @@ test('starší ukázka Ranní tramvaj: otisk LC.demo.LEGACY sedí, nedotčená s
   assert.equal(await d.sync.pending(), 0, 'nedotčená starší ukázka nečeká na odeslání');
 });
 
-/** Marešův song před zapnutím důrazných slabik: stejný text bez značek důrazu a bez `st` a `sy`. */
-function demoBeforeStress(id) {
-  const s = LC.demo.create({ now: NOW, id });
-  const a = {};
-  for (const [k, v] of Object.entries(s.a)) a[k] = { ...v, x: LC.stress.readText(v.x) };
-  const out = { ...s, a };
-  delete out.st;
-  delete out.sy;
-  return out;
-}
-
-test('ukázka Marešův song z verze před důrazem: otisk v LC.demo.LEGACY, nedotčená se neodešle, upravená ano', async () => {
-  const old = demoBeforeStress('jjjjjjjjjj');
-  assert.equal(old.t, LC.demo.TITLE);
-  assert.equal(LC.canon.contentKey(old), LC.demo.LEGACY[1].KEY);
-  assert.notEqual(LC.canon.contentKey(LC.demo.create({ now: NOW })), LC.demo.LEGACY[1].KEY);
-  const repo = new FakeRepo();
-  const d = device(repo);
-  d.put(old);
-  d.put(run(demoBeforeStress('kkkkkkkkkk'), { type: 'setSongNote', n: 'moje' }).song);
-  d.put(LC.demo.create({ now: NOW, id: 'llllllllll' }));
-  const res = await d.sync.run();
-  ok(res, { uploaded: ['kkkkkkkkkk'] });
-  assert.equal(res.demo, 2);
-  assert.equal(repo.files.has('jjjjjjjjjj.lyricon'), false);
-  assert.equal(repo.files.has('llllllllll.lyricon'), false);
-});
-
 test('obnova do prázdného prohlížeče: všechno se stáhne, nic se nesmaže', async () => {
   const repo = new FakeRepo();
   const songs = ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc'].map((id) => song(id));
