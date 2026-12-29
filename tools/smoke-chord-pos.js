@@ -68,6 +68,59 @@ async function altK(page, lid, at, waitFor) {
   await waitFor(page, `!!document.querySelector('.chord-ed')`);
 }
 
+/**
+ * Stopky míst v poli řádku: u začátku vzdálenost pravé hrany stopky od levé hrany prvního písmene (0–2 px),
+ * u mezery, jestli střed stopky leží v mezeře. Stopka je ::after kotvy (poloha z vypočteného stylu).
+ * @param {any} page @param {string} sel
+ */
+const stemsIn = (page, sel) => page.evaluate((sel) => {
+  const out = [];
+  for (const at of document.querySelectorAll(sel + ' .stress-layer .ch-at.ch-has.ch-start, ' + sel + ' .stress-layer .ch-at.ch-has.ch-sp')) {
+    const a = at.getBoundingClientRect();
+    const st = getComputedStyle(at, '::after');
+    const left = a.left + parseFloat(st.left);
+    const right = left + parseFloat(st.width);
+    const label = /** @type {HTMLElement | null} */ (at.querySelector('.ch'));
+    const moved = !!label && (!!label.style.marginLeft || !!label.style.translate);
+    if (at.classList.contains('ch-start')) {
+      // první znak textu za kotvou
+      const walker = document.createTreeWalker(/** @type {Node} */ (at.parentNode), NodeFilter.SHOW_TEXT);
+      /** @type {Node | null} */
+      let n = null;
+      let past = false;
+      while ((n = walker.nextNode())) {
+        if (!past) { if (!at.contains(n)) past = !!(at.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING); }
+        if (past && n.textContent && !(n.parentElement && n.parentElement.closest('.ch')) && n.textContent !== '\u2060') break;
+      }
+      const r = document.createRange();
+      if (n) { r.setStart(n, 0); r.setEnd(n, 1); }
+      const c = r.getBoundingClientRect();
+      out.push({ kind: 'start', d: Math.round((c.left - right) * 10) / 10, moved, shown: st.content !== 'none' && st.content !== 'normal' });
+    } else {
+      const mid = (left + right) / 2;
+      out.push({ kind: 'space', inside: mid >= a.left && mid <= a.right, moved, shown: st.content !== 'none' && st.content !== 'normal' });
+    }
+  }
+  return out;
+}, sel);
+
+/**
+ * Mezery mezi štítky dvou míst ve stejném vizuálním řádku pole a největší mezera mezi akordy uvnitř
+ * sekvence (px).
+ * @param {any} page @param {string} sel
+ */
+const gapsIn = (page, sel) => page.evaluate((sel) => {
+  const labels = [...document.querySelectorAll(sel + ' .stress-layer .ch')].map((e) => e.getBoundingClientRect()).sort((a, b) => a.top - b.top || a.left - b.left);
+  const between = [];
+  for (let i = 1; i < labels.length; i++) if (Math.abs(labels[i].top - labels[i - 1].top) < 2) between.push(labels[i].left - labels[i - 1].right);
+  let inner = 0;
+  for (const seq of document.querySelectorAll(sel + ' .stress-layer .ch.seq')) {
+    const q = [...seq.querySelectorAll('.chq')].map((e) => e.getBoundingClientRect());
+    for (let i = 1; i < q.length; i++) inner = Math.max(inner, q[i].left - q[i - 1].right);
+  }
+  return { between: between.map((x) => Math.round(x * 10) / 10), inner: Math.round(inner * 10) / 10 };
+}, sel);
+
 module.exports = async function smokeChordPos(t) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
   const lineSel = (/** @type {string} */ lid) => `#editor [data-line="${lid}"]`;
@@ -215,8 +268,9 @@ module.exports = async function smokeChordPos(t) {
     const dl = p.waitForEvent('download');
     await p.evaluate(() => /** @type {HTMLElement} */ ([...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Text s akordy'))?.click());
     const txt = fs.readFileSync(await (await dl).path(), 'utf8');
-    check('39: TXT: akordy začátku před textem (odsazení), mezera, sled a konec řádku',
-      /^A E\s+F#\s+D A Hm\s+F#7 Hm\n {4}Když Praha spí( ven)?$/m.test(txt) && /^E\/C#\s+E\/C# A\n/m.test(txt), txt.slice(0, 200));
+    check('39: TXT: akordy začátku před textem (odsazení 2 mezery), mezi místy 2 mezery, v sledu 1, konec řádku',
+      /^A E {12}F# {2}D A Hm {2}F#7 Hm\n {5}Když Praha spí( ven)?$/m.test(txt) && /^E\/C# {2}E\/C# A\n/m.test(txt), txt.slice(0, 200));
+    console.log('    TXT smoke 39:\n' + txt.split('\n').slice(0, 7).map((l) => '    | ' + l).join('\n'));
     // transpozice zpět na 0
     await p.click('#song-btn');
     await waitFor(p, `!!document.querySelector('#panel .cp-minus')`);
@@ -224,14 +278,57 @@ module.exports = async function smokeChordPos(t) {
     await p.click('#panel .cp-minus');
     await p.click('#song-btn');
 
+    // Stopky a mezery mezi místy: dlouhý Cmaj7 na „Pra“ odsune štítek E v mezeře.
+    await p.evaluate((l1) => {
+      const D = /** @type {any} */ (globalThis).lyriconDebug;
+      D.act({ type: 'setChord', variant: D.song().r[l1].m, at: 5, chords: ['Cmaj7'] });
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }, l1);
+    await p.waitForTimeout(200);
+    const st1 = await stemsIn(p, lineSel(l1));
+    const sStart = st1.find((x) => x.kind === 'start');
+    const sSp = st1.find((x) => x.kind === 'space');
+    check('39: 1280: stopka začátku řádku 0–2 px před prvním písmenem, i když se štítek posunul',
+      !!sStart && sStart.shown && sStart.d >= -0.5 && sStart.d <= 2, JSON.stringify(st1));
+    check('39: 1280: stopka mezery zůstane v mezeře i po srážce (štítek E odsunutý za Cmaj7)',
+      !!sSp && sSp.shown && sSp.inside && sSp.moved, JSON.stringify(st1));
+    const g1 = await gapsIn(p, lineSel(l1));
+    check('39: 1280: mezera mezi místy aspoň 12 px a aspoň 2× mezera uvnitř sledu',
+      g1.between.length >= 3 && g1.inner > 0 && g1.between.every((x) => x >= 11.5 && x >= 2 * g1.inner), JSON.stringify(g1));
+    // Čtení: mezi sloupci dvou míst aspoň 2× mezera uvnitř sledu.
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.top button[data-view="r"], button[data-view="r"]')).click());
+    await waitFor(p, `!document.getElementById('reader').classList.contains('hidden')`);
+    const rg = await p.evaluate(() => {
+      const cols = [...document.querySelectorAll('#reader .cs .c')].filter((c) => (c.textContent || '').trim());
+      const range = document.createRange();
+      const box = (/** @type {Element} */ c) => { range.selectNodeContents(c); return range.getBoundingClientRect(); };
+      const between = [];
+      for (let i = 1; i < cols.length; i++) {
+        const a = box(cols[i - 1]);
+        const b = cols[i].getBoundingClientRect();
+        if (Math.abs(a.top - b.top) < 2) between.push(Math.round((b.left - a.right) * 10) / 10);
+      }
+      // mezera uvnitř sledu = šířka mezery mezi akordy jedné buňky
+      const seq = cols.find((c) => /\s/.test((c.textContent || '').trim()));
+      let inner = 0;
+      if (seq) {
+        const kids = [...seq.children];
+        for (let i = 1; i < kids.length; i++) inner = Math.max(inner, kids[i].getBoundingClientRect().left - kids[i - 1].getBoundingClientRect().right);
+      }
+      return { between, inner: Math.round(inner * 10) / 10 };
+    });
+    check('39: Čtení 1280: mezera mezi sloupci míst aspoň 2× mezera uvnitř sledu', rg.inner > 0 && rg.between.length >= 3 && rg.between.every((x) => x >= 2 * rg.inner), JSON.stringify(rg));
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.top button[data-view="e"], button[data-view="e"]')).click());
+    await waitFor(p, `!document.getElementById('editor').classList.contains('hidden')`);
+
     // Snímky: světlý 1280, forced-colors 1280, bez vodorovného posuvu.
     await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
     await shot(p, 'cp02-polohy-1280');
     await p.emulateMedia({ forcedColors: 'active' });
     await p.waitForTimeout(150);
     const fc = await p.evaluate((sel) => {
-      const lab = document.querySelector(sel + ' .stress-layer .ch-sp .ch');
-      return lab ? getComputedStyle(lab, '::after').backgroundColor : null;
+      const at = document.querySelector(sel + ' .stress-layer .ch-at.ch-has.ch-sp');
+      return at ? getComputedStyle(at, '::after').backgroundColor : null;
     }, lineSel(l1));
     check('39: forced-colors: stopka akordu mezi slovy je vidět', !!fc && !/rgba\(0, 0, 0, 0\)|transparent/.test(fc), String(fc));
     await shot(p, 'cp03-forced-1280');
@@ -343,6 +440,12 @@ module.exports = async function smokeChordPos(t) {
     check('39: telefon: bez vodorovného posuvu', !hs);
     await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.sheet-close'))?.click());
     await p.waitForTimeout(150);
+    const st2 = await stemsIn(p, lineSel(l1));
+    const g2 = await gapsIn(p, lineSel(l1));
+    check('39: 390: stopka začátku 0–2 px před prvním písmenem (štítek posunutý do pole), stopka mezery v mezeře',
+      st2.some((x) => x.kind === 'start' && x.shown && x.d >= -0.5 && x.d <= 2) && st2.some((x) => x.kind === 'space' && x.shown && x.inside), JSON.stringify(st2));
+    check('39: 390: mezera mezi místy aspoň 12 px a aspoň 2× mezera uvnitř sledu',
+      g2.inner > 0 && g2.between.length >= 1 && g2.between.every((x) => x >= 11.5 && x >= 2 * g2.inner), JSON.stringify(g2));
     await shot(p, 'cp05-psani-390');
     check('39: telefon: bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();
