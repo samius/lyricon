@@ -1948,7 +1948,7 @@
     const anchor = (list, cur, tail, cls = '') => {
       const label = list.length ? chordGroupLabel(list, song()) : null;
       if (label && cur) label.classList.add('ed');
-      return h('span', { className: 'ch-at' + cls + (cur ? ' ch-cur' : '') }, [...(cur && !label ? [h('span', { className: 'ch-mark' })] : []), ...(label ? [label] : []), ...tail]);
+      return h('span', { className: 'ch-at' + cls + (label ? ' ch-has' : '') + (cur ? ' ch-cur' : '') }, [...(cur && !label ? [h('span', { className: 'ch-mark' })] : []), ...(label ? [label] : []), ...tail]);
     };
     const start = at.get(-1);
     if (start || mark === -1) out.push(anchor(start || [], mark === -1, [document.createTextNode(LAYER_END)], ' ch-start'));

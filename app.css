@@ -1672,13 +1672,16 @@ button.decide .ico { width: 16px; height: 16px; }
 /* Místa mimo písmeno (akordy-pozice kap. 2): stopka 2×5 px barvou štítku ukazuje do mezery, před první
    písmeno nebo za konec textu; štítek v mezeře na jejím středu, na začátku visí vlevo, na konci 6 px za textem. */
 .ch-sp .ch, .ch-start .ch, .ch-end .ch { margin-left: 0; }
-.ch-sp .ch::after, .ch-start .ch::after, .ch-end .ch::after { content: ""; position: absolute; bottom: -6px; width: 2px; height: 5px; border-radius: 1px; background: currentColor; }
+/* Stopka začátku a mezery je na kotvě místa (nehýbe se, když srážka štítek posune): u levé hrany prvního
+   písmene, na středu mezery. Stopka konce zůstává na štítku (po posunu je pořád za textem). */
+.ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after, .ch-end .ch::after { content: ""; position: absolute; width: 2px; height: 5px; border-radius: 1px; background: var(--primary); }
+.ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after { top: 1px; }
+.ch-at.ch-has.ch-sp::after { left: calc(50% - 1px); }
+.ch-at.ch-has.ch-start::after { left: -2px; }
 .ch-sp .ch { left: 50%; transform: translateX(-50%); }
-.ch-sp .ch::after { left: calc(50% - 1px); }
 .ch-start .ch { left: auto; right: 4px; }
-.ch-start .ch::after { right: -4px; }
 .ch-end .ch { left: 6px; }
-.ch-end .ch::after { left: -5px; }
+.ch-end .ch::after { bottom: -6px; left: -5px; background: currentColor; }
 /* Sekvence: akordy jednoho místa vedle sebe v jednom štítku. */
 .ch.seq { word-spacing: 0.15em; }
 .ch .chq.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -1760,7 +1763,7 @@ button.decide .ico { width: 16px; height: 16px; }
 /* Vysoký kontrast: akordy systémovou barvou textu (stav nese tvar, ne barva). */
 @media (forced-colors: active) {
   .stress-layer .ch, .cs .c, .cs .ch { color: CanvasText; forced-color-adjust: none; }
-  .ch-sp .ch::after, .ch-start .ch::after, .ch-end .ch::after { background: CanvasText; forced-color-adjust: none; }
+  .ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after, .ch-end .ch::after { background: CanvasText; forced-color-adjust: none; }
   .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
   .seg-opt.on, .song-btn.on { outline: 2px solid Highlight; }
   .sp-write[aria-disabled="true"] { color: GrayText; }
