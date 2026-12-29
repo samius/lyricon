@@ -458,6 +458,16 @@ function xorshift(seed) {
   };
 }
 
+test('setChord na konci řádku nahradí i starší akordy uložené dál za koncem textu', () => {
+  const { song, vids } = withChords('ab', [[[0, 'Am'], [4, 'G'], [6, 'C']]]);
+  const v = vids[0];
+  const set = (at, chords) => run(song, { type: 'setChord', variant: v, at, chords }).song.a[v].k;
+  assert.deepEqual(set(2, ['D']), [[0, 'Am'], [2, 'D']]);
+  assert.deepEqual(set(9, ['D', 'E']), [[0, 'Am'], [2, 'D'], [2, 'E']]);
+  assert.deepEqual(set(2, []), [[0, 'Am']]);
+  assert.deepEqual(set(0, ['F']), [[0, 'F'], [4, 'G'], [6, 'C']]);
+});
+
 test('fixSeqCase: velké první písmeno každého akordu sledu, za čárkou v závorce ne', () => {
   assert.equal(K.fixSeqCase('c,g,am'), 'C,G,Am');
   assert.equal(K.fixSeqCase('am, d'), 'Am, D');

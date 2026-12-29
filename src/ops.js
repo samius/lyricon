@@ -397,8 +397,8 @@
      * { variant, at, chord } nebo { variant, at, chords } – nastaví / nahradí akordy místa `at` (kódový bod
      * v textu varianty, −1 = začátek řádku, délka textu = konec řádku; UX akordů-pozice kap. 2, 7):
      * `chords` = sekvence v pořadí hraní, `chord` = jeden akord. Prázdné místo smaže. Zápisy se vyčistí
-     * (LC.chords.clean). Místo s akordy přesně na `at` se nahradí celé; jinak se pozice za koncem textu
-     * přichytí na konec řádku. Nad 200 akordů chyba `limit`.
+     * (LC.chords.clean). Místo s akordy na `at` se nahradí celé; pozice za koncem textu
+     * se přichytí na konec řádku (konec = všechny akordy od délky textu dál). Nad 200 akordů chyba `limit`.
      */
     setChord: (s, op) => {
       needVariant(s, op.variant);
@@ -407,8 +407,10 @@
       const v = base.a[op.variant];
       const list = (Array.isArray(op.chords) ? op.chords : [op.chord]).map((c) => LC.chords.clean(c)).filter(Boolean);
       const k = v.k || [];
-      const at = k.some((c) => c[0] === op.at) || op.at < 0 ? op.at : Math.min(op.at, LC.chords.cpLength(v.x));
-      const rest = k.filter((c) => c[0] !== at);
+      const len = LC.chords.cpLength(v.x);
+      const at = op.at < 0 ? -1 : Math.min(op.at, len);
+      // Konec řádku je jedno místo: patří k němu i starší akordy uložené dál za koncem textu.
+      const rest = k.filter((c) => (at === len ? c[0] < len : c[0] !== at));
       if (rest.length === k.length && !list.length) return { song: base };
       const i = rest.findIndex((c) => c[0] > at);
       /** @type {Chords} */

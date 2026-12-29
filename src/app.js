@@ -2524,7 +2524,11 @@
   function storedChordGroup(s, vid, lid, at) {
     const k = LC.chords.effective(s, vid, lid) || [];
     const hit = k.find((c) => c[0] === at) || k.find((c) => c[0] >= 0 && chordPlace(s, vid, c[0]) === at);
-    return hit ? { pos: hit[0], chords: k.filter((c) => c[0] === hit[0]).map((c) => c[1]) } : null;
+    if (!hit) return null;
+    // Konec řádku je jedno místo (i starší akordy uložené dál za koncem textu).
+    const len = LC.chords.cpLength(s.a[vid].x);
+    const same = (/** @type {number} */ p) => (hit[0] >= len ? p >= len : p === hit[0]);
+    return { pos: hit[0], chords: k.filter((c) => same(c[0])).map((c) => c[1]) };
   }
 
   /** Uložené akordy varianty na místě `at` zápisem pole (sekvence s čárkou), jinak ''. @param {Song} s @param {string} vid @param {string} lid @param {number} at */
