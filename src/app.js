@@ -4724,8 +4724,14 @@
     // --- ťuk (UX 3.4) ---
     /** @type {null | { x: number, y: number, t: number, id: number }} */
     let down = null;
+    /** Pointer, jehož stisk zavřel nabídku: ťuk se pak nepočítá (jen zavře nabídku, neotočí stránku). @type {number | null} */
+    let swallow = null;
     scroller.addEventListener('pointerdown', (e) => {
       if (zonesHint) dropZonesHint();
+      if (swallow === e.pointerId) {
+        down = null;
+        return;
+      }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
     });
@@ -4760,7 +4766,11 @@
       if (concert() && e.clientY < ST.TOP_BAND) showBar(true);
     });
     dlg.addEventListener('pointerdown', (e) => {
-      if (pop && !pop.el.contains(/** @type {Node} */ (e.target)) && !pop.btn.contains(/** @type {Node} */ (e.target))) closePop(false);
+      swallow = null;
+      if (pop && !pop.el.contains(/** @type {Node} */ (e.target)) && !pop.btn.contains(/** @type {Node} */ (e.target))) {
+        closePop(false);
+        swallow = e.pointerId;
+      }
     }, true);
     bar.addEventListener('focusin', () => showBar(false));
     bar.addEventListener('focusout', () => {
