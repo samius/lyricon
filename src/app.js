@@ -3188,10 +3188,11 @@
     if (chordWriteBlocked()) return;
     const s = song();
     chordAdd = s.id + ':' + lid;
-    // První slabika (segment 0 je začátek řádku).
-    chordSel = chordBandOf(s, lid).segs.length ? { lid, vid: s.r[lid].m, seg: 1 } : null;
+    // První slabika (před ní je začátek řádku, případně mezera s akordem).
+    const first = chordBandOf(s, lid).segs.findIndex((g) => g.kind === 'syl');
+    chordSel = first >= 0 ? { lid, vid: s.r[lid].m, seg: first } : null;
     render();
-    focusKey(chordSel ? 'cband:' + lid + ':1' : 'line:' + lid);
+    focusKey(chordSel ? 'cband:' + lid + ':' + chordSel.seg : 'line:' + lid);
   }
 
   const STRESS_FAIL = /** @type {Record<string, string>} */ ({
