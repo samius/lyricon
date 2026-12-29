@@ -1763,6 +1763,7 @@ button.decide .ico { width: 16px; height: 16px; }
   .ch-sp .ch::after, .ch-start .ch::after, .ch-end .ch::after { background: CanvasText; forced-color-adjust: none; }
   .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
   .seg-opt.on, .song-btn.on { outline: 2px solid Highlight; }
+  .sp-write[aria-disabled="true"] { color: GrayText; }
   .sb-dot { background: CanvasText; box-shadow: none; forced-color-adjust: none; }
 }
 
