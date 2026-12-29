@@ -105,6 +105,10 @@ module.exports = async function smokeStage(t) {
     }
     return st(page);
   };
+  /** Fokus je na ploše písně. @param {any} page */
+  const onScroll = (page) => page.evaluate(() => !!document.activeElement?.matches('dialog.stage .stage-scroll'));
+  /** Čeká na hranou píseň s názvem. @param {any} page @param {string} title */
+  const titleIs = (page, title) => waitFor(page, `(document.querySelector('dialog.stage .stage-title') || {}).textContent === ${JSON.stringify(title)}`, 3000).catch(() => {});
   const wl = (/** @type {any} */ page) => page.evaluate(() => ({ ...(/** @type {any} */ (window).__wl), fs: /** @type {any} */ (window).__fs, full: !!document.fullscreenElement }));
   /** Otevře dialog Hrát. @param {any} page */
   const openPlay = async (page) => {
@@ -270,6 +274,48 @@ module.exports = async function smokeStage(t) {
   await page.keyboard.press('n');
   await waitFor(page, `(document.querySelector('dialog.stage .stage-title') || {}).textContent === 'Alfa'`, 3000).catch(() => {});
   check('37 N = další píseň', (await st(page))?.title === 'Alfa');
+  // Ťuk mimo otevřenou nabídku ji jen zavře: stránka se neotočí, na začátku písně ani nepřeskočí na předchozí.
+  await page.click('dialog.stage .stage-aa');
+  await page.mouse.click(1150, 500);
+  s = await settle(page);
+  check('37 ťuk vpravo mimo otevřenou Aa: nabídka zavřená, stránka se neotočí', await page.evaluate(() => !document.querySelector('.stage-pop')) && s?.title === 'Alfa' && s.top === 0, JSON.stringify(s));
+  await page.keyboard.press('Home');
+  await settle(page);
+  await page.click('dialog.stage .stage-aa');
+  await page.mouse.click(100, 500);
+  s = await settle(page);
+  check('37 ťuk vlevo mimo otevřenou Aa na začátku písně: nabídka zavřená, bez skoku na předchozí píseň', await page.evaluate(() => !document.querySelector('.stage-pop')) && s?.title === 'Alfa' && s.top === 0, JSON.stringify(s));
+  await page.mouse.click(1150, 500);
+  s = await settle(page);
+  check('37 další ťuk (bez nabídky) už otočí', !!s && s.top > 0, JSON.stringify(s));
+  // Přechod písně tlačítkem: fokus zůstane na ploše písně (ne na body).
+  await page.keyboard.press('End');
+  await settle(page);
+  await page.focus('dialog.stage .stage-next-go');
+  await page.keyboard.press('Enter');
+  await titleIs(page, 'Beta');
+  check('37 Enter na kartě Další → Beta, fokus na ploše písně', (await st(page))?.title === 'Beta' && await onScroll(page), JSON.stringify(await st(page)));
+  // Ctrl+P během hraní tiskne hranou píseň (Beta), ne otevřenou v editoru (Alfa).
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  const pr = await page.evaluate(() => document.querySelector('.sb-print')?.textContent || '');
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  check('37 Ctrl+P během hraní tiskne hranou píseň', /Beta řádek 1/.test(pr) && !/Alfa řádek/.test(pr), pr.slice(0, 80));
+  await page.keyboard.press('p');
+  await titleIs(page, 'Alfa');
+  await page.keyboard.press('End');
+  await settle(page);
+  await page.click('dialog.stage .stage-next-go');
+  await titleIs(page, 'Beta');
+  check('37 klik na Další píseň → Beta, fokus na ploše písně', (await st(page))?.title === 'Beta' && await onScroll(page), JSON.stringify(await st(page)));
+  await page.click('dialog.stage .stage-pos');
+  await page.focus('.stage-pop-list .stage-list-item >> nth=0');
+  await page.keyboard.press('Enter');
+  await titleIs(page, 'Gama');
+  check('37 Enter na písni v nabídce Písně → Gama, fokus na ploše písně', (await st(page))?.title === 'Gama' && await onScroll(page), JSON.stringify(await st(page)));
+  await page.click('dialog.stage .stage-pos');
+  await page.click('.stage-pop-list .stage-list-item >> nth=1');
+  await titleIs(page, 'Alfa');
+  check('37 klik na píseň v nabídce Písně → Alfa, fokus na ploše písně', (await st(page))?.title === 'Alfa' && await onScroll(page), JSON.stringify(await st(page)));
   // + / − velikost písma (stupeň uložený v zařízení), hlášení.
   await page.keyboard.press('+');
   const big = await page.evaluate(() => ({ size: getComputedStyle(/** @type {Element} */ (document.querySelector('dialog.stage .stage-col'))).fontSize, saved: localStorage.getItem('lyricon:stage') }));
@@ -347,6 +393,55 @@ module.exports = async function smokeStage(t) {
     song: /** @type {any} */ (globalThis).lyriconDebug.song().t, run: sessionStorage.getItem('lyricon:stage-run') }));
   const w3 = await wl(page);
   check('37 Upravit: konec hraní, Psaní písně Alfa na řádku nahoře, Wake Lock uvolněný, stav hraní smazaný', ed.song === 'Alfa' && ed.line === lids.l1 && w3.active === 0 && ed.run === null, JSON.stringify({ ed, w3 }));
+
+  // Výměna karty Další po přednačtení a Přeskočit u nečitelné písně: fokus zůstane v hraní.
+  await page.click('.top [data-view="r"]');
+  await page.waitForSelector('#reader .reader-title');
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const C = w.LC.codec;
+    const orig = C.decode;
+    w.__hold = null;
+    w.__bad = null;
+    C.decode = async (/** @type {string} */ u) => {
+      const r = await orig(u);
+      if (r.song.t === w.__bad) throw new Error('nečitelná');
+      if (r.song.t === w.__hold) await new Promise((res) => (w.__release = res));
+      return r;
+    };
+  });
+  const startRehearsal = async () => {
+    await openPlay(page);
+    await page.click('.play-dialog .play-opt-l');
+    await page.locator('.play-dialog .play-mode .seg-opt', { hasText: 'Zkouška' }).click();
+    await page.click('.play-dialog .play-go');
+    await page.waitForSelector('dialog.stage[open] .stage-title');
+    await titleIs(page, 'Alfa');
+  };
+  await page.evaluate(([a2, g, b]) => localStorage.setItem('lyricon:setlists', JSON.stringify({ koncert: { o: [a2, g, b], x: [] } })), [ids.alfa, ids.gama, ids.beta]);
+  await page.evaluate(() => (/** @type {any} */ (window).__hold = 'Gama'));
+  await startRehearsal();
+  await page.focus('dialog.stage .stage-next-go');
+  await page.evaluate(() => /** @type {any} */ (window).__release && /** @type {any} */ (window).__release());
+  await page.waitForTimeout(300);
+  check('37 výměna karty Další po přednačtení: fokus z karty přejde na plochu písně', await onScroll(page), JSON.stringify(await st(page)));
+  await page.keyboard.press('Escape');
+  await waitFor(page, `!document.querySelector('dialog.stage')`, 3000).catch(() => {});
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__hold = null;
+    w.__bad = 'Gama';
+  });
+  await startRehearsal();
+  await page.keyboard.press('n');
+  await waitFor(page, `!!document.querySelector('dialog.stage .stage-skip')`, 3000).catch(() => {});
+  await page.focus('dialog.stage .stage-skip');
+  await page.keyboard.press('Enter');
+  await titleIs(page, 'Beta');
+  check('37 Přeskočit nečitelnou píseň → Beta, fokus na ploše písně', (await st(page))?.title === 'Beta' && await onScroll(page), JSON.stringify(await st(page)));
+  await page.evaluate(() => (/** @type {any} */ (window).__bad = null));
+  await page.keyboard.press('Escape');
+  await waitFor(page, `!document.querySelector('dialog.stage')`, 3000).catch(() => {});
 
   // 10. Koncert: celá obrazovka jen z gesta, lišta 4 s, Tab ji ukáže, žádná hláška během hraní.
   await page.click('.top [data-view="r"]');
@@ -453,18 +548,21 @@ module.exports = async function smokeStage(t) {
     });
     check('37 tmavý režim: tmavé pozadí, světlý text', /rgb\((\d{1,2}), (\d{1,2}), (\d{1,2})\)/.test(dark.bg) && !dark.over, JSON.stringify(dark));
     await np.keyboard.press('Escape');
-    await np.keyboard.press('Escape');
+    // Dialog zavřený jinak než přes ✕ / Esc (prohlížeč): hraní skončí celé.
+    await np.evaluate(() => /** @type {HTMLDialogElement} */ (document.querySelector('dialog.stage')).close());
     await waitFor(np, `!document.querySelector('dialog.stage')`, 3000).catch(() => {});
+    const closed = await np.evaluate(() => ({ dlg: !!document.querySelector('dialog.stage'), run: sessionStorage.getItem('lyricon:stage-run') }));
+    check('37 zavření dialogu zvenku ukončí hraní (stav hraní smazaný)', !closed.dlg && closed.run === null, JSON.stringify(closed));
     check('37 bez Wake Lock: bez chyb v konzoli', nerr.length === 0, nerr.join(' | '));
     await nctx.close();
   }
 
   // ---------- iPhone (bez celé obrazovky) a iPad (dotyk) ----------
   for (const dev of [
-    { name: 'iPhone', w: 390, h: 844, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', noFs: true },
-    { name: 'iPad', w: 1024, h: 1366, ua: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', noFs: false },
+    { name: 'iPhone', w: 390, h: 844, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', noFs: true, scheme: 'light' },
+    { name: 'iPad', w: 1024, h: 1366, ua: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', noFs: false, scheme: 'dark' },
   ]) {
-    const mctx = await browser.newContext({ viewport: { width: dev.w, height: dev.h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: dev.ua });
+    const mctx = await browser.newContext({ viewport: { width: dev.w, height: dev.h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: dev.ua, colorScheme: /** @type {'light' | 'dark'} */ (dev.scheme) });
     if (dev.noFs) await mctx.addInitScript(() => (/** @type {any} */ (window).__noFs = true));
     await mctx.addInitScript(fakes);
     const { page: mp, errors: merr } = await open(mctx, base);
@@ -501,12 +599,42 @@ module.exports = async function smokeStage(t) {
       check('37 iPad: písmo 28 px (stupeň 3), bez vodorovného posuvu', m.size === '28px' && !m.over, JSON.stringify(m));
     }
     check(`37 ${dev.name}: první start na dotyku ukáže zóny (Zpět / Dál, nápověda)`, m.zones && /Zpět/.test(m.zonesText) && /Ťuknutí, pedál, mezerník nebo šipky\./.test(m.zonesText) && /Ovládání: ťukni na horní okraj\./.test(m.zonesText), m.zonesText);
+    // Texty zón na neprůhledném štítku: kontrast textu ≥ 4,5 : 1 (světlý i tmavý režim).
+    const zc = await mp.evaluate(() => {
+      const rgb = (/** @type {string} */ c) => (c.match(/[\d.]+/g) || []).map(Number);
+      const lum = (/** @type {number[]} */ c) => {
+        const [r, g, b] = c.slice(0, 3).map((v) => {
+          const x = v / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const labels = [...document.querySelectorAll('.stage-zone-label')];
+      const out = labels.flatMap((l) => {
+        const bg = rgb(getComputedStyle(l).backgroundColor);
+        return [...l.querySelectorAll('p')].map((p) => {
+          const a = lum(rgb(getComputedStyle(p).color));
+          const b = lum(bg);
+          return { alpha: bg.length > 3 ? bg[3] : 1, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        });
+      });
+      return { n: labels.length, out };
+    });
+    check(`37 ${dev.name} (${dev.scheme}): texty zón na neprůhledném štítku, kontrast ≥ 4,5`, zc.n === 2 && zc.out.length === 4 && zc.out.every((x) => x.alpha === 1 && x.ratio >= 4.5), JSON.stringify(zc));
     await shot(mp, `st09-zony-${dev.name}`);
-    // První ťuk zóny schová (a nic neotočí).
-    await mp.touchscreen.tap(dev.w * 0.7, dev.h * 0.6);
-    await mp.waitForTimeout(300);
-    const s0 = await st(mp);
-    check(`37 ${dev.name}: první ťuk schová nápovědu zón`, await mp.evaluate(() => !document.querySelector('.stage-zones') && localStorage.getItem('lyricon:stage-zones') === '1') && s0?.top === 0, JSON.stringify(s0));
+    let s0;
+    if (dev.noFs) {
+      // První ťuk zóny schová (a nic neotočí).
+      await mp.touchscreen.tap(dev.w * 0.7, dev.h * 0.6);
+      await mp.waitForTimeout(300);
+      s0 = await st(mp);
+      check(`37 ${dev.name}: první ťuk schová nápovědu zón`, await mp.evaluate(() => !document.querySelector('.stage-zones') && localStorage.getItem('lyricon:stage-zones') === '1') && s0?.top === 0, JSON.stringify(s0));
+    } else {
+      // Pedál (PageDown) nápovědu schová a zároveň otočí stránku.
+      await mp.keyboard.press('PageDown');
+      s0 = await settle(mp);
+      check(`37 ${dev.name}: první pedál schová nápovědu zón a otočí stránku`, await mp.evaluate(() => !document.querySelector('.stage-zones') && localStorage.getItem('lyricon:stage-zones') === '1') && !!s0 && s0.top > 0, JSON.stringify(s0));
+    }
     // Ťuk vpravo = dál, vlevo = zpět, tah prstem neotáčí (jen posouvá).
     await mp.waitForTimeout(900);
     await mp.touchscreen.tap(dev.w * 0.7, dev.h * 0.6);
@@ -543,6 +671,28 @@ module.exports = async function smokeStage(t) {
     });
     check(`37 ${dev.name}: ťuk nahoře ukáže lištu, cíle ≥ 44 px`, barOk.on && !barOk.small.length, JSON.stringify(barOk));
     await shot(mp, `st10-lista-${dev.name}`);
+    if (dev.noFs) {
+      // 320 px s 200 % písma: název písně v liště zůstane (číslo se schová), nabídka Aa nepřetéká vodorovně.
+      await mp.setViewportSize({ width: 320, height: dev.h });
+      await mp.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+      await mp.touchscreen.tap(160, 20);
+      await mp.waitForTimeout(300);
+      await mp.tap('dialog.stage .stage-aa');
+      await mp.waitForSelector('.stage-pop-aa');
+      const narrow = await mp.evaluate(() => {
+        const d = /** @type {HTMLElement} */ (document.querySelector('dialog.stage'));
+        const pop = /** @type {HTMLElement} */ (d.querySelector('.stage-pop-aa'));
+        const n = d.querySelector('.stage-pos-n');
+        return { n: n ? getComputedStyle(n).display : 'none', text: Math.round(/** @type {HTMLElement} */ (d.querySelector('.stage-pos-text')).getBoundingClientRect().width),
+          over: pop.scrollWidth - pop.clientWidth };
+      });
+      check('37 320 px s 200 % písma: číslo písně schované, název v liště vidět, Aa nepřetéká', narrow.n === 'none' && narrow.text > 20 && narrow.over <= 0, JSON.stringify(narrow));
+      await shot(mp, 'st11-aa-320-200');
+      await mp.tap('dialog.stage .stage-aa');
+      await mp.evaluate(() => (document.documentElement.style.fontSize = ''));
+      await mp.setViewportSize({ width: dev.w, height: dev.h });
+      await mp.waitForTimeout(200);
+    }
     await mp.tap('dialog.stage .stage-close');
     await waitFor(mp, `!document.querySelector('dialog.stage')`, 3000).catch(() => {});
     const end = await wl(mp);
