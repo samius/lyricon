@@ -330,14 +330,14 @@ module.exports = async function smokeSongPanel(t) {
     const { page: p, errors } = await open(ctx, fileUrl);
     await p.waitForSelector('#library .demo-song', { state: 'attached' });
     await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#library .demo-song')).click());
-    await waitFor(p, `document.querySelector('#title').value === 'Marešův song'`);
+    await waitFor(p, `document.querySelector('#title').value === 'Marešův Blues'`);
     check('38: píseň s důrazem: jako první tip k důrazu, ne k akordům', (await notice(p)).kind === 'stress-tip');
     await p.click('#notice button:has-text("Jak to funguje")');
     await waitFor(p, `!!document.querySelector('#panel .help-body')`);
     await p.keyboard.press('Escape');
     await waitFor(p, `!document.querySelector('#panel .help-body')`);
     check('38: tip k důrazu: Jak to funguje → nápověda, zavření vrátí fokus na tlačítko Píseň', (await focusKey(p)) === 'song-btn', await focusKey(p));
-    await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setTitle', t: 'Marešův song!' }));
+    await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setTitle', t: 'Marešův Blues!' }));
     await waitFor(p, `document.getElementById('notice').dataset.kind === 'chord-tip'`);
     check('38: po tipu k důrazu přijde na řadu tip k akordům', true);
     await p.click('#notice button:has-text("Jak na akordy")');

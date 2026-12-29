@@ -225,7 +225,7 @@ module.exports = async function smokeDesign(t) {
       await p.evaluate(`document.querySelectorAll('#editor .line .count')[1].click()`);
       await waitFor(p, `!!document.querySelector('#panel .panel-sub')`);
       const ph = await p.evaluate(`(() => { const h = document.querySelector('#panel .panel-head h2'); const sub = h.querySelector('.panel-sub'); return { text: h.textContent, w: getComputedStyle(h).fontWeight, subW: getComputedStyle(sub).fontWeight, subC: getComputedStyle(sub).color, muted: getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() }; })()`);
-      check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
+      check('nadpis panelu: „Řádek 2“ tučně, „ · Sloka 1“ regular --text-muted (#555c7c)', ph.text === 'Řádek 2 · Sloka 1' && Number(ph.w) >= 600 && ph.subW === '400' && ph.subC === 'rgb(85, 92, 124)', JSON.stringify(ph));
       // Názvy kombinací v kartě varianty: dvě dlouhé kombinace u jedné varianty se zalomí, nic se neořízne.
       const lc = await longCombos(p);
       if (lc.both) {
