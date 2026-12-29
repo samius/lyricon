@@ -1,8 +1,9 @@
-// Nápověda „Důraz a slabiky“ má jediný zdroj textu docs/duraz-a-slabiky.md (UX nápovědy kap. 5).
-// Z něj se generuje src/help-stress.js (data pro panel nápovědy v aplikaci) a blok v README.md mezi
-// značkami <!-- napoveda:duraz --> a <!-- /napoveda:duraz --> (nadpisy o dvě úrovně níž).
-//   node tools/build-help.js     přepíše oba soubory (npm run help)
-// test/help-stress.test.js hlídá, že oba odpovídají zdroji.
+// Nápovědy v aplikaci mají každá jediný zdroj textu v docs/:
+// - „Důraz a slabiky“ docs/duraz-a-slabiky.md → src/help-stress.js (LC.helpStress) a blok v README.md mezi
+//   značkami <!-- napoveda:duraz --> a <!-- /napoveda:duraz --> (nadpisy o dvě úrovně níž),
+// - „Akordy“ docs/akordy.md → src/help-chords.js (LC.helpChords); README má vlastní oddíl Akordy.
+//   node tools/build-help.js     přepíše vygenerované soubory (npm run help)
+// test/help-stress.test.js a test/help-chords.test.js hlídají, že odpovídají zdrojům.
 //
 // Povolená syntaxe zdroje: # nadpis (v aplikaci se neukazuje – je v hlavičce panelu), ## nadpis, odstavce,
 // odrážky „- “, tabulky o 2 sloupcích, **tučně**, *kurzíva*, <ins>podtržení</ins>, escape \X.
@@ -13,6 +14,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const SOURCE = path.join(root, 'docs', 'duraz-a-slabiky.md');
 const JS = path.join(root, 'src', 'help-stress.js');
+const CHORDS_SOURCE = path.join(root, 'docs', 'akordy.md');
+const CHORDS_JS = path.join(root, 'src', 'help-chords.js');
 const README = path.join(root, 'README.md');
 const BEGIN = '<!-- napoveda:duraz -->';
 const END = '<!-- /napoveda:duraz -->';
@@ -104,13 +107,16 @@ function parse(md) {
   return { title, blocks };
 }
 
-/** Obsah src/help-stress.js. @param {string} md */
-function jsFile(md) {
+/**
+ * Obsah vygenerovaného souboru nápovědy.
+ * @param {string} md @param {{ src: string, out: string, name: string, title: string }} t
+ */
+function jsFile(md, t) {
   const { title, blocks } = parse(md);
   const body = blocks.map((b) => '    ' + JSON.stringify(b) + ',').join('\n');
   return `// @ts-check
-// VYGENEROVÁNO z docs/duraz-a-slabiky.md (npm run help, tools/build-help.js) – ručně neupravovat.
-// Nápověda „Důraz a slabiky“ pro panel v aplikaci: bloky { h } nadpis, { p } odstavec, { ul } odrážky,
+// VYGENEROVÁNO z ${t.src} (npm run help, tools/build-help.js) – ručně neupravovat.
+// Nápověda „${t.title}“ pro panel v aplikaci: bloky { h } nadpis, { p } odstavec, { ul } odrážky,
 // { table: { head, rows } }; text = úseky [text, značky], značky b tučně, i kurzíva, u podtržení (důraz).
 (function (LC) {
   'use strict';
@@ -121,11 +127,14 @@ function jsFile(md) {
 ${body}
     ],
   };
-  LC.helpStress = api;
+  LC.${t.name} = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
 `;
 }
+
+const STRESS = { src: 'docs/duraz-a-slabiky.md', out: 'src/help-stress.js', name: 'helpStress', title: 'Důraz a slabiky' };
+const CHORDS = { src: 'docs/akordy.md', out: 'src/help-chords.js', name: 'helpChords', title: 'Akordy' };
 
 /** Blok pro README: zdroj s nadpisy o dvě úrovně níž (README má vlastní # a ##). @param {string} md */
 function readmeBlock(md) {
@@ -141,17 +150,22 @@ function withReadme(readme, md) {
   return readme.slice(0, a) + readmeBlock(md) + readme.slice(b + END.length);
 }
 
-/** Vygenerované obsahy obou souborů z aktuálního zdroje. */
+/** Vygenerované obsahy souborů z aktuálních zdrojů. */
 function generate() {
   const md = fs.readFileSync(SOURCE, 'utf8');
-  return { js: jsFile(md), readme: withReadme(fs.readFileSync(README, 'utf8'), md) };
+  return {
+    js: jsFile(md, STRESS),
+    readme: withReadme(fs.readFileSync(README, 'utf8'), md),
+    chords: jsFile(fs.readFileSync(CHORDS_SOURCE, 'utf8'), CHORDS),
+  };
 }
 
 if (require.main === module) {
   const out = generate();
   fs.writeFileSync(JS, out.js);
   fs.writeFileSync(README, out.readme);
-  console.log('src/help-stress.js a blok nápovědy v README.md vygenerovány z docs/duraz-a-slabiky.md');
+  fs.writeFileSync(CHORDS_JS, out.chords);
+  console.log('src/help-stress.js a blok nápovědy v README.md vygenerovány z docs/duraz-a-slabiky.md, src/help-chords.js z docs/akordy.md');
 }
 
-module.exports = { parse, inline, generate, SOURCE, JS, README };
+module.exports = { parse, inline, generate, SOURCE, JS, README, CHORDS_SOURCE, CHORDS_JS };
