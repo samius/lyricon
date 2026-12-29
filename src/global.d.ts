@@ -25,6 +25,7 @@ interface LCNamespace {
   store: typeof import('./store.js');
   text: typeof import('./text.js');
   songbook: typeof import('./songbook.js');
+  stage: typeof import('./stage.js');
   backup: typeof import('./backup.js');
   persist: typeof import('./persist.js');
   dom: typeof import('./dom.js');
