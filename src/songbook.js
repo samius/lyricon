@@ -1,6 +1,7 @@
 // @ts-check
-// Zpěvník a pořadí písní (UX zkoušky/koncertu kap. 4, tech kap. 3.2): výběr písní podle štítku,
-// pořadí a vynechané písně, číslování, obsah, text „Kopírovat pořadí“, krok stránky při hraní.
+// Zpěvník a pořadí písní (UX zkoušky/koncertu kap. 3.7, 4, 6, tech kap. 3.2, 4): výběr písní podle
+// štítku, pořadí a vynechané písně, číslování, obsah, text „Kopírovat pořadí“, krok stránky při hraní,
+// možnosti a texty zpěvníku.
 // Jen výpočty bez DOM (testy v Node); vykreslení v src/app.js.
 // Pořadí patří zařízení, ne písni: localStorage lyricon:setlists = { [klíč štítku]: { o, x, t?, u } }.
 //  - o = pořadí id písní (i písní, které štítek zrovna nemají – vrátí-li se štítek, píseň se vrátí na místo),
@@ -291,9 +292,111 @@
     };
   }
 
+  // ---------- zpěvník (UX koncertu kap. 3.7, 6; tech kap. 4) ----------
+
+  /** Klíč možností zpěvníku v localStorage (nastavení zařízení, ne štítku). */
+  const OPTIONS_KEY = 'lyricon:songbook';
+  /** Velikost textu písně v tisku (pt): Menší / Běžné / Větší. */
+  const FONT_PT = { s: 10.5, m: 12, l: 14 };
+
+  /**
+   * @typedef {{ cover: boolean, num: boolean, chords: boolean | null, key: boolean, pages: 'flow' | 'page', font: 's' | 'm' | 'l' }} BookOptions
+   * chords null = podle Zobrazit akordy na zařízení.
+   */
+
+  /**
+   * Možnosti zpěvníku z úložiště po kontrole (neznámé nebo chybějící = výchozí).
+   * @param {unknown} raw JSON text nebo objekt @returns {BookOptions}
+   */
+  function options(raw) {
+    /** @type {Record<string, unknown>} */
+    let o = {};
+    try {
+      const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (v && typeof v === 'object' && !Array.isArray(v)) o = /** @type {Record<string, unknown>} */ (v);
+    } catch {
+      /* poškozený záznam: výchozí možnosti */
+    }
+    return {
+      cover: o.cover !== false,
+      num: o.num !== false,
+      chords: typeof o.chords === 'boolean' ? o.chords : null,
+      key: o.key !== false,
+      pages: o.pages === 'page' ? 'page' : 'flow',
+      font: o.font === 's' || o.font === 'l' ? o.font : 'm',
+    };
+  }
+
+  /** „1 píseň“, „3 písně“, „5 písní“. @param {number} n */
+  function songsWord(n) {
+    return n + (n === 1 ? ' píseň' : n >= 2 && n <= 4 ? ' písně' : ' písní');
+  }
+
+  /** Hlavička obrazovky: „Zpěvník · 9 písní“. @param {number} n */
+  function heading(n) {
+    return 'Zpěvník · ' + songsWord(n);
+  }
+
+  /** Podtitul titulní strany: „9 písní · 28. 12. 2026“. @param {number} n @param {Date} date */
+  function coverLine(n, date) {
+    return songsWord(n) + ' · ' + date.getDate() + '. ' + (date.getMonth() + 1) + '. ' + date.getFullYear();
+  }
+
+  /**
+   * Popisek pod volbou Transpozice a capo (UX 3.7): které vybrané písně mají na zařízení posun.
+   * @param {{ title: string, t: number, c: number }[]} songs jen písně s akordy, v pořadí zpěvníku
+   */
+  function keyNote(songs) {
+    const hit = songs.filter((s) => s.t || s.c);
+    if (!hit.length) return 'Žádná vybraná píseň nemá transpozici ani capo.';
+    const one = (/** @type {{ title: string, t: number, c: number }} */ s) =>
+      s.title + ' (' + [s.t ? LC.chordui.signed(s.t) : '', s.c ? 'capo ' + s.c : ''].filter(Boolean).join(', ') + ')';
+    const shown = hit.slice(0, 3).map(one).join(', ');
+    const rest = hit.length - 3;
+    return 'Týká se ' + hit.length + (hit.length === 1 ? ' písně: ' : ' písní: ') + shown + (rest > 0 ? ' a další ' + rest : '') + '.';
+  }
+
+  /**
+   * Píseň v zpěvníku chybí (nejde načíst): „1 píseň se nepodařilo načíst a ve zpěvníku chybí: A.“
+   * @param {string[]} titles
+   */
+  function brokenNote(titles) {
+    if (!titles.length) return '';
+    return songsWord(titles.length) + ' se nepodařilo načíst a ve zpěvníku chybí: ' + titles.join(', ') + '.';
+  }
+
+  /**
+   * Platforma jen pro text nápovědy k PDF (UX 6.2).
+   * @param {{ userAgent?: string, platform?: string, maxTouchPoints?: number }} nav
+   * @returns {'ios' | 'android' | 'other'}
+   */
+  function platformOf(nav) {
+    const ua = nav.userAgent || '';
+    if (/iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1)) return 'ios';
+    if (/Android/.test(ua)) return 'android';
+    return 'other';
+  }
+
+  /** Věta nápovědy k PDF podle platformy (UX 6.2). @param {'ios' | 'android' | 'other'} p */
+  function pdfHint(p) {
+    if (p === 'ios') return 'Po klepnutí na Tisk: v náhledu tisku klepni na Sdílet ↑ → Uložit do Souborů. Vznikne PDF. Když se okno tisku neotevře, otevři Lyricon v Safari.';
+    if (p === 'android') return 'V okně tisku zvol tiskárnu „Uložit jako PDF“.';
+    return 'V okně tisku zvol „Uložit jako PDF“ a vypni Záhlaví a zápatí.';
+  }
+
+  /**
+   * Název zpěvníku: zadaný název, jinak název štítku; u jedné písně a všech písní bez názvu prázdný
+   * (titulní strana pak má nadpis „Zpěvník“).
+   * @param {string | undefined} typed @param {string} tagName
+   */
+  function bookTitle(typed, tagName) {
+    return String(typed || '').trim() || tagName.trim();
+  }
+
   const api = {
     KEY, MAX_LISTS, MAX_IDS, ALL, title, byTitle, byNewest, select, clean, order, withOrder, move, setOn, sort, count, moved,
     copyText, toc, pageStep, createStore,
+    OPTIONS_KEY, FONT_PT, options, songsWord, heading, coverLine, keyNote, brokenNote, platformOf, pdfHint, bookTitle,
   };
   LC.songbook = api;
   if (typeof module === 'object' && module) module.exports = api;

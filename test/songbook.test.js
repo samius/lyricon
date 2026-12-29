@@ -227,3 +227,58 @@ test('pořadí písní nemění formát písně: songbook nesahá na pole písn�
   SB.copyText('x', SB.order([s], null), () => 2);
   assert.equal(JSON.stringify(s), before);
 });
+
+// ---------- zpěvník: možnosti a texty (UX koncertu kap. 3.7, 6, 7) ----------
+
+test('možnosti zpěvníku: výchozí, platné hodnoty, poškozený záznam', () => {
+  const def = { cover: true, num: true, chords: null, key: true, pages: 'flow', font: 'm' };
+  assert.deepEqual(SB.options(null), def);
+  assert.deepEqual(SB.options('{'), def);
+  assert.deepEqual(SB.options('[1]'), def);
+  assert.deepEqual(SB.options({ cover: 'ne', pages: 'x', font: 'xl', chords: 1 }), def);
+  assert.deepEqual(SB.options(JSON.stringify({ cover: false, num: false, chords: false, key: false, pages: 'page', font: 's' })),
+    { cover: false, num: false, chords: false, key: false, pages: 'page', font: 's' });
+  assert.equal(SB.options({ chords: true, font: 'l' }).chords, true);
+  assert.equal(SB.options({ font: 'l' }).font, 'l');
+  assert.deepEqual(SB.FONT_PT, { s: 10.5, m: 12, l: 14 });
+});
+
+test('počty písní a hlavička', () => {
+  assert.equal(SB.songsWord(1), '1 píseň');
+  assert.equal(SB.songsWord(3), '3 písně');
+  assert.equal(SB.songsWord(5), '5 písní');
+  assert.equal(SB.songsWord(0), '0 písní');
+  assert.equal(SB.heading(9), 'Zpěvník · 9 písní');
+  assert.equal(SB.coverLine(9, new Date(2026, 11, 28)), '9 písní · 28. 12. 2026');
+  assert.equal(SB.coverLine(2, new Date(2027, 0, 3)), '2 písně · 3. 1. 2027');
+});
+
+test('popisek transpozice a capa: 0, 1, 3 a víc písní', () => {
+  assert.equal(SB.keyNote([]), 'Žádná vybraná píseň nemá transpozici ani capo.');
+  assert.equal(SB.keyNote([{ title: 'A', t: 0, c: 0 }]), 'Žádná vybraná píseň nemá transpozici ani capo.');
+  assert.equal(SB.keyNote([{ title: 'X', t: 0, c: 0 }, { title: 'Noční město', t: 2, c: 3 }]), 'Týká se 1 písně: Noční město (+2, capo 3).');
+  assert.equal(SB.keyNote([{ title: 'A', t: 2, c: 0 }, { title: 'B', t: 0, c: 1 }, { title: 'C', t: -1, c: 0 }]),
+    'Týká se 3 písní: A (+2), B (capo 1), C (−1).');
+  const five = ['A', 'B', 'C', 'D', 'E'].map((title) => ({ title, t: 1, c: 0 }));
+  assert.equal(SB.keyNote(five), 'Týká se 5 písní: A (+1), B (+1), C (+1) a další 2.');
+});
+
+test('chybějící písně a nápověda k PDF podle platformy', () => {
+  assert.equal(SB.brokenNote([]), '');
+  assert.equal(SB.brokenNote(['A']), '1 píseň se nepodařilo načíst a ve zpěvníku chybí: A.');
+  assert.equal(SB.brokenNote(['A', 'B']), '2 písně se nepodařilo načíst a ve zpěvníku chybí: A, B.');
+  assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), 'ios');
+  assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 5 }), 'ios');
+  assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 0 }), 'other');
+  assert.equal(SB.platformOf({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' }), 'android');
+  assert.equal(SB.platformOf({}), 'other');
+  assert.match(SB.pdfHint('ios'), /^Po klepnutí na Tisk: .*Uložit do Souborů\. Vznikne PDF\./);
+  assert.equal(SB.pdfHint('android'), 'V okně tisku zvol tiskárnu „Uložit jako PDF“.');
+  assert.equal(SB.pdfHint('other'), 'V okně tisku zvol „Uložit jako PDF“ a vypni Záhlaví a zápatí.');
+});
+
+test('název zpěvníku: zadaný, jinak štítek, jinak prázdný', () => {
+  assert.equal(SB.bookTitle(' Vánoce 2026 ', 'Koncert'), 'Vánoce 2026');
+  assert.equal(SB.bookTitle('', 'Koncert'), 'Koncert');
+  assert.equal(SB.bookTitle(undefined, ''), '');
+});
