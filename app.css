@@ -1041,8 +1041,9 @@ body.marking .layout { padding-bottom: 96px; }
 /* ---------- čtení ---------- */
 .reader-tools { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; margin-bottom: var(--space-6); }
 .reader-tools .ico { width: 18px; height: 18px; }
-/* Vstup do pořadí písní vlevo, Kopírovat a TXT vpravo (UX koncertu 3.1). */
-.reader-tools .reader-lead { margin-right: auto; background: var(--primary-tint); color: var(--primary); font-weight: 600; }
+/* Vstup do pořadí písní a Zpěvník vlevo, Kopírovat a TXT vpravo (UX koncertu 3.1). */
+.reader-tools .reader-book { margin-right: auto; }
+.reader-tools .reader-lead { background: var(--primary-tint); color: var(--primary); font-weight: 600; }
 .reader-tools .reader-lead:hover { background: var(--primary-tint-hover); }
 
 /* ---------- pořadí písní štítku (UX koncertu kap. 4) ---------- */
@@ -1063,7 +1064,7 @@ body.marking .layout { padding-bottom: 96px; }
    v jedné řádce až od šířky seznamu 400 px. */
 .setlist-editor { container-type: inline-size; }
 .setlist-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--space-1) 0; }
-.setlist-t { align-self: stretch; min-width: 0; overflow-wrap: anywhere; font: var(--text-callout); }
+.setlist-t { align-self: stretch; min-width: 0; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font: var(--text-callout); }
 @container (min-width: 400px) {
   .setlist-name { flex-direction: row; align-items: center; gap: var(--space-2); padding: 0; }
   .setlist-t { flex: 1 1 auto; align-self: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1094,7 +1095,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 }
 .reader-title { font: var(--text-reader-title); margin: 0 0 var(--space-7); overflow-wrap: anywhere; }
 .reader-part { margin-bottom: var(--space-7); }
-.reader-part h2 { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--primary); }
+.reader-part > :is(h2, h3, h4) { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--primary); }
 .reader-part p { font: var(--text-lyric-l); margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- dotykové cíle ≥ 44×44 px (UX 12) ---------- */
@@ -1794,4 +1795,115 @@ button.decide .ico { width: 16px; height: 16px; }
   .stress-layer .ch[data-pos] { z-index: 2; }
   .cband-seg { border: 1px solid ButtonBorder; }
   .cband-seg[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* ---------- zpěvník (UX koncertu kap. 3.7, 6, 9; tech kap. 4) ---------- */
+/* Obrazovka přes celé okno: hlavička 56 px, vlevo náhled, vpravo možnosti (≥ 1100 px 360 px, jinak 340 px);
+   pod 760 px jsou možnosti list zdola a tisk ve spodní liště. */
+.sb-screen { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; color: var(--text); background: var(--surface-2); overflow: hidden; }
+.sb-screen[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.sb-screen::backdrop { background: var(--surface-2); }
+.sb-top { display: flex; align-items: center; gap: var(--space-3); min-height: var(--top-h); padding: var(--safe-t) calc(var(--space-4) + var(--safe-r)) 0 calc(var(--space-3) + var(--safe-l)); background: var(--bar-solid); border-bottom: 1px solid var(--separator); }
+.sb-heading { flex: 1 1 auto; min-width: 0; margin: 0; font: var(--text-title-3); overflow-wrap: anywhere; }
+.sb-hint { margin: 0; font: var(--text-footnote); color: var(--text-muted); }
+.sb-hint.sb-bad { color: var(--danger); font-weight: 600; }
+.sb-hint-top { flex: 0 1 auto; max-width: 420px; text-align: right; }
+.sb-print-btn .ico, .sb-opts-btn .ico { width: 18px; height: 18px; }
+.sb-print-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.sb-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
+.sb-preview { min-width: 0; overflow: auto; padding: var(--space-6); }
+.sb-preview > .sb-hint { max-width: 794px; margin: 0 auto var(--space-4); text-align: center; }
+.sb-hint-in { display: none; }
+.sb-hint-in.sb-hint-always { display: block; }
+.sb-progress { max-width: 794px; margin: 0 auto var(--space-4); text-align: center; font: var(--text-subhead); }
+.sb-progress:empty { margin: 0; }
+.sb-broken { display: flex; gap: var(--space-2); max-width: 794px; margin: 0 auto var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--warning-tint); color: var(--text); font: var(--text-subhead); }
+.sb-holder { margin: 0 auto; }
+.sb-scale { width: 794px; transform-origin: top left; }
+.sb-opts { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-5) calc(var(--space-5) + var(--safe-r)) var(--space-6) var(--space-5); background: var(--surface); border-left: 1px solid var(--separator); }
+.sb-opts h3 { margin: var(--space-6) 0 var(--space-3); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
+.sb-opts > h3:first-of-type { margin-top: 0; }
+.sb-opts .sb-group > h3 { margin-top: var(--space-6); }
+.sb-sheet-title, .sb-done { display: none; }
+.sb-src { width: 100%; min-height: var(--control-h); margin: 0 0 var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--text); font: var(--text-body); }
+/* V panelu Zpěvníku je seznam pořadí bez omezení výšky (UX kap. 4). */
+.sb-opts .setlist { max-height: none; }
+.sb-name-row label { display: block; margin: 0 0 var(--space-2); font: var(--text-callout); }
+.sb-name { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--text); font: var(--text-body); }
+.sb-check { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 44px; padding-top: 12px; font: var(--text-body); cursor: pointer; }
+.sb-check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); }
+.sb-check:has(input:disabled) { color: var(--text-muted); cursor: default; }
+.sb-key-hint { margin: 0 0 0 calc(20px + var(--space-3)); }
+.sb-opts .seg { margin: 0 0 var(--space-2); }
+.sb-opts .hint { margin-top: var(--space-2); }
+.sb-font-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); }
+.sb-font-lab { font: var(--text-callout); }
+.sb-font-row .seg { margin: 0; }
+.sb-bottom { display: none; }
+.sb-scrim { position: fixed; inset: 0; z-index: 1; background: var(--scrim); }
+@media (max-width: 1099px) {
+  .sb-body { grid-template-columns: minmax(0, 1fr) var(--inspector-w); }
+  .sb-hint-top { display: none; }
+  .sb-hint-in { display: block; }
+}
+@media (max-width: 759px) {
+  .sb-top { padding-right: calc(var(--space-3) + var(--safe-r)); }
+  .sb-top .sb-wide { display: none; }
+  .sb-body { display: block; overflow: auto; }
+  .sb-preview { overflow: visible; padding: var(--space-4) calc(var(--space-4) + var(--safe-r)) var(--space-6) calc(var(--space-4) + var(--safe-l)); }
+  .sb-opts { display: none; }
+  .sb-opts.open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; max-height: 85dvh; padding-bottom: calc(var(--space-5) + var(--safe-b)); border-left: 0; border-radius: var(--radius-l) var(--radius-l) 0 0; box-shadow: var(--shadow-3); }
+  .sb-opts.open .sb-sheet-title { display: block; margin: 0 0 var(--space-4); font: var(--text-title-2); }
+  .sb-opts.open .sb-done { display: flex; justify-content: center; width: 100%; min-height: 44px; margin-top: var(--space-6); }
+  .sb-bottom { display: flex; gap: var(--space-3); padding: var(--space-3) calc(var(--space-4) + var(--safe-r)) calc(var(--space-3) + var(--safe-b)) calc(var(--space-4) + var(--safe-l)); background: var(--bar-solid); border-top: 1px solid var(--separator); }
+  .sb-bottom button { flex: 1 1 0; justify-content: center; min-height: 44px; }
+  .sb-src, .sb-name { min-height: 44px; }
+}
+
+/* Dokument zpěvníku: stejné DOM v náhledu (listy A4) i na papíře. Vždy černá na bílé (i v tmavém
+   režimu), velikosti v pt, ať nezávisí na zvětšení. Text písně podle volby Písmo, akordy a nadpisy
+   písní poměrně (em). */
+.sb-doc { color: #000; font-family: var(--font-serif); -webkit-print-color-adjust: economy; print-color-adjust: economy; }
+.sb-doc.sb-font-s { --sb-size: 10.5pt; }
+.sb-doc.sb-font-m { --sb-size: 12pt; }
+.sb-doc.sb-font-l { --sb-size: 14pt; }
+.sb-sheet { box-sizing: border-box; width: 794px; min-height: 1123px; margin: 0 0 var(--space-6); padding: 57px 57px 68px; background: #fff; box-shadow: var(--shadow-2); }
+.sb-cover-title { margin: 40pt 0 6pt; font: 700 28pt/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.sb-cover-sub { margin: 0 0 24pt; font: 400 10pt/1.4 var(--font-sans); }
+.sb-toc h2 { margin: 0 0 8pt; font: 700 9pt/1.2 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
+.sb-toc ol { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 24pt; }
+.sb-toc li { break-inside: avoid; font: 400 11pt/1.6 var(--font-serif); }
+.sb-toc a { display: flex; gap: 6pt; color: #000; text-decoration: none; }
+.sb-toc a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sb-toc .sb-n { flex: none; min-width: 2em; text-align: right; font: 600 10pt/1.76 var(--font-sans); font-variant-numeric: tabular-nums; }
+.sb-doc.no-num .sb-n { display: none; }
+.sb-song { font-size: var(--sb-size, 12pt); break-inside: avoid; }
+.sb-song + .sb-song { margin-top: 22pt; }
+.sb-title { margin: 0 0 2pt; font: 700 1.5em/1.25 var(--font-serif); overflow-wrap: anywhere; break-after: avoid; }
+.sb-title .sb-n { margin-right: 8pt; font: 700 0.78em/1 var(--font-sans); }
+.sb-meta { margin: 0 0 10pt; font: 400 9pt/1.3 var(--font-sans); }
+.sb-doc .reader-part { margin: 10pt 0 0; break-inside: avoid; }
+.sb-doc .reader-part > h3 { margin: 0 0 2pt; font: 700 0.71em/1.2 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; color: #000; break-after: avoid; }
+.sb-doc .reader-part p { margin: 0; font: 400 1em/1.35 var(--font-serif); color: #000; overflow-wrap: anywhere; break-inside: avoid; orphans: 2; widows: 2; }
+.sb-doc .cs .c { min-height: 1.2em; font: 700 0.833em/1.2 var(--font-sans); color: #000; }
+.sb-doc .cs .ch, .sb-doc .cs .ch.unk, .sb-doc .cs.cut .t::after { color: #000; }
+/* Netiskne se: podtržení důrazu (značky jsou pomůcka psaní). */
+.sb-doc .stress-u { text-decoration: none; }
+/* Výtisk mimo obrazovku v šířce tisku (A4 − okraje), rozložený kvůli měření spojovníků u akordů. */
+.sb-print { position: absolute; top: 0; left: -10000px; width: 180mm; }
+.sb-print .sb-sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+@media (forced-colors: active) {
+  .sb-sheet { border: 1px solid CanvasText; }
+  .sb-doc, .sb-doc .cs .c, .sb-doc .cs .ch { color: CanvasText; }
+}
+
+@media print {
+  @page { margin: 15mm 15mm 18mm; @bottom-center { content: counter(page); font: 9pt/1 sans-serif; color: #000; } }
+  :root { color-scheme: light; }
+  html, body { background: #fff !important; }
+  /* Tiskne se jen výtisk zpěvníku: rozhraní aplikace (i obrazovka Zpěvník) nikdy. */
+  body > :not(.sb-print) { display: none !important; }
+  .sb-print { position: static; width: auto; }
+  .sb-sheet + .sb-sheet { break-before: page; }
+  .sb-doc .sr-only { display: none; }
 }
