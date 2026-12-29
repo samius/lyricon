@@ -283,6 +283,23 @@ module.exports = async function smokeSongbook(t) {
     check('36 tmavý: náhled list bílý, text černý', await dp.evaluate(() => getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen .sb-sheet'))).backgroundColor === 'rgb(255, 255, 255)' &&
       getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen .reader-part p'))).color === 'rgb(0, 0, 0)'));
     await shot(dp, 'sb04-zpevnik-1280-tmavy');
+    // 760–1099 px: panel 340 px, nápověda k PDF nad náhledem místo v hlavičce.
+    await dp.setViewportSize({ width: 900, height: 800 });
+    await dp.waitForTimeout(200);
+    const mid = await dp.evaluate(() => ({
+      opts: Math.round(/** @type {HTMLElement} */ (document.querySelector('.sb-opts')).getBoundingClientRect().width),
+      top: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-hint-top'))).display,
+      inHint: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-hint-in'))).display,
+      holder: /** @type {HTMLElement} */ (document.querySelector('.sb-holder')).getBoundingClientRect().width,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    }));
+    check('36 900 px: panel 340, nápověda nad náhledem, náhled zmenšený', mid.opts === 340 && mid.top === 'none' && mid.inHint === 'block' && mid.holder < 794 && !mid.overflow, JSON.stringify(mid));
+    await shot(dp, 'sb09-zpevnik-900-tmavy');
+    await dp.emulateMedia({ forcedColors: 'active' });
+    check('36 forced-colors: list náhledu s hranicí', await dp.evaluate(() => getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen .sb-sheet'))).borderTopStyle === 'solid'));
+    await shot(dp, 'sb10-zpevnik-900-forced');
+    await dp.emulateMedia({ forcedColors: 'none' });
+    await dp.setViewportSize({ width: 1280, height: 900 });
     await dp.click('.sb-top .sb-print-btn');
     await dp.emulateMedia({ media: 'print', colorScheme: 'dark' });
     const c = await dp.evaluate(() => ({
