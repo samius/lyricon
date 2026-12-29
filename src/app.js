@@ -4708,6 +4708,8 @@
       if (!action) return;
       // Enter a mezerník na tlačítku patří tlačítku (lišta, karta Další, Přeskočit).
       if ((e.key === 'Enter' || e.key === ' ') && t.closest('button, input, select, a')) return;
+      // Nápověda zón zmizí i první akcí z klávesnice nebo pedálu; akce se přitom provede.
+      if (action !== 'exit' && zonesHint) dropZonesHint();
       if (action === 'exit') {
         e.preventDefault();
         escAt = performance.now();
@@ -4799,12 +4801,12 @@
     }
     if (matchMedia('(pointer: coarse)').matches && prefGet(ST.ZONES_KEY) !== '1') {
       zonesHint = h('div', { className: 'stage-zones', 'aria-hidden': 'true' }, [
-        h('div', { className: 'stage-zone stage-zone-prev' }, [h('p', { className: 'stage-zone-t', text: '‹ Zpět' })]),
-        h('div', { className: 'stage-zone stage-zone-next' }, [
+        h('div', { className: 'stage-zone stage-zone-prev' }, [h('div', { className: 'stage-zone-label' }, [h('p', { className: 'stage-zone-t', text: '‹ Zpět' })])]),
+        h('div', { className: 'stage-zone stage-zone-next' }, [h('div', { className: 'stage-zone-label' }, [
           h('p', { className: 'stage-zone-t', text: 'Dál ›' }),
           h('p', { text: 'Ťuknutí, pedál, mezerník nebo šipky.' }),
           h('p', { text: 'Ovládání: ťukni na horní okraj.' }),
-        ]),
+        ])]),
       ]);
       zonesHint.addEventListener('pointerdown', (e) => {
         e.preventDefault();

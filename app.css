@@ -1166,6 +1166,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .stage-pop:focus { outline: none; }
 .stage-pop .hint { margin: var(--space-2) 0; }
 .stage-pop :disabled { opacity: 0.45; cursor: default; }
+.stage-pop .cp-row { flex-wrap: wrap; row-gap: var(--space-3); }
 .stage-lvl { min-width: 3.5em; font: var(--text-callout); }
 .stage-list { list-style: none; margin: 0; padding: 0; }
 .stage-list-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0 var(--space-3); background: transparent; color: var(--text); text-align: left; justify-content: flex-start; font: var(--text-callout); }
@@ -1180,8 +1181,10 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .stage.concert.bar-on .stage-bar { transform: none; opacity: 1; }
 .stage.concert .stage-col { padding-top: calc(var(--space-8) + var(--safe-t)); }
 /* Nápověda zón ťuku (první start na dotyku). */
-.stage-zones { position: absolute; z-index: 3; inset: 0; display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3); padding: calc(var(--top-h) + var(--safe-t) + var(--space-3)) calc(var(--space-3) + var(--safe-r)) calc(var(--space-3) + var(--safe-b)) calc(var(--space-3) + var(--safe-l)); background: rgba(0, 0, 0, 0.35); }
-.stage-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); border: 2px dashed var(--surface-raised); border-radius: var(--radius-l); color: #fff; font: var(--text-callout); text-align: center; }
+.stage-zones { position: absolute; z-index: 3; inset: 0; display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-3); padding: calc(var(--top-h) + var(--safe-t) + var(--space-3)) calc(var(--space-3) + var(--safe-r)) calc(var(--space-3) + var(--safe-b)) calc(var(--space-3) + var(--safe-l)); background: rgba(0, 0, 0, 0.5); }
+.stage-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-4); border: 2px dashed var(--surface-raised); border-radius: var(--radius-l); font: var(--text-callout); text-align: center; }
+/* Texty na neprůhledném štítku: čitelné nad závojem i nad textem písně. */
+.stage-zone-label { display: flex; flex-direction: column; gap: var(--space-2); max-width: 100%; padding: 12px 16px; border-radius: var(--radius-m); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-2); }
 .stage-zone p { margin: 0; }
 .stage-zone-t { font: var(--text-title-2); }
 @media (max-width: 759px) {
@@ -1192,6 +1195,10 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .stage-pos { padding: 0 var(--space-2); gap: var(--space-2); }
   .stage-pop { left: 8px !important; width: calc(100vw - 16px); }
   .stage-next-go { flex: 1 1 100%; }
+}
+/* Úzký telefon (320 px, větší písmo): číslo písně je v nabídce Písně i v popisku tlačítka, název se vejde. */
+@media (max-width: 359px) {
+  .stage-pos-n { display: none; }
 }
 @media (max-width: 759px), (pointer: coarse) {
   .stage-pop .cp-minus, .stage-pop .cp-plus { width: 44px; min-width: 44px; min-height: 44px; }
@@ -1206,6 +1213,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .stage-mode { border: 1px solid CanvasText; }
   .stage-list-item[aria-current="true"] { outline: 2px solid CanvasText; }
   .stage-zone { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  .stage-zone-label { box-shadow: none; }
 }
 .reader-title { font: var(--text-reader-title); margin: 0 0 var(--space-7); overflow-wrap: anywhere; }
 .reader-part { margin-bottom: var(--space-7); }
