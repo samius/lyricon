@@ -4313,6 +4313,11 @@
       if (again) scroller.scrollTop += again.getBoundingClientRect().top - scroller.getBoundingClientRect().top - off;
     }
 
+    /** Fokus, který překreslení odstranilo (karta Další, nabídka, Přeskočit), se vrátí na plochu písně. */
+    function keepFocus() {
+      if (!ended && !dlg.contains(document.activeElement)) scroller.focus({ preventScroll: true });
+    }
+
     /**
      * Přejde na píseň run.ids[i] (začátek nebo konec). Smazanou píseň přeskočí ve stejném směru.
      * @param {number} i @param {'start' | 'end'} at @param {number} [dir] směr přeskakování smazaných
@@ -4339,6 +4344,7 @@
         }
         paintState('Píseň „' + nameOf(id) + '“ se nepodařilo načíst.', i < run.ids.length - 1);
         paintBar();
+        keepFocus();
         return;
       }
       if (s === 'bad') {
@@ -4346,6 +4352,7 @@
         shownId = id;
         paintBar();
         paintState('Píseň „' + nameOf(id) + '“ se nepodařilo načíst.', i < run.ids.length - 1);
+        keepFocus();
         return;
       }
       shown = s;
@@ -4356,6 +4363,7 @@
       scroller.scrollTop = at === 'end' ? scroller.scrollHeight : 0;
       say(ST.announceSong(i, run.ids.length, T.songTitle(s)));
       if (concert()) peekBar();
+      keepFocus();
       // Další píseň dopředu (přepnutí bez čekání; karta Další dostane tóninu).
       const next = run.ids[i + 1];
       if (next) {
@@ -4363,7 +4371,10 @@
           if (my === gen && n && n !== 'bad' && !ended && shown === s) {
             const card = col.querySelector('.stage-next');
             const fresh = nextCard();
-            if (card && fresh) card.replaceWith(fresh);
+            if (card && fresh) {
+              card.replaceWith(fresh);
+              keepFocus();
+            }
           }
         });
       }
