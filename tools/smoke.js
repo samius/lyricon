@@ -568,7 +568,7 @@ async function main() {
     check('reload hned po psaní: poslední znaky zůstanou', (await hp.inputValue('.line .text')) === 'prvniXYZ',
       await hp.inputValue('.line .text'));
     check('reload hned po psaní: žádná kopie z odkazu (1 píseň, bez f, bez hlášky)',
-      hKeys.length === 1 && !hSong.f && !hSong.o && (await hp.textContent('#notice')) === '', `${hKeys.join(',')} f=${hSong.f} ${await hp.textContent('#notice')}`);
+      hKeys.length === 1 && !hSong.f && !hSong.o && (await hp.evaluate(`document.getElementById('notice').dataset.kind === 'chord-tip' ? '' : document.getElementById('notice').textContent`)) === '', `${hKeys.join(',')} f=${hSong.f} ${await hp.textContent('#notice')}`);
     // Další úprava zapíše zase komprimovaný odkaz.
     await hp.click('.line .text');
     await hp.keyboard.press('End');
@@ -1934,10 +1934,11 @@ async function main() {
         /poznámka/.test(await m.getAttribute(`[data-line="${L2}"] .text`, 'aria-label')) && (await m.evaluate(`document.querySelector('[data-line="${L1}"] .note-mark').childElementCount`)) === 0);
       const tagStyle = await m.evaluate(`(() => { const t = document.querySelector('.sign-tag'); const c = getComputedStyle(t); return { h: t.getBoundingClientRect().height, fw: c.fontWeight, fs: c.fontSize, color: c.color, border: c.borderTopColor, radius: parseFloat(c.borderTopLeftRadius) }; })()`);
       check('štítek iniciál: 20 px, 12 px tučně, rámeček --border #7d84a1, text --text, kulatý', Math.round(tagStyle.h) === 20 && Number(tagStyle.fw) >= 700 && tagStyle.fs === '12px' && tagStyle.border === 'rgb(125, 132, 161)' && tagStyle.color === 'rgb(20, 27, 61)' && tagStyle.radius >= 8, JSON.stringify(tagStyle));
-      // Vzkaz k písni přes 💬 v hlavičce: rovnou editor, Podpis předvyplněný.
-      await m.click('#song-note');
+      // Vzkaz k písni přes Píseň v hlavičce → + Napsat vzkaz k písni, Podpis předvyplněný.
+      await m.click('#song-btn');
+      await m.click('#panel [data-focus="note-add:s"]');
       await m.waitForSelector('[data-note-editor="s"] .note-area');
-      check('vzkaz k písni: 💬 v hlavičce otevře panel Píseň s editorem, Podpis předvyplněný TK, tip už ne',
+      check('vzkaz k písni: Píseň v hlavičce → + Napsat vzkaz k písni otevře editor, Podpis předvyplněný TK, tip už ne',
         (await m.inputValue('[data-note-editor="s"] .note-sign')) === 'TK' && !(await m.isVisible('.note-tip')));
       await m.keyboard.type('Jano, zkus prosím druhý řádek.');
       await m.keyboard.press('Escape');
@@ -2292,9 +2293,10 @@ async function main() {
       check('telefon: Podpis 44 px a přes šířku panelu, 💬 a Hotovo aspoň 44 px, bez vodorovného posuvu', signBox.h >= 44 && signBox.wide && signBox.b.every((x) => x >= 44) && signBox.noScroll, JSON.stringify(signBox));
       await shot(ph, 'm17-poznamka-telefon');
       await ph.tap('.note-done');
-      await ph.tap('#song-note');
+      await ph.tap('#song-btn');
       await ph.waitForSelector('body.sheet-open [data-focus="note-show:s"]');
-      check('telefon: 💬 v hlavičce otevře spodní panel se vzkazem k písni (TK)', (await ph.textContent('#panel [data-focus="note-show:s"] .sign-tag')) === 'TK');
+      check('telefon: Píseň v hlavičce otevře spodní list se vzkazem k písni (TK), tečka u tlačítka',
+        !!(await ph.$('#song-btn .sb-dot')) && /má vzkaz/.test((await ph.getAttribute('#song-btn', 'aria-label')) || '') && (await ph.textContent('#panel [data-focus="note-show:s"] .sign-tag')) === 'TK');
       await shot(ph, 'm18-vzkaz-telefon');
       await ph.tap('.sheet-close');
       await ph.tap('#share');
@@ -2408,10 +2410,10 @@ async function main() {
       const ctxN = await browser.newContext(phone(360));
       const { page: n3, errors: errN } = await open(ctxN, noteUrl);
       await n3.waitForSelector('#notice .notice-sub.song-note');
-      const bar = await n3.evaluate(`(() => { const n = document.querySelector('#notice').getBoundingClientRect(); const c = document.querySelector('#notice > .close').getBoundingClientRect(); const t = document.querySelector('#notice .song-note .notice-text'); const cs = getComputedStyle(t); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5; return { h: Math.round(n.height), closeTop: Math.round(c.top - n.top), closeRight: Math.round(n.right - c.right), closeSize: Math.round(Math.min(c.width, c.height)), clamped: t.scrollHeight > t.clientHeight + 2, rows: Math.round(t.clientHeight / lh), noteBtn: getComputedStyle(document.querySelector('#song-note')).display !== 'none' }; })()`);
+      const bar = await n3.evaluate(`(() => { const n = document.querySelector('#notice').getBoundingClientRect(); const c = document.querySelector('#notice > .close').getBoundingClientRect(); const t = document.querySelector('#notice .song-note .notice-text'); const cs = getComputedStyle(t); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5; return { h: Math.round(n.height), closeTop: Math.round(c.top - n.top), closeRight: Math.round(n.right - c.right), closeSize: Math.round(Math.min(c.width, c.height)), clamped: t.scrollHeight > t.clientHeight + 2, rows: Math.round(t.clientHeight / lh), noteBtn: getComputedStyle(document.querySelector('#song-btn')).display !== 'none' }; })()`);
       check('telefon 360: × lišty vpravo nahoře (44 px), vzkaz na 2 řádky, lišta nezabere půl obrazovky',
         bar.closeTop <= 2 && bar.closeRight <= 2 && bar.closeSize >= 44 && bar.clamped && bar.rows <= 2 && bar.h <= 200, JSON.stringify(bar));
-      check('telefon 360: 💬 zůstává v hlavičce', bar.noteBtn);
+      check('telefon 360: tlačítko Píseň zůstává v hlavičce', bar.noteBtn);
       await shot(n3, 'm20-lista-vzkazu-360');
       await n3.tap('#notice .song-note button:has-text("Zobrazit")');
       await n3.waitForSelector('body.sheet-open [data-focus="note-show:s"]');
@@ -2419,12 +2421,12 @@ async function main() {
       check('telefon 360: bez chyb konzole', errN.length === 0, errN.join(' | '));
       await ctxN.close();
 
-      // --- UX drobnost 5: telefon 320 px, 💬 v knihovně, nápověda zkratek z knihovny ---
+      // --- telefon 320 px, Píseň jen ikonou, vzkaz v knihovně, nápověda zkratek z knihovny ---
       const ctxT = await browser.newContext(phone(320));
       const { page: t3, errors: errT } = await open(ctxT, noteUrl);
       await t3.tap('#notice > .close');
-      const head = await t3.evaluate(`({ note: getComputedStyle(document.querySelector('#song-note')).display, title: Math.round(document.querySelector('#title').getBoundingClientRect().width), noScroll: document.documentElement.scrollWidth <= innerWidth })`);
-      check('telefon 320: 💬 není v hlavičce, název písně má víc místa (≥ 100 px)', head.note === 'none' && head.title >= 100 && head.noScroll, JSON.stringify(head));
+      const head = await t3.evaluate(`({ lbl: getComputedStyle(document.querySelector('#song-btn .lbl')).display, btn: Math.round(document.querySelector('#song-btn').getBoundingClientRect().width), name: document.querySelector('#song-btn').getAttribute('aria-label'), title: Math.round(document.querySelector('#title').getBoundingClientRect().width), noScroll: document.documentElement.scrollWidth <= innerWidth })`);
+      check('telefon 320: Píseň jen ikonou (44 px, aria-label „Píseň…“), název písně má víc místa (≥ 100 px)', head.lbl === 'none' && head.btn === 44 && /^Píseň/.test(head.name) && head.title >= 100 && head.noScroll, JSON.stringify(head));
       await shot(t3, 'm21-hlavicka-320');
       await t3.tap('#lib-toggle');
       await t3.waitForSelector('#library .lib-song-note', { state: 'visible' });
@@ -2793,7 +2795,7 @@ async function main() {
         await typeLine(d, '?');
         await waitFor(d, 'window.__persist.calls >= 1');
         await d.waitForTimeout(300);
-        check('lišta se po zavření už neukáže', (await noticeText(d)) === '');
+        check('lišta se po zavření už neukáže', (await d.evaluate(`document.getElementById('notice').dataset.kind`)) !== 'persist-tip', await noticeText(d));
         const callsBefore = await d.evaluate('window.__persist.calls');
         await d.keyboard.press('Alt+u');
         await Promise.all([d.waitForEvent('download'), d.click('.backup-download')]);

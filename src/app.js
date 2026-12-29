@@ -134,8 +134,10 @@
   /** Poznámky, jejichž text v této písni změnil tento prohlížeč (podpis pak jde za ním, UX 8.1). */
   /** @type {Set<string>} */
   let noteMine = new Set();
-  /** Panel Píseň (vzkaz, přehled) i s vybraným řádkem – tlačítko 💬 v hlavičce. */
+  /** Panel Píseň (akordy, důraz, slabiky, vzkaz, přehled) i s vybraným řádkem – tlačítko Píseň v hlavičce. */
   let songPanel = false;
+  /** Poslední místo kurzoru v řádku Psaní (UTF-16 v poli řádku): kam míří Zapsat akord a Přepnout důraz. @type {{ lid: string, pos: number } | null} */
+  let lastCaret = null;
   /** Lišta „úložiště je plné“ je vidět. */
   let quotaShown = false;
   /**
@@ -1092,10 +1094,9 @@
       restoreChipScroll(chipRows);
       renderLibrary();
       updateTools();
-      updateStressTools();
-      updateChordTools();
       restoreFocus(focus);
       stressTip(s);
+      chordTip(s);
       if (votesDlg) votesDlg.paint();
       // Bublina zápisu akordu bez svého pole (jiná píseň, pohled, smazaný řádek) zmizí bez uložení.
       if (chordEd) {
@@ -1293,8 +1294,14 @@
     }, [LC.dom.icon('more')]);
   }
 
-  /** @param {Song} s */
+  /** Panel vpravo / spodní list a tlačítko Píseň, které ukazuje, jestli panel ukazuje Píseň. @param {Song} s */
   function renderPanel(s) {
+    renderPanelBody(s);
+    updateSongBtn();
+  }
+
+  /** @param {Song} s */
+  function renderPanelBody(s) {
     const panel = $('panel');
     const lid = s.ui && s.ui.s;
     const combo = openCombo ? M.combos(s).find((c) => c.i === openCombo) : undefined;
@@ -1324,13 +1331,14 @@
       panel.replaceChildren(
         h('div', { className: 'panel-head' }, [
           h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
-          h('h2', { text: 'Píseň' }),
+          h('h2', { id: 'song-title', tabIndex: -1, text: 'Píseň' }),
           h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeSheet(true) }),
         ]),
-        h('h3', { className: 'note-head', text: 'Vzkaz k písni' }),
-        noteBlock(s, 's', s, 'Vzkaz k písni', '+ Napsat vzkaz k písni') || h('span'),
+        songChords(s),
+        songStress(s),
+        songSyllables(s),
+        songSec('note', 'Vzkaz k písni', null, [noteBlock(s, 's', s, 'Vzkaz k písni', '+ Napsat vzkaz k písni')]),
         h('p', { className: 'muted', text: T.count(n.parts, ['část', 'části', 'částí']) + ' · ' + T.lines(n.lines) + ' · ' + T.count(n.variants, ['varianta', 'varianty', 'variant']) }),
-        ...songRhythm(s).filter((x) => !!x),
         ...(songPanel ? [] : [h('p', { className: 'empty-panel', text: 'Klikni do řádku a uvidíš jeho varianty. Novou variantu přidá Ctrl+Enter.' })]),
         ...comboList(s, M.combos(s), 'Kombinace'),
       );
@@ -1503,6 +1511,7 @@
   const STRESS_VIEW_KEY = 'lyricon:stress-view';
   /** Tip k důrazu při prvním setkání (UX nápovědy 2.3): `1` = už se neukáže. */
   const STRESS_TIP_KEY = 'lyricon:stress-tip';
+  const CHORD_TIP_KEY = 'lyricon:chord-tip';
   /** Ruční počet slabik v krokovači (UX přízvuků 4.3). */
   const SYL_STEP_MAX = 99;
   const prefs = LC.store.browserStorage();
@@ -1526,8 +1535,10 @@
   }
 
   let stressView = prefGet(STRESS_VIEW_KEY) !== '0';
-  /** Panel nápovědy „Důraz a slabiky“ je otevřený (místo panelu Řádek / Píseň). */
+  /** Panel nápovědy je otevřený (místo panelu Řádek / Píseň). */
   let helpOpen = false;
+  /** Téma otevřené nápovědy. @type {'stress' | 'chords'} */
+  let helpTopic = 'stress';
   /** Tlačítko, které nápovědu otevřelo (Esc a Zavřít na něj vrátí fokus). @type {HTMLElement | null} */
   let helpOpener = null;
   /** Posunutí panelu před otevřením nápovědy (zavření ho vrátí); nápověda sama začíná nahoře. @type {number | null} */
@@ -2069,30 +2080,41 @@
     return el;
   }
 
-  /** Tlačítko Akordy v hlavičce (UX akordů 4.4): jen v písni s akordy, stav na odznaku. */
-  function updateChordTools() {
+  /** Ukazuje panel Píseň (počítač: inspektor, telefon: otevřený list)? */
+  function songShown() {
+    if (view() !== 'e' || helpOpen || openCombo) return false;
+    if (isNarrow()) return sheetOpen && songPanel;
     const s = song();
-    const cv = chordView(s);
-    const btn = $('chords');
-    btn.classList.toggle('hidden', !cv.has);
-    if (!cv.has) {
-      if (chordPop) closeChordPop(false);
-      return;
-    }
-    const shown = chordPrefs.show();
-    const b = LC.chordui.badge(cv.key);
-    btn.classList.toggle('on', shown);
-    btn.classList.toggle('has-badge', !!b);
-    btn.setAttribute('aria-label', LC.chordui.buttonLabel(cv.key, shown));
-    const sig = (shown ? 'chord' : 'chordoff') + '|' + b;
-    if (btn.dataset.sig !== sig) {
-      btn.dataset.sig = sig;
-      btn.replaceChildren(LC.dom.icon(shown ? 'chord' : 'chordoff'), ...(b ? [h('span', { className: 'badge', text: b, 'aria-hidden': 'true' })] : []));
-    }
-    if (chordPop) paintChordPop();
+    const lid = s.ui && s.ui.s;
+    return songPanel || !lid || !U.has(s.r, lid);
   }
 
-  /** Alt+Shift+K / přepínač v nabídce: Zobrazit akordy (zařízení, všechny písně). */
+  /** Tlačítko Píseň v hlavičce: stav otevřeného panelu, odznak transpozice / capa, tečka u vzkazu. */
+  function updateSongBtn() {
+    const s = song();
+    const btn = $('song-btn');
+    const cv = chordView(s);
+    const key = cv.has ? cv.key : { t: 0, c: 0 };
+    const b = LC.chordui.badge(key);
+    const open = songShown();
+    btn.classList.toggle('hidden', view() !== 'e');
+    btn.classList.toggle('on', open);
+    btn.classList.toggle('has-badge', !!b);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', LC.chordui.buttonLabel(key, !!s.n));
+    btn.title = 'Píseň: akordy, důraz, slabiky, vzkaz' + (s.n ? ' (má vzkaz)' : '');
+    const sig = b + '|' + (s.n ? 'n' : '');
+    if (btn.dataset.sig !== sig) {
+      btn.dataset.sig = sig;
+      btn.replaceChildren(
+        h('span', { className: 'sb-ico' }, [LC.dom.icon('chord'), ...(s.n ? [h('span', { className: 'sb-dot' })] : [])]),
+        h('span', { className: 'lbl', text: 'Píseň' }),
+        ...(b ? [h('span', { className: 'badge', text: b, 'aria-hidden': 'true' })] : []),
+      );
+    }
+  }
+
+  /** Alt+Shift+K / přepínač v panelu Píseň: Zobrazit akordy (zařízení, všechny písně). */
   function toggleChordView() {
     chordPrefs.setShow(!chordPrefs.show());
     chordVer++;
@@ -2130,116 +2152,102 @@
     undoToast('Akordy jsou přepsané o ' + LC.chordui.semitones(key.t) + '.');
   }
 
-  /** Otevřená nabídka Akordy. @type {HTMLElement | null} */
-  let chordPop = null;
-
-  /** @param {Event} e */
-  function chordPopOutside(e) {
-    const t = /** @type {Node} */ (e.target);
-    if (!chordPop || chordPop.contains(t) || $('chords').contains(t)) return;
-    closeChordPop(false);
+  /** Nadpis sekce panelu Píseň, u akordů a důrazu s odkazem ? Nápověda. @param {string} key @param {string} title @param {'chords' | 'stress' | null} help */
+  function songSecHead(key, title, help) {
+    return h('div', { className: 'rhythm-head' }, [
+      h('h3', { className: 'note-head', id: 'sp-h-' + key, text: title }),
+      help ? h('button', {
+        type: 'button', className: 'help-link', 'aria-label': help === 'chords' ? 'Nápověda k akordům' : 'Nápověda k důrazu a slabikám', dataset: { focus: 'help-link:' + help },
+        onclick: (/** @type {Event} */ e) => openHelp(/** @type {HTMLElement} */ (e.currentTarget), help),
+      }, [LC.dom.icon('help'), h('span', { text: 'Nápověda' })]) : null,
+    ]);
   }
 
-  /** @param {boolean} refocus */
-  function closeChordPop(refocus) {
-    if (!chordPop) return false;
-    chordPop.remove();
-    chordPop = null;
-    $('chords').setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', chordPopOutside, true);
-    if (refocus) $('chords').focus();
-    return true;
+  /** @param {string} key @param {string} title @param {'chords' | 'stress' | null} help @param {(Node | null)[]} kids */
+  function songSec(key, title, help, kids) {
+    return h('section', { className: 'sp-sec', 'aria-labelledby': 'sp-h-' + key }, [songSecHead(key, title, help), ...kids]);
   }
 
-  function openChordPop() {
-    if (closeChordPop(true)) return;
-    LC.dom.closeMenu();
-    // tabindex -1: klik na neinteraktivní místo uvnitř přesune fokus na nabídku, ne na body (jinak by ji pojistka focusout zavřela).
-    chordPop = h('div', { className: 'chord-pop', role: 'dialog', 'aria-label': 'Akordy', tabindex: '-1' });
-    chordPop.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeChordPop(true);
-      } else if (e.key === 'Tab' && chordPop) {
-        // Tab za posledním / Shift+Tab před prvním prvkem nabídku zavře a vrátí fokus na tlačítko.
-        const els = Array.from(chordPop.querySelectorAll('input:not(:disabled), button:not(:disabled), select:not(:disabled)'));
-        const edge = e.shiftKey ? els[0] : els[els.length - 1];
-        const at = document.activeElement;
-        // Skupina přepínačů je pro Tab jedna zastávka (fokus na zaškrtnutém), okrajem je tedy celá skupina.
-        const radio = (/** @type {Element | null | undefined} */ x) => x instanceof HTMLInputElement && x.type === 'radio';
-        // Fokus na samotné nabídce (po kliku dovnitř): Shift+Tab z ní je také kraj.
-        const isEdge = at === edge || (e.shiftKey && at === chordPop) || (radio(edge) && radio(at) && /** @type {HTMLInputElement} */ (at).name === /** @type {HTMLInputElement} */ (edge).name);
-        if (!els.length || isEdge) {
-          e.preventDefault();
-          closeChordPop(true);
-        }
-      }
-    });
-    // Pojistka: fokus mimo nabídku a mimo tlačítko Akordy nabídku zavře (bez přesunu fokusu).
-    chordPop.addEventListener('focusout', (e) => {
-      const to = /** @type {Node | null} */ (e.relatedTarget);
-      if (to && chordPop && !chordPop.contains(to) && to !== $('chords')) closeChordPop(false);
-      else if (!to) {
-        // Fokus odešel „nikam“ (body): po doběhnutí události zavřít, když okno fokus má a ten je mimo nabídku i tlačítko.
-        setTimeout(() => {
-          const now = document.activeElement;
-          if (chordPop && document.hasFocus() && !(now && (chordPop.contains(now) || now === $('chords')))) closeChordPop(false);
-        }, 0);
-      }
-    });
-    document.body.appendChild(chordPop);
-    $('chords').setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', chordPopOutside, true);
-    paintChordPop();
-    const first = /** @type {HTMLElement | null} */ (chordPop.querySelector('input, button'));
-    if (first) first.focus();
+  /**
+   * Přepínač v panelu Píseň (vypínač na konci řádku, na počítači i zkratka).
+   * @param {string} label @param {boolean} on @param {string} key @param {string} shortcut @param {(on: boolean) => void} change @param {boolean} [dis]
+   */
+  function songSwitch(label, on, key, shortcut, change, dis = false) {
+    return h('label', { className: 'cp-row cp-switch' }, [
+      h('span', { className: 'cp-lab', text: label }),
+      shortcut ? h('span', { className: 'hint desk-only cp-key', text: shortcut, 'aria-hidden': 'true' }) : null,
+      h('input', {
+        type: 'checkbox', role: 'switch', checked: on, disabled: dis, 'aria-keyshortcuts': shortcut || false, dataset: { focus: key },
+        onchange: (/** @type {Event} */ e) => change(/** @type {HTMLInputElement} */ (e.target).checked),
+      }),
+    ]);
   }
 
-  /** Obsah nabídky Akordy (UX akordů 4.4); překreslí se po každé změně, fokus zůstane na stejném prvku. */
-  function paintChordPop() {
-    const pop = chordPop;
-    if (!pop) return;
-    const s = song();
+  /**
+   * Akce v panelu Píseň (Zapsat akord, Přepnout důraz): ikona, text a na počítači zkratka.
+   * @param {string} cls @param {string} icon @param {string} label @param {string} shortcut @param {string} key @param {() => void} run @param {boolean} [blocked]
+   */
+  function songAction(cls, icon, label, shortcut, key, run, blocked = false) {
+    return h('button', { type: 'button', className: cls, 'aria-keyshortcuts': shortcut, 'aria-disabled': blocked ? 'true' : false, dataset: { focus: key }, onclick: run }, [
+      LC.dom.icon(icon),
+      h('span', { text: label }),
+      h('span', { className: 'hint desk-only cp-key', text: shortcut, 'aria-hidden': 'true' }),
+    ]);
+  }
+
+  /** Sekce AKORDY panelu Píseň: Zapsat akord a nastavení zobrazení akordů (toto zařízení). @param {Song} s */
+  function songChords(s) {
     const cv = chordView(s);
     const shown = chordPrefs.show();
     const { t, c } = cv.key;
     const names = chordPrefs.names();
     const acc = chordPrefs.acc();
-    const active = document.activeElement && pop.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.pk : '';
+    const blocked = LC.chordui.writeBlocked(chordPrefs.key(s.id));
+    const out = [
+      songAction('sp-write', 'plus', 'Zapsat akord', 'Alt+K', 'sp-write', () => writeChordFromPanel(), !!blocked),
+    ];
+    if (blocked) {
+      out.push(h('p', { className: 'hint sp-blocked' }, [
+        document.createTextNode(blocked + ' '),
+        h('button', { type: 'button', className: 'sp-unblock', text: 'Vrátit tóninu', dataset: { focus: 'sp-unblock' }, onclick: () => {
+          setChordKey({ t: 0, c: 0 });
+          // Tlačítko Zapsat akord zůstalo na místě, jen je povolené.
+          focusKey('sp-write');
+        } }),
+      ]));
+    }
+    if (!cv.has) {
+      out.push(h('p', { className: 'sp-empty', text: 'V písni zatím nejsou akordy. Píšou se nad slova.' }));
+      return songSec('chords', 'Akordy', 'chords', out);
+    }
     const from = LC.chordui.keyName(s, 0, { names, acc });
     const to = LC.chordui.keyName(s, t, { names, acc });
     const play = LC.chordui.keyName(s, t - c, { names, acc });
-    const dis = shown ? false : true;
+    const dis = !shown;
+    /** Znaky ♯ a ♭ ve větším písmu (náhradní písmo je kreslí drobně). @param {string} text */
+    const accSpans = (text) => text.split(/([♯♭])/).filter((x) => x).map((x) => (/[♯♭]/.test(x) ? h('span', { className: 'acc', text: x }) : document.createTextNode(x)));
     /** @param {string} name @param {string} label @param {[string, string][]} opts @param {string} cur @param {(v: string) => void} set */
     const seg = (name, label, opts, cur, set) => h('div', { className: 'cp-row' }, [
       h('span', { className: 'cp-lab', id: 'cp-' + name, text: label }),
       h('div', { className: 'seg', role: 'radiogroup', 'aria-labelledby': 'cp-' + name }, opts.map(([v, text]) => h('label', { className: 'seg-opt' + (v === cur ? ' on' : '') }, [
         h('input', {
-          type: 'radio', name: 'cp-' + name, value: v, checked: v === cur, disabled: dis, dataset: { pk: name + ':' + v },
+          type: 'radio', name: 'cp-' + name, value: v, checked: v === cur, disabled: dis, dataset: { focus: 'cp:' + name + ':' + v },
           onchange: () => set(v),
         }),
         h('span', {}, accSpans(text)),
       ]))),
     ]);
-    /** Znaky ♯ a ♭ ve větším písmu (náhradní písmo je kreslí drobně). @param {string} text */
-    const accSpans = (text) => text.split(/([♯♭])/).filter((x) => x).map((x) => (/[♯♭]/.test(x) ? h('span', { className: 'acc', text: x }) : document.createTextNode(x)));
-    pop.replaceChildren(
-      h('h3', { className: 'cp-title', text: 'Akordy' }),
-      h('label', { className: 'cp-row cp-switch' }, [
-        h('span', { className: 'cp-lab', text: 'Zobrazit akordy' }),
-        h('span', { className: 'hint desk-only cp-key', text: 'Alt+Shift+K' }),
-        h('input', { type: 'checkbox', role: 'switch', checked: shown, dataset: { pk: 'show' }, onchange: () => toggleChordView() }),
-      ]),
+    out.push(
+      songSwitch('Zobrazit akordy', shown, 'cp:show', 'Alt+Shift+K', () => toggleChordView()),
       h('div', { className: 'cp-row' }, [
         h('span', { className: 'cp-lab' }, [
           document.createTextNode('Transpozice'),
           h('small', { 'aria-live': 'polite', text: from && to && t ? from + ' → ' + to : '' }),
         ]),
         h('span', { className: 'cp-step' }, [
-          h('button', { type: 'button', className: 'cp-minus', text: '−', 'aria-label': 'O půltón níž', disabled: dis || t <= -11, dataset: { pk: 'minus' }, onclick: () => setChordKey({ t: t - 1 }) }),
+          h('button', { type: 'button', className: 'cp-minus', text: '−', 'aria-label': 'O půltón níž', disabled: dis || t <= -11, dataset: { focus: 'cp:minus' }, onclick: () => setChordKey({ t: t - 1 }) }),
           h('output', { className: 'cp-t', text: LC.chordui.signed(t), 'aria-label': 'Transpozice' }),
-          h('button', { type: 'button', className: 'cp-plus', text: '+', 'aria-label': 'O půltón výš', disabled: dis || t >= 11, dataset: { pk: 'plus' }, onclick: () => setChordKey({ t: t + 1 }) }),
+          h('button', { type: 'button', className: 'cp-plus', text: '+', 'aria-label': 'O půltón výš', disabled: dis || t >= 11, dataset: { focus: 'cp:plus' }, onclick: () => setChordKey({ t: t + 1 }) }),
         ]),
       ]),
       h('div', { className: 'cp-row' }, [
@@ -2248,7 +2256,7 @@
           h('small', { text: c && play && to ? 'Hraješ jako: ' + play + ' (zní ' + to + ')' : '' }),
         ]),
         h('select', {
-          id: 'cp-capo', className: 'cp-capo', disabled: dis, dataset: { pk: 'capo' },
+          id: 'cp-capo', className: 'cp-capo', disabled: dis, dataset: { focus: 'cp:capo' },
           onchange: (/** @type {Event} */ e) => setChordKey({ c: Number(/** @type {HTMLSelectElement} */ (e.target).value) }),
         }, Array.from({ length: 12 }, (_, i) => h('option', { value: String(i), text: i ? String(i) : 'Bez capa', selected: i === c }))),
       ]),
@@ -2262,28 +2270,155 @@
         chordVer++;
         render();
       }),
-      h('div', { className: 'cp-sep', role: 'separator' }),
-      ...(t || c ? [h('button', { type: 'button', className: 'cp-reset', text: 'Vrátit původní tóninu', disabled: dis, dataset: { pk: 'reset' }, onclick: () => {
+      ...(t || c ? [h('button', { type: 'button', className: 'cp-reset', text: 'Vrátit původní tóninu', disabled: dis, dataset: { focus: 'cp:reset' }, onclick: () => {
         setChordKey({ t: 0, c: 0 });
         // Tlačítko zmizí: fokus na krokovač transpozice, kde se pokračuje.
-        const plus = /** @type {HTMLElement | null} */ (chordPop && chordPop.querySelector('.cp-plus'));
-        if (plus) plus.focus();
+        focusKey('cp:plus');
       } })] : []),
       h('p', { className: 'hint', text: 'Transpozice a capo platí jen na tomto zařízení.' }),
-      ...(t ? [h('button', { type: 'button', className: 'cp-rewrite', text: 'Přepsat akordy v písni o ' + LC.chordui.semitones(t), disabled: dis, dataset: { pk: 'rewrite' }, onclick: () => rewriteChords() })] : []),
+      ...(t ? [h('button', { type: 'button', className: 'cp-rewrite', text: 'Přepsat akordy v písni o ' + LC.chordui.semitones(t), disabled: dis, dataset: { focus: 'cp:rewrite' }, onclick: () => rewriteChords() })] : []),
     );
-    const r = $('chords').getBoundingClientRect();
-    const w = pop.offsetWidth;
-    pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
-    pop.style.top = r.bottom + 4 + 'px';
-    if (active) {
-      const el = /** @type {HTMLElement | null} */ (pop.querySelector('[data-pk="' + CSS.escape(active) + '"]'));
-      if (el && !(/** @type {HTMLButtonElement} */ (el).disabled)) el.focus();
-      else {
-        const any = /** @type {HTMLElement | null} */ (pop.querySelector('input:not(:disabled), button:not(:disabled), select:not(:disabled)'));
-        if (any) any.focus();
-      }
+    return songSec('chords', 'Akordy', 'chords', out);
+  }
+
+  /** Sekce DŮRAZ panelu Píseň. @param {Song} s */
+  function songStress(s) {
+    const on = stressOn(s);
+    return songSec('stress', 'Důraz', 'stress', [
+      songSwitch('Důrazné slabiky v této písni', on, 'stress-on', '', (v) => {
+        setStressMode(v);
+        render();
+      }),
+      ...(on ? [
+        songSwitch('Zobrazit důraz', stressView, 'stress-view', 'Alt+Shift+P', () => toggleStressView()),
+        songAction('sp-plain', 'stress', 'Přepnout důraz na slabice', 'Alt+P', 'sp-stress', () => toggleStressFromPanel()),
+        h('p', { className: 'hint rhythm-hint', text: 'Verzálky znamenají důraz: PRAha. Na začátku slova vynutíš důraz plusem: +Ano. Skutečné verzálky piš mezi hvězdičky: *DJ*. Zobrazení vypneš přepínačem Zobrazit důraz (Alt+Shift+P).' }),
+      ] : []),
+    ]);
+  }
+
+  /** Sekce SLABIKY panelu Píseň. @param {Song} s */
+  function songSyllables(s) {
+    const lg = songLang(s);
+    const langs = [['cs', 'Čeština'], ['en', 'Angličtina']];
+    if (!langs.some((l) => l[0] === lg)) langs.push([lg, 'Jiný (' + lg + ')']);
+    return songSec('syl', 'Slabiky', null, [
+      songSwitch('Počet slabik u řádků', sylOn(s), 'syl-on', '', (on) => {
+        act({ type: 'setSyllableMode', on });
+        render();
+      }),
+      sylOn(s) ? h('label', { className: 'lang-row' }, [
+        h('span', { text: 'Jazyk písně' }),
+        h('select', {
+          dataset: { focus: 'song-lang' },
+          onchange: (/** @type {Event} */ e) => act({ type: 'setLanguage', lg: /** @type {HTMLSelectElement} */ (e.target).value }),
+        }, langs.map(([v, t]) => h('option', { value: v, text: t, selected: v === lg }))),
+      ]) : null,
+    ]);
+  }
+
+  /**
+   * Kam zapsat akord / přepnout důraz z panelu Píseň: řádek s posledním kurzorem (u kurzoru), vybraný
+   * řádek bez kurzoru (první slovo), nic vybraného (první řádek s textem); prázdný vybraný řádek =
+   * nejbližší řádek s textem pod ním, pak nad ním. Bez textu null. Pozice v UTF-16 textu varianty.
+   * @returns {{ lid: string, pos: number } | null}
+   */
+  function writeTarget() {
+    const s = song();
+    const order = M.lineOrder(s);
+    const textOf = (/** @type {string} */ lid) => s.a[s.r[lid].m].x;
+    const has = (/** @type {string} */ lid) => !!textOf(lid).trim();
+    const firstWord = (/** @type {string} */ lid) => {
+      const x = textOf(lid);
+      const w = LC.chordui.wordStarts(x)[0];
+      return toUnits(x, w === undefined ? 0 : w);
+    };
+    const sel = s.ui && s.ui.s && U.has(s.r, s.ui.s) ? s.ui.s : '';
+    if (sel && has(sel)) {
+      const x = textOf(sel);
+      return { lid: sel, pos: lastCaret && lastCaret.lid === sel ? Math.min(lastCaret.pos, x.length) : firstWord(sel) };
     }
+    let lid;
+    if (sel) {
+      const k = order.indexOf(sel);
+      lid = order.slice(k + 1).find(has) || order.slice(0, k).reverse().find(has);
+    } else lid = order.find(has);
+    return lid ? { lid, pos: firstWord(lid) } : null;
+  }
+
+  /** Píseň bez textu: není nad čím psát (fokus do prvního řádku). @param {string} msg */
+  function noTextYet(msg) {
+    if (isNarrow()) closeSheet();
+    toast.show(msg);
+    focusLine(firstLine());
+  }
+
+  /** Zapsat akord z panelu Píseň: počítač bublina u řádku, telefon list Řádek → AKORDY s 1. slabikou. */
+  function writeChordFromPanel() {
+    if (chordWriteBlocked()) return;
+    const t = writeTarget();
+    if (!t) return noTextYet('Nejdřív napiš text – akordy se píšou nad slova.');
+    const s = song();
+    const vid = s.r[t.lid].m;
+    select(t.lid, false);
+    if (isNarrow()) {
+      addChordsTo(t.lid);
+      keepLineVisible(t.lid);
+      return;
+    }
+    const x = s.a[vid].x;
+    openChordEd(t.lid, vid, false, toCp(x, U.cleanPos(x, t.pos)), t.pos);
+  }
+
+  /** Přepnout důraz na slabice z panelu Píseň: počítač jako Alt+P u řádku, telefon list Řádek s pásem slabik. */
+  function toggleStressFromPanel() {
+    if (!stressOn(song())) return stressOffToast();
+    const t = writeTarget();
+    if (!t) return noTextYet('Nejdřív napiš text – důraz se vyznačuje na slabikách.');
+    if (isNarrow()) {
+      openLinePanel(t.lid);
+      const syl = /** @type {HTMLElement | null} */ ($('panel').querySelector('.band .band-syl[tabindex="0"]'));
+      if (syl) {
+        syl.focus({ preventScroll: true });
+        syl.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    select(t.lid, false);
+    const sel = toggleStressAt(t.lid, song().r[t.lid].m, t.pos, t.pos);
+    if (sel) refocusAfterStress('line:' + t.lid, sel);
+    else focusLine(t.lid, t.pos);
+  }
+
+  /** Tlačítko Píseň: otevře panel Píseň (fokus na nadpis), podruhé ho zavře. */
+  function toggleSongPanel() {
+    if (songShown()) {
+      closeSongPanel();
+      return;
+    }
+    if (view() !== 'e') setView('e');
+    helpOpen = false;
+    openCombo = null;
+    songPanel = true;
+    if (isNarrow()) sheetOpen = true;
+    paintPanel();
+    $('panel').scrollTop = 0;
+    const title = document.getElementById('song-title');
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  /** Zavřít panel Píseň: telefon zavře list (fokus na tlačítko Píseň), počítač ukáže Řádek a fokus do řádku na kurzor. */
+  function closeSongPanel() {
+    if (isNarrow()) {
+      closeSheet();
+      $('song-btn').focus();
+      return;
+    }
+    songPanel = false;
+    const s = song();
+    const lid = s.ui && s.ui.s && U.has(s.r, s.ui.s) ? s.ui.s : firstLine();
+    paintPanel();
+    if (lid) focusLine(lid, lastCaret && lastCaret.lid === lid ? lastCaret.pos : undefined);
   }
 
   // ---------- akordy: zápis (UX akordů kap. 3.2–3.5, 4.2, 4.3, 10) ----------
@@ -2380,7 +2515,9 @@
     }
     if (res.song === song()) return true;
     ensureChordsShown();
-    return !!act(() => res.song, { ...(merge ? { merge, hold: true } : {}), render: opts.render !== false });
+    const ok = !!act(() => res.song, { ...(merge ? { merge, hold: true } : {}), render: opts.render !== false });
+    if (ok && chord) chordTipDone();
+    return ok;
   }
 
   /**
@@ -2415,7 +2552,6 @@
     // Jiná bublina (klik na jiný akord): rozepsané uložit jako při kliku mimo.
     if (chordEd) closeChordEd(true, false);
     if (chordEd || chordWriteBlocked()) return;
-    closeChordPop(false);
     LC.dom.closeMenu();
     ensureChordsShown();
     const s = song();
@@ -2983,7 +3119,7 @@
     el.setSelectionRange(Math.min(sel[0], el.value.length), Math.min(sel[1], el.value.length));
   }
 
-  /** Alt+Shift+P / tlačítko v hlavičce: Zobrazit důraz (UX přízvuků 3.7). */
+  /** Alt+Shift+P / přepínač v panelu Píseň: Zobrazit důraz. */
   function toggleStressView() {
     if (!stressOn(song())) {
       stressOffToast();
@@ -2993,25 +3129,6 @@
     prefSet(STRESS_VIEW_KEY, stressView ? '1' : '0');
     render();
     announce(stressView ? 'Důraz se zobrazuje.' : 'Důraz je skrytý.');
-  }
-
-  /** Tlačítka Zobrazit důraz a ? Nápověda v hlavičce. */
-  function updateStressTools() {
-    const s = song();
-    const on = stressOn(s);
-    const btn = $('stress-view');
-    btn.classList.toggle('hidden', !on);
-    btn.setAttribute('aria-pressed', String(stressView));
-    btn.classList.toggle('on', stressView);
-    const ico = stressView ? 'stress' : 'stressoff';
-    if (btn.dataset.ico !== ico) {
-      btn.dataset.ico = ico;
-      btn.replaceChildren(LC.dom.icon(ico));
-    }
-    const help = $('stress-help');
-    help.classList.toggle('hidden', !on || view() !== 'e');
-    help.setAttribute('aria-expanded', String(helpOpen));
-    help.classList.toggle('on', helpOpen);
   }
 
   /**
@@ -3088,52 +3205,15 @@
     } }], { className: 'stress-dialog' });
   }
 
-  /** Nadpis sekce RYTMUS s odkazem ? Nápověda (UX nápovědy 3.2). */
+  /** Nadpis sekce RYTMUS v panelu Řádek s odkazem ? Nápověda k důrazu a slabikám. */
   function rhythmHead() {
     return h('div', { className: 'rhythm-head' }, [
       h('h3', { className: 'note-head', text: 'Rytmus' }),
       h('button', {
         type: 'button', className: 'help-link', 'aria-label': 'Nápověda k důrazu a slabikám', dataset: { focus: 'help-link' },
-        onclick: (/** @type {Event} */ e) => openHelp(/** @type {HTMLElement} */ (e.currentTarget)),
+        onclick: (/** @type {Event} */ e) => openHelp(/** @type {HTMLElement} */ (e.currentTarget), 'stress'),
       }, [LC.dom.icon('help'), h('span', { text: 'Nápověda' })]),
     ]);
-  }
-
-  /** @param {string} label @param {boolean} on @param {string} key @param {(on: boolean) => void} change */
-  function switchRow(label, on, key, change) {
-    return h('label', { className: 'fav-only rhythm-switch' }, [
-      h('span', { text: label }),
-      h('input', {
-        type: 'checkbox', role: 'switch', checked: on, dataset: { focus: key },
-        onchange: (/** @type {Event} */ e) => change(/** @type {HTMLInputElement} */ (e.target).checked),
-      }),
-    ]);
-  }
-
-  /** Sekce RYTMUS v panelu Píseň (UX přízvuků 4.4). @param {Song} s @returns {(HTMLElement | null)[]} */
-  function songRhythm(s) {
-    const lg = songLang(s);
-    const langs = [['cs', 'Čeština'], ['en', 'Angličtina']];
-    if (!langs.some((l) => l[0] === lg)) langs.push([lg, 'Jiný (' + lg + ')']);
-    return [
-      rhythmHead(),
-      switchRow('Počet slabik u řádků', sylOn(s), 'syl-on', (on) => {
-        act({ type: 'setSyllableMode', on });
-        render();
-      }),
-      switchRow('Důrazné slabiky v této písni', stressOn(s), 'stress-on', (on) => {
-        setStressMode(on);
-        render();
-      }),
-      stressOn(s) ? h('p', { className: 'hint rhythm-hint', text: 'Verzálky znamenají důraz: PRAha. Na začátku slova vynutíš důraz plusem: +Ano. Skutečné verzálky piš mezi hvězdičky: *DJ*. Zobrazení vypneš tlačítkem v hlavičce (Alt+Shift+P).' }) : null,
-      sylOn(s) ? h('label', { className: 'lang-row' }, [
-        h('span', { text: 'Jazyk písně' }),
-        h('select', {
-          dataset: { focus: 'song-lang' },
-          onchange: (/** @type {Event} */ e) => act({ type: 'setLanguage', lg: /** @type {HTMLSelectElement} */ (e.target).value }),
-        }, langs.map(([v, t]) => h('option', { value: v, text: t, selected: v === lg }))),
-      ]) : null,
-    ];
   }
 
   /** Sekce RYTMUS v panelu Řádek (UX přízvuků 4.3). @param {Song} s @param {string} lid @param {number} lineNo */
@@ -3293,9 +3373,9 @@
     return h('div', { className: 'band', role: 'group', 'aria-label': 'Důraz – slabiky řádku ' + lineNo }, items);
   }
 
-  /** Panel nápovědy „Důraz a slabiky“ (UX nápovědy 3.3) z vygenerovaného src/help-stress.js. */
+  /** Panel nápovědy (Důraz a slabiky z src/help-stress.js, Akordy z src/help-chords.js). */
   function renderHelp() {
-    const H = LC.helpStress;
+    const H = helpTopic === 'chords' ? LC.helpChords : LC.helpStress;
     /** @param {[string, string]} r */
     const run = (r) => {
       /** @type {Node} */
@@ -3339,26 +3419,27 @@
 
   /**
    * Otevře nápovědu v panelu (počítač) / spodním listu (telefon). `opener` = tlačítko (fokus na nadpis
-   * nápovědy), bez něj (Alt+N) fokus zůstane v textu.
-   * @param {HTMLElement | null} [opener]
+   * nápovědy), bez něj (Alt+N) fokus zůstane v textu. `topic` = Důraz a slabiky / Akordy.
+   * @param {HTMLElement | null} [opener] @param {'stress' | 'chords'} [topic]
    */
-  function openHelp(opener = null) {
+  function openHelp(opener = null, topic = 'stress') {
     if (view() !== 'e') setView('e');
     const panel = $('panel');
     if (!helpOpen) helpScroll = panel.scrollTop;
     helpOpen = true;
     helpOpener = opener;
-    prefSet(STRESS_TIP_KEY, '1');
-    if ($('notice').dataset.kind === 'stress-tip') notice('');
+    helpTopic = topic;
+    const tip = topic === 'chords' ? CHORD_TIP_KEY : STRESS_TIP_KEY;
+    prefSet(tip, '1');
+    if ($('notice').dataset.kind === (topic === 'chords' ? 'chord-tip' : 'stress-tip')) notice('');
     if (isNarrow()) sheetOpen = true;
     paintPanel();
-    updateStressTools();
     // Panel (list) si jinak nechá posunutí Řádku / Písně a nadpis s fokusem i Zavřít jsou mimo obrazovku.
     panel.scrollTop = 0;
     if (opener) {
       const t = document.getElementById('help-title');
       if (t) t.focus({ preventScroll: true });
-    } else announce('Nápověda k důrazu je otevřená ' + (isNarrow() ? 'dole.' : 'vpravo.'));
+    } else announce((topic === 'chords' ? 'Nápověda k akordům' : 'Nápověda k důrazu') + ' je otevřená ' + (isNarrow() ? 'dole.' : 'vpravo.'));
   }
 
   /** @param {boolean} [refocus] @returns {boolean} */
@@ -3370,7 +3451,6 @@
     const s = song();
     if (isNarrow() && !songPanel && !openCombo && !(s.ui && s.ui.s && U.has(s.r, s.ui.s))) closeSheet();
     paintPanel();
-    updateStressTools();
     const back = helpScroll;
     helpScroll = null;
     if (!helpOpen && !inHelp && !refocus) announce('Nápověda zavřená.');
@@ -3396,9 +3476,39 @@
     if (!stressOn(s) || view() !== 'e' || helpOpen || !el.classList.contains('hidden') || prefGet(STRESS_TIP_KEY) === '1') return;
     notice('Tahle píseň má důrazné slabiky: velké písmeno samohlásky znamená důraz (PRAha), na začátku slova plus (+Ano).', {
       kind: 'stress-tip',
-      actions: [{ label: 'Jak to funguje', run: () => openHelp($('stress-view')) }],
+      actions: [{ label: 'Jak to funguje', run: () => openHelp($('song-btn')) }],
       onDismiss: () => prefSet(STRESS_TIP_KEY, '1'),
     });
+  }
+
+  /**
+   * Tip k akordům: jednou, v Psaní, v písni s textem, když lišta nic jiného neukazuje (tip k důrazu má
+   * přednost). Neukáže se po ×, Jak na akordy, otevření nápovědy k akordům a po prvním uloženém akordu.
+   * @param {Song} s
+   */
+  function chordTip(s) {
+    const el = $('notice');
+    const done = prefGet(CHORD_TIP_KEY) === '1';
+    if (el.dataset.kind === 'chord-tip' && (done || view() !== 'e')) {
+      notice('');
+      return;
+    }
+    if (done || view() !== 'e' || helpOpen || !el.classList.contains('hidden')) return;
+    if (!M.lineOrder(s).some((lid) => s.a[s.r[lid].m].x.trim())) return;
+    notice(matchMedia('(pointer: fine)').matches
+      ? 'Akordy píšeš nad slova: klikni do řádku a stiskni Alt+K, nebo klikni na Píseň v liště nahoře.'
+      : 'Akordy píšeš nad slabiky: ťukni na Píseň v liště nahoře a pak na Zapsat akord.', {
+      kind: 'chord-tip',
+      actions: [{ label: 'Jak na akordy', run: () => openHelp($('song-btn'), 'chords') }],
+      onDismiss: () => prefSet(CHORD_TIP_KEY, '1'),
+    });
+  }
+
+  /** Akord je zapsaný: tip k akordům už není potřeba. */
+  function chordTipDone() {
+    if (prefGet(CHORD_TIP_KEY) === '1') return;
+    prefSet(CHORD_TIP_KEY, '1');
+    if ($('notice').dataset.kind === 'chord-tip') notice('');
   }
 
   /**
@@ -3488,6 +3598,7 @@
     const lid = el.dataset.focus.slice(5);
     const start = el.selectionStart || 0;
     const end = el.selectionEnd || 0;
+    lastCaret = { lid, pos: start };
     if (rhymeSel && rhymeSel.lid === lid && rhymeSel.start === start && rhymeSel.end === end) return;
     rhymeSel = { lid, start, end };
     paintRhyme();
@@ -4596,7 +4707,7 @@
     LC.dom.autosize(root.querySelectorAll('textarea.note-area'));
   }
 
-  /** Panel Píseň s vzkazem (tlačítko 💬 v hlavičce, lišta vzkazu [Zobrazit]); bez vzkazu rovnou editor. */
+  /** Panel Píseň s vzkazem (lišta vzkazu [Zobrazit], vzkaz v knihovně); bez vzkazu rovnou editor. */
   function openSongPanel() {
     if (view() !== 'e') setView('e');
     helpOpen = false;
@@ -5242,7 +5353,7 @@
             if (!cloud.syncing) void cloud.syncNow();
           },
         }) : null,
-        // Telefon pod 360 px: 💬 z hlavičky sem.
+        // Telefon pod 360 px: vzkaz k písni rovnou k psaní (tlačítko Píseň je tam jen ikona).
         h('button', { type: 'button', className: 'lib-song-note', dataset: { lfocus: 'lib-song-note' }, onclick: () => {
           closeLibraryIfOverlay();
           openSongPanel();
@@ -5358,9 +5469,9 @@
     ['Alt+L', 'můj hlas (líbí se mi) u používané varianty'],
     ['Alt+R', 'rýmy na slovo (rymovac.cz, nová karta)'],
     ['Alt+P', 'přepnout důraz na slabice (píseň s důraznými slabikami)'],
-    ['Alt+Shift+P', 'ukázat / schovat důraz'],
+    ['Alt+Shift+P', 'ukázat / schovat důraz (Píseň → Zobrazit důraz)'],
     ['Alt+K', 'akord u kurzoru'],
-    ['Alt+Shift+K', 'zobrazit / skrýt akordy (píseň s akordy)'],
+    ['Alt+Shift+K', 'zobrazit / skrýt akordy, píseň s akordy (Píseň → Zobrazit akordy)'],
     ['Alt+N', 'nápověda k důrazu a slabikám'],
     ['Shift+Alt+↑ / ↓', 'označit řádky pro kombinaci'],
     ['Ctrl+K', 'uložit kombinaci z označených řádků'],
@@ -5459,6 +5570,7 @@
     noteEdit = null;
     noteMine = new Set();
     songPanel = false;
+    lastCaret = null;
     aiLines = new Map();
     aiTags = new Set();
     tagField = null;
@@ -6022,7 +6134,6 @@
     // ⋯ u řádku přepne list z nápovědy na Řádek (UX nápovědy 2.2).
     if (helpOpen) {
       helpOpen = false;
-      updateStressTools();
       renderPanel(song());
     }
     if (openCombo || songPanel) {
@@ -6043,18 +6154,21 @@
   /** @param {boolean} [refocus] */
   function closeSheet(refocus) {
     if (!sheetOpen) return false;
+    const wasSong = songPanel && !openCombo;
     sheetOpen = false;
     helpOpen = false;
     decidedOpen = null;
-    updateStressTools();
     if (openCombo || songPanel) {
       openCombo = null;
       songPanel = false;
       renderPanel(song());
     }
     document.body.classList.remove('sheet-open', 'sheet-full');
+    updateSongBtn();
     const ui = song().ui;
-    if (refocus && ui && ui.s) focusLine(ui.s);
+    // List Píseň se vrací na tlačítko Píseň, ostatní listy do řádku.
+    if (refocus && wasSong) $('song-btn').focus();
+    else if (refocus && ui && ui.s) focusLine(ui.s);
     return true;
   }
 
@@ -7497,13 +7611,15 @@
   /**
    * Výsledek žádosti o trvalé úložiště: po zamítnutí nejvýš jedna lišta za život prohlížeče
    * (UX v1.1 8), a jen když nahoře zrovna nic jiného není (nepřekryje souběh ani otevření odkazu).
+   * Tip k akordům nebo k důrazu ustoupí – ukáže se zase později.
    * @param {boolean | null} res
    */
   function persistResult(res) {
     const row = document.querySelector('.storage-dialog .persist-row');
     if (row && res !== null) void paintPersist();
     if (res !== false || !persist.tipDue(ownSongs())) return;
-    if (!$('notice').classList.contains('hidden')) return;
+    const shown = $('notice');
+    if (!shown.classList.contains('hidden') && !['chord-tip', 'stress-tip'].includes(shown.dataset.kind || '')) return;
     if (cloud && cloud.connected()) return;
     notice('Prohlížeč může písně při nedostatku místa smazat. Ulož si je ' + (cloud && cloud.googleAvailable() ? 'na Google Disk, ' : '') + 'do GitHubu nebo do souboru.', {
       kind: 'persist-tip',
@@ -7877,8 +7993,8 @@
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyN') {
       // Nápověda k důrazu a slabikám (UX nápovědy): otevře / zavře, fokus zůstane v textu.
       e.preventDefault();
-      if (helpOpen && view() === 'e') closeHelp(false);
-      else openHelp(null);
+      if (helpOpen && helpTopic === 'stress' && view() === 'e') closeHelp(false);
+      else openHelp(null, 'stress');
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyU') {
       e.preventDefault();
       storageDialog();
@@ -7893,6 +8009,11 @@
       if (LC.dom.closeMenu()) return;
       if (closeHelp(true)) return;
       if (closeSheet(true)) return;
+      // Počítač: Esc v panelu Píseň vrátí panel Řádek a fokus do řádku.
+      if (songPanel && view() === 'e' && !isNarrow()) {
+        closeSongPanel();
+        return;
+      }
       if (marks(song()).length) {
         clearMarks();
         return;
@@ -7909,12 +8030,9 @@
     $('undo').addEventListener('click', undo);
     $('redo').addEventListener('click', redo);
     $('share').addEventListener('click', () => void share());
-    $('song-note').addEventListener('click', () => openSongPanel());
+    $('song-btn').addEventListener('click', () => toggleSongPanel());
     $('txt').addEventListener('click', () => downloadTxt($('txt')));
     $('help').addEventListener('click', () => helpDialog());
-    $('stress-view').addEventListener('click', () => toggleStressView());
-    $('stress-help').addEventListener('click', () => (helpOpen ? closeHelp(true) : openHelp($('stress-help'))));
-    $('chords').addEventListener('click', () => openChordPop());
     // iPad 760–1099 px: TXT a Klávesové zkratky v nabídce ⋯ Další akce (redesign kap. 2).
     $('more-tools').addEventListener('click', (e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
       { label: 'Stáhnout TXT', icon: 'file', run: () => setTimeout(() => downloadTxt($('more-tools')), 0) },
@@ -8049,7 +8167,6 @@
         resizing = false;
         LC.dom.autosize(document.querySelectorAll('#editor textarea.text, #panel textarea.vtext'));
         refixChordLabels();
-        if (chordPop) paintChordPop();
       });
     });
     matchMedia(NARROW).addEventListener('change', () => {

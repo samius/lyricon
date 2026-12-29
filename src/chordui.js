@@ -270,11 +270,11 @@
   }
 
   /**
-   * Popisek tlačítka pro čtečku: „Akordy“, „, skryté“, „, transpozice +2“, „, capo 3“.
-   * @param {ChordKeyView} v @param {boolean} shown
+   * Popisek tlačítka Píseň pro čtečku: „Píseň“, „, transpozice +2“, „, capo 3“, „, má vzkaz“.
+   * @param {ChordKeyView} v @param {boolean} note
    */
-  function buttonLabel(v, shown) {
-    return 'Akordy' + (shown ? '' : ', skryté') + (v.t ? ', transpozice ' + signed(v.t) : '') + (v.c ? ', capo ' + v.c : '');
+  function buttonLabel(v, note) {
+    return 'Píseň' + (v.t ? ', transpozice ' + signed(v.t) : '') + (v.c ? ', capo ' + v.c : '') + (note ? ', má vzkaz' : '');
   }
 
   /** Řádek pod názvem ve Čtení: „Capo 3“, „Transpozice +2“, „Capo 3 · transpozice +2“. @param {ChordKeyView} v */
