@@ -1669,8 +1669,8 @@ button.decide .ico { width: 16px; height: 16px; }
 .stress-layer .ch { position: absolute; left: 0; bottom: 100%; margin-left: -2px; padding: 0 2px; border-radius: 4px; font: 600 0.875rem/1rem var(--font-sans); color: var(--primary); white-space: nowrap; pointer-events: none; -webkit-text-stroke: 0; }
 .variant .stress-layer .ch { font: 600 0.8125rem/1rem var(--font-sans); }
 .ch.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
-/* Místa mimo písmeno (akordy-pozice kap. 2): stopka 2×5 px barvou štítku ukazuje do mezery, před první
-   písmeno nebo za konec textu; štítek v mezeře na jejím středu, na začátku visí vlevo, na konci 6 px za textem. */
+/* Místa mimo písmeno (akordy-pozice kap. 2): stopka 2×5 px ukazuje do mezery, před první písmeno nebo za
+   konec textu (začátek a mezera vždy barvou akordů --primary, i u nerozpoznaného akordu; konec barvou štítku); štítek v mezeře na jejím středu, na začátku visí vlevo, na konci 6 px za textem. */
 .ch-sp .ch, .ch-start .ch, .ch-end .ch { margin-left: 0; }
 /* Stopka začátku a mezery je na kotvě místa (nehýbe se, když srážka štítek posune): u levé hrany prvního
    písmene, na středu mezery. Stopka konce zůstává na štítku (po posunu je pořád za textem). */
