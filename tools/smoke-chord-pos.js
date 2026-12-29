@@ -258,11 +258,13 @@ module.exports = async function smokeChordPos(t) {
       return c ? { kind: /** @type {HTMLElement} */ (c).dataset.kind, t: c.querySelector('.cband-t')?.textContent } : null;
     });
     // Odznak tlačítka Píseň pod 400 px jen s transpozicí (capo v popisku), název písně ≥ 96 px.
-    await p.evaluate(() => {
+    // (odznak má jen píseň s akordy)
+    await p.evaluate((l1) => {
       const D = /** @type {any} */ (globalThis).lyriconDebug;
+      D.act({ type: 'setChords', variant: D.song().r[l1].m, k: [[0, 'Am']] });
       D.flush();
       localStorage.setItem('lyricon:chord-key', JSON.stringify([[D.song().id, -11, 11]]));
-    });
+    }, l1);
     await p.reload();
     await p.waitForSelector('.line .text');
     const badge = await p.evaluate(() => {
