@@ -4056,7 +4056,7 @@
   /**
    * Běžící hraní (null = nehraje se). Píseň se čte z úložiště a dekóduje, neotevírá se v editoru:
    * žádná změna adresy, `lyricon:last`, ui ani uložení.
-   * @type {null | { run: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }, restart: (r: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }) => void, focusTarget: () => HTMLElement | null, libraryChanged: () => void, end: () => void }}
+   * @type {null | { run: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }, restart: (r: { src: string, ids: string[], i: number, mode: 'rehearsal' | 'concert' }) => void, focusTarget: () => HTMLElement | null, shown: () => Song | null, libraryChanged: () => void, end: () => void }}
    */
   let stage = null;
   /** Hláška aplikace odložená do konce hraní (poslední vyhrává). @type {null | { text: string, actions: any, opts: any }} */
@@ -4294,7 +4294,7 @@
 
     /** Řádek nahoře na ploše (Upravit, zachování polohy). */
     function topLine() {
-      const top = scroller.getBoundingClientRect().top + (concert() ? 0 : 0);
+      const top = scroller.getBoundingClientRect().top;
       for (const el of /** @type {HTMLElement[]} */ ([...col.querySelectorAll('[data-lid]')])) {
         if (el.getBoundingClientRect().bottom > top + 1) return el.dataset.lid || null;
       }
@@ -4862,8 +4862,11 @@
     dlg.addEventListener('cancel', (e) => {
       // Esc obslouží onKey (nabídka, celá obrazovka, konec); sem se dostane jen bez něj.
       e.preventDefault();
-      if (!pop && performance.now() - escAt > 300) end();
+      if (pop) closePop(true);
+      else if (performance.now() - escAt > 300) end();
     });
+    // Dialog zavřený jinak než přes end() (prohlížeč): hraní skončí taky.
+    dlg.addEventListener('close', () => end());
 
     stage = {
       run,
@@ -4884,6 +4887,8 @@
         } else void show(run.i, 'start').then(() => scroller.focus({ preventScroll: true }));
       },
       focusTarget: () => (dlg.isConnected ? posBtn : null),
+      /** Píseň na ploše (Ctrl+P během hraní tiskne ji). */
+      shown: () => shown,
       /** Změna písní odjinud (synchronizace, jiná karta, uložení): zkouška překreslí hned, koncert až při přechodu. */
       libraryChanged() {
         if (ended || concert() || !shownId) return;
@@ -4998,7 +5003,10 @@
     clearPrint();
     // V náhledu není žádná píseň (0 vybraných, Ctrl+P hned po otevření) nebo se právě přestavuje (starý
     // náhled = předchozí výběr): tiskne se otevřená píseň jako mimo Zpěvník, nikdy prázdný dokument.
-    const book = bookScreen && !bookScreen.busy() && bookScreen.doc.querySelector('.sb-song') ? bookScreen : null;
+    // Během hraní je otevřená píseň ta na ploše.
+    const play = stage && stage.shown();
+    const one = play || song();
+    const book = !play && bookScreen && !bookScreen.busy() && bookScreen.doc.querySelector('.sb-song') ? bookScreen : null;
     /** @type {HTMLElement} */
     let el;
     if (book) {
@@ -5006,14 +5014,14 @@
       for (const a of /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.sb-song[data-n]')])) a.id = 'sb-' + a.dataset.n;
     } else {
       const o = bookOptions();
-      el = h('div', {}, [h('section', { className: 'sb-sheet' }, [bookSong(song(), bookChordMode(o))])]);
+      el = h('div', {}, [h('section', { className: 'sb-sheet' }, [bookSong(one, bookChordMode(o))])]);
       bookClasses(el, o, false);
     }
     el.removeAttribute('id');
     el.classList.add('sb-print');
     el.setAttribute('lang', 'cs');
     document.body.appendChild(el);
-    if (!book && chordView(song()).has) fixChordLabels(el);
+    if (!book && chordView(one).has) fixChordLabels(el);
     printJob = { el, title: document.title, at: performance.now() };
     if (book && book.title) document.title = book.title;
     for (const type of AFTER_PRINT) window.addEventListener(type, clearAfterPrint, true);
