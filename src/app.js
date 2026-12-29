@@ -4040,7 +4040,7 @@
     dlg.addEventListener('close', () => {
       setlistDlg = null;
       dlg.remove();
-      if (started && !cont) return;
+      if (started) return;
       const back = cont ? stage && stage.focusTarget() : anchor && anchor.isConnected ? anchor : /** @type {HTMLElement | null} */ (document.querySelector('[data-focus="reader-play"]'));
       if (back) setTimeout(() => back.focus(), 0);
     });
@@ -4109,7 +4109,7 @@
     const aaBtn = h('button', { type: 'button', className: 'icon stage-aa', 'aria-label': 'Zobrazení', title: 'Zobrazení', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => togglePop('aa') }, [h('span', { className: 'stage-aa-t', 'aria-hidden': 'true', text: 'Aa' })]);
     const chordBtn = h('button', { type: 'button', className: 'icon chord-btn stage-chords', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => togglePop('chords') });
     const editBtn = h('button', { type: 'button', className: 'stage-edit', 'aria-label': 'Upravit v Psaní', title: 'Upravit v Psaní', onclick: () => end({ edit: true, lid: topLine() }) }, [LC.dom.icon('pen'), h('span', { className: 'stage-edit-t', text: 'Upravit' })]);
-    const bar = h('header', { className: 'stage-bar', role: 'toolbar', 'aria-label': 'Ovládání hraní' }, [
+    const bar = h('header', { className: 'stage-bar', role: 'group', 'aria-label': 'Ovládání hraní' }, [
       closeBtn, prevBtn, posBtn, nextBtn, h('span', { className: 'stage-bar-gap' }), modeTag, aaBtn, chordBtn, editBtn,
     ]);
     const col = h('div', { className: 'stage-col' });
