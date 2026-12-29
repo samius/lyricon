@@ -1507,7 +1507,6 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .help-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2); background: transparent; color: var(--primary); font: var(--text-footnote); }
 .help-link:hover { background: var(--hover); }
 .help-link .ico { width: 16px; height: 16px; }
-.rhythm-switch { display: flex; justify-content: space-between; width: 100%; min-height: 44px; color: var(--text); }
 .rhythm-hint { margin: 0 0 var(--space-2); }
 .lang-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; font: var(--text-subhead); color: var(--text); }
 .syl-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-2); }
@@ -1551,7 +1550,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .line .stress-layer { padding-top: var(--space-2); padding-bottom: var(--space-2); }
   .variant .stress-layer { padding-top: var(--space-3); }
   .line .syl { min-height: 44px; }
-  .help-link, .rhythm-switch { min-height: 44px; }
+  .help-link { min-height: 44px; }
   .syl-edit { min-height: 44px; }
   .syl-minus, .syl-plus { width: 44px; min-width: 44px; min-height: 44px; }
   .syl-n { min-height: 44px; }

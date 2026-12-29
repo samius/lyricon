@@ -2561,7 +2561,7 @@ async function main() {
         const foot = await b.evaluate(`(() => { const el = document.querySelector('#library .lib-storage'); return el && { vis: !!el.offsetParent, t: el.textContent, ico: !!el.querySelector('svg.ico-cloud'), h: Math.round(el.getBoundingClientRect().height) }; })()`);
         check('patička knihovny (počítač): ☁ (ikona) Úložiště a záloha + „Písně jsou jen v tomto prohlížeči.“, cíl ≥ 44 px',
           !!foot && foot.vis && foot.ico && foot.t === 'Úložiště a zálohaPísně jsou jen v tomto prohlížeči.' && foot.h >= 44, JSON.stringify(foot));
-        check('patička knihovny (počítač): Klávesové zkratky a 💬 dál jen na telefonu', await b.evaluate(`!document.querySelector('#library .lib-help').offsetParent && !document.querySelector('#library .lib-song-note').offsetParent`));
+        check('patička knihovny (počítač): Klávesové zkratky a Vzkaz k písni dál jen na telefonu', await b.evaluate(`!document.querySelector('#library .lib-help').offsetParent && !document.querySelector('#library .lib-song-note').offsetParent`));
         await b.click('.brand');
         await b.keyboard.press('Alt+u');
         await b.waitForSelector('dialog.storage-dialog[open]');
