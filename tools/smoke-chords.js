@@ -72,6 +72,8 @@ const labelsIn = (page, sel) => page.evaluate((sel) => {
   const out = [];
   for (const at of layer.querySelectorAll('.ch-at')) {
     const end = at.classList.contains('ch-end');
+    // Akord v mezeře stojí na středu mezery (akordy-pozice kap. 2), ostatní −2 px od levé hrany znaku.
+    const sp = at.classList.contains('ch-sp');
     const last = at.lastChild;
     const range = document.createRange();
     if (last && last.nodeType === 3) range.selectNodeContents(last);
@@ -84,7 +86,7 @@ const labelsIn = (page, sel) => page.evaluate((sel) => {
       out.push({
         chord: el.textContent, under: end ? '' : (last && last.textContent) || '', end,
         // výchozí odsazení −2 px; posunutý (srážka) štítek má margin-left v px
-        dx: r.left - (c.left - 2), moved: /** @type {HTMLElement} */ (el).style.marginLeft !== '', first: !prev,
+        dx: sp ? (r.left + r.right) / 2 - (c.left + c.right) / 2 : r.left - (c.left - 2), moved: /** @type {HTMLElement} */ (el).style.marginLeft !== '', first: !prev,
         top: r.top, bottom: r.bottom, left: r.left, right: r.right, charTop: c.top, charH: c.height, lh,
       });
       prev = el;
