@@ -190,6 +190,8 @@ module.exports = async function smokeSongbook(t) {
     return { prints: /** @type {any} */ (window).__prints, title: document.title, el: !!el, songs: el ? [...el.querySelectorAll('.sb-song')].map((a) => a.id) : [], cuts: el ? el.querySelectorAll('.cs.cut').length : 0 };
   });
   check('36 tisk: window.print, výtisk v body s kotvami sb-n, název PDF', job.prints === 1 && job.el && JSON.stringify(job.songs) === JSON.stringify(['sb-1', 'sb-2', 'sb-3']) && job.title === 'Koncert Vánoce' && job.cuts > 0, JSON.stringify(job));
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })));
+  check('36 tisk: klávesa hned po přípravě výtisk neuklidí', (await page.$$('body > .sb-print')).length === 1);
   await page.emulateMedia({ media: 'print' });
   const pr = await page.evaluate(() => {
     const vis = (/** @type {Element | null} */ el) => !!el && getComputedStyle(el).display !== 'none' && /** @type {HTMLElement} */ (el).getClientRects().length > 0;
@@ -311,6 +313,26 @@ module.exports = async function smokeSongbook(t) {
     await shot(dp, 'sb05-tisk-tmavy');
     check('36 tmavý: bez chyb v konzoli', derr.length === 0, derr.join(' | '));
     await dctx.close();
+  }
+
+  // ---------- iPad 1180: iOS nápověda vždy nad náhledem ----------
+  {
+    const ictx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+    await ictx.addInitScript(printStub);
+    const { page: ip, errors: ierr } = await open(ictx, base);
+    await makeSong(ip, 'Tabletová', ['Kapela']);
+    await ip.click('.top [data-view="r"]');
+    await openBook(ip);
+    await built(ip, 1);
+    const ih = await ip.evaluate(() => ({
+      top: document.querySelectorAll('.sb-hint-top').length,
+      text: /** @type {HTMLElement} */ (document.querySelector('.sb-hint-in')).textContent,
+      shown: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-hint-in'))).display,
+    }));
+    check('36 iPad 1180: iOS nápověda nad náhledem, ne v hlavičce', ih.top === 0 && ih.shown === 'block' && ih.text === 'V náhledu tisku klepni na Sdílet ↑ → Uložit do Souborů. Vznikne PDF. Když se okno tisku neotevře, otevři Lyricon v Safari.', JSON.stringify(ih));
+    await shot(ip, 'sb11-zpevnik-ipad-1180');
+    check('36 iPad: bez chyb v konzoli', ierr.length === 0, ierr.join(' | '));
+    await ictx.close();
   }
 
   // ---------- telefon 390 tmavý ----------

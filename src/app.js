@@ -3881,7 +3881,11 @@
 
   // ---------- zpěvník (UX koncertu kap. 2.3, 2.4, 3.7, 5, 6; tech kap. 4, 5) ----------
 
-  /** Otevřená obrazovka Zpěvník (překreslí se po načtení knihovny), její dokument a název PDF. @type {{ paint: () => void, doc: HTMLElement, title: string } | null} */
+  /**
+   * Otevřená obrazovka Zpěvník (překreslí se po načtení knihovny), její dokument, název PDF a jestli se
+   * náhled právě staví (dekódování nebo naplánovaná stavba).
+   * @type {{ paint: () => void, doc: HTMLElement, title: string, busy: () => boolean } | null}
+   */
   let bookScreen = null;
   /** Tiskový výtisk (kopie náhledu nebo otevřená píseň), název stránky před tiskem a čas přípravy. @type {{ el: HTMLElement, title: string, at: number } | null} */
   let printJob = null;
@@ -3950,10 +3954,13 @@
    */
   function preparePrint() {
     clearPrint();
+    // Náhled se teprve staví a nic v něm není (Ctrl+P hned po otevření Zpěvníku): tiskne se otevřená
+    // píseň jako mimo Zpěvník, nikdy prázdný dokument.
+    const book = bookScreen && !(bookScreen.busy() && !bookScreen.doc.querySelector('.sb-song')) ? bookScreen : null;
     /** @type {HTMLElement} */
     let el;
-    if (bookScreen) {
-      el = /** @type {HTMLElement} */ (bookScreen.doc.cloneNode(true));
+    if (book) {
+      el = /** @type {HTMLElement} */ (book.doc.cloneNode(true));
       for (const a of /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.sb-song[data-n]')])) a.id = 'sb-' + a.dataset.n;
     } else {
       const o = bookOptions();
@@ -3964,13 +3971,30 @@
     el.classList.add('sb-print');
     el.setAttribute('lang', 'cs');
     document.body.appendChild(el);
-    if (!bookScreen && chordView(song()).has) fixChordLabels(el);
+    if (!book && chordView(song()).has) fixChordLabels(el);
     printJob = { el, title: document.title, at: performance.now() };
-    if (bookScreen && bookScreen.title) document.title = bookScreen.title;
+    if (book && book.title) document.title = book.title;
+    for (const type of AFTER_PRINT) window.addEventListener(type, clearAfterPrint, true);
   }
 
-  /** Úklid po tisku (afterprint; na iOS nespolehlivé, proto i před dalším tiskem a po zavření Zpěvníku). */
+  /** Události, které po tisku znamenají návrat do aplikace (na iOS afterprint nepřijde). */
+  const AFTER_PRINT = ['pointerdown', 'keydown', 'visibilitychange'];
+
+  /**
+   * Úklid výtisku při prvním doteku, klávese nebo návratu na stránku po tisku – výtisk mimo obrazovku
+   * by jinak zůstal ve stromu přístupnosti. Událost hned po přípravě (opakovaná klávesa, klik, který
+   * tisk spustil) se nepočítá.
+   * @param {Event} e
+   */
+  function clearAfterPrint(e) {
+    if (!printJob || performance.now() - printJob.at < 1000) return;
+    if (e.type === 'visibilitychange' && document.visibilityState !== 'visible') return;
+    clearPrint();
+  }
+
+  /** Úklid po tisku (afterprint, první dotek / klávesa po tisku, před dalším tiskem a po zavření Zpěvníku). */
   function clearPrint() {
+    for (const type of AFTER_PRINT) window.removeEventListener(type, clearAfterPrint, true);
     if (!printJob) return;
     printJob.el.remove();
     document.title = printJob.title;
@@ -4170,6 +4194,8 @@
       const tagName = k && lib.has(k) ? LC.tagui.display(k, lib) : '';
       return SB.bookTitle(nameIn.value, tagName);
     };
+    /** Název PDF (název stránky při tisku): název zpěvníku, u jedné písně její název, jinak „Zpěvník“. */
+    const pdfName = () => bookName() || (src === 'one' ? T.songTitle(cur) : 'Zpěvník');
     /** Vybrané písně v pořadí (bez písní knihovny, které se mezitím smazaly). */
     const picked = () => (src === 'one' ? [{ id: cur.id, t: cur.t }] : editor.songs().map((x) => ({ id: x.id, t: x.t })));
 
@@ -4189,7 +4215,7 @@
       bookScreen = { paint: () => {
         editor.paint();
         schedule(150);
-      }, doc, title: bookName() || (one ? T.songTitle(cur) : 'Zpěvník') };
+      }, doc, title: pdfName(), busy: () => busy || !!timer };
       fit();
       paintState();
     }
@@ -4319,7 +4345,7 @@
       if (k !== null) setlists.set(k, { ...setlists.get(k), t: nameIn.value });
       const h1 = doc.querySelector('.sb-cover-title');
       if (h1) h1.textContent = bookName() || 'Zpěvník';
-      if (bookScreen) bookScreen.title = bookName() || 'Zpěvník';
+      if (bookScreen) bookScreen.title = pdfName();
     });
 
     /** Tisk (UX 2.3, 6): jen s hotovým náhledem a aspoň jednou písní. */
