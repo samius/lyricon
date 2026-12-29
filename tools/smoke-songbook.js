@@ -96,9 +96,9 @@ module.exports = async function smokeSongbook(t) {
   await page.evaluate('lyriconDebug.flush()');
   const before = await songsRaw(page);
 
-  // 1. Čtení: Pořadí písní, Zpěvník vlevo; pak Kopírovat text a Stáhnout TXT.
+  // 1. Čtení: Hrát, Zpěvník vlevo; pak Kopírovat text a Stáhnout TXT.
   const tools = await page.$$eval('#reader .reader-tools button', (els) => els.map((e) => e.textContent));
-  check('36 Čtení: tlačítko Zpěvník za Pořadí písní, před Kopírovat text', JSON.stringify(tools) === JSON.stringify(['Pořadí písní', 'Zpěvník', 'Kopírovat text', 'Stáhnout TXT']), JSON.stringify(tools));
+  check('36 Čtení: tlačítko Zpěvník za Hrát, před Kopírovat text', JSON.stringify(tools) === JSON.stringify(['Hrát', 'Zpěvník', 'Kopírovat text', 'Stáhnout TXT']), JSON.stringify(tools));
 
   // 2. Obrazovka: výchozí zdroj = štítek otevřené písně, náhled s titulní stranou a čísly.
   await openBook(page);

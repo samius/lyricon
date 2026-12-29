@@ -1,9 +1,9 @@
-// Smoke 35 – pořadí písní štítku (zpěvník krok A, UX zkoušky/koncertu kap. 4): tlačítko Pořadí písní ve
-// Čtení, dialog s výběrem štítku, výchozí pořadí podle názvu, odznak capa, přesun ˄ ˅ myší a Alt+↑/↓
+// Smoke 35 – pořadí písní štítku (zpěvník krok A, UX zkoušky/koncertu kap. 4): tlačítko Hrát ve
+// Čtení, dialog Hrát se zdrojem Se štítkem, výchozí pořadí podle názvu, odznak capa, přesun ˄ ˅ myší a Alt+↑/↓
 // z klávesnice (fokus zůstane, hlášení pro čtečku), zaškrtnutí = zařadit/vynechat, tah za úchyt myší
 // (page.mouse) i prstem (dotykové události CDP), Esc během tahu tah zruší a dialog nechá, Seřadit s Vrátit,
 // Kopírovat pořadí (schránka), pořadí přežije zavření i obnovení stránky, písně (lyricon:song:*) se
-// nemění, Esc a Hotovo vrátí fokus na tlačítko, klik dovnitř na neinteraktivní místo dialog nezavře,
+// nemění, Esc a Zrušit vrátí fokus na tlačítko, klik dovnitř na neinteraktivní místo dialog nezavře,
 // Tab/Shift+Tab drží fokus v dialogu. Telefon 390: tah prstem, cíle ≥ 44 px, bez vodorovného posuvu;
 // tmavý režim. Změna pořadí během tahu (puštění podle cílové písně), role list, hlášení v DOM, nástroje
 // v jedné řádce na 1280, telefon 320 s písmem 200 % (odznak pod názvem). Jen sekce 35: SMOKE_ONLY=35.
@@ -53,9 +53,12 @@ module.exports = async function smokeSetlist(t) {
     const li = page.locator('.setlist-dialog .setlist-row', { hasText: title });
     return { grip: await li.locator('.setlist-grip').boundingBox(), row: await li.boundingBox() };
   };
+  // Pořadí písní je v dialogu Hrát pod volbou Se štítkem (krok hraní nahradil dočasné tlačítko).
   const openDialog = async (/** @type {any} */ page) => {
-    await page.click('#reader [data-focus="reader-order"]');
+    await page.click('#reader [data-focus="reader-play"]');
     await page.waitForSelector('.setlist-dialog[open]');
+    await page.click('.setlist-dialog .play-opt-l');
+    await page.focus('.setlist-dialog .setlist-tag');
   };
 
   // ---------- počítač 1280 ----------
@@ -74,15 +77,15 @@ module.exports = async function smokeSetlist(t) {
   await page.click('.top [data-view="r"]');
   await page.waitForSelector('#reader .reader-title');
 
-  // 1. Čtení: Pořadí písní vlevo, pak Kopírovat text a Stáhnout TXT; Tab v tomto pořadí.
+  // 1. Čtení: Hrát vlevo, pak Kopírovat text a Stáhnout TXT; Tab v tomto pořadí.
   const tools = await page.$$eval('#reader .reader-tools button', (els) => els.map((e) => e.textContent));
-  const lead = await page.$eval('#reader [data-focus="reader-order"]', (el) => {
+  const lead = await page.$eval('#reader [data-focus="reader-play"]', (el) => {
     const r = el.getBoundingClientRect();
     const p = /** @type {HTMLElement} */ (el.parentElement).getBoundingClientRect();
     return { left: Math.round(r.left - p.left), popup: el.getAttribute('aria-haspopup') };
   });
-  check('35: Čtení má vlevo „Pořadí písní“ (aria-haspopup dialog), pak Zpěvník, Kopírovat text a Stáhnout TXT',
-    JSON.stringify(tools) === JSON.stringify(['Pořadí písní', 'Zpěvník', 'Kopírovat text', 'Stáhnout TXT']) && lead.left === 0 && lead.popup === 'dialog', JSON.stringify({ tools, lead }));
+  check('35: Čtení má vlevo „Hrát“ (aria-haspopup dialog), pak Zpěvník, Kopírovat text a Stáhnout TXT',
+    JSON.stringify(tools) === JSON.stringify(['Hrát', 'Zpěvník', 'Kopírovat text', 'Stáhnout TXT']) && lead.left === 0 && lead.popup === 'dialog', JSON.stringify({ tools, lead }));
   // Přepnutí na Čtení uloží pohled písně (ui) se zpožděním: počkat, ať se do porovnání nepočítá.
   await page.evaluate('lyriconDebug.flush()');
   await page.waitForTimeout(600);
@@ -96,8 +99,8 @@ module.exports = async function smokeSetlist(t) {
     return { value: sel.value, options: [...sel.options].map((o) => o.textContent), focus: document.activeElement === sel,
       title: document.querySelector('.setlist-dialog h2')?.textContent, hint: document.querySelector('.setlist-dialog .hint')?.textContent };
   });
-  check('35: dialog Pořadí písní – štítek Koncert (první štítek písně), fokus na výběru štítku, volby „štítek · počet“',
-    st.value === 'koncert' && st.focus && st.title === 'Pořadí písní' && JSON.stringify(st.options) === JSON.stringify(['Koncert · 4', 'Zkouška · 2']), JSON.stringify(st));
+  check('35: dialog Hrát, Se štítkem – štítek Koncert (první štítek písně), fokus na výběru štítku, volby „štítek · počet“',
+    st.value === 'koncert' && st.focus && st.title === 'Hrát' && JSON.stringify(st.options) === JSON.stringify(['Koncert · 4', 'Zkouška · 2']), JSON.stringify(st));
   check('35: věta pod seznamem podle UX',
     st.hint === 'Pořadí a vynechané písně si Lyricon pamatuje pro tento štítek na tomto zařízení.', String(st.hint));
   check('35: výchozí pořadí podle názvu (Č za C), čísla 1–4',
@@ -250,7 +253,7 @@ module.exports = async function smokeSetlist(t) {
     const a = document.activeElement;
     return !!a && a !== document.body && !a.closest('.setlist-dialog');
   });
-  await page.locator('.setlist-dialog .dialog-buttons button').focus();
+  await page.locator('.setlist-dialog .dialog-buttons .play-go').focus();
   await page.keyboard.press('Tab');
   const out1 = await outside();
   await page.keyboard.press('Shift+Tab');
@@ -260,14 +263,14 @@ module.exports = async function smokeSetlist(t) {
   const out2 = await outside();
   await page.keyboard.press('Tab');
   const back2 = await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('.setlist-dialog'));
-  check('35: Tab z Hotovo ani Shift+Tab z výběru štítku nevede fokus na stránku pod dialogem a vrací se do dialogu', !out1 && !out2 && back && back2,
+  check('35: Tab ze Začít ani Shift+Tab z výběru štítku nevede fokus na stránku pod dialogem a vrací se do dialogu', !out1 && !out2 && back && back2,
     JSON.stringify({ out1, back, out2, back2 }));
 
-  // 11. Hotovo zavře, fokus na Pořadí písní; pořadí po znovuotevření i po obnovení stránky zůstane.
-  await page.click('.setlist-dialog .dialog-buttons button:has-text("Hotovo")');
-  await waitFor(page, `!document.querySelector('.setlist-dialog') && document.activeElement && document.activeElement.dataset.focus === 'reader-order'`, 2000).catch(() => {});
-  check('35: Hotovo zavře dialog a vrátí fokus na Pořadí písní',
-    (await page.$$('.setlist-dialog')).length === 0 && (await focusK(page)) === 'reader-order', await focusK(page));
+  // 11. Zrušit zavře, fokus na Hrát; pořadí po znovuotevření i po obnovení stránky zůstane.
+  await page.click('.setlist-dialog .dialog-buttons button:has-text("Zrušit")');
+  await waitFor(page, `!document.querySelector('.setlist-dialog') && document.activeElement && document.activeElement.dataset.focus === 'reader-play'`, 2000).catch(() => {});
+  check('35: Zrušit zavře dialog a vrátí fokus na Hrát',
+    (await page.$$('.setlist-dialog')).length === 0 && (await focusK(page)) === 'reader-play', await focusK(page));
   const after = await songsRaw(page);
   check('35: pořadí ani vynechání písně nemění (lyricon:song:* beze změny)', after === before,
     after.split('\n').filter((l) => !before.split('\n').includes(l)).map((l) => l.slice(0, 60)).join(' | '));
@@ -292,7 +295,7 @@ module.exports = async function smokeSetlist(t) {
     (await page.isVisible('.setlist-dialog .setlist-warn')) && (await page.textContent('.setlist-dialog .setlist-warn')) === 'Vyber aspoň jednu píseň.');
   await page.keyboard.press('Escape');
   await waitFor(page, `!document.querySelector('.setlist-dialog')`, 2000).catch(() => {});
-  check('35: Esc zavře dialog a vrátí fokus na Pořadí písní', (await page.$$('.setlist-dialog')).length === 0 && (await focusK(page)) === 'reader-order', await focusK(page));
+  check('35: Esc zavře dialog a vrátí fokus na Hrát', (await page.$$('.setlist-dialog')).length === 0 && (await focusK(page)) === 'reader-play', await focusK(page));
   check('35: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
   await ctx.close();
 
@@ -307,8 +310,9 @@ module.exports = async function smokeSetlist(t) {
     await mp.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
     await mp.tap('.bottom-bar [data-view="r"]');
     await mp.waitForSelector('#reader .reader-title');
-    await mp.tap('#reader [data-focus="reader-order"]');
+    await mp.tap('#reader [data-focus="reader-play"]');
     await mp.waitForSelector('.setlist-dialog[open]');
+    await mp.tap('.setlist-dialog .play-opt-l');
     const lay = await mp.evaluate(() => {
       const small = [...document.querySelectorAll('.setlist-dialog button, .setlist-dialog .setlist-label')].filter((e) => {
         const r = e.getBoundingClientRect();
@@ -353,8 +357,9 @@ module.exports = async function smokeSetlist(t) {
     await np.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await np.tap('.bottom-bar [data-view="r"]');
     await np.waitForSelector('#reader .reader-title');
-    await np.tap('#reader [data-focus="reader-order"]');
+    await np.tap('#reader [data-focus="reader-play"]');
     await np.waitForSelector('.setlist-dialog[open]');
+    await np.tap('.setlist-dialog .play-opt-l');
     const nl = await np.evaluate(() => {
       const li = /** @type {HTMLElement} */ (document.querySelector('.setlist-dialog .setlist-row'));
       const t = /** @type {HTMLElement} */ (li.querySelector('.setlist-t'));
