@@ -409,7 +409,7 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
   .cloud-ind:not([data-kind="offline"]):not([data-kind="error"]) { display: none; }
   .title { font: var(--text-headline); }
   #share { min-height: 44px; min-width: 44px; }
-  #song-note, #undo { min-height: 44px; min-width: 44px; }
+  #song-btn, #undo { min-height: 44px; min-width: 44px; }
   .layout, body:not(.lib-open) .layout, body[data-mode="r"] .layout, body[data-mode="f"] .layout {
     display: block;
     min-height: 0;
@@ -1246,7 +1246,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .notice-sub.song-note .notice-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .note-sign { box-sizing: border-box; }
 }
-/* Telefon: ? v hlavičce není (místo), nápověda zkratek je v knihovně. Pod 360 px i 💬 (drobnost 5). */
+/* Telefon: ? v hlavičce není (místo), nápověda zkratek je v knihovně. Pod 360 px je vzkaz k písni i v knihovně. */
 @media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
   #help { display: none; }
   .lib-help { display: flex !important; }
@@ -1254,7 +1254,6 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .shortcuts td:first-child { white-space: normal; }
 }
 @media (max-width: 359px) {
-  #song-note { display: none; }
   .lib-song-note { display: flex !important; }
 }
 
@@ -1502,9 +1501,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .line .syl { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 1px; width: 32px; min-height: 32px; color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .line .syl .ico, .vsyl .ico { width: 12px; height: 12px; }
 .variant .vsyl { display: inline-flex; align-items: center; gap: 2px; margin-right: auto; color: var(--text-muted); font: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Hlavička: Zobrazit důraz a ? Nápověda; zapnuté = --primary na --primary-tint (stav nese i lomítko v ikoně). */
-#stress-view.on, #stress-help.on { background: var(--primary-tint); color: var(--primary); }
-/* RYTMUS v panelu Píseň a Řádek */
+/* RYTMUS v panelu Řádek, sekce panelu Píseň */
 .rhythm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-6) 0 var(--space-2); }
 .rhythm-head .note-head { margin: 0; }
 .help-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2); background: transparent; color: var(--primary); font: var(--text-footnote); }
@@ -1548,11 +1545,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .help-table th { text-align: left; padding: var(--space-1) var(--space-3); font: var(--text-caption); color: var(--text-muted); }
 .help-table td { vertical-align: top; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--separator); overflow-wrap: normal; }
 .help-table.lyric td { font: var(--text-lyric-s); }
-@media (max-width: 759px), (pointer: coarse) and (max-height: 500px) {
-  #stress-help { display: none !important; }
-}
 @media (max-width: 759px), (pointer: coarse) {
-  #stress-view { min-width: 44px; min-height: 44px; }
   .line .stress-layer { padding-top: var(--space-2); padding-bottom: var(--space-2); }
   .variant .stress-layer { padding-top: var(--space-3); }
   .line .syl { min-height: 44px; }
@@ -1691,13 +1684,28 @@ button.decide .ico { width: 16px; height: 16px; }
 .combo-text .cs .c, .fav-alt-text .cs .c, .fav-combo-text .cs .c, .fav-vote-text .cs .c { min-height: 1rem; font: 600 0.8125rem/1rem var(--font-sans); }
 .reader-title.with-note { margin-bottom: var(--space-2); }
 .reader-note { margin: 0 0 var(--space-7); font: var(--text-footnote); color: var(--text-muted); }
-/* Hlavička: Akordy se stavem (+2, c3); zobrazené = --primary na --primary-tint, skryté přeškrtnutá nota. */
-.chord-btn { gap: var(--space-1); }
-.chord-btn.on { background: var(--primary-tint); color: var(--primary); }
-.chord-btn .badge { font: 600 0.75rem/1rem var(--font-sans); font-variant-numeric: tabular-nums; }
-/* Nabídka Akordy (popover jako ostatní nabídky). */
-.chord-pop { position: fixed; z-index: 50; width: 300px; max-width: calc(100vw - 16px); padding: var(--space-4) var(--space-5); background: var(--surface-raised); border: 1px solid var(--separator); border-radius: var(--radius-l); box-shadow: var(--shadow-3); }
-.cp-title { margin: 0 0 var(--space-2); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
+/* Hlavička: tlačítko Píseň s textem (pod 360 px jen ikona), odznak transpozice / capa, tečka u vzkazu;
+   otevřený panel Píseň = --primary na --primary-tint (ve forced-colors navíc obrys). */
+.song-btn { gap: 6px; padding: 0 var(--space-3) 0 var(--space-2); }
+.song-btn .lbl { font: var(--text-callout); font-weight: 500; }
+.song-btn.on { background: var(--primary-tint); color: var(--primary); }
+.song-btn .badge { font: 600 0.75rem/1rem var(--font-sans); font-variant-numeric: tabular-nums; }
+.sb-ico { position: relative; display: inline-flex; }
+.sb-dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
+/* Panel Píseň: sekce oddělené linkou, řádky nastavení (přepínač, krokovač, výběr) 44 px. */
+.sp-sec + .sp-sec { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--separator); }
+.sp-sec .rhythm-head { margin-top: 0; }
+.sp-sec > .note-new { margin-bottom: 0; }
+.sp-write, .sp-plain { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 44px; text-align: left; }
+.sp-write { margin: var(--space-2) 0; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-callout); font-weight: 600; }
+.sp-write:hover { background: var(--primary-tint-hover); }
+.sp-write[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.sp-write[aria-disabled="true"]:hover { background: var(--primary-tint); }
+.sp-plain { padding: 0; background: transparent; color: var(--text); font: var(--text-callout); }
+.sp-plain:hover { background: var(--hover); }
+.sp-write .cp-key, .sp-plain .cp-key { margin-left: auto; font-weight: 400; }
+.sp-empty, .sp-blocked { margin: var(--space-1) 0 0; font: var(--text-footnote); color: var(--text-muted); }
+.sp-blocked .sp-unblock { margin-top: var(--space-1); }
 .cp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
 .cp-lab { font: var(--text-callout); color: var(--text); }
 .cp-lab small { display: block; font: var(--text-caption); color: var(--text-muted); }
@@ -1714,31 +1722,29 @@ button.decide .ico { width: 16px; height: 16px; }
 .seg-opt.on { background: var(--surface-raised); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
 .seg-opt:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .seg-opt .acc { font-size: 1.25em; line-height: 1; }
-.cp-sep { margin: var(--space-3) 0; border-top: 1px solid var(--separator); }
-.cp-reset, .cp-rewrite { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 500; }
-.cp-reset:hover, .cp-rewrite:hover { background: var(--primary-tint-hover); }
-.chord-pop:focus { outline: none; }
-.chord-pop .hint { margin: var(--space-2) 0; }
-.chord-pop :disabled, .chord-pop .seg-opt:has(:disabled) { opacity: 0.45; cursor: default; }
+.cp-reset, .sp-unblock, .cp-rewrite { min-height: 28px; padding: 0 var(--space-3); background: var(--primary-tint); color: var(--primary); font: var(--text-footnote); font-weight: 500; }
+.cp-reset:hover, .sp-unblock:hover, .cp-rewrite:hover { background: var(--primary-tint-hover); }
+.sp-sec p.hint { margin: var(--space-2) 0; }
+.sp-sec :disabled, .sp-sec .seg-opt:has(:disabled) { opacity: 0.45; cursor: default; }
 @media (max-width: 759px), (pointer: coarse) {
   .cs .c { font: 600 0.9375rem/1.25rem var(--font-sans); }
   .favs .cs .c { font: 600 0.875rem/1rem var(--font-sans); }
   .combo-text .cs .c, .fav-alt-text .cs .c, .fav-combo-text .cs .c, .fav-vote-text .cs .c { font: 600 0.8125rem/1rem var(--font-sans); }
-  .chord-btn { min-height: 44px; }
-  .chord-pop { width: calc(100vw - 16px); }
   .cp-minus, .cp-plus { width: 44px; min-width: 44px; min-height: 44px; }
   .cp-capo { min-height: 44px; }
   .seg-opt { min-width: 44px; min-height: 44px; }
-  .cp-reset, .cp-rewrite { min-height: 44px; }
+  .cp-reset, .sp-unblock, .cp-rewrite { min-height: 44px; }
 }
 @media (max-width: 359px) {
-  .chord-btn .badge { display: none; }
+  .song-btn { padding: 0; justify-content: center; }
+  .song-btn .lbl, .song-btn .badge { display: none; }
 }
 /* Vysoký kontrast: akordy systémovou barvou textu (stav nese tvar, ne barva). */
 @media (forced-colors: active) {
   .stress-layer .ch, .cs .c, .cs .ch { color: CanvasText; forced-color-adjust: none; }
   .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
-  .seg-opt.on { outline: 2px solid Highlight; }
+  .seg-opt.on, .song-btn.on { outline: 2px solid Highlight; }
+  .sb-dot { background: CanvasText; box-shadow: none; forced-color-adjust: none; }
 }
 
 /* ---------- akordy: zápis (UX akordů kap. 3.2, 3.3, 4.2, 4.3, 11) ---------- */

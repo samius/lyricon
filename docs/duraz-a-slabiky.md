@@ -4,8 +4,8 @@ V písni si můžeš vyznačit **přízvučné slabiky** (kam padá doba) a nech
 
 ## Zapnout a vypnout
 
-- **💬 → Píseň → RYTMUS**: přepínače **Důrazné slabiky** a **Počet slabik u řádků**.
-- Ikona **A̲** v liště editoru (**Alt+Shift+P**) jen rychle schová nebo ukáže důraz, když chceš text vidět čistý. Na textu nic nemění.
+- **Píseň** v liště → sekce **Důraz** a **Slabiky**: přepínače **Důrazné slabiky v této písni** a **Počet slabik u řádků**.
+- Přepínač **Zobrazit důraz** (Píseň → Důraz, **Alt+Shift+P**) jen rychle schová nebo ukáže důraz, když chceš text vidět čistý. Na textu nic nemění.
 
 ## Jak zapsat důraz
 
@@ -68,7 +68,7 @@ Lyricon sám zapíše verzálky nebo plus, značky znát nemusíš.
 
 - **≈** = v řádku jsou číslice, počet je jen odhad.
 - **Ruční oprava:** ⋯ → RYTMUS → **Upravit počet**. U čísla pak je ✎. Když řádek přepíšeš, vrátí se automatický počet.
-- **Angličtina:** Píseň → RYTMUS → **Jazyk písně**. Počet je odhad, kde nesedí, oprav ho ručně.
+- **Angličtina:** Píseň → Slabiky → **Jazyk písně**. Počet je odhad, kde nesedí, oprav ho ručně.
 
 ## Co jde ven
 

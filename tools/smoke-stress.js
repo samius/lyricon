@@ -1,9 +1,9 @@
 // Smoke 29 – důraz a počet slabik, krok C (UX přízvuků kap. 3–7, 14; UX nápovědy kap. 8).
-// Počítač 1280 a telefon 390 (dotyk), světlý i tmavý režim: tlačítko Zobrazit důraz (klik i Alt+Shift+P),
+// Počítač 1280 a telefon 390 (dotyk), světlý i tmavý režim: přepínač Zobrazit důraz v panelu Píseň (klik i Alt+Shift+P),
 // podtržení mimo editovaný řádek, tučné v editovaném řádku hned při psaní (ANo, Ano, +a, Eva), Přepnout
 // důraz Alt+P (jeden krok Zpět) i pásem slabik na telefonu, počet slabik u řádku i u každé varianty
 // (Marešův song: 9 / 7, bez podbarvení; nastavení písně `sy` v odkazu, ne v localStorage), ruční oprava počtu, nápověda z editoru (? a Alt+N) i z telefonu
-// (RYTMUS v listu Řádek i Píseň), Esc, tip jen jednou, kontrast textu nápovědy, nabídka TXT, Čtení.
+// (RYTMUS v listu Řádek, sekce Důraz v listu Píseň), Esc, tip jen jednou, kontrast textu nápovědy, nabídka TXT, Čtení.
 // Jen sekce 29: SMOKE_ONLY=29.
 'use strict';
 const { decode } = require('./png-palette.js');
@@ -28,9 +28,9 @@ module.exports = async function smokeStress(t) {
     return l ? { text: l.textContent, u: [...l.querySelectorAll('.stress-u')].map((e) => e.textContent), b: [...l.querySelectorAll('.stress-b')].map((e) => e.textContent),
       spell: l.previousElementSibling.spellcheck } : null; })()`);
   const mainX = (p, lid) => p.evaluate(`(() => { const s = lyriconDebug.song(); return s.a[s.r[${JSON.stringify(lid)}].m].x; })()`);
-  /** Panel Píseň tlačítkem v hlavičce (i podruhé s prázdným vzkazem, kdy editor vzkazu zůstal otevřený). */
+  /** Panel Píseň tlačítkem Píseň v hlavičce (když ho panel už neukazuje). */
   const songPanel = async (p) => {
-    await p.click('#song-note');
+    if ((await p.getAttribute('#song-btn', 'aria-expanded')) !== 'true') await p.click('#song-btn');
     await waitFor(p, `!!document.querySelector('#panel [data-focus="stress-on"]')`);
   };
   const openDemo = async (p) => {
@@ -45,9 +45,8 @@ module.exports = async function smokeStress(t) {
     const { page: p, errors } = await open(c, fileUrl);
     await openDemo(p);
     const ls = await lines(p);
-    const head = await p.evaluate(`(() => { const v = document.querySelector('#stress-view'); const q = document.querySelector('#stress-help');
-      return { v: !!v.offsetParent, pressed: v.getAttribute('aria-pressed'), q: !!q.offsetParent, kb: !!document.querySelector('#help [data-icon="keyboard"], #help svg') }; })()`);
-    check(`29: ${scheme} 1280: ukázka má důraz → v hlavičce Zobrazit důraz (zapnuto) a ? nápověda`, head.v && head.pressed === 'true' && head.q, JSON.stringify(head));
+    const head = await p.evaluate(`({ song: !!document.querySelector('#song-btn').offsetParent, old: document.querySelectorAll('#stress-view, #stress-help, #chords, #song-note').length })`);
+    check(`29: ${scheme} 1280: ukázka má důraz → v hlavičce tlačítko Píseň, Zobrazit důraz ani ? v hlavičce nejsou`, head.song && head.old === 0, JSON.stringify(head));
     check(`29: ${scheme} 1280: ukázka má počet slabik zapnutý v písni (sy), v localStorage žádný seznam písní s počtem`,
       await p.evaluate(`lyriconDebug.song().sy === 1 && !!document.querySelector('#editor .line .syl') && !Object.keys(localStorage).some((k) => /syllables/.test(k))`));
     const tip = await p.evaluate(`(() => { const n = document.querySelector('#notice'); return { kind: n.dataset.kind, hidden: n.classList.contains('hidden'), text: n.textContent }; })()`);
@@ -160,36 +159,49 @@ module.exports = async function smokeStress(t) {
     check(`29: ${scheme} 1280: zavření nápovědy vrátí panel Řádek na původní posunutí`, Math.abs(st1 - st0) <= 1, JSON.stringify({ st0, st1 }));
     await p.setViewportSize({ width: 1280, height: 900 });
 
-    // Zobrazit důraz: klik i Alt+Shift+P, fokus zůstane v řádku.
-    await p.click('#stress-view');
-    const hidden = { pressed: await p.getAttribute('#stress-view', 'aria-pressed'), l1: await layer(p, ls[8]) };
-    check(`29: ${scheme} 1280: Zobrazit důraz vypnuto (klik) → mimo editaci čistý text bez podtržení`,
-      hidden.pressed === 'false' && hidden.l1.text === 'Země česká, domov můj!' && hidden.l1.u.length === 0, JSON.stringify(hidden));
+    // Zobrazit důraz: přepínač v panelu Píseň i Alt+Shift+P, fokus zůstane v řádku.
+    const viewPref = () => p.evaluate(`localStorage.getItem('lyricon:stress-view')`);
+    await songPanel(p);
+    await waitFor(p, `!!document.querySelector('#panel [data-focus="stress-view"]')`);
+    check(`29: ${scheme} 1280: panel Píseň → Důraz: Zobrazit důraz zapnuto, Přepnout důraz na slabice`,
+      await p.evaluate(`document.querySelector('#panel [data-focus="stress-view"]').checked && document.querySelector('#panel [data-focus="stress-view"]').getAttribute('aria-keyshortcuts') === 'Alt+Shift+P' && !!document.querySelector('#panel .sp-plain')`));
+    await p.click('#panel [data-focus="stress-view"]');
+    const hidden = { pref: await viewPref(), sw: await p.evaluate(`document.querySelector('#panel [data-focus="stress-view"]').checked`), focus: await p.evaluate(`document.activeElement.dataset.focus`), l1: await layer(p, ls[8]) };
+    check(`29: ${scheme} 1280: Zobrazit důraz vypnuto (jeden klik v panelu) → mimo editaci čistý text bez podtržení, fokus na přepínači`,
+      hidden.pref === '0' && !hidden.sw && hidden.focus === 'stress-view' && hidden.l1.text === 'Země česká, domov můj!' && hidden.l1.u.length === 0, JSON.stringify(hidden));
+    await p.keyboard.press('Alt+Shift+P');
+    await waitFor(p, `document.querySelector('#live').textContent === 'Důraz se zobrazuje.'`);
+    check(`29: ${scheme} 1280: Alt+Shift+P překreslí přepínač v otevřeném panelu Píseň`, await p.evaluate(`document.querySelector('#panel [data-focus="stress-view"]').checked`));
+    await p.keyboard.press('Alt+Shift+P');
+    await waitFor(p, `document.querySelector('#live').textContent === 'Důraz je skrytý.'`);
     await p.click(`${row(ls[0])} .text`);
     await p.keyboard.press('Alt+Shift+P');
     await waitFor(p, `document.querySelector('#live').textContent === 'Důraz se zobrazuje.'`);
-    const back = { pressed: await p.getAttribute('#stress-view', 'aria-pressed'), focus: await p.evaluate(`document.activeElement.dataset.focus`), l: await layer(p, ls[0]) };
+    const back = { pref: await viewPref(), focus: await p.evaluate(`document.activeElement.dataset.focus`), l: await layer(p, ls[0]) };
     check(`29: ${scheme} 1280: Alt+Shift+P zapne zobrazení, fokus zůstane v řádku, tučné zpět, #live oznámí`,
-      back.pressed === 'true' && back.focus === 'line:' + ls[0] && back.l.b.join('|') === 'DO', JSON.stringify(back));
+      back.pref === '1' && back.focus === 'line:' + ls[0] && back.l.b.join('|') === 'DO', JSON.stringify(back));
     check(`29: ${scheme} 1280: Zobrazit důraz přežije obnovení stránky (toto zařízení), do písně se nezapíše`,
       await p.evaluate(`localStorage.getItem('lyricon:stress-view') === '1' && !('stressView' in lyriconDebug.song())`));
 
-    // Nápověda z editoru: ? v hlavičce, Esc vrátí fokus; Alt+N při psaní nechá fokus v řádku.
-    await p.click('#stress-help');
-    const h1 = await p.evaluate(`({ help: !!document.querySelector('#panel .help-body'), focus: document.activeElement.id, exp: document.querySelector('#stress-help').getAttribute('aria-expanded'),
+    // Nápověda z panelu Píseň (? Nápověda u Důrazu), Esc vrátí fokus na odkaz; Alt+N při psaní nechá fokus v řádku.
+    await songPanel(p);
+    await p.click('#panel [data-focus="help-link:stress"]');
+    const h1 = await p.evaluate(`({ help: !!document.querySelector('#panel .help-body'), focus: document.activeElement.id, title: document.querySelector('#help-title').textContent,
       tables: document.querySelectorAll('#panel .help-table').length, ins: [...document.querySelectorAll('#panel .help-table ins.stress-u')].length })`);
-    check(`29: ${scheme} 1280: ? otevře nápovědu v panelu, fokus na nadpisu, aria-expanded, 4 tabulky s podtržením`,
-      h1.help && h1.focus === 'help-title' && h1.exp === 'true' && h1.tables === 4 && h1.ins >= 6, JSON.stringify(h1));
+    check(`29: ${scheme} 1280: Píseň → Důraz → ? Nápověda otevře nápovědu v panelu, fokus na nadpisu, 4 tabulky s podtržením`,
+      h1.help && h1.focus === 'help-title' && h1.title === 'Důraz a slabiky' && h1.tables === 4 && h1.ins >= 6, JSON.stringify(h1));
     const contrast = await p.evaluate(`(() => { const C = ${CONTRAST}; const B = ${BG}; const els = [...document.querySelectorAll('#panel .help-body p, #panel .help-body li, #panel .help-table td, #panel .help-table th, #panel .help-h')];
       return Math.min(...els.map((e) => C(getComputedStyle(e).color, B(e)))); })()`);
     check(`29: ${scheme} 1280: text nápovědy čitelný (kontrast ≥ 4,5)`, contrast >= 4.5, String(contrast));
     await shot(p, `p29-napoveda-1280-${scheme}`);
+    await p.keyboard.press('Escape');
+    const esc = await p.evaluate(`({ help: !!document.querySelector('#panel .help-body'), focus: document.activeElement.dataset.focus })`);
+    check(`29: ${scheme} 1280: Esc v nápovědě ji zavře a vrátí fokus na odkaz Nápověda v panelu Píseň`, !esc.help && esc.focus === 'help-link:stress', JSON.stringify(esc));
+    await p.click('#panel [data-focus="help-link:stress"]');
     await p.click(`${row(ls[3])} .text`);
     check(`29: ${scheme} 1280: klik do jiného řádku nápovědu nezavře`, await p.evaluate(`!!document.querySelector('#panel .help-body')`));
-    await p.click('#stress-help');
     await p.keyboard.press('Escape');
-    const esc = await p.evaluate(`({ help: !!document.querySelector('#panel .help-body'), focus: document.activeElement.id })`);
-    check(`29: ${scheme} 1280: Esc v nápovědě ji zavře a vrátí fokus na ?`, !esc.help && esc.focus === 'stress-help', JSON.stringify(esc));
+    await waitFor(p, `!document.querySelector('#panel .help-body')`);
     await p.click(`${row(ls[0])} .text`);
     await p.keyboard.press('Alt+N');
     const altN = await p.evaluate(`({ help: !!document.querySelector('#panel .help-body'), focus: document.activeElement.dataset.focus })`);
@@ -210,8 +222,8 @@ module.exports = async function smokeStress(t) {
       await p.click('.menu button:has-text("Prázdná")');
       await waitFor(p, `lyriconDebug.song().t !== 'Marešův song' && document.querySelectorAll('#editor .line').length === 1`);
       await songPanel(p);
-      check('29: nová píseň: v hlavičce Zobrazit důraz není, RYTMUS v panelu Píseň má přepínače vypnuté',
-        await p.evaluate(`document.querySelector('#stress-view').classList.contains('hidden') && !document.querySelector('[data-focus="stress-on"]').checked && !document.querySelector('[data-focus="syl-on"]').checked && !!document.querySelector('#panel .help-link')`));
+      check('29: nová píseň: panel Píseň – Důrazné slabiky a Počet slabik vypnuté, Zobrazit důraz není, ? Nápověda u Důrazu',
+        await p.evaluate(`!document.querySelector('[data-focus="stress-view"]') && !document.querySelector('[data-focus="stress-on"]').checked && !document.querySelector('[data-focus="syl-on"]').checked && !!document.querySelector('#panel [data-focus="help-link:stress"]')`));
       await p.click('#panel [data-focus="stress-on"]');
       await p.click('#panel [data-focus="syl-on"]');
       await waitFor(p, `lyriconDebug.song().st === 1 && !!document.querySelector('#editor .line .syl')`);
@@ -273,8 +285,8 @@ module.exports = async function smokeStress(t) {
       await p.waitForSelector('dialog.stress-dialog');
       await p.click('dialog.stress-dialog button.primary');
       await waitFor(p, `lyriconDebug.song().st !== 1`);
-      check('29: vypnutí důrazu s Odstranit → text bez značek, tlačítko v hlavičce zmizí', (await mainX(p, nl)) === 'praha spí' &&
-        (await p.evaluate(`document.querySelector('#stress-view').classList.contains('hidden') && !document.querySelector('#editor .stress-layer')`)));
+      check('29: vypnutí důrazu s Odstranit → text bez značek, přepínač Zobrazit důraz zmizí', (await mainX(p, nl)) === 'praha spí' &&
+        (await p.evaluate(`!document.querySelector('[data-focus="stress-view"]') && !document.querySelector('#editor .stress-layer')`)));
       await p.click('#editor .line .text');
       await p.keyboard.press('Alt+P');
       check('29: Alt+P v písni s vypnutým důrazem → lišta „důrazné slabiky vypnuté“ se Zapnout, text beze změny',
@@ -299,8 +311,8 @@ module.exports = async function smokeStress(t) {
     const { page: p, errors } = await open(c, fileUrl);
     await openDemo(p);
     const ls = await lines(p);
-    const head = await p.evaluate(`({ v: !!document.querySelector('#stress-view').offsetParent, q: !!document.querySelector('#stress-help').offsetParent })`);
-    check(`29: ${scheme} 390: v hlavičce Zobrazit důraz ano, ? nápověda ne (varianta a)`, head.v && !head.q, JSON.stringify(head));
+    const head = await p.evaluate(`({ song: !!document.querySelector('#song-btn').offsetParent, old: document.querySelectorAll('#stress-view, #stress-help').length })`);
+    check(`29: ${scheme} 390: v hlavičce tlačítko Píseň, Zobrazit důraz ani ? v hlavičce nejsou`, head.song && head.old === 0, JSON.stringify(head));
     await shot(p, `p29-editor-390-${scheme}`);
     // Tip → Jak to funguje otevře nápovědu ve spodním listu a tip už nikdy.
     await p.tap('#notice button:has-text("Jak to funguje")');
@@ -349,14 +361,14 @@ module.exports = async function smokeStress(t) {
     check(`29: ${scheme} 390: ⋯ → RYTMUS → ? Nápověda otevře nápovědu, Zavřít vrátí list Řádek i jeho posunutí`,
       await p.evaluate(`document.body.classList.contains('sheet-open') && /^Řádek/.test(document.querySelector('#panel h2').textContent)`) && Math.abs(st1 - st0) <= 1, JSON.stringify({ st0, st1 }));
     await p.tap('#panel .sheet-close');
-    // 💬 → Píseň → RYTMUS → ? Nápověda; Esc zavře.
-    await p.tap('#song-note');
-    await waitFor(p, `document.body.classList.contains('sheet-open') && !!document.querySelector('#panel .help-link')`);
-    await p.tap('#panel .help-link');
+    // Píseň → Důraz → ? Nápověda; Esc zavře.
+    await p.tap('#song-btn');
+    await waitFor(p, `document.body.classList.contains('sheet-open') && !!document.querySelector('#panel [data-focus="help-link:stress"]')`);
+    await p.tap('#panel [data-focus="help-link:stress"]');
     await waitFor(p, `!!document.querySelector('#panel .help-body')`);
     await p.keyboard.press('Escape');
     await waitFor(p, `!document.querySelector('#panel .help-body')`);
-    check(`29: ${scheme} 390: 💬 → RYTMUS → ? Nápověda, Esc zavře a vrátí list Píseň`,
+    check(`29: ${scheme} 390: Píseň → Důraz → ? Nápověda, Esc zavře a vrátí list Píseň`,
       await p.evaluate(`document.body.classList.contains('sheet-open') && document.querySelector('#panel h2').textContent === 'Píseň'`));
     check(`29: ${scheme} 390: bez chyb v konzoli`, errors.length === 0, errors.join('\n'));
     await c.close();

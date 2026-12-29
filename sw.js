@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '0d0e05057a58';
+const VERSION = 'd2622ef08d2d';
 const FILES = [
   './',
   'app.css',
@@ -37,6 +37,7 @@ const FILES = [
   'src/gdrive.js',
   'src/gh.js',
   'src/ghui.js',
+  'src/help-chords.js',
   'src/help-stress.js',
   'src/history.js',
   'src/importer.js',

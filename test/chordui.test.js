@@ -155,8 +155,9 @@ test('texty: odznak, popisek tlačítka, Čtení, půltóny, tónina pro nabídk
   assert.equal(C.badge({ t: 0, c: 0 }), '');
   assert.equal(C.badge({ t: 2, c: 0 }), '+2');
   assert.equal(C.badge({ t: -1, c: 3 }), '−1 c3');
-  assert.equal(C.buttonLabel({ t: 2, c: 3 }, true), 'Akordy, transpozice +2, capo 3');
-  assert.equal(C.buttonLabel({ t: 0, c: 0 }, false), 'Akordy, skryté');
+  assert.equal(C.buttonLabel({ t: 2, c: 3 }, false), 'Píseň, transpozice +2, capo 3');
+  assert.equal(C.buttonLabel({ t: 0, c: 0 }, false), 'Píseň');
+  assert.equal(C.buttonLabel({ t: -1, c: 0 }, true), 'Píseň, transpozice −1, má vzkaz');
   assert.equal(C.readerNote({ t: 0, c: 3 }), 'Capo 3');
   assert.equal(C.readerNote({ t: 2, c: 0 }), 'Transpozice +2');
   assert.equal(C.readerNote({ t: 2, c: 3 }), 'Capo 3 · transpozice +2');

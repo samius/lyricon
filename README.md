@@ -337,7 +337,7 @@ karta kombinace i Oblíbené to řeknou krátkou nápovědou.
 - **k variantě** – v kartě varianty tlačítko 💬; poznámka zůstane u svého znění i po přepnutí ●. Řádek, jehož
   některá varianta má poznámku, má na konci 💬.
 - **ke kombinaci** – v kartě kombinace `⋯` → Poznámka; je vidět v kartě i v Oblíbených.
-- **vzkaz k písni** – 💬 v hlavičce (panel Píseň, na telefonu spodní panel; na telefonu užším než 360 px je 💬 v knihovně). Po otevření z odkazu ho ukáže lišta
+- **vzkaz k písni** – **Píseň** v hlavičce → sekce Vzkaz k písni (na telefonu spodní panel; na telefonu užším než 360 px je vzkaz i v knihovně). Vzkaz ukazuje tečka u tlačítka Píseň. Po otevření z odkazu ho ukáže lišta
   „Vzkaz k písni od TK: …“ [Zobrazit].
 - **Iniciály:** pod textem poznámky je nepovinné pole **Podpis** (1–3 písmena, velká; mezery, tečky a číslice
   se zahodí). Pamatuje si ho tento prohlížeč a předvyplní ho do dalších poznámek. Poznámka nese iniciály toho,
@@ -372,8 +372,17 @@ na konci řádku), knihovna se vysouvá zleva a pohledy (Psaní / Oblíbené / �
 ### Akordy
 
 Píseň s akordy ukazuje v Psaní nad písmenem štítek akordu, ve Čtení, Oblíbených, kombinacích a kartě
-varianty akord nad textem. Píseň bez akordů vypadá jako dřív (jediné navíc je **Přidat akordy** dole
-v panelu Řádek).
+varianty akord nad textem.
+
+**Píseň** v hlavičce (ikona noty s textem, pod 360 px jen ikona) otevře panel Píseň (na telefonu spodní list)
+se vším, co platí pro celou píseň: **Akordy**, **Důraz**, **Slabiky**, **Vzkaz k písni**, přehled a kombinace.
+U tlačítka je odznak transpozice / capa a tečka, když píseň má vzkaz. Nápověda k akordům (zdroj `docs/akordy.md`,
+`npm run help` → `src/help-chords.js`) je v sekci Akordy pod **? Nápověda**; jednorázový tip k akordům se ukáže
+při prvním otevření písně s textem (`lyricon:chord-tip`).
+
+- **Zapsat akord** (sekce Akordy, i v písni bez akordů): na počítači bublina u posledního kurzoru ve vybraném
+  řádku (bez kurzoru nad prvním slovem, bez výběru v prvním řádku s textem), na telefonu list Řádek → AKORDY
+  s vybranou první slabikou.
 
 - **Zápis na počítači:** **Alt+K** v řádku (nebo v kartě varianty) otevře bublinu nad písmenem u kurzoru. Napiš akord,
   **Mezera / Tab** uloží a skočí na další slovo (Shift+Tab na předchozí), **Enter** uloží a zavře, **Alt+← / →** posune
@@ -385,7 +394,7 @@ v panelu Řádek).
   `am` → `Am`); nerozpoznaný zápis (`N.C.`, `x2`) se uloží beze změny a transpozice ho nemění.
 - Během transpozice nebo capa akordy psát nejde – aplikace nabídne **Vrátit tóninu**.
 
-- Tlačítko **♪** v hlavičce (jen v písni s akordy) otevře nabídku: **Zobrazit akordy** (Alt+Shift+K),
+- **Píseň** → sekce **Akordy** (v písni s akordy): **Zobrazit akordy** (Alt+Shift+K),
   **Transpozice** −/+, **Capo**, **Posuvky** (podle tóniny / ♯ / ♭) a **Zápis** (H, B česky / B, B♭ anglicky).
 - Transpozice a capo jsou jen zobrazení na tomto zařízení (u každé písně zvlášť, klíče `lyricon:chord-*`).
   Odkaz ani soubor je nenesou. **Přepsat akordy v písni o …** transpozici do písně zapíše (Zpět ji vrátí).
@@ -400,8 +409,8 @@ V písni si můžeš vyznačit **přízvučné slabiky** (kam padá doba) a nech
 
 #### Zapnout a vypnout
 
-- **💬 → Píseň → RYTMUS**: přepínače **Důrazné slabiky** a **Počet slabik u řádků**.
-- Ikona **A̲** v liště editoru (**Alt+Shift+P**) jen rychle schová nebo ukáže důraz, když chceš text vidět čistý. Na textu nic nemění.
+- **Píseň** v liště → sekce **Důraz** a **Slabiky**: přepínače **Důrazné slabiky v této písni** a **Počet slabik u řádků**.
+- Přepínač **Zobrazit důraz** (Píseň → Důraz, **Alt+Shift+P**) jen rychle schová nebo ukáže důraz, když chceš text vidět čistý. Na textu nic nemění.
 
 #### Jak zapsat důraz
 
@@ -464,7 +473,7 @@ Lyricon sám zapíše verzálky nebo plus, značky znát nemusíš.
 
 - **≈** = v řádku jsou číslice, počet je jen odhad.
 - **Ruční oprava:** ⋯ → RYTMUS → **Upravit počet**. U čísla pak je ✎. Když řádek přepíšeš, vrátí se automatický počet.
-- **Angličtina:** Píseň → RYTMUS → **Jazyk písně**. Počet je odhad, kde nesedí, oprav ho ručně.
+- **Angličtina:** Píseň → Slabiky → **Jazyk písně**. Počet je odhad, kde nesedí, oprav ho ručně.
 
 #### Co jde ven
 

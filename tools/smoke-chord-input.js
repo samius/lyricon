@@ -54,6 +54,11 @@ const live = async (page) => {
 
 module.exports = async function smokeChordInput(t, helpers) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
+  /** Panel Píseň klikem na tlačítko Píseň v hlavičce. @param {any} p */
+  const openSongPanel = async (p) => {
+    if ((await p.getAttribute('#song-btn', 'aria-expanded')) !== 'true') await p.click('#song-btn');
+    await waitFor(p, `!!document.querySelector('#panel .sp-write')`);
+  };
   const { labelsIn, alignBad } = helpers;
   const lineSel = (/** @type {string} */ lid) => `#editor [data-line="${lid}"]`;
 
@@ -307,9 +312,8 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.evaluate(() => /** @type {any} */ (globalThis).lyriconDebug.act({ type: 'setStressMode', on: false }));
 
     // 11. Transpozice: zápis zablokovaný, hláška s Vrátit tóninu.
-    await p.click('#chords');
-    await waitFor(p, `!!document.querySelector('.chord-pop')`);
-    await p.click('.chord-pop .cp-plus');
+    await openSongPanel(p);
+    await p.click('#panel .cp-plus');
     await p.keyboard.press('Escape');
     await p.click(`${lineSel(l2)} .text`);
     await p.keyboard.press('Alt+KeyK');
@@ -322,7 +326,7 @@ module.exports = async function smokeChordInput(t, helpers) {
       !blocked.ed && /^Akordy jsou transponované \(\+1\)\. Pro úpravy je vrať do původní tóniny\.Vrátit tóninu/.test(blocked.toast) && /Vrátit tóninu/.test(blocked.band) && !blocked.field, JSON.stringify(blocked));
     await p.click('#toast button');
     await p.waitForTimeout(100);
-    check('34: zápis: Vrátit tóninu vynuluje transpozici', !(await p.textContent('#chords'))?.includes('+1'));
+    check('34: zápis: Vrátit tóninu vynuluje transpozici', !(await p.textContent('#song-btn'))?.includes('+1'));
     check('34: zápis: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -390,10 +394,11 @@ module.exports = async function smokeChordInput(t, helpers) {
     check('34: telefon: ťuknutí na štítek v Psaní bublinu neotevře', !!lb && !(await p.$('.chord-ed')));
     const hs = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     check('34: telefon: zápis bez vodorovného posuvu', !hs);
-    // Blokace v pásu při capu (capo z nabídky Akordy, nabídku zavře další ťuknutí na tlačítko).
-    await tap('#chords');
-    await p.selectOption('.chord-pop .cp-capo', '2');
-    await tap('#chords');
+    // Blokace v pásu při capu (capo z listu Píseň, list zavře další ťuknutí na tlačítko Píseň).
+    await tap('#song-btn');
+    await waitFor(p, `!!document.querySelector('#panel .cp-capo')`);
+    await p.selectOption('#panel .cp-capo', '2');
+    await tap('#song-btn');
     await tap(`${lineSel(l1)} .more`);
     await waitFor(p, `!!document.querySelector('#panel .cband')`);
     const blk = await p.evaluate(() => ({ text: document.querySelector('#panel .chord-block')?.textContent || '', field: !!document.querySelector('#panel .cband-in') }));
@@ -605,10 +610,9 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.evaluate(() => window.scrollTo(0, 0));
 
     // Transpozice: pás ukazuje akordy jako vrstva, bez věty o klikání; Vrátit tóninu vrátí fokus.
-    await p.click('#chords');
-    await waitFor(p, `!!document.querySelector('.chord-pop')`);
-    await p.click('.chord-pop .cp-plus');
-    await p.click('.chord-pop .cp-plus');
+    await openSongPanel(p);
+    await p.click('#panel .cp-plus');
+    await p.click('#panel .cp-plus');
     await p.keyboard.press('Escape');
     await p.click(`${lineSel(l1)} .text`);
     await waitFor(p, `!!document.querySelector('#panel .chord-block')`);
@@ -631,9 +635,8 @@ module.exports = async function smokeChordInput(t, helpers) {
     const afterPanel = await focusInfo();
     check('34: oprava: po Vrátit tóninu Enter vybere slabiku a Tab jde do pole', !!fPanel && !!afterPanel && afterPanel.key === 'cband-in:' + String(fPanel.key).split(':')[1], JSON.stringify(afterPanel));
     // Toast po zablokovaném Alt+K: Vrátit tóninu → fokus zpět do řádku na kurzor, Alt+K hned otevře bublinu.
-    await p.click('#chords');
-    await waitFor(p, `!!document.querySelector('.chord-pop')`);
-    await p.click('.chord-pop .cp-plus');
+    await openSongPanel(p);
+    await p.click('#panel .cp-plus');
     await p.keyboard.press('Escape');
     await p.click(`${lineSel(l2)} .text`);
     await p.keyboard.press('Home');
@@ -651,9 +654,8 @@ module.exports = async function smokeChordInput(t, helpers) {
       !!fToast && fToast.key === 'line:' + l2 && fToast.caret === 1 && reopened.open, JSON.stringify({ fToast, reopened }));
     await p.keyboard.press('Escape');
     // Blokaci spustil segment pásu (klik myší) → Vrátit tóninu v toastu vrátí fokus na segment.
-    await p.click('#chords');
-    await waitFor(p, `!!document.querySelector('.chord-pop')`);
-    await p.click('.chord-pop .cp-plus');
+    await openSongPanel(p);
+    await p.click('#panel .cp-plus');
     await p.keyboard.press('Escape');
     await p.click(`${lineSel(l1)} .text`);
     await waitFor(p, `!!document.querySelector('#panel .cband-seg')`);

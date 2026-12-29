@@ -141,8 +141,8 @@ module.exports = async function smokeDesign(t) {
       check('tokeny z DESIGN.md v :root (primary, accent, focus, danger, danger-tint, surface-raised)',
         JSON.stringify(tok) === JSON.stringify(['#2b3a8f', '#8a6414', '#a5761a', '#b3261e', '#fdeceb', '#ffffff']), JSON.stringify(tok));
       const head = await p.evaluate(`[...document.querySelectorAll('.top button, .bottom-bar button')].filter((b) => b.offsetParent).map((b) => ({ id: b.id || b.dataset.view || b.className, svg: !!b.querySelector('svg.ico'), txt: b.textContent }))`);
-      check('hlavička: ☰ ↶ ↷ 💬 TXT ? Sdílet jsou SVG ikony, ne znaky',
-        ['lib-toggle', 'undo', 'redo', 'song-note', 'txt', 'help', 'share'].every((id) => head.some((b) => b.id === id && b.svg)) && head.every((b) => !/[☰↶↷💬⋯♥♡✕×⛓☁]/.test(b.txt)), JSON.stringify(head));
+      check('hlavička: ☰ ↶ ↷ Píseň TXT ? Sdílet jsou SVG ikony, ne znaky',
+        ['lib-toggle', 'undo', 'redo', 'song-btn', 'txt', 'help', 'share'].every((id) => head.some((b) => b.id === id && b.svg)) && head.every((b) => !/[☰↶↷💬⋯♥♡✕×⛓☁]/.test(b.txt)), JSON.stringify(head));
       const glyphs = await p.evaluate(`[...document.querySelectorAll('#editor button, #panel button, #library button, #editor .mark, #editor .note-mark')].filter((b) => /[☰↶↷💬⋯♥♡✕×⛓☁▾▴]/.test(b.textContent)).map((b) => b.className + ': ' + b.textContent)`);
       check('Psaní, panel a knihovna: žádné emoji ani znaky místo ikon (♥ ♡ ✕ × 💬 ⋯ ▾)', glyphs.length === 0, JSON.stringify(glyphs));
       check('počítač: ⋯ Další akce v hlavičce není (TXT a ? jsou vidět)', await p.evaluate(`!document.getElementById('more-tools').offsetParent && !!document.getElementById('txt').offsetParent && !!document.getElementById('help').offsetParent`));
