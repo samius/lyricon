@@ -522,7 +522,8 @@
     /**
      * Smí se už smazat zdroj přesunu? ready = cílová píseň má záznam (je odeslaná), nebo je cílem
      * Moje písně bez úložiště; wait = cílová píseň čeká na odeslání; gone = cílová píseň zmizela bez
-     * odeslání (vrácený přesun, odpojená knihovna) nebo `m` nedává smysl → přesun zrušit.
+     * odeslání (vrácený přesun, odpojená knihovna) nebo `m` nedává smysl → přesun zrušit. Odeslanou
+     * cílovou píseň, která pak zmizela, převede na obyčejné smazání zdroje průchod cíle (dropSent).
      * @param {string} m @returns {'ready' | 'wait' | 'gone'}
      */
     function moveState(m) {
@@ -577,6 +578,40 @@
       function record(id, rec) {
         writeRecord(id, rec);
         seen.set(id, storage.getItem(REC + id));
+      }
+
+      /** Klíče záznamů (všech knihoven) s čekajícím přesunem sem; načtou se při prvním smazání. @type {string[] | null} */
+      let movesHere = null;
+
+      /**
+       * Odeslaná píseň zmizela (smazaná tady nebo jiným členem, jiným členem přesunutá dál): záznam
+       * pryč a čekající přesuny na ni se změní na obyčejné smazání zdroje (jako libs.disconnect).
+       * Jinak by zdroj bez záznamu cíle hlásil gone a smazanou píseň stáhl zpět. Gone tak zůstává
+       * jen pro cíl, který se nikdy neodeslal. @param {string} id
+       */
+      function dropSent(id) {
+        if (movesHere === null) {
+          movesHere = [];
+          for (let i = 0; i < storage.length; i++) {
+            const k = storage.key(i);
+            const L = k ? nsOfKey(k) : null;
+            if (!k || !(k.startsWith(REC_PREFIX) || (L !== null && k.startsWith(keysFor(L).rec)))) continue;
+            const r = parseRecord(storage.getItem(k));
+            const mv = r && r.d && r.m ? parseMove(r.m) : null;
+            if (mv && mv.to === ns) movesHere.push(k);
+          }
+        }
+        for (const k of movesHere) {
+          const r = parseRecord(storage.getItem(k));
+          const mv = r && r.d && r.m ? parseMove(r.m) : null;
+          if (!r || !mv || mv.id !== id || mv.to !== ns) continue;
+          /** @type {SyncRecord} */
+          const next = { r: r.r, d: 1 };
+          if (r.h) next.h = r.h;
+          if (r.t) next.t = r.t;
+          setItem(k, JSON.stringify(next));
+        }
+        record(id, null);
       }
 
       /** Aktuální rev souboru (po konfliktu při zápisu), nebo null, když chybí. @param {string} id */
@@ -807,7 +842,7 @@
         if (lastIs(url)) storage.removeItem(LAST);
         storage.removeItem(SONG + id);
         release(id);
-        record(id, null);
+        dropSent(id);
         res.deletedLocal.push(id);
       }
 
@@ -890,7 +925,7 @@
         if (rec.d) {
           const mv = rec.m ? parseMove(rec.m) : null;
           if (rem === null) {
-            record(id, null);
+            dropSent(id);
             return release(id);
           }
           if (rem === rec.r && rec.m) {
@@ -925,7 +960,7 @@
                   if (rev === rec.r) throw new Skip();
                 }
                 if (rev === null) {
-                  record(id, null);
+                  dropSent(id);
                   release(id);
                   res.deletedRemote.push(id);
                   await derived(id, null);
@@ -934,7 +969,7 @@
               }
               expect(id, null);
               if (rev === null) {
-                record(id, null);
+                dropSent(id);
                 return release(id);
               }
               await download(id, rev, null, null);
@@ -943,7 +978,7 @@
               return;
             }
             // Záznam pryč i po Vrátit během mazání: píseň se pak odešle jako nová, nesmaže se.
-            record(id, null);
+            dropSent(id);
             release(id);
             res.deletedRemote.push(id);
             await derived(id, null);
@@ -959,7 +994,7 @@
         if (rem === null) {
           if (held.has(id)) res.held.push(id);
           else {
-            record(id, null);
+            dropSent(id);
             release(id);
           }
           return;
