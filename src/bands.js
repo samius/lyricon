@@ -14,7 +14,7 @@
    * Smazat píseň v knihovně kapely (UX B 1.5): smaže ji v repu kapely všem členům. Jediná podmínka,
    * která to zapíná (menu ⋯ i smazání od AI).
    */
-  const DELETE = false;
+  const DELETE = true;
   /** Sbalené sekce knihovny (pamatuje zařízení): pole klíčů, Moje písně = „m“. */
   const COLLAPSE_KEY = 'lyricon:lib-collapsed';
   /** Úložiště prohlížeče skoro plné (UX 4.8): odhad využití v bajtech (UTF-16) nad tuto mez. */
