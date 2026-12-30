@@ -148,7 +148,12 @@ module.exports = async function smokeChordInput(t, helpers) {
     const b4 = await bubble(p);
     check('34: zápis: Shift+Tab na předchozí slovo (Když, Am předvyplněné)', b4.cap === 'Akord nad „Když“' && b4.value === 'Am', JSON.stringify(b4));
     await p.keyboard.press('Alt+ArrowLeft');
-    check('34: zápis: Alt+← na začátku řádku nic neposune', (await kOf(p, l1)) === '0Am 7G 15C');
+    const bStart = await bubble(p);
+    check('34: zápis: Alt+← z prvního písmene posune akord na začátek řádku (−1)', (await kOf(p, l1)) === '-1Am 7G 15C' && bStart.cap === 'Akord na začátku řádku', JSON.stringify(bStart));
+    await p.keyboard.press('Alt+ArrowLeft');
+    check('34: zápis: Alt+← na začátku řádku dál nic neposune', (await kOf(p, l1)) === '-1Am 7G 15C');
+    await p.keyboard.press('Alt+ArrowRight');
+    check('34: zápis: Alt+→ ze začátku řádku zpět na první písmeno', (await kOf(p, l1)) === '0Am 7G 15C');
     await p.keyboard.type('Dm');
     await p.keyboard.press('Escape');
     await waitFor(p, `!document.querySelector('.chord-ed')`);
@@ -175,7 +180,7 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.keyboard.press('Alt+KeyK');
     await p.keyboard.type('N.C.');
     const unk = await bubble(p);
-    check('34: zápis: nerozpoznaný zápis – upozornění pod polem, uložit jde', unk.warn === 'Tento zápis neznám – uloží se, jak je, a transpozice ho nezmění.', JSON.stringify(unk));
+    check('34: zápis: nerozpoznaný zápis – upozornění pod polem, uložit jde', unk.warn === 'Tento zápis neznám: N.C. – uloží se, jak je, a transpozice ho nezmění.', JSON.stringify(unk));
     await p.keyboard.press('Alt+ArrowLeft');
     check('34: zápis: Alt+← přes jiný akord nepřeskočí (N.C. zůstane vedle Dm7)', (await kOf(p, l3)) === '1Dm7 2N.C.', await kOf(p, l3));
     await p.keyboard.press('Enter');
@@ -197,8 +202,11 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.keyboard.press('Alt+KeyK');
     await p.keyboard.type('fis');
     await p.keyboard.press('Tab');
+    const bEnd = await bubble(p);
+    check('34: zápis: Tab na posledním slově uloží a jde na konec řádku, fis uloženo jako Fis', / 8Fis$/.test(await kOf(p, l3)) && bEnd.open && bEnd.cap === 'Akord na konci řádku', JSON.stringify(bEnd));
+    await p.keyboard.press('Tab');
     await waitFor(p, `!document.querySelector('.chord-ed')`);
-    check('34: zápis: Tab na posledním slově uloží a zavře, fis uloženo jako Fis', / 8Fis$/.test(await kOf(p, l3)) && (await bubble(p)).focus === 'line:' + l3, await kOf(p, l3));
+    check('34: zápis: Tab na konci řádku zavře, fokus do řádku', / 8Fis$/.test(await kOf(p, l3)) && (await bubble(p)).focus === 'line:' + l3, await kOf(p, l3));
 
     // 6. Klik dovnitř nechá otevřené, Tab z bubliny do pole, Esc z bubliny zavře; klik mimo uloží a zavře.
     await p.click(`${lineSel(l2)} .text`);
@@ -271,12 +279,15 @@ module.exports = async function smokeChordInput(t, helpers) {
       hint: [...document.querySelectorAll('#panel .hint')].some((x) => x.textContent === 'Klikni na slabiku nebo použij Alt+K v řádku.'),
       group: document.querySelector('#panel .cband')?.getAttribute('aria-label'),
       tabbable: document.querySelectorAll('#panel .cband-seg[tabindex="0"]').length,
-      first: document.querySelector('#panel .cband-seg')?.getAttribute('aria-label'),
+      first: document.querySelector('#panel .cband-seg[data-kind="syl"]')?.getAttribute('aria-label'),
+      edges: [...document.querySelectorAll('#panel .cband-seg.edge')].map((e) => e.getAttribute('aria-label')),
       add: !!document.querySelector('#panel .add-chords'),
     }));
     check('34: zápis: sekce AKORDY v panelu (nadpis, věta, skupina „Akordy – slabiky řádku 1“, jeden tab stop, popisek segmentu s akordem), bez Přidat akordy',
-      sec.head === 'Akordy' && sec.hint && sec.group === 'Akordy – slabiky řádku 1' && sec.tabbable === 1 && sec.first === 'když, akord a moll' && !sec.add, JSON.stringify(sec));
+      sec.head === 'Akordy' && sec.hint && sec.group === 'Akordy – slabiky řádku 1' && sec.tabbable === 1 && sec.first === 'když, akord a moll' && !sec.add &&
+      sec.edges.join('|') === 'Akord na začátku řádku, před slovem Když, bez akordu|Akord na konci řádku, bez akordu', JSON.stringify(sec));
     await p.focus('#panel .cband-seg[tabindex="0"]');
+    await p.keyboard.press('ArrowRight');
     await p.keyboard.press('ArrowRight');
     await p.keyboard.press('ArrowRight');
     const roving = await p.evaluate(() => [document.activeElement?.getAttribute('aria-label'), document.querySelectorAll('#panel .cband-seg[tabindex="0"]').length]);
@@ -290,7 +301,7 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.waitForTimeout(100);
     check('34: zápis: pás klávesnicí – šipky přesouvají jediný tab stop, Enter vybere slabiku, Tab do pole, „d“ + Enter uloží D a vybere další slabiku',
       roving[0] === 'ha, slovo praha, bez akordu' && roving[1] === 1 && selSeg[0] === 'ha, slovo praha, bez akordu' && selSeg[1] === 'true' &&
-      field[0] === true && field[1] === 'Akord nad slabikou ha, slovo praha' && /\b8D\b/.test(await kOf(p, l1)) &&
+      field[0] === true && field[1] === 'Akord nad slabikou ha, slovo Praha' && /\b8D\b/.test(await kOf(p, l1)) &&
       (await p.evaluate(() => document.querySelector('#panel .cband-seg[aria-current="true"] .cband-t')?.textContent)) === 'spí',
       JSON.stringify({ roving, selSeg, field, k: await kOf(p, l1) }));
     await shot(p, 'ci02-sekce-1280');
@@ -355,7 +366,7 @@ module.exports = async function smokeChordInput(t, helpers) {
       field: document.querySelector('#panel .cband-in')?.getAttribute('enterkeyhint'),
     }));
     check('34: telefon: Přidat akordy otevře sekci „Akordy – ťukni na slabiku“ s první slabikou vybranou, ovládání aspoň 44 px',
-      add.head === 'Akordy – ťukni na slabiku' && add.segs === 8 && add.cur === 'Když' && add.focus === 'cband:' + l1 + ':0' && !add.add && add.small === 0 && add.field === 'next', JSON.stringify(add));
+      add.head === 'Akordy – ťukni na slabiku' && add.segs === 10 && add.cur === 'Když' && add.focus === 'cband:' + l1 + ':1' && !add.add && add.small === 0 && add.field === 'next', JSON.stringify(add));
     await tap('#panel .cband-in');
     await p.keyboard.type('am');
     await p.keyboard.press('Enter');
@@ -367,9 +378,14 @@ module.exports = async function smokeChordInput(t, helpers) {
       (await p.evaluate(() => document.querySelector('#panel .cband-seg[aria-current="true"] .cband-t')?.textContent)) === 'ha');
     await tap('#panel .cband-seg[aria-label^="když"]');
     const touchFocus = await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.dataset.focus);
-    check('34: telefon: ťuknutí na slabiku nechá fokus na segmentu (bez klávesnice)', touchFocus === 'cband:' + l1 + ':0', String(touchFocus));
-    const blockedMove = await p.evaluate(() => /** @type {HTMLButtonElement} */ (document.querySelector('#panel .cband-move[aria-label="Posunout akord doprava"]')).disabled);
-    check('34: telefon: ▶ nejde na slabiku, která akord má (přes jiný akord nepřeskočí)', blockedMove);
+    check('34: telefon: ťuknutí na slabiku nechá fokus na segmentu (bez klávesnice)', touchFocus === 'cband:' + l1 + ':1', String(touchFocus));
+    // ▶ z „když“ jde do mezery před „Praha“ (místo mezi slovy), přes akord na „Pra“ nepřeskočí; ◀ zpět.
+    await tap('#panel .cband-move[aria-label="Posunout akord doprava"]');
+    const toGap = await kOf(p, l1);
+    const gapBlocked = await p.evaluate(() => /** @type {HTMLButtonElement} */ (document.querySelector('#panel .cband-move[aria-label="Posunout akord doprava"]')).disabled);
+    await tap('#panel .cband-move[aria-label="Posunout akord doleva"]');
+    check('34: telefon: ▶ posune akord do mezery před další slovo, dál přes akord na „Pra“ nejde, ◀ ho vrátí',
+      toGap === '4Am 5Am' && gapBlocked && (await kOf(p, l1)) === '0Am 5Am', JSON.stringify({ toGap, gapBlocked, k: await kOf(p, l1) }));
     await tap('#panel .cband-seg[aria-label^="pra"]');
     await tap('#panel .cband-move[aria-label="Posunout akord doprava"]');
     check('34: telefon: ▶ posune akord o slabiku (Pra → ha), výběr jde s ním', (await kOf(p, l1)) === '0Am 8Am' &&
@@ -448,25 +464,26 @@ module.exports = async function smokeChordInput(t, helpers) {
       await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
     };
 
-    // Čekající akord za koncem textu: klik na G otevře jeho úpravu, přepsání ho změní, prázdné pole smaže.
+    // Akordy za koncem textu (starší data: G na 4 a C na 6 u textu „ab“) jsou jedno místo konce řádku:
+    // klik otevře úpravu celého místa, přepsání ho nahradí, prázdné pole smaže.
     await p.click(`${lineSel(l3)} .text`);
     await clickEl(`${lineSel(l3)} .stress-layer .ch[data-pos="4"]`);
     await waitFor(p, `!!document.querySelector('.chord-ed')`);
     const pend = await bubble(p);
-    const pendEd = await p.evaluate((sel) => [...document.querySelectorAll(sel + ' .stress-layer .ch.ed')].map((e) => e.textContent).join(' '), lineSel(l3));
-    check('34: oprava: klik na čekající akord za koncem textu otevře jeho úpravu (pole „G“ označené, rámeček na G)',
-      pend.open && pend.value === 'G' && pend.selected && pendEd === 'G', JSON.stringify({ pend, pendEd }));
+    const pendEd = await p.evaluate((sel) => [...document.querySelectorAll(sel + ' .stress-layer .ch.ed')].map((e) => (e.textContent || '').replace(/\s+/g, ' ')).join(' '), lineSel(l3));
+    check('34: oprava: klik na akordy za koncem textu otevře úpravu konce řádku (pole „G,C“ označené, rámeček na štítku)',
+      pend.open && pend.value === 'G,C' && pend.selected && pend.cap === 'Akordy na konci řádku' && pendEd === 'G C', JSON.stringify({ pend, pendEd }));
     await p.keyboard.type('D');
     await p.keyboard.press('Enter');
     await waitFor(p, `!document.querySelector('.chord-ed')`);
-    check('34: oprava: přepsání čekajícího akordu ho upraví na místě (žádný nový akord)', (await kOf(p, l3)) === '0Am 4D 6C', await kOf(p, l3));
-    await clickEl(`${lineSel(l3)} .stress-layer .ch[data-pos="6"]`);
+    check('34: oprava: přepsání konce řádku ho nahradí (D na konci, žádný akord navíc)', (await kOf(p, l3)) === '0Am 2D', await kOf(p, l3));
+    await clickEl(`${lineSel(l3)} .stress-layer .ch[data-pos="2"]`);
     await waitFor(p, `!!document.querySelector('.chord-ed')`);
     const pend2 = (await bubble(p)).value;
     await p.keyboard.press('Backspace');
     await p.keyboard.press('Enter');
     await waitFor(p, `!document.querySelector('.chord-ed')`);
-    check('34: oprava: prázdné pole na čekajícím akordu ho smaže', pend2 === 'C' && (await kOf(p, l3)) === '0Am 4D', JSON.stringify({ pend2, k: await kOf(p, l3) }));
+    check('34: oprava: prázdné pole na konci řádku akordy konce smaže', pend2 === 'D' && (await kOf(p, l3)) === '0Am', JSON.stringify({ pend2, k: await kOf(p, l3) }));
 
     // Klávesy, které bublina neobsluhuje, jdou zkratkám aplikace (Alt+U = úložiště).
     await p.click(`${lineSel(l2)} .text`);
@@ -534,7 +551,7 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.keyboard.press('Escape');
     await waitFor(p, `!document.querySelector('.chord-ed')`);
     check('34: oprava: upozornění bubliny je vykreslené i prázdné (živá oblast), text se jen změní',
-      w0.length === 1 && w0[0] === 'block:' && w1[0] === 'block:Tento zápis neznám – uloží se, jak je, a transpozice ho nezmění.', JSON.stringify({ w0, w1 }));
+      w0.length === 1 && w0[0] === 'block:' && w1[0] === 'block:Tento zápis neznám: x2 – uloží se, jak je, a transpozice ho nezmění.', JSON.stringify({ w0, w1 }));
     await clickEl('#panel .cband-seg[aria-label^="most"]');
     await p.waitForTimeout(100);
     const wb0 = await warnState();
@@ -561,7 +578,7 @@ module.exports = async function smokeChordInput(t, helpers) {
     await waitFor(p, `!!document.querySelector('.chord-ed')`);
     const plusB = await bubble(p);
     await p.keyboard.press('Escape');
-    const plusBand = await p.evaluate(() => document.querySelector('#panel .cband-seg')?.getAttribute('aria-label'));
+    const plusBand = await p.evaluate(() => document.querySelector('#panel .cband-seg[data-kind="syl"]')?.getAttribute('aria-label'));
     check('34: oprava: důraz „+“ – Alt+K před „+“ zapíše akord na písmeno za ním (jako pás), na písmenu je pak předvyplněný',
       plusK === '1G' && plusB.value === 'G' && plusBand === 'pra, slovo praha, akord G', JSON.stringify({ plusK, plusB, plusBand }));
     await p.evaluate((lid) => {
@@ -618,7 +635,7 @@ module.exports = async function smokeChordInput(t, helpers) {
     await waitFor(p, `!!document.querySelector('#panel .chord-block')`);
     const tr = await p.evaluate(() => ({
       ch: [...document.querySelectorAll('#panel .cband-seg.has .cband-ch')].map((e) => e.textContent).join(' '),
-      label: document.querySelector('#panel .cband-seg')?.getAttribute('aria-label'),
+      label: document.querySelector('#panel .cband-seg[data-kind="syl"]')?.getAttribute('aria-label'),
       hint: [...document.querySelectorAll('#panel .hint')].some((x) => x.textContent === 'Klikni na slabiku nebo použij Alt+K v řádku.'),
     }));
     check('34: oprava: při transpozici pás ukazuje akordy jako řádek (Hm E A) i ve výslovnosti, věta „Klikni na slabiku…“ chybí',
@@ -671,8 +688,11 @@ module.exports = async function smokeChordInput(t, helpers) {
     await p.emulateMedia({ forcedColors: 'active' });
     await p.click(`${lineSel(l1)} .text`);
     await waitFor(p, `!!document.querySelector('#panel .cband-seg')`);
-    const fc = await p.evaluate(() => [...document.querySelectorAll('#panel .cband-seg')].every((e) => getComputedStyle(e).borderTopStyle === 'solid' && getComputedStyle(e).borderLeftStyle === 'solid'));
-    check('34: oprava: forced-colors – každý segment pásu má hranici', fc);
+    const fc = await p.evaluate(() => [...document.querySelectorAll('#panel .cband-seg')].every((e) => {
+      const want = e.classList.contains('edge') ? 'dashed' : 'solid';
+      return getComputedStyle(e).borderTopStyle === want && getComputedStyle(e).borderLeftStyle === want;
+    }));
+    check('34: oprava: forced-colors – každý segment pásu má hranici (začátek a konec čárkovanou)', fc);
     await p.emulateMedia({ forcedColors: 'none' });
     check('34: oprava: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();

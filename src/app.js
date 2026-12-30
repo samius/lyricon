@@ -1750,9 +1750,10 @@
     const tg = layerTarget(ta);
     const its = tg ? lineChords(s, tg.vid, tg.lid, editing && st) : [];
     // Značka místa bubliny zápisu (pozice v textu vrstvy: v písni s důrazem mimo editaci text ke čtení).
-    let mark = -1;
-    if (tg && chordEdHere(ta) && chordEd) mark = st && !editing ? LC.stress.toPlain(LC.stress.parse(ta.value, true, songLang(s)), chordEd.at) : chordEd.at;
-    layer.replaceChildren(...layerNodes(segs, its, editing ? 'stress-b' : 'stress-u', mark, mark >= 0 && chordEd ? chordEd.at : -1));
+    /** @type {number | null} */
+    let mark = null;
+    if (tg && chordEdHere(ta) && chordEd) mark = chordEd.at < 0 ? -1 : st && !editing ? LC.stress.toPlain(LC.stress.parse(ta.value, true, songLang(s)), chordEd.at) : chordEd.at;
+    layer.replaceChildren(...layerNodes(segs, its, editing ? 'stress-b' : 'stress-u', mark));
     // Kontrola pravopisu jen v editovaném řádku (vlnovky by mimo editaci ležely pod jinými písmeny).
     if (st) ta.spellcheck = editing;
     // Popis akordů pro čtečku (UX akordů 10): text ke čtení, ne zápis.
@@ -1804,7 +1805,7 @@
     let before = '';
     const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      const own = !(n.parentElement && n.parentElement.closest('.ch, .ch-end'));
+      const own = !(n.parentElement && n.parentElement.closest('.ch, .ch-end, .ch-start'));
       if (n === hit.node) {
         if (own) before += (n.textContent || '').slice(0, hit.offset);
         break;
@@ -1908,16 +1909,32 @@
   }
 
   /**
-   * Obsah vrstvy pole: text (s důrazem) a u znaku s akordem kotva se štítky nad ním. Akordy za koncem
-   * textu stojí za posledním znakem.
-   * Značka místa bubliny zápisu (`mark`, pozice v textu vrstvy) je kotva .ch-cur: svislá čárka, nebo
-   * rámeček kolem akordu, který na místě už je. Za koncem textu (víc čekajících akordů na jedné kotvě)
-   * dostane rámeček akord s uloženou pozicí `markPos`, jinak svislou čárku.
-   * @param {{ t: string, on: boolean }[]} segs @param {ChordView[]} its @param {string} onCls @param {number} [mark]
-   * @param {number} [markPos]
+   * Štítek místa v poli (akordy-pozice kap. 3.3): sekvence = jeden štítek s akordy vedle sebe (hover,
+   * klik a rámeček úpravy pro celou skupinu), nerozpoznaný akord sekvence odlišený zvlášť.
+   * @param {ChordView[]} list @param {Song} s
+   */
+  function chordGroupLabel(list, s) {
+    if (list.length === 1) return chordLabel(list[0], s);
+    const shift = !!(chordView(s).opts || { shift: 0 }).shift;
+    return h('span', {
+      className: 'ch seq', title: 'Upravit akordy (Alt+K)', dataset: { pos: String(list[0].pos) },
+    }, list.flatMap((it, i) => [
+      ...(i ? [document.createTextNode(' ')] : []),
+      h('span', { className: 'chq' + (!it.known && shift ? ' unk' : ''), text: it.chord }),
+    ]));
+  }
+
+  /**
+   * Obsah vrstvy pole: text (s důrazem) a u místa s akordy kotva se štítkem nad ním (akordy-pozice
+   * kap. 2): nad písmenem, na střed mezery se stopkou (ch-sp), na začátku řádku visí vlevo před textem
+   * (ch-start, pozice −1), za koncem textu za posledním znakem (ch-end).
+   * Značka místa bubliny zápisu (`mark`, pozice v textu vrstvy, −1 = začátek, null = bez bubliny) je
+   * kotva .ch-cur: svislá čárka, nebo rámeček kolem štítku, který na místě už je.
+   * @param {{ t: string, on: boolean }[]} segs @param {ChordView[]} its @param {string} onCls
+   * @param {number | null} [mark]
    * @returns {Node[]}
    */
-  function layerNodes(segs, its, onCls, mark = -1, markPos = -1) {
+  function layerNodes(segs, its, onCls, mark = null) {
     /** @type {Map<number, ChordView[]>} */
     const at = new Map();
     for (const it of its) {
@@ -1929,11 +1946,13 @@
     const out = [];
     /** @param {ChordView[]} list @param {boolean} cur @param {Node[]} tail @param {string} [cls] */
     const anchor = (list, cur, tail, cls = '') => {
-      const labels = list.map((it) => chordLabel(it, song()));
-      const edAt = !cur ? -1 : cls ? list.findIndex((it) => 'pos' in it && it.pos === markPos) : labels.length ? 0 : -1;
-      if (edAt >= 0) labels[edAt].classList.add('ed');
-      return h('span', { className: 'ch-at' + cls + (cur ? ' ch-cur' : '') }, [...(cur && edAt < 0 ? [h('span', { className: 'ch-mark' })] : []), ...labels, ...tail]);
+      const label = list.length ? chordGroupLabel(list, song()) : null;
+      if (label && cur) label.classList.add('ed');
+      return h('span', { className: 'ch-at' + cls + (label ? ' ch-has' : '') + (cur ? ' ch-cur' : '') }, [...(cur && !label ? [h('span', { className: 'ch-mark' })] : []), ...(label ? [label] : []), ...tail]);
     };
+    const start = at.get(-1);
+    if (start || mark === -1) out.push(anchor(start || [], mark === -1, [document.createTextNode(LAYER_END)], ' ch-start'));
+    at.delete(-1);
     let pos = 0;
     for (const seg of segs) {
       let buf = '';
@@ -1946,7 +1965,7 @@
         const here = at.get(pos);
         if (here || pos === mark) {
           flush();
-          out.push(anchor(here || [], pos === mark, [text(ch)]));
+          out.push(anchor(here || [], pos === mark, [text(ch)], /\s/.test(ch) ? ' ch-sp' : ''));
           at.delete(pos);
         } else buf += ch;
         pos++;
@@ -1954,13 +1973,18 @@
       flush();
     }
     const rest = [...at.entries()].sort((a, b) => a[0] - b[0]).flatMap((e) => e[1]);
-    if (rest.length || mark >= pos) out.push(anchor(rest, mark >= pos, [document.createTextNode(LAYER_END)], ' ch-end'));
+    const endMark = mark !== null && mark >= pos;
+    if (rest.length || endMark) out.push(anchor(rest, endMark, [document.createTextNode(LAYER_END)], ' ch-end'));
     return out;
   }
 
+  /** Nejmenší mezera mezi štítky dvou míst v poli (px, --space-3); uvnitř sekvence je ~0,4em. */
+  const CHORD_GAP = 12;
+
   /**
-   * Srážky štítků v polích (UX akordů 4.1): štítek, který by překryl předchozí ve stejném vizuálním
-   * řádku, se posune doprava (konec předchozího + 6 px). Jedno čtení všech poloh, pak zápis. Ve
+   * Srážky štítků v polích (UX akordů 4.1, akordy-pozice kap. 2): štítek, který by se ve stejném
+   * vizuálním řádku přiblížil předchozímu místu na méně než 12 px, se posune doprava (mezera mezi místy
+   * je víc než mezera uvnitř sekvence). Jedno čtení všech poloh, pak zápis. Ve
    * Čtení: spojovník u sloupce uprostřed slova, který akord roztáhl (UX akordů 4.5).
    * `scale` = zmenšení obsahu (náhled zpěvníku přes transform): rozdíl šířek se měří ve zmenšených px.
    * @param {ParentNode | ParentNode[]} root @param {number} [scale]
@@ -1972,7 +1996,10 @@
     const mids = all('.cs.mid');
     if (!labels.length && !mids.length) return;
     // Zápis jen tam, kde posun je (zápis do každého štítku by vynutil nové rozložení celé stránky).
-    for (const el of labels) if (el.style.marginLeft) el.style.marginLeft = '';
+    for (const el of labels) {
+      if (el.style.marginLeft) el.style.marginLeft = '';
+      if (el.style.translate) el.style.translate = '';
+    }
     const rects = labels.map((el) => el.getBoundingClientRect());
     // Šířka samotného textu přes Range (bez spojovníku v ::after), ať se .cut nepřepíná tam a zpět.
     const range = document.createRange();
@@ -1988,6 +2015,8 @@
     let right = -Infinity;
     /** @type {[HTMLElement, number][]} */
     const moves = [];
+    /** @type {number} levý okraj pole (štítek začátku řádku z něj nevyjede) */
+    let edge = -Infinity;
     labels.forEach((el, i) => {
       const r = rects[i];
       if (!r.width) return;
@@ -1996,14 +2025,23 @@
         layer = l;
         top = NaN;
         right = -Infinity;
+        const wrap = l && l.parentElement;
+        edge = wrap ? wrap.getBoundingClientRect().left : -Infinity;
       }
-      const dx = Math.abs(r.top - top) < 2 && r.left < right + 6 ? right + 6 - r.left : 0;
+      // Začátek řádku (akordy-pozice kap. 2): visící štítek, který se nevejde, se posune do textu.
+      const start = el.parentElement && el.parentElement.classList.contains('ch-start') && r.left < edge ? edge - r.left : 0;
+      const left = r.left + start;
+      const dx = start + (Math.abs(r.top - top) < 2 && left < right + CHORD_GAP ? right + CHORD_GAP - left : 0);
       if (dx) moves.push([el, dx]);
       top = r.top;
       right = r.right + dx;
     });
-    // Výchozí odsazení štítku je −2 px (padding), posun se k němu přičte.
-    for (const [el, dx] of moves) el.style.marginLeft = (dx - 2) + 'px';
+    // Výchozí odsazení štítku je −2 px (padding), u začátku, mezery a konce 0; posun se k němu přičte.
+    // Štítek začátku stojí pravou hranou (right), posouvá se přes translate.
+    for (const [el, dx] of moves) {
+      if (el.closest('.ch-start')) el.style.translate = dx + 'px';
+      else el.style.marginLeft = (dx - (el.closest('.ch-sp, .ch-end') ? 0 : 2)) + 'px';
+    }
     mids.forEach((el, i) => el.classList.toggle('cut', cuts[i]));
   }
 
@@ -2055,7 +2093,7 @@
       return out;
     };
     const col = (/** @type {{ chords: { chord: string, known: boolean }[], t: string, mid: boolean }} */ c) => h('span', { className: 'cs' + (c.mid ? ' mid' : '') }, [
-      h('span', { className: 'sr-only', text: 'akord ' + c.chords.map((x) => LC.chordui.speak(x.chord, names)).join(', ') + ': ' }),
+      h('span', { className: 'sr-only', text: (c.chords.length > 1 ? 'akordy ' : 'akord ') + c.chords.map((x) => LC.chordui.speak(x.chord, names)).join(', ') + ': ' }),
       h('span', { className: 'c', 'aria-hidden': 'true' }, c.chords.flatMap((x, i) => [i ? document.createTextNode(' ') : null, chordLabel(x, s, mode)]).filter((n) => !!n)),
       h('span', { className: 't' }, run(c.t)),
     ]);
@@ -2109,7 +2147,11 @@
       btn.replaceChildren(
         h('span', { className: 'sb-ico' }, [LC.dom.icon('chord'), ...(s.n ? [h('span', { className: 'sb-dot' })] : [])]),
         h('span', { className: 'lbl', text: 'Píseň' }),
-        ...(b ? [h('span', { className: 'badge', text: b, 'aria-hidden': 'true' })] : []),
+        // Pod 400 px jen transpozice (capo zůstane v popisku tlačítka a v Čtení), ať se název písně vejde.
+        ...(b ? [h('span', { className: 'badge' + (key.t ? '' : ' capo-only'), 'aria-hidden': 'true' }, [
+          ...(key.t ? [h('span', { className: 'bt', text: LC.chordui.badge({ t: key.t, c: 0 }) })] : []),
+          ...(key.c ? [h('span', { className: 'bc', text: LC.chordui.badge({ t: 0, c: key.c }) })] : []),
+        ])] : []),
       );
     }
   }
@@ -2431,6 +2473,8 @@
    */
   let chordEd = null;
   let chordEdSeq = 0;
+  /** Nejvíc znaků v poli zápisu akordů: sekvence s čárkou (akordy-pozice 3.1), každý akord dál nejvýš 16. */
+  const CHORD_SEQ_MAX = 120;
 
   /** Pole, ve kterém je otevřená bublina (klíč data-focus). */
   function chordEdKey() {
@@ -2476,35 +2520,40 @@
   }
 
   /**
-   * Uložený akord varianty na místě `at` (bez transpozice): [uložená pozice, akord], jinak null. Akord
-   * uložený na značce důrazu „+“ patří k písmenu za ní.
+   * Uložené akordy varianty na místě `at` (bez transpozice): uložená pozice a sekvence akordů, jinak
+   * null. Akord uložený na značce důrazu „+“ patří k písmenu za ní.
    * @param {Song} s @param {string} vid @param {string} lid @param {number} at
-   * @returns {[number, string] | null}
+   * @returns {{ pos: number, chords: string[] } | null}
    */
-  function storedChordEntry(s, vid, lid, at) {
+  function storedChordGroup(s, vid, lid, at) {
     const k = LC.chords.effective(s, vid, lid) || [];
-    return k.find((c) => c[0] === at) || k.find((c) => chordPlace(s, vid, c[0]) === at) || null;
+    const hit = k.find((c) => c[0] === at) || k.find((c) => c[0] >= 0 && chordPlace(s, vid, c[0]) === at);
+    if (!hit) return null;
+    // Konec řádku je jedno místo (i starší akordy uložené dál za koncem textu).
+    const len = LC.chords.cpLength(s.a[vid].x);
+    const same = (/** @type {number} */ p) => (hit[0] >= len ? p >= len : p === hit[0]);
+    return { pos: hit[0], chords: k.filter((c) => same(c[0])).map((c) => c[1]) };
   }
 
-  /** Uložený akord varianty na místě `at`, jinak ''. @param {Song} s @param {string} vid @param {string} lid @param {number} at */
+  /** Uložené akordy varianty na místě `at` zápisem pole (sekvence s čárkou), jinak ''. @param {Song} s @param {string} vid @param {string} lid @param {number} at */
   function storedChordAt(s, vid, lid, at) {
-    const c = storedChordEntry(s, vid, lid, at);
-    return c ? c[1] : '';
+    const g = storedChordGroup(s, vid, lid, at);
+    return g ? g.chords.join(',') : '';
   }
 
   /**
-   * Uloží akord varianty (op setChord). Vrátí false a ukáže důvod, když to nejde (limit 200 akordů,
-   * chyba uložení). `merge` = klíč kroku Zpět (bublina = jeden krok za celé otevření), `warn` = kam
-   * napsat limit, `render: false` = bez překreslení.
-   * @param {string} vid @param {number} at @param {string} chord
+   * Uloží akordy místa varianty (op setChord se sekvencí; prázdná = smazat místo). Vrátí false a ukáže
+   * důvod, když to nejde (limit 200 akordů, chyba uložení). `merge` = klíč kroku Zpět (bublina = jeden
+   * krok za celé otevření), `warn` = kam napsat limit, `render: false` = bez překreslení.
+   * @param {string} vid @param {number} at @param {string[]} chords
    * @param {{ merge?: string, warn?: (text: string) => void, render?: boolean }} [opts]
    */
-  function saveChord(vid, at, chord, opts = {}) {
+  function saveChord(vid, at, chords, opts = {}) {
     const { merge, warn } = opts;
     /** @type {{ song: Song }} */
     let res;
     try {
-      res = LC.ops.apply(song(), { type: 'setChord', variant: vid, at, chord });
+      res = LC.ops.apply(song(), { type: 'setChord', variant: vid, at, chords });
     } catch (e) {
       if (e instanceof U.LcError && e.code === 'limit') {
         if (warn) warn('Řádek už má ' + U.LIMITS.chords + ' akordů.');
@@ -2516,18 +2565,23 @@
     if (res.song === song()) return true;
     ensureChordsShown();
     const ok = !!act(() => res.song, { ...(merge ? { merge, hold: true } : {}), render: opts.render !== false });
-    if (ok && chord) chordTipDone();
+    if (ok && chords.length) chordTipDone();
     return ok;
   }
 
   /**
-   * Oznámení po uložení akordu (bublina i pás): slovo tak, jak je v textu.
-   * @param {string} vid @param {number} at @param {string} chord
+   * Oznámení po uložení akordů (bublina i pás): „Akord Am nad Když.“, „Akordy C, G, Am nad spí.“,
+   * „Akord G na začátku řádku.“ (akordy-pozice kap. 4).
+   * @param {string} vid @param {number} at @param {string[]} chords
    */
-  function announceChord(vid, at, chord) {
+  function announceChord(vid, at, chords) {
     const s = song();
-    const info = s.a[vid] ? LC.chordui.placeInfo(s.a[vid].x, at, stressOn(s), songLang(s)) : { word: '' };
-    announce(chord ? 'Akord ' + chord + (info.word ? ' nad ' + info.word : ' na konci řádku') + '.' : 'Akord smazán.');
+    if (!chords.length || !s.a[vid]) {
+      announce(chords.length ? 'Akord ' + chords.join(', ') + '.' : 'Akord smazán.');
+      return;
+    }
+    const t = LC.chordui.placeText(LC.chordui.placeInfo(s.a[vid].x, at, stressOn(s), songLang(s)), chords.length > 1);
+    announce((chords.length > 1 ? 'Akordy ' : 'Akord ') + chords.join(', ') + ' ' + t.where + '.');
   }
 
   /** Posune akord varianty (op moveChord); obsazené místo nebo chyba = false. @param {string} vid @param {number} from @param {number} to @param {string} [merge] */
@@ -2558,17 +2612,17 @@
     const len = LC.chords.cpLength(s.a[vid].x);
     const el = h('div', { className: 'chord-ed', role: 'dialog', 'aria-label': 'Zápis akordu', tabindex: '-1' });
     const input = /** @type {HTMLInputElement} */ (h('input', {
-      type: 'text', className: 'ce-in', maxLength: U.LIMITS.chordText, autocomplete: 'off', spellcheck: false,
+      type: 'text', className: 'ce-in', maxLength: CHORD_SEQ_MAX, autocomplete: 'off', spellcheck: false,
       autocapitalize: 'off', autocorrect: 'off', 'aria-describedby': 'ce-hint ce-warn',
     }));
-    // Čekající akord za koncem textu (krok A) se upravuje na svém místě; jinak nejvýš konec řádku.
+    // Místo s uloženými akordy se upravuje, kde je; jinak nejvýš konec řádku (−1 = začátek).
     const k = LC.chords.effective(s, vid, lid) || [];
-    const place = chordPlace(s, vid, k.some((c) => c[0] === at) ? at : Math.min(at, len));
+    const place = chordPlace(s, vid, k.some((c) => c[0] === at) || at < 0 ? at : Math.min(at, len));
     chordEd = { lid, vid, card, at: place, caret, seq: ++chordEdSeq, el, input };
     el.append(
       h('p', { className: 'ce-cap' }),
       input,
-      h('p', { className: 'ce-hint', id: 'ce-hint', text: 'Enter uloží · Mezera / Tab další slovo · Esc zavře' }),
+      h('p', { className: 'ce-hint', id: 'ce-hint', text: 'Enter uloží · Mezera / Tab další slovo · Čárka = další akord sem · Esc zavře' }),
       h('p', { className: 'ce-warn', id: 'ce-warn', 'aria-live': 'polite' }),
     );
     input.addEventListener('keydown', chordEdKeydown);
@@ -2587,12 +2641,13 @@
     input.addEventListener('input', () => {
       if (!chordEd) return;
       const v = input.value;
-      const f = LC.chords.fixCase(v);
+      const f = LC.chords.fixSeqCase(v);
       if (f !== v) {
         const p = input.selectionStart;
         input.value = f;
         input.setSelectionRange(p, p);
       }
+      chordEdCaption();
       chordEdWarn();
     });
     // Klik dovnitř na místo bez ovládání dá fokus bublině (tabindex −1); fokus mimo = uložit a zavřít.
@@ -2617,33 +2672,50 @@
     input.focus();
   }
 
-  /** Text pole a popisky bubliny pro aktuální pozici. */
-  function chordEdFill() {
+  /** Popisek bubliny a pole pro čtečku podle místa a počtu akordů v poli (akordy-pozice kap. 4). */
+  function chordEdCaption() {
     if (!chordEd) return;
     const s = song();
     const v = s.a[chordEd.vid];
     if (!v) return;
-    const info = LC.chordui.placeInfo(v.x, chordEd.at, stressOn(s), songLang(s));
+    const t = LC.chordui.placeText(LC.chordui.placeInfo(v.x, chordEd.at, stressOn(s), songLang(s)), chordEd.input.value.includes(','));
     const cap = /** @type {HTMLElement} */ (chordEd.el.querySelector('.ce-cap'));
-    cap.textContent = info.word ? 'Akord nad „' + info.word + '“' : 'Akord na konci řádku';
-    chordEd.input.setAttribute('aria-label', info.word ? 'Akord nad slabikou ' + info.syllable + ', slovo ' + info.word : 'Akord na konci řádku');
+    if (cap.textContent !== t.cap) cap.textContent = t.cap;
+    chordEd.input.setAttribute('aria-label', t.label);
+  }
+
+  /** Text pole a popisky bubliny pro aktuální pozici. */
+  function chordEdFill() {
+    if (!chordEd) return;
+    const s = song();
+    if (!s.a[chordEd.vid]) return;
     chordEd.input.value = storedChordAt(s, chordEd.vid, chordEd.lid, chordEd.at);
     chordEd.input.select();
+    chordEdCaption();
     chordEdWarn();
     placeChordEd();
   }
 
-  /** Upozornění pod polem: nerozpoznaný zápis, plný řádek (UX akordů 2, 8). */
+  /** Upozornění pod polem: nerozpoznaný zápis (s názvem), plný řádek (UX akordů 2, 8; akordy-pozice 3.1). */
   function chordEdWarn() {
     if (!chordEd) return;
     const warn = /** @type {HTMLElement} */ (chordEd.el.querySelector('.ce-warn'));
-    const s = song();
-    const v = chordEd.input.value.trim();
-    const k = LC.chords.effective(s, chordEd.vid, chordEd.lid) || [];
-    const full = k.length >= U.LIMITS.chords && !storedChordEntry(s, chordEd.vid, chordEd.lid, chordEd.at);
-    const unknown = !!v && !LC.chords.parse(LC.chords.fixCase(v), chordPrefs.names());
-    const text = full ? 'Řádek už má ' + U.LIMITS.chords + ' akordů.' : unknown ? 'Tento zápis neznám – uloží se, jak je, a transpozice ho nezmění.' : '';
+    const text = chordSeqWarn(chordEd.input.value, chordEd.vid, chordEd.lid, chordEd.at);
     if (warn.textContent !== text) warn.textContent = text;
+  }
+
+  /**
+   * Upozornění k sekvenci v poli (bublina i pás): plný řádek, nerozpoznaný zápis s názvem.
+   * @param {string} value @param {string} vid @param {string} lid @param {number} at
+   */
+  function chordSeqWarn(value, vid, lid, at) {
+    const s = song();
+    const k = LC.chords.effective(s, vid, lid) || [];
+    const list = LC.chords.splitSeq(value);
+    const had = storedChordGroup(s, vid, lid, at);
+    const full = k.length - (had ? had.chords.length : 0) + Math.max(list.length, 1) > U.LIMITS.chords;
+    const unk = list.find((c) => !LC.chords.parse(c, chordPrefs.names()));
+    return full ? 'Řádek už má ' + U.LIMITS.chords + ' akordů.' : unk ? 'Tento zápis neznám: ' + unk + ' – uloží se, jak je, a transpozice ho nezmění.' : '';
   }
 
   /** Pole (textarea), nad kterým je bublina. */
@@ -2692,15 +2764,15 @@
     const ed = chordEd;
     const s = song();
     if (!s.a[ed.vid]) return true;
-    const chord = LC.chords.clean(LC.chords.fixCase(ed.input.value.trim()));
-    const entry = storedChordEntry(s, ed.vid, ed.lid, ed.at);
-    if (chord === (entry ? entry[1] : '')) return true;
+    const list = LC.chords.splitSeq(ed.input.value);
+    const group = storedChordGroup(s, ed.vid, ed.lid, ed.at);
+    if (list.join(',') === (group ? group.chords.join(',') : '')) return true;
     const warn = /** @type {HTMLElement} */ (ed.el.querySelector('.ce-warn'));
-    const ok = saveChord(ed.vid, entry ? entry[0] : ed.at, chord, { merge: 'chord-ed:' + ed.seq, render: opts.render, warn: (t) => {
+    const ok = saveChord(ed.vid, group ? group.pos : ed.at, list, { merge: 'chord-ed:' + ed.seq, render: opts.render, warn: (t) => {
       warn.textContent = t;
     } });
     if (!ok) return false;
-    announceChord(ed.vid, ed.at, chord);
+    announceChord(ed.vid, ed.at, list);
     return true;
   }
 
@@ -2772,24 +2844,28 @@
       e.preventDefault();
       if (!chordEdSave()) return;
       const x = song().a[ed.vid].x;
-      const next = LC.chordui.nextWord(x, ed.at, e.key === 'Tab' && e.shiftKey ? -1 : 1);
-      if (next === null) closeChordEd(false, true);
-      else chordEdMoveTo(next);
+      const back = e.key === 'Tab' && e.shiftKey;
+      const len = LC.chords.cpLength(x);
+      // Zastávky (akordy-pozice kap. 4): po posledním slově ještě konec řádku, před prvním začátek.
+      const next = ed.at < 0 ? (back ? null : LC.chordui.nextWord(x, -1, 1)) : LC.chordui.nextWord(x, ed.at, back ? -1 : 1);
+      if (next !== null) chordEdMoveTo(next);
+      else if (!back && ed.at < len && x.trim()) chordEdMoveTo(len);
+      else if (back && ed.at >= 0 && x.trim()) chordEdMoveTo(-1);
+      else if (!back) closeChordEd(false, true);
     } else if (arrow) {
       e.preventDefault();
       if (!chordEdSave()) return;
       const s = song();
       const len = LC.chords.cpLength(s.a[ed.vid].x);
       let to = ed.at + (e.key === 'ArrowLeft' ? -1 : 1);
-      // Značku důrazu „+“ přeskočí (je jedno místo s písmenem za ní).
+      // Značku důrazu „+“ přeskočí (je jedno místo s písmenem za ní); z prvního znaku na začátek řádku (−1).
       if (e.key === 'ArrowLeft') while (to >= 0 && to < len && chordPlace(s, ed.vid, to) !== to) to--;
       else to = chordPlace(s, ed.vid, to);
-      // Čekající akord za koncem textu jde posouvat i tam, kde stojí.
-      if (to < 0 || to > Math.max(len, ed.at)) return;
-      const has = storedChordEntry(s, ed.vid, ed.lid, ed.at);
+      if (to < -1 || to > Math.max(len, ed.at) || (to < 0 && !s.a[ed.vid].x.trim())) return;
+      const has = storedChordGroup(s, ed.vid, ed.lid, ed.at);
       // Přes jiný akord nepřeskočí: obsazené sousední místo = stát.
       if (storedChordAt(s, ed.vid, ed.lid, to)) return;
-      if (has && !moveChordTo(ed.vid, has[0], to, 'chord-ed:' + ed.seq)) return;
+      if (has && !moveChordTo(ed.vid, has.pos, to, 'chord-ed:' + ed.seq)) return;
       chordEdMoveTo(to);
     }
   }
@@ -2848,39 +2924,82 @@
     return LC.chordui.band(s.a[vid].x, LC.chords.effective(s, vid, lid), stressOn(s), songLang(s), view);
   }
 
+  /** @typedef {ReturnType<typeof LC.chordui.band>} Band pás slabik řádku */
+  /** @typedef {Band['segs'][number]} BandSeg segment pásu (slabika, mezera, začátek, konec) */
+
   /**
-   * Uloží akord do vybrané slabiky (čip, Enter v poli): první akord slabiky se nahradí, jinak nový na
-   * začátku slabiky; výběr jde na další slabiku. Prázdný = smazat první akord slabiky.
-   * @param {string} lid @param {string} chord @param {boolean} advance
+   * První místo s akordy v segmentu pásu: uložená pozice a sekvence (zápis pole s čárkou), jinak null.
+   * @param {BandSeg} seg
    */
-  function chordBandSave(lid, chord, advance) {
-    if (!chordSel || chordSel.lid !== lid || chordWriteBlocked()) return;
-    const s = song();
-    const sel = chordSel;
-    const b = chordBandOf(s, lid);
-    const seg = b.segs[sel.seg];
-    if (!seg) return;
-    const c = LC.chords.clean(LC.chords.fixCase(chord.trim()));
-    const at = seg.chords.length ? seg.chords[0].pos : seg.at;
-    const cur = seg.chords.length ? seg.chords[0].chord : '';
-    if (c !== cur) {
-      if (!saveChord(sel.vid, at, c, { warn: (t) => toast.show(t) })) return;
-      announceChord(sel.vid, at, c);
-    }
-    if (advance && sel.seg + 1 < b.segs.length) chordSel = { ...sel, seg: sel.seg + 1 };
-    render();
+  function segGroup(seg) {
+    if (!seg.chords.length) return null;
+    const pos = seg.chords[0].pos;
+    return { pos, chords: seg.chords.filter((c) => c.pos === pos).map((c) => c.chord) };
   }
 
-  /** ◀ ▶: první akord vybrané slabiky o slabiku (přes jiný akord nepřeskočí). @param {string} lid @param {-1 | 1} dir */
+  /**
+   * Index segmentu pásu pro místo `at` (po uložení nebo posunu se segmenty mezer mění): segment na tom
+   * místě, jinak první za ním (`next` = rovnou ten za ním), jinak poslední.
+   * @param {Band} b @param {number} at @param {boolean} [next]
+   */
+  function segIndexAt(b, at, next = false) {
+    const i = b.segs.findIndex((g) => g.at === at);
+    if (i >= 0) return Math.min(i + (next ? 1 : 0), b.segs.length - 1);
+    const j = b.segs.findIndex((g) => g.at > at);
+    return j >= 0 ? j : b.segs.length - 1;
+  }
+
+  /**
+   * Uloží akordy do vybraného segmentu pásu (čip, Enter v poli, + Další): sekvence s čárkou nahradí první
+   * místo segmentu (jinak nové na začátku segmentu); `advance` = výběr jde na další segment. Prázdné =
+   * smazat první místo segmentu. Vrátí false, když se uložit nepodařilo.
+   * @param {string} lid @param {string} value @param {boolean} advance
+   */
+  function chordBandSave(lid, value, advance) {
+    if (!chordSel || chordSel.lid !== lid || chordWriteBlocked()) return false;
+    const s = song();
+    const sel = chordSel;
+    const seg = chordBandOf(s, lid).segs[sel.seg];
+    if (!seg) return false;
+    const list = LC.chords.splitSeq(value);
+    const g = segGroup(seg);
+    const at = g ? g.pos : seg.at;
+    if (list.join(',') !== (g ? g.chords.join(',') : '')) {
+      if (!saveChord(sel.vid, at, list, { warn: (t) => toast.show(t) })) return false;
+      announceChord(sel.vid, at, list);
+    }
+    chordSel = { ...sel, seg: segIndexAt(chordBandOf(song(), lid), seg.at, advance) };
+    render();
+    return true;
+  }
+
+  /**
+   * Cíl ◀ ▶ pro první místo segmentu (akordy-pozice kap. 5): sousední místo v pořadí začátek → slabiky
+   * a mezery → konec; obsazené místo (přes jiný akord nepřeskočí) nebo žádné = null.
+   * @param {Song} s @param {string} lid @param {Band} b
+   * @param {BandSeg} seg @param {-1 | 1} dir
+   */
+  function chordBandTarget(s, lid, b, seg, dir) {
+    const g = segGroup(seg);
+    if (!g) return null;
+    const from = (seg.kind === 'syl' && g.pos <= seg.at) || seg.kind === 'end' ? seg.at : g.pos;
+    const to = dir < 0 ? [...b.places].reverse().find((p) => p < from) : b.places.find((p) => p > from);
+    if (to === undefined) return null;
+    const vid = s.r[lid].m;
+    return storedChordGroup(s, vid, lid, to) ? null : to;
+  }
+
+  /** ◀ ▶: první místo vybraného segmentu o místo (i do mezer, na začátek a konec). @param {string} lid @param {-1 | 1} dir */
   function chordBandMove(lid, dir) {
     if (!chordSel || chordSel.lid !== lid || chordWriteBlocked()) return;
     const s = song();
     const b = chordBandOf(s, lid);
     const seg = b.segs[chordSel.seg];
-    const to = b.segs[chordSel.seg + dir];
-    if (!seg || !seg.chords.length || !to || to.chords.length) return;
-    if (!moveChordTo(chordSel.vid, seg.chords[0].pos, to.at)) return;
-    chordSel = { ...chordSel, seg: chordSel.seg + dir };
+    const g = seg ? segGroup(seg) : null;
+    const to = seg ? chordBandTarget(s, lid, b, seg, dir) : null;
+    if (!g || to === null) return;
+    if (!moveChordTo(chordSel.vid, g.pos, to)) return;
+    chordSel = { ...chordSel, seg: segIndexAt(chordBandOf(song(), lid), to) };
     render();
   }
 
@@ -2921,14 +3040,21 @@
     const buttons = [];
     const selIdx = chordSel ? chordSel.seg : -1;
     let n = 0;
+    /** @param {BandSeg} seg */
+    const segLabel = (seg) => {
+      const chords = seg.chords.map((c) => c.chord);
+      const say = chords.length ? (chords.length > 1 ? ', akordy ' : ', akord ') + chords.map((c) => LC.chordui.speak(c, names)).join(', ') : ', bez akordu';
+      if (seg.kind === 'start') return 'Akord na začátku řádku' + (seg.word ? ', před slovem ' + seg.word : '') + say;
+      if (seg.kind === 'end') return 'Akord na konci řádku' + say;
+      if (seg.kind === 'space') return 'Akord mezi slovy ' + (seg.before || '') + ' a ' + (seg.after || '') + say;
+      return seg.syllable + (seg.word !== seg.syllable ? ', slovo ' + seg.word : '') + say;
+    };
     const words = b.words.map((segs) => h('span', { className: 'cband-word' }, segs.map((seg) => {
       const i = n++;
       const chords = seg.chords.map((c) => c.chord);
-      const say = chords.length ? ', akord ' + chords.map((c) => LC.chordui.speak(c, names)).join(', ') : ', bez akordu';
       const btn = /** @type {HTMLButtonElement} */ (h('button', {
-        type: 'button', className: 'cband-seg' + (chords.length ? ' has' : ''), tabIndex: -1,
-        'aria-label': seg.syllable + (seg.word !== seg.syllable ? ', slovo ' + seg.word : '') + say,
-        'aria-current': i === selIdx ? 'true' : false, dataset: { focus: 'cband:' + lid + ':' + i },
+        type: 'button', className: 'cband-seg' + (chords.length ? ' has' : '') + (seg.kind === 'start' || seg.kind === 'end' ? ' edge' : seg.kind === 'space' ? ' gap' : ''),
+        tabIndex: -1, 'aria-label': segLabel(seg), 'aria-current': i === selIdx ? 'true' : false, dataset: { focus: 'cband:' + lid + ':' + i, kind: seg.kind },
         onclick: (/** @type {MouseEvent} */ e) => {
           if (chordWriteBlocked()) return;
           chordSel = { lid, vid, seg: i };
@@ -2965,24 +3091,32 @@
     out.push(h('div', { className: 'cband', role: 'group', 'aria-label': 'Akordy – slabiky řádku ' + lineNo }, words));
     const seg = selIdx >= 0 ? b.segs[selIdx] : undefined;
     if (seg && !block) {
-      const cur = seg.chords.length ? seg.chords[0].chord : '';
+      const g = segGroup(seg);
+      const cur = g ? g.chords.join(',') : '';
+      const at = g ? g.pos : seg.at;
+      const t = LC.chordui.placeText(LC.chordui.placeInfo(s.a[vid].x, at, stressOn(s), songLang(s)), !!g && g.chords.length > 1);
       const warn = h('p', { className: 'ce-warn', 'aria-live': 'polite' });
+      const comma = h('p', { className: 'hint cband-comma hidden', text: 'Pole končí čárkou: ťuknutý akord se přidá na stejnou slabiku.' });
       const k = LC.chords.effective(s, vid, lid) || [];
       const full = !cur && k.length >= U.LIMITS.chords;
+      /** Stav podle pole: upozornění, + Další jen s textem, věta o čárce. */
+      const sync = () => {
+        warn.textContent = chordSeqWarn(field.value, vid, lid, at);
+        more.classList.toggle('hidden', !field.value.trim());
+        comma.classList.toggle('hidden', !/,\s*$/.test(field.value));
+      };
       const field = /** @type {HTMLInputElement} */ (h('input', {
-        type: 'text', className: 'cband-in', value: cur, maxLength: U.LIMITS.chordText, autocomplete: 'off', spellcheck: false,
+        type: 'text', className: 'cband-in', value: cur, maxLength: CHORD_SEQ_MAX, autocomplete: 'off', spellcheck: false,
         autocapitalize: 'off', autocorrect: 'off', enterKeyHint: 'next', dataset: { focus: 'cband-in:' + lid },
-        'aria-label': 'Akord nad slabikou ' + seg.syllable + ', slovo ' + seg.word,
+        'aria-label': t.label,
         oninput: () => {
-          const f = LC.chords.fixCase(field.value);
+          const f = LC.chords.fixSeqCase(field.value);
           if (f !== field.value) {
             const p = field.selectionStart;
             field.value = f;
             field.setSelectionRange(p, p);
           }
-          const v = field.value.trim();
-          const unk = !!v && !LC.chords.parse(v, names);
-          warn.textContent = full ? 'Řádek už má ' + U.LIMITS.chords + ' akordů.' : unk ? 'Tento zápis neznám – uloží se, jak je, a transpozice ho nezmění.' : '';
+          sync();
         },
         onkeydown: (/** @type {KeyboardEvent} */ e) => {
           if (e.key === 'Enter' && !e.isComposing) {
@@ -2991,41 +3125,59 @@
           }
         },
         // Odchod z pole uloží napsané (nic se tiše nezahodí). Překreslení až po kliku, na který fokus
-        // odešel (jinak by překreslení tlačítko pod prstem vyměnilo a klik by se ztratil); čip a Smazat
-        // napsané přebijí.
+        // odešel (jinak by překreslení tlačítko pod prstem vyměnilo a klik by se ztratil); čip, Smazat
+        // a + Další napsané přebijí.
         onblur: (/** @type {FocusEvent} */ e) => {
           if (rendering || !field.isConnected || !chordSel) return;
-          const v = LC.chords.clean(LC.chords.fixCase(field.value.trim()));
+          const list = LC.chords.splitSeq(field.value);
           const to = e.relatedTarget instanceof HTMLElement ? e.relatedTarget : null;
-          if (v === cur || (to && to.matches('.cband-chip, .cband-del'))) return;
-          if (!saveChord(vid, seg.chords.length ? seg.chords[0].pos : seg.at, v, { warn: (t) => toast.show(t), render: false })) return;
-          announceChord(vid, seg.chords.length ? seg.chords[0].pos : seg.at, v);
+          if (list.join(',') === cur || (to && to.matches('.cband-chip, .cband-del, .cband-more'))) return;
+          if (!saveChord(vid, at, list, { warn: (w) => toast.show(w), render: false })) return;
+          announceChord(vid, at, list);
           renderSoon();
         },
       }));
-      const prev = b.segs[selIdx - 1];
-      const next = b.segs[selIdx + 1];
+      const more = h('button', {
+        type: 'button', className: 'link cband-more' + (cur ? '' : ' hidden'), text: '+ Další akord na stejné místo', dataset: { focus: 'cband-more:' + lid },
+        onclick: () => {
+          const v = field.value.replace(/[\s,]+$/, '');
+          if (!v || !chordBandSave(lid, v, false)) return;
+          const f = document.querySelector('[data-focus="' + CSS.escape('cband-in:' + lid) + '"]');
+          if (!(f instanceof HTMLInputElement)) return;
+          f.value = f.value + ',';
+          f.dispatchEvent(new Event('input'));
+          f.focus();
+          f.setSelectionRange(f.value.length, f.value.length);
+        },
+      });
+      const tLeft = chordBandTarget(s, lid, b, seg, -1);
+      const tRight = chordBandTarget(s, lid, b, seg, 1);
       out.push(h('div', { className: 'cband-edit' }, [
         field,
         h('button', {
           type: 'button', className: 'icon cband-move', 'aria-label': 'Posunout akord doleva', title: 'Posunout akord doleva',
-          disabled: !cur || !prev || prev.chords.length > 0, dataset: { focus: 'cband-left:' + lid }, onclick: () => chordBandMove(lid, -1),
+          disabled: !cur || tLeft === null, dataset: { focus: 'cband-left:' + lid }, onclick: () => chordBandMove(lid, -1),
         }, [LC.dom.icon('left')]),
         h('button', {
           type: 'button', className: 'icon cband-move', 'aria-label': 'Posunout akord doprava', title: 'Posunout akord doprava',
-          disabled: !cur || !next || next.chords.length > 0, dataset: { focus: 'cband-right:' + lid }, onclick: () => chordBandMove(lid, 1),
+          disabled: !cur || tRight === null, dataset: { focus: 'cband-right:' + lid }, onclick: () => chordBandMove(lid, 1),
         }, [LC.dom.icon('right')]),
       ]));
+      out.push(more);
       if (full) warn.textContent = 'Řádek už má ' + U.LIMITS.chords + ' akordů.';
+      else sync();
       out.push(warn);
       const chips = LC.chordui.topChords(s);
       out.push(h('div', { className: 'cband-chips', role: 'group', 'aria-label': 'Akordy písně' }, [
         ...chips.map((c, i) => h('button', {
           type: 'button', className: 'chip cband-chip', text: c, disabled: full, dataset: { focus: 'cchip:' + i },
-          'aria-label': 'Akord ' + LC.chordui.speak(c, names), onclick: () => chordBandSave(lid, c, true),
+          'aria-label': 'Akord ' + LC.chordui.speak(c, names),
+          // Pole končí čárkou: čip akord připíše a výběr zůstane (akordy-pozice 3.2); jinak místo přepíše a jde dál.
+          onclick: () => (/,\s*$/.test(field.value) ? chordBandSave(lid, field.value + c, false) : chordBandSave(lid, c, true)),
         })),
         cur ? h('button', { type: 'button', className: 'chip cband-del', text: 'Smazat', dataset: { focus: 'cchip-del' }, onclick: () => chordBandSave(lid, '', false) }) : null,
       ]));
+      out.push(comma);
     }
     if (b.exact) out.push(h('p', { className: 'hint', text: 'Přesnou polohu na písmeno nastavíš na počítači (Alt+K v řádku).' }));
     return out;
@@ -3036,9 +3188,11 @@
     if (chordWriteBlocked()) return;
     const s = song();
     chordAdd = s.id + ':' + lid;
-    chordSel = chordBandOf(s, lid).segs.length ? { lid, vid: s.r[lid].m, seg: 0 } : null;
+    // První slabika (před ní je začátek řádku, případně mezera s akordem).
+    const first = chordBandOf(s, lid).segs.findIndex((g) => g.kind === 'syl');
+    chordSel = first >= 0 ? { lid, vid: s.r[lid].m, seg: first } : null;
     render();
-    focusKey(chordSel ? 'cband:' + lid + ':0' : 'line:' + lid);
+    focusKey(chordSel ? 'cband:' + lid + ':' + chordSel.seg : 'line:' + lid);
   }
 
   const STRESS_FAIL = /** @type {Record<string, string>} */ ({
@@ -3394,8 +3548,10 @@
       if (b.p) return h('p', {}, b.p.map(run));
       if (b.ul) return h('ul', {}, b.ul.map((/** @type {[string, string][]} */ it) => h('li', {}, it.map(run))));
       const t = b.table;
-      const lyric = t.head[0] === 'Napíšeš';
-      return h('table', { className: 'help-table' + (lyric ? ' lyric' : '') }, [
+      // Tabulka akordů má 3 sloupce (Napíšeš | Uvidíš | Po transpozici), tabulka důrazu 2 s textem písně.
+      const chordTable = t.head.length === 3;
+      const lyric = t.head[0] === 'Napíšeš' && !chordTable;
+      return h('table', { className: 'help-table' + (lyric ? ' lyric' : '') + (chordTable ? ' chords' : '') }, [
         h('caption', { className: 'sr-only', text: caption }),
         h('thead', {}, [h('tr', {}, t.head.map((/** @type {string} */ x) => h('th', { scope: 'col', text: x })))]),
         h('tbody', {}, t.rows.map((/** @type {[string, string][][]} */ row) => h('tr', {}, row.map((cell, k) => {

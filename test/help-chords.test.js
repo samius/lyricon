@@ -23,3 +23,18 @@ test('nápověda k akordům vede přes tlačítko Píseň a popisky panelu', () 
   // Tlačítko ♪ a nabídka Akordy v hlavičce už nejsou.
   assert.doesNotMatch(all, /♪|nabídk/);
 });
+
+test('tabulka zápisů: 3 sloupce, „Po transpozici +2“ odpovídá transpozici sloupce Uvidíš', () => {
+  /** @param {any} c */
+  const cell = (c) => (typeof c === 'string' ? c : text(c));
+  const tab = LC.helpChords.BLOCKS.find((b) => b.table && cell(b.table.head[0]) === 'Napíšeš');
+  assert.ok(tab, 'tabulka Napíšeš | Uvidíš | Po transpozici +2');
+  assert.deepEqual(tab.table.head.map(cell), ['Napíšeš', 'Uvidíš', 'Po transpozici +2']);
+  for (const row of tab.table.rows) {
+    const [, seen, plus2] = row.map(text);
+    const want = seen.split(' · ').map((item) => item.split(' ').map((c) => LC.chords.transpose(c, 2, { names: 'cs', flat: false })).join(' ')).join(' · ');
+    assert.equal(plus2, want, seen);
+  }
+  assert.ok(tab.table.rows.some((r) => text(r[0]) === 'C,G,Am'), 'řádek se sledem');
+  assert.ok(tab.table.rows.some((r) => text(r[0]).startsWith('D/H')), 'řádek s lomeným akordem');
+});

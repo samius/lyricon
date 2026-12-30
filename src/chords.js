@@ -272,8 +272,9 @@
 
   /**
    * Akordy k zobrazení nad textem: pozice v textu bez značek (v režimu `st` přes rozbor důrazu, akord
-   * na značce „+“ patří k písmenu za ní), pozice za koncem textu na konci. Pořadí zůstává, pozice
-   * jsou neklesající (dva akordy mohou připadnout na stejné místo). `shift` = transpozice − capo.
+   * na značce „+“ patří k písmenu za ní), začátek řádku −1, pozice za koncem textu na konci (délka
+   * textu). Pořadí zůstává, pozice jsou neklesající (sekvence = víc akordů na stejném místě). `shift` =
+   * transpozice − capo.
    * @param {string} x @param {Chords | undefined} k
    * @param {TransposeOpts & { st?: boolean, lg?: string, shift?: number }} [opts]
    * @returns {ChordView[]}
@@ -287,21 +288,39 @@
     const xLen = p ? p.map[p.map.length - 1] : len;
     return k.map(([pos, text]) => {
       const xi = Math.min(pos, xLen);
-      const at = p ? LC.stress.toPlain(p, xi) : xi;
+      const at = pos < 0 ? -1 : p ? LC.stress.toPlain(p, xi) : xi;
       return { at, pos, chord: shift ? transpose(text, shift, opts) : text, text, known: !!parse(text, names) };
     });
   }
 
   /**
-   * Řádek akordů pro text pevné šířky (TXT): akord ve sloupci svého znaku, srážka → hned za předchozím
-   * s jednou mezerou. Bez mezer na konci.
+   * Odsazení textu řádku pod řádkem akordů (TXT): akordy začátku řádku (at −1) stojí před textem, text
+   * se odsadí o jejich šířku + 2 mezery (jako mezi místy, ať akord na prvním písmenu nevypadá jako
+   * pokračování sekvence). Bez nich 0.
    * @param {{ at: number, chord: string }[]} items
    */
-  function chordLine(items) {
+  function chordIndent(items) {
+    const start = items.filter((it) => it.at < 0);
+    return start.length ? Array.from(start.map((it) => it.chord).join(' ')).length + 2 : 0;
+  }
+
+  /**
+   * Řádek akordů pro text pevné šířky (TXT): akord ve sloupci svého znaku, srážka → za předchozím
+   * místem aspoň se 2 mezerami, akordy sekvence (stejné místo) oddělené 1 mezerou. Akordy začátku řádku (at −1) od sloupce 0,
+   * text se pak odsadí (chordIndent); akordy konce řádku (at ≥ `len`, délka textu) 1 mezeru za textem.
+   * Bez mezer na konci.
+   * @param {{ at: number, chord: string }[]} items @param {number} [len] délka textu (bez ní bez konce)
+   */
+  function chordLine(items, len = Infinity) {
+    const indent = chordIndent(items);
     let out = '';
     let col = 0;
+    let prev = NaN;
     for (const it of items) {
-      const at = col ? Math.max(it.at, col + 1) : it.at;
+      const want = it.at < 0 ? 0 : indent + (it.at >= len && len > 0 ? len + 1 : it.at);
+      const place = it.at >= len && len > 0 ? len : it.at;
+      const at = col ? (place === prev ? col + 1 : Math.max(want, col + 2)) : want;
+      prev = place;
       out += ' '.repeat(at - col) + it.chord;
       col = at + Array.from(it.chord).length;
     }
@@ -339,11 +358,37 @@
   }
 
   /**
-   * Akordy po změně textu varianty z `before` na `after` (UX akordů 3.4). Akord jede se svým znakem;
-   * akord na smazaném znaku jde na začátek smazaného úseku (na přepsaném znaku zůstane, když nový text
-   * sahá až k němu). Při srážce jde přesunutý akord na nejbližší volné místo před dalším akordem; když
-   * tam místo není, posunou se akordy doprava (i za konec textu, kde „čekají“). Akordy se nemažou;
-   * zahodí se jen akord s pozicí nad limit formátu.
+   * Akordy po skupinách podle místa (UX akordů-pozice kap. 7): akordy se stejnou pozicí jdoucí po sobě
+   * = jedna skupina (sekvence), pořadí v poli = pořadí hraní.
+   * @param {Chords} k @returns {{ p: number, chords: string[] }[]}
+   */
+  function groups(k) {
+    /** @type {{ p: number, chords: string[] }[]} */
+    const out = [];
+    for (const [p, c] of k) {
+      const last = out[out.length - 1];
+      if (last && last.p === p) last.chords.push(c);
+      else out.push({ p, chords: [c] });
+    }
+    return out;
+  }
+
+  /** Skupiny zpět na pole akordů. @param {{ p: number, chords: string[] }[]} gs @returns {Chords} */
+  function flatten(gs) {
+    /** @type {Chords} */
+    const out = [];
+    for (const g of gs) for (const c of g.chords) out.push([g.p, c]);
+    return out;
+  }
+
+  /**
+   * Akordy po změně textu varianty z `before` na `after` (UX akordů 3.4, akordy-pozice kap. 2). Skupina
+   * akordů na jednom místě se chová jako jeden akord. Akord jede se svým znakem (i s mezerou); akord na
+   * smazaném znaku jde na začátek smazaného úseku (na přepsaném znaku zůstane, když nový text sahá až
+   * k němu). Začátek řádku (−1) se nikdy neposune, konec řádku (pozice = délka textu) jede s koncem.
+   * Při srážce jde přesunutá skupina na nejbližší volné místo před další skupinou; když tam místo
+   * není, posunou se skupiny doprava. Co skončí za koncem textu, patří ke konci řádku. Akordy se
+   * nemažou; zahodí se jen akord s pozicí nad limit formátu.
    * @param {Chords | undefined} k @param {string} before @param {string} after
    * @returns {Chords | undefined}
    */
@@ -352,39 +397,94 @@
     const e = diff(before, after);
     const ins = Array.from(e.ins).length;
     const end = e.at + e.del;
-    const items = k.map(([p, chord]) => {
-      if (p < e.at) return { p, chord, moved: false };
-      if (p >= end) return { p: p + ins - e.del, chord, moved: false };
-      return { p: p < e.at + ins ? p : e.at, chord, moved: true };
+    const items = groups(k).map(({ p, chords }) => {
+      if (p < 0) return { p: -1, chords, moved: false };
+      if (p < e.at) return { p, chords, moved: false };
+      if (p >= end) return { p: p + ins - e.del, chords, moved: false };
+      return { p: p < e.at + ins ? p : e.at, chords, moved: true };
     });
-    /** @type {Chords} */
+    /** @type {{ p: number, chords: string[] }[]} */
     let out = [];
     let fits = true;
+    let joinAt = -2;
     for (let i = 0; i < items.length && fits; i++) {
       const it = items[i];
-      const lo = out.length ? out[out.length - 1][0] + 1 : 0;
+      const last = out.length ? out[out.length - 1].p : -2;
+      const lo = last + 1;
       if (!it.moved) {
-        if (it.p < lo) fits = false;
-        else out.push([it.p, it.chord]);
+        if (it.p === joinAt && it.p === last) out[out.length - 1].chords.push(...it.chords);
+        else if (it.p < lo) fits = false;
+        else out.push({ p: it.p, chords: it.chords });
         continue;
       }
-      // Horní mez: před dalším akordem, který zůstal na svém znaku (s místem pro přesunuté mezi nimi).
-      let hi = Infinity;
+      // Přesunutá skupina (její znak se smazal nebo přepsal) jde na začátek úpravy. Když je tam už
+      // skupina, která zůstala na svém znaku, přidá se před ni do sledu (nic se neztratí, Zpět vrátí obojí).
+      let next = Infinity;
       for (let j = i + 1; j < items.length; j++) {
         if (!items[j].moved) {
-          hi = items[j].p - (j - i);
+          next = items[j].p;
           break;
         }
       }
-      if (hi < lo) fits = false;
-      else out.push([Math.min(Math.max(it.p, lo), hi), it.chord]);
+      const p = Math.max(it.p, lo, 0);
+      if (p >= next) {
+        if (next < last) fits = false;
+        else if (next === last) out[out.length - 1].chords.push(...it.chords);
+        else out.push({ p: next, chords: it.chords.slice() });
+        joinAt = next;
+      } else out.push({ p, chords: it.chords });
     }
     if (!fits) {
       out = [];
-      for (const it of items) out.push([Math.max(it.p, out.length ? out[out.length - 1][0] + 1 : 0), it.chord]);
+      for (const it of items) out.push({ p: Math.max(it.p, out.length ? out[out.length - 1].p + 1 : -1), chords: it.chords });
     }
-    const kept = out.filter((c) => c[0] <= U.LIMITS.lineText);
+    // Za koncem textu je jediné místo: konec řádku (skupiny se tam spojí v pořadí).
+    const len = Array.from(after).length;
+    const kept = flatten(out.map((g) => ({ p: Math.min(g.p, len), chords: g.chords }))).filter((c) => c[0] <= U.LIMITS.lineText);
     return kept.length ? kept : undefined;
+  }
+
+  /**
+   * fixCase na začátku každého akordu sledu v poli zápisu (`c,g,am` → `C,G,Am`); za čárkou v závorce ne
+   * (`G7(b9,b13)` zůstane).
+   * @param {string} s @returns {string}
+   */
+  function fixSeqCase(s) {
+    let depth = 0;
+    let start = true;
+    let out = '';
+    for (const ch of String(s)) {
+      if (start && /[a-h]/.test(ch)) out += ch.toUpperCase();
+      else out += ch;
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ',' && depth === 0) start = true;
+      else if (!/\s/.test(ch)) start = false;
+    }
+    return out;
+  }
+
+  /**
+   * Sekvence akordů z pole zápisu (UX akordů-pozice 3.1): čárka odděluje akordy na stejném místě (uvnitř
+   * závorky ne: `G7(b9,13)` je jeden akord), mezery kolem a prázdné položky se zahodí, každý akord
+   * projde fixCase a clean.
+   * @param {string} s @returns {string[]}
+   */
+  function splitSeq(s) {
+    /** @type {string[]} */
+    const parts = [];
+    let depth = 0;
+    let cur = '';
+    for (const ch of String(s)) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ',' && depth === 0) {
+        parts.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    parts.push(cur);
+    return parts.map((x) => clean(fixCase(x.trim()))).filter(Boolean);
   }
 
   /** Počet kódových bodů. @param {string} s */
@@ -398,7 +498,7 @@
 
   const api = {
     parse, transpose, prefersFlat, spell, effective, chordTexts, namesOf, keyOf, styleOf, spelling, display,
-    chordLine, clean, fixCase, diff, shiftForText, cpLength, clearCache, CACHE_MAX,
+    chordLine, chordIndent, clean, fixCase, fixSeqCase, diff, shiftForText, groups, splitSeq, cpLength, clearCache, CACHE_MAX,
   };
   LC.chords = api;
   if (typeof module === 'object' && module) module.exports = api;

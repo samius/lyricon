@@ -110,7 +110,7 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
 |---|---|---|---|
 | `hb` | varianta, kombinace | pole 1–20 různých iniciál (pravidla jako `nb`) | **hlasy u srdíčka**: kdo dal srdíčko. Platí jen spolu s `h: 1`. Prosté `h: 1` bez `hb` = srdíčko bez jmen (staré odkazy, jeden anonymní hlas). Počet hlasů pro řazení Oblíbených = `hb.length`, nebo 1 u prostého srdíčka |
 | `d` | řádek | `1` | **Rozhodnuto**: znění řádku je vybrané (používaná varianta `m`) |
-| `k` | varianta, řádek | pole 1–200 dvojic `[pozice, akord]` | **akordy nad textem**. `pozice` = celé číslo 0–2000, index znaku (kódového bodu) v textu varianty, před kterým akord začíná, ostře rostoucí; `akord` = 1–16 znaků bez mezer a řídicích znaků (`Am`, `G/H`, `F#m7`, `N.C.`). `k` u varianty patří k jejímu textu; `k` u řádku platí pro varianty řádku bez vlastního `k`. Pozice za koncem textu se při zobrazení přichytí na konec |
+| `k` | varianta, řádek | pole 1–200 dvojic `[pozice, akord]` | **akordy nad textem**. `pozice` = celé číslo −1–2000, **místo** akordu v textu varianty: index znaku (kódového bodu), nad kterým akord začíná (písmeno, nebo mezera mezi slovy), `−1` = začátek řádku (před prvním slovem), délka textu = konec řádku (za posledním slovem). Pozice jsou **neklesající**: stejná pozice víckrát = **sekvence** akordů na jednom místě, pořadí v poli = pořadí hraní. `akord` = 1–16 znaků bez mezer a řídicích znaků (`Am`, `G/H`, `F#m7`, `N.C.`), čárka se neukládá (sekvence = víc dvojic). `k` u varianty patří k jejímu textu; `k` u řádku platí pro varianty řádku bez vlastního `k`. Pozice za koncem textu se při zobrazení přichytí na konec |
 
 - Transpozice a capo jsou jen zobrazení na zařízení (akordy se při nich nepřepisují, do písně ani do `ui` se
   nic neukládá). Zápis H/B (česky `H` = h, `B` = b; anglicky `B` = h, `Bb` = b) je nastavení zařízení, do písně
@@ -121,24 +121,31 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
   E + sus4, ne Es. Nerozpoznaný zápis (`N.C.`, `%`, `x2`, `(Am)`) zůstává doslova a transpozice ho nemění.
   Transpozice přepočítá kořen i bas, kvalita zůstane, posuvky ve stylu autora; křížky / béčka podle tóniny
   (první rozpoznaný akord písně po transpozici: dur F, B, Es, As, Des a moll d, g, c, f, b béčky).
-- **Úpravy akordů (op):** `setChord {variant, at, chord}` nastaví / nahradí / (prázdný `chord`) smaže akord na
-  pozici `at` (pozice za koncem textu se přichytí na konec, obsazený konec = chyba `taken`, nad 200 akordů
-  `limit`); `moveChord {variant, from, to}` přesune (obsazené místo = `taken`); `setChords {variant, k}` nastaví
+- **Úpravy akordů (op):** `setChord {variant, at, chords}` (nebo `{…, chord}` s jedním akordem) nahradí
+  všechny akordy místa `at` sekvencí `chords` (prázdná = smaže místo; `at` −1 = začátek řádku, pozice za koncem
+  textu se přichytí na konec řádku, nad 200 akordů `limit`); `moveChord {variant, from, to}` přesune celou
+  sekvenci místa (obsazené místo = `taken`, `to` −1 = začátek); `setChords {variant, k}` nastaví
   všechny naráz (`[]` = bez akordů); `transposeChords {n, variant?, names?, acc?}` trvale přepíše akordy celé
   písně (varianty i řádky) nebo jedné varianty o `n` půltónů (sdílená změna tóniny; akord delší než 16 znaků =
   `limit`). Akordy se zapisují vždy do varianty: první úprava v řádku s `k` řádku ho předá variantám bez
   vlastního `k` a z řádku ho odebere (co se zobrazí, se nemění). Nová aplikace `k` řádku sama nevytváří.
-- **Akordy jedou s textem:** `setText` posune akordy podle změny textu (psaní před akordem ho posune, akord na
-  smazaném textu jde na začátek smazaného úseku, při srážce na nejbližší volné místo; akordy se nemažou, při
-  prázdném řádku čekají za koncem), `splitLine` pošle akordy od místa rozdělení na nový řádek, `joinLine` je
-  připojí nad svůj text, `addVariant` bez `x` (kopie hlavního znění) zkopíruje i akordy, s vlastním `x` je nová
+- **Akordy jedou s textem:** sekvence na jednom místě se chová jako jeden akord. `setText` posune akordy podle
+  změny textu (psaní před akordem ho posune, akord na mezeře jede s mezerou, akord na smazaném textu jde na
+  začátek smazaného úseku, při srážce na nejbližší volné místo; začátek řádku −1 se nikdy neposune, konec řádku
+  jede s koncem textu a co by skončilo za koncem, patří ke konci; akordy se nemažou), `splitLine` pošle akordy
+  od místa rozdělení na nový řádek (začátek zůstane nahoře, Enter na konci textu nechá nahoře i konec),
+  `joinLine` je připojí nad svůj text (konec prvního a začátek připojeného řádku se sejdou na mezeře mezi
+  texty, bez mezery na konci prvního textu), `addVariant` bez `x` (kopie hlavního znění) zkopíruje i akordy, s vlastním `x` je nová
   varianta bez akordů. `toggleStress` posouvá vlastní akordy varianty o značky důrazu. Totéž platí pro úpravy
   od AI (MCP); nástroje MCP akordy nevypisují ani nemění.
+- **Od verze s místy akordů** (sekvence, začátek řádku) aplikace přijímá neklesající pozice a −1; starší
+  aplikace takové `k` při otevření zahodí s varováním `band-dropped` (zpětná kompatibilita se v této fázi
+  neřeší).
 - **Starší aplikace:** srdíčko odebrané starší verzí nechá `hb` jako neznámé pole; nová aplikace `hb` bez
   `h` při otevření tiše vynechá (jako `nb` bez `n`) a do kanonického JSON ho nezapíše. Text změněný starší
   verzí nechá pozice akordů beze změny (akordy se mohou posunout vůči slovům, nic se neztratí).
 - **Validace při otevření:** neplatné `hb`, `d` nebo `k` (typ, prázdné pole, duplicitní nebo malé iniciály,
-  pozice mimo rozsah / neseřazené, akord s mezerou nebo delší než 16) se zahodí s varováním `band-dropped`,
+  pozice mimo rozsah / klesající, akord s mezerou nebo delší než 16) se zahodí s varováním `band-dropped`,
   píseň se otevře; srdíčko `h` zůstane.
 - **Kanonický JSON:** nová pole jsou na konci objektu v abecedním pořadí (řádek `m, v, d, k`; varianta
   `x, h, n, nb, hb, k`; kombinace `i, t, h, n, nb, m, hb`), takže starší aplikace, která je řadí jako neznámá
@@ -160,7 +167,8 @@ starší verze mohla smazat bez úklidu (všechna visí na své variantě / řá
   (výchozí Moje). Synchronizace dorovná `k` variant i řádků třícestně proti poslední společné verzi: změna jen
   na jedné straně se přijme (i smazání), dvě různé změny téže varianty = kopie. Změna textu zůstává přepisem.
 
-Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[0,"Am"],[5,"G"]]}}`,
+Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[-1,"G"],[0,"Am"],[4,"C"],[4,"G"],[6,"E7"]]}}`
+(G před řádkem, Am nad „v“, sekvence C G nad mezerou, E7 za koncem),
 `"r":{"3":{"m":"5","v":["5","6"],"d":1}}`.
 
 ## 2b. Důrazné slabiky a počet slabik

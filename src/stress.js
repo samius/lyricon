@@ -384,9 +384,10 @@
   }
 
   /**
-   * Posun vlastních akordů varianty po přepnutí důrazu (tech 2.6). Akord na znaku, který zmizel
+   * Posun vlastních akordů varianty po přepnutí důrazu (tech 2.6). Skupina akordů na jednom místě
+   * (sekvence) jede jako jeden akord, začátek řádku (−1) se nemění. Akord na znaku, který zmizel
    * (smazané „+“, kombinující znak složený při převodu do NFC), se nezahodí: posune se na nejbližší
-   * volné místo před následujícím akordem. Pořadí akordů se nemění a pozice zůstanou ostře rostoucí.
+   * volné místo před následující skupinou. Pořadí se nemění a místa skupin zůstanou ostře rostoucí.
    * Když místo není (akord na „+“ na začátku řádku a akord hned na písmenu za ním), vrátí null.
    * @param {Chords | undefined} k
    * @param {Edit[]} edits úpravy z toggle (v NFC)
@@ -397,7 +398,15 @@
   function shiftChords(k, edits, nfc) {
     const conv = nfc && !nfc.same ? nfc : null;
     if (!Array.isArray(k) || (!edits.length && !conv)) return k;
-    const items = k.map(([pos, chord]) => {
+    /** @type {{ pos: number, chords: string[] }[]} */
+    const groups = [];
+    for (const [pos, chord] of k) {
+      const last = groups[groups.length - 1];
+      if (last && last.pos === pos) last.chords.push(chord);
+      else groups.push({ pos, chords: [chord] });
+    }
+    const items = groups.map(({ pos, chords }) => {
+      if (pos < 0) return { p: -1, chords, moved: false };
       let p = conv ? conv.pos(pos) : pos;
       let moved = conv ? conv.moved(pos) : false;
       for (const e of edits) {
@@ -405,29 +414,40 @@
         if (e.del && p >= e.at + ins && p < e.at + e.del) moved = true;
         p = shiftPos(p, [e]);
       }
-      return { p, chord, moved };
+      return { p, chords, moved };
     });
     /** @type {Chords} */
     const out = [];
+    let last = -2;
+    let joinAt = -2;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const lo = out.length ? out[out.length - 1][0] + 1 : 0;
+      const lo = last + 1;
+      let np = it.p;
       if (!it.moved) {
-        if (it.p < lo) return null;
-        out.push([it.p, it.chord]);
-        continue;
-      }
-      // Horní mez: před dalším akordem, který zůstal na svém znaku (s místem pro přesunuté mezi nimi).
-      let hi = Infinity;
-      for (let j = i + 1; j < items.length; j++) {
-        if (!items[j].moved) {
-          hi = items[j].p - (j - i);
-          break;
+        if (it.p < lo && it.p !== joinAt) return null;
+      } else {
+        // Horní mez: před další skupinou, která zůstala na svém znaku (s místem pro přesunuté mezi nimi).
+        // Přesunutý akord nejde na začátek řádku (−1); bez volného místa se přidá do sledu té skupiny.
+        let hi = Infinity;
+        let next = -1;
+        for (let j = i + 1; j < items.length; j++) {
+          if (!items[j].moved) {
+            hi = items[j].p - (j - i);
+            next = items[j].p;
+            break;
+          }
+        }
+        const min = Math.max(lo, 0);
+        np = Math.min(Math.max(it.p, min), hi);
+        if (np < min) {
+          if (next < 0 || next < last) return null;
+          np = next;
+          joinAt = next;
         }
       }
-      const np = Math.min(Math.max(it.p, lo), hi);
-      if (np < lo) return null;
-      out.push([np, it.chord]);
+      for (const c of it.chords) out.push([np, c]);
+      last = np;
     }
     return out;
   }

@@ -168,6 +168,9 @@ test('akordy: posun vlastních akordů o vložené / smazané „+“, pozice z�
   assert.deepEqual(caps.edits.map((e) => e.del), [1, 1, 1], 'verzálky = záměna znaků na místě');
   assert.deepEqual(S.shiftChords([[0, 'C'], [2, 'G']], caps.edits), [[0, 'C'], [2, 'G']], 'záměna znaků akordy neposune');
   assert.equal(S.shiftChords(undefined, r.edits), undefined);
+  // Začátek řádku (−1) se nemění, sekvence na jednom místě jede celá.
+  assert.deepEqual(S.shiftChords([[-1, 'G'], [-1, 'D'], [2, 'C'], [2, 'G'], [6, 'Am']], r.edits), [[-1, 'G'], [-1, 'D'], [3, 'C'], [3, 'G'], [7, 'Am']]);
+  assert.deepEqual(S.shiftChords([[0, 'C'], [2, 'D'], [2, 'E'], [3, 'G']], back.edits), [[0, 'C'], [1, 'D'], [1, 'E'], [2, 'G']], 'sekvence ze smazaného „+“ se neroztrhne');
 });
 
 test('op toggleStress: jen v režimu st, posune vlastní k varianty, k řádku ne, vrátí kurzor', () => {
@@ -249,7 +252,7 @@ test('rozložená diakritika (NFD): přepnutí i akordy podle původních pozic,
   assert.equal(tg(nfd, 0, Array.from(nfd).length), 'ŽENA PŘIŠLA DOMŮ');
 });
 
-test('akordy: akord ze smazaného „+“ se zachová, bez místa op vrátí cannot', () => {
+test('akordy: akord ze smazaného „+“ se zachová, bez místa se přidá do sledu další slabiky', () => {
   let song = empty();
   const lid = song.p[0].r[0];
   const vid = song.r[lid].m;
@@ -259,8 +262,21 @@ test('akordy: akord ze smazaného „+“ se zachová, bez místa op vrátí can
   assert.deepEqual(a.song.a[vid].k, [[1, 'C'], [2, 'G']], 'C z „+“ před G, nic se neztratí');
   const b = run(withK(song, 'a +Eva šla', [[2, 'C']]), { type: 'toggleStress', variant: vid, at: 3 });
   assert.deepEqual(b.song.a[vid].k, [[2, 'C']], 'samotný akord na „+“ zůstane na písmenu');
-  assert.throws(() => run(withK(song, '+Eva šla', [[0, 'C'], [1, 'G']]), { type: 'toggleStress', variant: vid, at: 1 }), (e) => e.code === 'stress' && e.message === 'cannot');
-  assert.equal(S.shiftChords([[0, 'C'], [1, 'G']], [{ at: 0, del: 1 }]), null);
+  const c = run(withK(song, '+Eva šla', [[0, 'C'], [1, 'G']]), { type: 'toggleStress', variant: vid, at: 1 });
+  assert.equal(c.song.a[vid].x, 'Eva šla');
+  assert.deepEqual(c.song.a[vid].k, [[0, 'C'], [0, 'G']], 'C před G na E, ne na začátek řádku');
+  assert.deepEqual(S.shiftChords([[0, 'C'], [1, 'G']], [{ at: 0, del: 1 }]), [[0, 'C'], [0, 'G']]);
+  assert.deepEqual(S.shiftChords([[-1, 'D'], [0, 'C'], [1, 'G']], [{ at: 0, del: 1 }]), [[-1, 'D'], [0, 'C'], [0, 'G']]);
+});
+
+test('akordy: začátek řádku (−1) přežije přepnutí důrazu i u textu v NFD', () => {
+  const song = empty();
+  const lid = song.p[0].r[0];
+  const vid = song.r[lid].m;
+  const s = { ...song, st: 1, a: { ...song.a, [vid]: { ...song.a[vid], x: 'noční město'.normalize('NFD'), k: [[-1, 'A'], [0, 'B']] } } };
+  const r = run(s, { type: 'toggleStress', variant: vid, at: 0 });
+  assert.notEqual(r.song.a[vid].x, s.a[vid].x, 'důraz se přepnul');
+  assert.deepEqual(r.song.a[vid].k, [[-1, 'A'], [0, 'B']]);
 });
 
 test('výkon: dlouhý řádek a dlouhé slovo v rozumném čase, cache omezená součtem délek', () => {

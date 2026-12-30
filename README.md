@@ -384,12 +384,19 @@ při prvním otevření písně s textem (`lyricon:chord-tip`).
   řádku (bez kurzoru nad prvním slovem, bez výběru v prvním řádku s textem), na telefonu list Řádek → AKORDY
   s vybranou první slabikou.
 
-- **Zápis na počítači:** **Alt+K** v řádku (nebo v kartě varianty) otevře bublinu nad písmenem u kurzoru. Napiš akord,
-  **Mezera / Tab** uloží a skočí na další slovo (Shift+Tab na předchozí), **Enter** uloží a zavře, **Alt+← / →** posune
-  akord o znak, **Esc** zavře bez uložení rozepsaného. Prázdné pole na místě s akordem akord smaže. Klik myší na akord
-  ho otevře k úpravě. Celé jedno otevření bubliny vrátí jedno **Zpět**.
-- **Zápis dotykem:** panel Řádek → **AKORDY**: pás slabik používané varianty, ťuknutí vybere slabiku, pod ním pole,
-  **◀ ▶** (posun o slabiku) a čipy akordů, které píseň už má (ťuknutí uloží a jde na další slabiku).
+- **Místa akordu:** písmeno, mezera mezi slovy (štítek na středu mezery se stopkou), začátek řádku (předehra,
+  štítek visí vlevo před textem) a konec řádku (dohra). Víc akordů na jednom místě = **sekvence**, píše se
+  s čárkou (`C,G,Am`, čárka v závorce nedělí: `G7(b9,13)`) a ukazuje vedle sebe.
+- **Zápis na počítači:** **Alt+K** v řádku (nebo v kartě varianty) otevře bublinu nad písmenem u kurzoru (kurzor
+  v mezeře = mezera, na konci = konec řádku). Napiš akord, **Mezera / Tab** uloží a skočí na další slovo (po posledním
+  slově ještě na konec řádku), **Shift+Tab** na předchozí (z prvního slova na začátek řádku), **Enter** uloží a zavře,
+  **Alt+← / →** posune akord o znak (z prvního písmene na začátek řádku), **Esc** zavře bez uložení rozepsaného.
+  Prázdné pole na místě s akordy je smaže. Klik myší na akord otevře celé místo k úpravě. Celé jedno otevření
+  bubliny vrátí jedno **Zpět**.
+- **Zápis dotykem:** panel Řádek → **AKORDY**: pás slabik používané varianty se segmenty **začátek** a **konec**
+  na krajích, ťuknutí vybere slabiku, pod ním pole, **◀ ▶** (posun po místech, i do mezer), **+ Další akord na
+  stejné místo** a čipy akordů, které píseň už má (ťuknutí uloží a jde na další slabiku; když pole končí čárkou,
+  čip akord připíše na stejné místo).
 - Akordy se zapisují vždy do varianty, kterou upravuješ. Uloží se, jak je napíšeš (jen první písmeno a–h se zvětší:
   `am` → `Am`); nerozpoznaný zápis (`N.C.`, `x2`) se uloží beze změny a transpozice ho nemění.
 - Během transpozice nebo capa akordy psát nejde – aplikace nabídne **Vrátit tóninu**.
@@ -400,7 +407,9 @@ při prvním otevření písně s textem (`lyricon:chord-tip`).
   Odkaz ani soubor je nenesou. **Přepsat akordy v písni o …** transpozici do písně zapíše (Zpět ji vrátí).
 - **Stáhnout TXT** a **Kopírovat text** nabídnou **Text s akordy** (řádek akordů nad řádkem textu, jak je vidíš),
   **Jen text** a v písni s důrazem **Se značkami důrazu**.
-- Čtečka obrazovky: u řádku v Psaní popis „Akordy: a moll nad Když, …“, ve Čtení „akord a moll:“ před slovem.
+- Lomený akord (`D/H`) je jeden štítek, bas se transponuje zvlášť a posuvku píše stejně jako kořen (`D/H` +2 → `E/C#`).
+- Čtečka obrazovky: u řádku v Psaní popis „Akordy: G na začátku řádku, a moll nad Když, C, G mezi Praha a spí, …“,
+  ve Čtení „akord a moll:“ před slovem; lomený akord „D, bas H“.
 
 <!-- napoveda:duraz -->
 ### Důraz a slabiky

@@ -6,7 +6,7 @@
 // test/help-stress.test.js a test/help-chords.test.js hlídají, že odpovídají zdrojům.
 //
 // Povolená syntaxe zdroje: # nadpis (v aplikaci se neukazuje – je v hlavičce panelu), ## nadpis, odstavce,
-// odrážky „- “, tabulky o 2 sloupcích, **tučně**, *kurzíva*, <ins>podtržení</ins>, escape \X.
+// odrážky „- “, tabulky o 2 nebo 3 sloupcích (všechny řádky stejně), **tučně**, *kurzíva*, <ins>podtržení</ins>, escape \X.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -96,7 +96,7 @@ function parse(md) {
       k += 2;
       const rows = [];
       while (k < lines.length && lines[k].startsWith('|')) rows.push(cells(lines[k++]).map(inline));
-      if (head.length !== 2 || rows.some((r) => r.length !== 2)) throw new Error('nápověda: tabulka musí mít 2 sloupce');
+      if (head.length < 2 || head.length > 3 || rows.some((r) => r.length !== head.length)) throw new Error('nápověda: tabulka musí mít 2 nebo 3 sloupce, každý řádek stejně');
       blocks.push({ table: { head, rows } });
     } else {
       const par = [];

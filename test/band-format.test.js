@@ -100,7 +100,7 @@ test('Rozhodnuto: 1 nebo nic, jiná hodnota se zahodí s varováním', () => {
 
 test('akordy: neplatné se zahodí celé s varováním, píseň se otevře', () => {
   const bad = [
-    [], 'Am', [[0]], [[0, 'Am', 1]], [[1, 'Am'], [1, 'G']], [[2, 'Am'], [1, 'G']], [[-1, 'Am']], [[0.5, 'Am']],
+    [], 'Am', [[0]], [[0, 'Am', 1]], [[2, 'Am'], [1, 'G']], [[-2, 'Am']], [[0, 'Am'], [-1, 'G']], [[0.5, 'Am']],
     [[2001, 'Am']], [[0, '']], [[0, 'A m']], [[0, 'x'.repeat(17)]], [[0, 5]],
     Array.from({ length: 201 }, (_, i) => [i, 'C']),
   ];
@@ -114,6 +114,12 @@ test('akordy: neplatné se zahodí celé s varováním, píseň se otevře', () 
   const ok = base();
   ok.a['5'].k = [[0, 'C'], [2000, 'N.C.']];
   assert.deepEqual(V.validateSong(ok).warnings, []);
+  // Neklesající pozice (sekvence na jednom místě) a −1 (začátek řádku) jsou platné.
+  const seq = base();
+  seq.a['5'].k = [[-1, 'G'], [-1, 'D'], [3, 'C'], [3, 'G'], [3, 'Am'], [9, 'E7']];
+  const rs = V.validateSong(seq);
+  assert.deepEqual(rs.warnings, []);
+  assert.deepEqual(rs.song.a['5'].k, seq.a['5'].k);
 });
 
 test('úpravy: srdíčko odebrané op setHeart vezme s sebou i hlasy; duplikát části je kopíruje; smazání řádku je smaže', () => {

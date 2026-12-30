@@ -1507,7 +1507,6 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .help-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2); background: transparent; color: var(--primary); font: var(--text-footnote); }
 .help-link:hover { background: var(--hover); }
 .help-link .ico { width: 16px; height: 16px; }
-.rhythm-switch { display: flex; justify-content: space-between; width: 100%; min-height: 44px; color: var(--text); }
 .rhythm-hint { margin: 0 0 var(--space-2); }
 .lang-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; font: var(--text-subhead); color: var(--text); }
 .syl-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-2); }
@@ -1545,11 +1544,13 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .help-table th { text-align: left; padding: var(--space-1) var(--space-3); font: var(--text-caption); color: var(--text-muted); }
 .help-table td { vertical-align: top; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--separator); overflow-wrap: normal; }
 .help-table.lyric td { font: var(--text-lyric-s); }
+.help-table.chords td:first-child { font: 400 0.75rem/1rem var(--font-mono); }
+.help-table.chords td + td { font-weight: 600; color: var(--primary); }
 @media (max-width: 759px), (pointer: coarse) {
   .line .stress-layer { padding-top: var(--space-2); padding-bottom: var(--space-2); }
   .variant .stress-layer { padding-top: var(--space-3); }
   .line .syl { min-height: 44px; }
-  .help-link, .rhythm-switch { min-height: 44px; }
+  .help-link { min-height: 44px; }
   .syl-edit { min-height: 44px; }
   .syl-minus, .syl-plus { width: 44px; min-width: 44px; min-height: 44px; }
   .syl-n { min-height: 44px; }
@@ -1668,13 +1669,29 @@ button.decide .ico { width: 16px; height: 16px; }
 .stress-layer .ch { position: absolute; left: 0; bottom: 100%; margin-left: -2px; padding: 0 2px; border-radius: 4px; font: 600 0.875rem/1rem var(--font-sans); color: var(--primary); white-space: nowrap; pointer-events: none; -webkit-text-stroke: 0; }
 .variant .stress-layer .ch { font: 600 0.8125rem/1rem var(--font-sans); }
 .ch.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+/* Místa mimo písmeno (akordy-pozice kap. 2): stopka 2×5 px barvou štítku ukazuje do mezery, před první
+   písmeno nebo za konec textu; štítek v mezeře na jejím středu, na začátku visí vlevo, na konci 6 px za textem. */
+.ch-sp .ch, .ch-start .ch, .ch-end .ch { margin-left: 0; }
+/* Stopka začátku a mezery je na kotvě místa (nehýbe se, když srážka štítek posune): u levé hrany prvního
+   písmene, na středu mezery. Stopka konce zůstává na štítku (po posunu je pořád za textem). */
+.ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after, .ch-end .ch::after { content: ""; position: absolute; width: 2px; height: 5px; border-radius: 1px; background: var(--primary); }
+.ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after { top: 1px; }
+.ch-at.ch-has.ch-sp::after { left: calc(50% - 1px); }
+.ch-at.ch-has.ch-start::after { left: -2px; }
+.ch-sp .ch { left: 50%; transform: translateX(-50%); }
+.ch-start .ch { left: auto; right: 4px; }
+.ch-end .ch { left: 6px; }
+.ch-end .ch::after { bottom: -6px; left: -5px; background: currentColor; }
+/* Sekvence: akordy jednoho místa vedle sebe v jednom štítku, mezi nimi ~0,4em (mezera mezi místy je 12 px). */
+.ch.seq { word-spacing: 0.05em; }
+.ch .chq.unk { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
 /* Ikony u okraje řádku zarovnané na text prvního vizuálního řádku, ne na akord (polovina přidané výšky). */
 .line.has-chords > .count, .line.has-chords > .ai-mark, .line.has-chords > .mark, .line.has-chords > .note-mark,
 .line.has-chords > .chain, .line.has-chords > .syl, .line.has-chords > .more { margin-top: 1rem; }
 .variant.has-chords > .radio { margin-top: 0.875rem; }
 /* Čtení, Oblíbené, kombinace: sloupec „akord nad textem“; slovo s akordy se nezalomí. */
 .cs { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; white-space: pre; }
-.cs .c { min-height: 1.25rem; padding-right: 0.4em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
+.cs .c { min-height: 1.25rem; padding-right: 0.8em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
 .cs .ch { color: var(--primary); }
 .cs .ch.unk { color: var(--text-muted); }
 .w { display: inline-block; white-space: nowrap; }
@@ -1690,6 +1707,10 @@ button.decide .ico { width: 16px; height: 16px; }
 .song-btn .lbl { font: var(--text-callout); font-weight: 500; }
 .song-btn.on { background: var(--primary-tint); color: var(--primary); }
 .song-btn .badge { font: 600 0.75rem/1rem var(--font-sans); font-variant-numeric: tabular-nums; }
+.song-btn .badge .bt + .bc { margin-left: 0.25em; }
+@media (max-width: 399px) {
+  .song-btn .badge .bc, .song-btn .badge.capo-only { display: none; }
+}
 .sb-ico { position: relative; display: inline-flex; }
 .sb-dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 /* Panel Píseň: sekce oddělené linkou, řádky nastavení (přepínač, krokovač, výběr) 44 px. */
@@ -1742,8 +1763,10 @@ button.decide .ico { width: 16px; height: 16px; }
 /* Vysoký kontrast: akordy systémovou barvou textu (stav nese tvar, ne barva). */
 @media (forced-colors: active) {
   .stress-layer .ch, .cs .c, .cs .ch { color: CanvasText; forced-color-adjust: none; }
+  .ch-at.ch-has.ch-sp::after, .ch-at.ch-has.ch-start::after, .ch-end .ch::after { background: CanvasText; forced-color-adjust: none; }
   .stress-layer.chord-only { color: transparent; forced-color-adjust: none; }
   .seg-opt.on, .song-btn.on { outline: 2px solid Highlight; }
+  .sp-write[aria-disabled="true"] { color: GrayText; }
   .sb-dot { background: CanvasText; box-shadow: none; forced-color-adjust: none; }
 }
 
@@ -1772,6 +1795,12 @@ button.decide .ico { width: 16px; height: 16px; }
 .cband-seg:first-child { border-top-left-radius: var(--radius-m); border-bottom-left-radius: var(--radius-m); }
 .cband-seg:last-child { border-top-right-radius: var(--radius-m); border-bottom-right-radius: var(--radius-m); }
 .cband-seg.has { background: var(--primary-tint); }
+/* Začátek a konec řádku na krajích pásu, mezera s akordem jako úzký segment (akordy-pozice kap. 5). */
+.cband-seg.edge { background: transparent; border: 1px dashed var(--text-muted); border-radius: var(--radius-m); }
+.cband-seg.edge .cband-t { font: var(--text-footnote); color: var(--text-muted); }
+.cband-seg.gap .cband-t { color: var(--text-muted); }
+.cband-seg.gap { border-radius: var(--radius-m); }
+button.cband-more { display: block; min-height: 36px; margin: var(--space-1) 0 0; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--primary); font-weight: 600; }
 .cband-seg[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
 .cband-seg:focus-visible { position: relative; z-index: 1; }
 .cband-ch { min-height: 1rem; font: 600 0.8125rem/1rem var(--font-sans); color: var(--primary); white-space: nowrap; }
@@ -1793,6 +1822,7 @@ button.decide .ico { width: 16px; height: 16px; }
   .ce-in, .cband-in { min-height: 44px; }
   .cband-seg { min-width: 44px; min-height: 56px; }
   .cband-move { min-width: 44px; min-height: 44px; }
+  button.cband-more { min-height: 44px; }
   .add-chords, .chord-unblock { min-height: 44px; }
 }
 @media (forced-colors: active) {
@@ -1800,6 +1830,7 @@ button.decide .ico { width: 16px; height: 16px; }
   .stress-layer .ch.ed { outline: 2px solid Highlight; box-shadow: none; }
   .stress-layer .ch[data-pos] { z-index: 2; }
   .cband-seg { border: 1px solid ButtonBorder; }
+  .cband-seg.edge { border: 1px dashed CanvasText; }
   .cband-seg[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 

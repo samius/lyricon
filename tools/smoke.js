@@ -100,6 +100,9 @@
 //  38. Panel Píseň (tools/smoke-song-panel.js): tlačítko Píseň v liště (text, odznak, tečka vzkazu, jen ikona pod 360 px),
 //     první akord bez zkratky myší i dotykem, prázdná píseň, jednorázový tip, nápověda Akordy, přepínače a zkratky,
 //     Esc a fokus, Čtení, světlý, tmavý i forced-colors. SMOKE_ONLY=38.
+//  39. Polohy akordů (tools/smoke-chord-pos.js): začátek řádku (Shift+Tab, G,D), mezera mezi slovy, sled C,G,Am,
+//     konec řádku (akordy zůstanou za textem), D/H při transpozici, Backspace na mezeře + Ctrl+Z, TXT, klik na
+//     akord ve sledu; telefon: segmenty začátek/konec, + Další akord na stejné místo, ◀ do mezery; forced-colors. SMOKE_ONLY=39.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -358,7 +361,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2561,7 +2564,7 @@ async function main() {
         const foot = await b.evaluate(`(() => { const el = document.querySelector('#library .lib-storage'); return el && { vis: !!el.offsetParent, t: el.textContent, ico: !!el.querySelector('svg.ico-cloud'), h: Math.round(el.getBoundingClientRect().height) }; })()`);
         check('patička knihovny (počítač): ☁ (ikona) Úložiště a záloha + „Písně jsou jen v tomto prohlížeči.“, cíl ≥ 44 px',
           !!foot && foot.vis && foot.ico && foot.t === 'Úložiště a zálohaPísně jsou jen v tomto prohlížeči.' && foot.h >= 44, JSON.stringify(foot));
-        check('patička knihovny (počítač): Klávesové zkratky a 💬 dál jen na telefonu', await b.evaluate(`!document.querySelector('#library .lib-help').offsetParent && !document.querySelector('#library .lib-song-note').offsetParent`));
+        check('patička knihovny (počítač): Klávesové zkratky a Vzkaz k písni dál jen na telefonu', await b.evaluate(`!document.querySelector('#library .lib-help').offsetParent && !document.querySelector('#library .lib-song-note').offsetParent`));
         await b.click('.brand');
         await b.keyboard.press('Alt+u');
         await b.waitForSelector('dialog.storage-dialog[open]');
@@ -2881,6 +2884,8 @@ async function main() {
     // ---------- 36. zpěvník ----------
     await require('./smoke-songbook.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     await require('./smoke-song-panel.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 39. polohy akordů ----------
+    await require('./smoke-chord-pos.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

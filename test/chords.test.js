@@ -185,7 +185,7 @@ test('effective: vlastní k varianty, jinak k řádku; display: pozice v textu b
   assert.deepEqual(K.display('x', undefined), []);
   // Řádek akordů pro TXT: sloupec = znak, srážka → za předchozím s mezerou.
   assert.equal(K.chordLine([{ at: 0, chord: 'Am' }, { at: 5, chord: 'G' }]), 'Am   G');
-  assert.equal(K.chordLine([{ at: 0, chord: 'Esus4' }, { at: 2, chord: 'E' }, { at: 2, chord: 'D' }]), 'Esus4 E D');
+  assert.equal(K.chordLine([{ at: 0, chord: 'Esus4' }, { at: 2, chord: 'E' }, { at: 2, chord: 'D' }]), 'Esus4  E D', 'mezi místy 2 mezery, v sekvenci 1');
   assert.equal(K.chordLine([{ at: 3, chord: 'C' }]), '   C');
   assert.equal(K.chordLine([]), '');
 });
@@ -215,11 +215,12 @@ test('setChord / moveChord / setChords: nastavit, nahradit, smazat, přichytit n
   assert.deepEqual(k(), [[0, 'Am'], [5, 'G7']]);
   song = run(song, { type: 'setChord', variant: v, at: 99, chord: 'C' }).song;
   assert.deepEqual(k(), [[0, 'Am'], [5, 'G7'], [14, 'C']], 'za koncem → na konec textu');
-  assert.throws(() => run(song, { type: 'setChord', variant: v, at: 50, chord: 'D' }), (e) => e.code === 'taken');
+  song = run(song, { type: 'setChord', variant: v, at: 50, chord: 'D' }).song;
+  assert.deepEqual(k(), [[0, 'Am'], [5, 'G7'], [14, 'D']], 'za koncem znovu → nahradí konec řádku');
   song = run(song, { type: 'setChord', variant: v, at: 14, chord: '' }).song;
   assert.deepEqual(k(), [[0, 'Am'], [5, 'G7']]);
   assert.equal(run(song, { type: 'setChord', variant: v, at: 3, chord: '' }).song.a[v].k.length, 2, 'smazat prázdné místo = nic');
-  assert.throws(() => run(song, { type: 'setChord', variant: v, at: -1, chord: 'C' }), (e) => e.code === 'op');
+  assert.throws(() => run(song, { type: 'setChord', variant: v, at: -2, chord: 'C' }), (e) => e.code === 'op');
   assert.throws(() => run(song, { type: 'setChord', variant: 'nic', at: 0, chord: 'C' }), (e) => e.code === 'op');
 
   song = run(song, { type: 'moveChord', variant: v, from: 5, to: 7 }).song;
@@ -232,6 +233,8 @@ test('setChord / moveChord / setChords: nastavit, nahradit, smazat, přichytit n
   song = run(song, { type: 'setChords', variant: v, k: [[1, 'C'], [2, 'D']] }).song;
   assert.deepEqual(k(), [[1, 'C'], [2, 'D']]);
   assert.throws(() => run(song, { type: 'setChords', variant: v, k: [[2, 'C'], [1, 'D']] }), (e) => e.code === 'op');
+  assert.deepEqual(run(song, { type: 'setChords', variant: v, k: [[-1, 'G'], [1, 'C'], [1, 'D']] }).song.a[v].k, [[-1, 'G'], [1, 'C'], [1, 'D']], 'sekvence a začátek');
+  assert.throws(() => run(song, { type: 'setChords', variant: v, k: [[-2, 'C']] }), (e) => e.code === 'op');
   assert.throws(() => run(song, { type: 'setChords', variant: v, k: [[1, 'C D']] }), (e) => e.code === 'op');
   song = run(song, { type: 'setChords', variant: v, k: [] }).song;
   assert.equal('k' in song.a[v], false);
@@ -293,9 +296,9 @@ test('setText: psaní před akordem ho posune, smazání pod akordem → začát
   const set = (x, s = song) => run(s, { type: 'setText', variant: v, x }).song.a[v].k;
   assert.deepEqual(set('A Když Praha spí'), [[2, 'Am'], [7, 'G'], [13, 'C']]);
   assert.deepEqual(set('Když Prahaa spí'), [[0, 'Am'], [5, 'G'], [12, 'C']]);
-  assert.deepEqual(set('Když spí'), [[0, 'Am'], [4, 'G'], [5, 'C']], 'akord na smazaném slově na začátek úseku, srážka vlevo');
+  assert.deepEqual(set('Když spí'), [[0, 'Am'], [5, 'G'], [5, 'C']], 'akord na smazaném slově na začátek úseku, s akordem tam do sledu');
   assert.deepEqual(set('Když Brno spí'), [[0, 'Am'], [5, 'G'], [10, 'C']], 'přepsané slovo: akord zůstane na prvním písmenu');
-  assert.deepEqual(set(''), [[0, 'Am'], [1, 'G'], [2, 'C']], 'prázdný řádek: akordy čekají');
+  assert.deepEqual(set(''), [[0, 'Am'], [0, 'G'], [0, 'C']], 'prázdný řádek: akordy na konci řádku (jedno místo), nic se neztratí');
   assert.deepEqual(set('Když Praha spí'), [[0, 'Am'], [5, 'G'], [11, 'C']]);
   // Kódové body: emoji před akordem posune o 1.
   assert.deepEqual(set('🎸Když Praha spí'), [[1, 'Am'], [6, 'G'], [12, 'C']]);
@@ -333,32 +336,80 @@ test('splitLine / joinLine / addVariant (kopie): akordy jdou s textem', () => {
   assert.deepEqual(dup.song.a[dup.song.r[dl].m].k, [[0, 'Am'], [5, 'G'], [11, 'C']]);
 });
 
-test('joinLine: čekající akordy předchozího řádku se nesrazí s akordy připojeného (nic se neztratí)', () => {
-  // Repro 1: „ab“ s čekajícím G (za koncem) + „cd“ s Am na začátku.
+test('joinLine: konec prvního a začátek připojeného řádku se sejdou na jednom místě (nic se neztratí)', () => {
+  // Konec „ab“ (G) + začátek „cd“ (Am na písmenu): bez mezery na konci prvního textu na prvním znaku připojeného.
   let { song, lines, vids } = withChords('ab\ncd');
   song = run(song, { type: 'setChord', variant: vids[0], at: 5, chord: 'G' }).song;
   assert.deepEqual(song.a[vids[0]].k, [[2, 'G']]);
   song = run(song, { type: 'setChord', variant: vids[1], at: 0, chord: 'Am' }).song;
   const j1 = run(song, { type: 'joinLine', line: lines[1] }).song;
   assert.equal(j1.a[vids[0]].x, 'abcd');
-  assert.deepEqual(j1.a[vids[0]].k, [[1, 'G'], [2, 'Am']], 'čekající G na posledním znaku předchozího řádku, Am nad svým textem');
-  assert.ok(LC.validate.validChords(j1.a[vids[0]].k));
+  assert.deepEqual(j1.a[vids[0]].k, [[2, 'G'], [2, 'Am']]);
   const vj = LC.validate.validateSong(JSON.parse(JSON.stringify(j1)));
   assert.deepEqual(vj.warnings, [], 'validace nic nezahodí');
-  assert.deepEqual(vj.song.a[vids[0]].k, [[1, 'G'], [2, 'Am']]);
-  // Repro 2: prázdný řádek se třemi čekajícími akordy + řádek s Am na začátku.
-  const r2 = withChords('x\ncd', [[[0, 'C']], [[0, 'Am']]]);
-  let s2 = run(r2.song, { type: 'setText', variant: r2.vids[0], x: '' }).song;
-  s2 = run(s2, { type: 'setChord', variant: r2.vids[0], at: 0, chord: 'C' }).song;
-  s2 = run(s2, { type: 'setChords', variant: r2.vids[0], k: [[0, 'C'], [1, 'D'], [2, 'E']] }).song;
+  // Mezera na konci prvního textu: konec a začátek (−1) připojeného jdou na ni.
+  const r2 = withChords('Když\nPraha', [undefined, [[-1, 'G'], [-1, 'D'], [0, 'C']]]);
+  let s2 = run(r2.song, { type: 'setText', variant: r2.vids[0], x: 'Když ' }).song;
+  s2 = run(s2, { type: 'setChords', variant: r2.vids[0], k: [[0, 'Am'], [5, 'E7']] }).song;
   const j2 = run(s2, { type: 'joinLine', line: r2.lines[1] }).song;
-  assert.equal(j2.a[r2.vids[0]].x, 'cd');
-  assert.deepEqual(j2.a[r2.vids[0]].k, [[0, 'C'], [1, 'D'], [2, 'E'], [3, 'Am']], 'bez místa: pozice ostře rostou, nic se neztratí');
-  assert.ok(LC.validate.validChords(j2.a[r2.vids[0]].k));
-  // Čekající akord za posledním akordem před koncem: jde hned za něj, když vzadu není místo.
-  const r3 = withChords('ab\ncd', [[[1, 'F'], [2, 'G'], [3, 'A']], [[0, 'Am']]]);
-  const j3 = run(r3.song, { type: 'joinLine', line: r3.lines[1] }).song;
-  assert.deepEqual(j3.a[r3.vids[0]].k, [[1, 'F'], [2, 'G'], [3, 'A'], [4, 'Am']]);
+  assert.equal(j2.a[r2.vids[0]].x, 'Když Praha');
+  assert.deepEqual(j2.a[r2.vids[0]].k, [[0, 'Am'], [4, 'E7'], [4, 'G'], [4, 'D'], [5, 'C']]);
+  // Prázdný první řádek: všechno na začátek textu.
+  const r3 = withChords('x\ncd', [[[0, 'C']], [[-1, 'Am']]]);
+  let s3 = run(r3.song, { type: 'setText', variant: r3.vids[0], x: '' }).song;
+  const j3 = run(s3, { type: 'joinLine', line: r3.lines[1] }).song;
+  assert.equal(j3.a[r3.vids[0]].x, 'cd');
+  assert.deepEqual(j3.a[r3.vids[0]].k, [[0, 'C'], [0, 'Am']]);
+  assert.ok(LC.validate.validChords(j3.a[r3.vids[0]].k));
+});
+
+test('splitLine: začátek řádku zůstává nahoře, Enter na konci nechá nahoře i konec, sekvence jde celá', () => {
+  const { song, lines, vids } = withChords('Když Praha spí', [[[-1, 'G'], [0, 'Am'], [5, 'C'], [5, 'G'], [14, 'E7']]]);
+  const mid = run(song, { type: 'splitLine', line: lines[0], at: 5 });
+  assert.deepEqual(mid.song.a[vids[0]].k, [[-1, 'G'], [0, 'Am']]);
+  assert.deepEqual(mid.song.a[mid.song.r[mid.created[0]].m].k, [[0, 'C'], [0, 'G'], [9, 'E7']]);
+  const end = run(song, { type: 'splitLine', line: lines[0], at: 14 });
+  assert.deepEqual(end.song.a[vids[0]].k, [[-1, 'G'], [0, 'Am'], [5, 'C'], [5, 'G'], [14, 'E7']], 'konec zůstane nahoře');
+  assert.equal('k' in end.song.a[end.song.r[end.created[0]].m], false);
+  const start = run(song, { type: 'splitLine', line: lines[0], at: 0 });
+  assert.deepEqual(start.song.a[vids[0]].k, [[-1, 'G']], 'začátek zůstane nahoře');
+  assert.deepEqual(start.song.a[start.song.r[start.created[0]].m].k, [[0, 'Am'], [5, 'C'], [5, 'G'], [14, 'E7']]);
+});
+
+test('setChord se sekvencí, začátek a konec řádku; moveChord přesune celou sekvenci', () => {
+  let { song, vids } = withChords('Když Praha spí', []);
+  const v = vids[0];
+  const k = () => song.a[v].k;
+  song = run(song, { type: 'setChord', variant: v, at: -1, chords: ['G', 'D'] }).song;
+  song = run(song, { type: 'setChord', variant: v, at: 11, chords: ['C', ' g ', '', 'Am'] }).song;
+  song = run(song, { type: 'setChord', variant: v, at: 4, chord: 'E' }).song;
+  song = run(song, { type: 'setChord', variant: v, at: 40, chords: ['E7', 'Am'] }).song;
+  assert.deepEqual(k(), [[-1, 'G'], [-1, 'D'], [4, 'E'], [11, 'C'], [11, 'g'], [11, 'Am'], [14, 'E7'], [14, 'Am']]);
+  assert.ok(LC.validate.validChords(k()));
+  song = run(song, { type: 'setChord', variant: v, at: 11, chords: ['F'] }).song;
+  assert.deepEqual(k().filter((c) => c[0] === 11), [[11, 'F']], 'sekvence se nahradí celá');
+  song = run(song, { type: 'setChord', variant: v, at: -1, chords: [] }).song;
+  assert.equal(k().some((c) => c[0] === -1), false, 'prázdná = smazat místo');
+  song = run(song, { type: 'setChord', variant: v, at: 14, chords: ['E7', 'Am'] }).song;
+  song = run(song, { type: 'moveChord', variant: v, from: 14, to: -1 }).song;
+  assert.deepEqual(k(), [[-1, 'E7'], [-1, 'Am'], [4, 'E'], [11, 'F']]);
+  assert.throws(() => run(song, { type: 'moveChord', variant: v, from: -1, to: 4 }), (e) => e.code === 'taken');
+  song = run(song, { type: 'moveChord', variant: v, from: -1, to: 99 }).song;
+  assert.deepEqual(k(), [[4, 'E'], [11, 'F'], [14, 'E7'], [14, 'Am']]);
+  // Limit 200 akordů platí i pro sekvenci.
+  const long = withChords('x'.repeat(300), []);
+  const s2 = run(long.song, { type: 'setChords', variant: long.vids[0], k: Array.from({ length: 199 }, (_, i) => [i, 'C']) }).song;
+  assert.throws(() => run(s2, { type: 'setChord', variant: long.vids[0], at: 250, chords: ['D', 'E'] }), (e) => e.code === 'limit');
+});
+
+test('splitSeq: čárka dělí, v závorce ne; mezery a prázdné položky pryč, fixCase a clean', () => {
+  assert.deepEqual(K.splitSeq('C,G,Am'), ['C', 'G', 'Am']);
+  assert.deepEqual(K.splitSeq('c, g ,am'), ['C', 'G', 'Am']);
+  assert.deepEqual(K.splitSeq('C,,G,'), ['C', 'G']);
+  assert.deepEqual(K.splitSeq('G7(b9,13),D/H'), ['G7(b9,13)', 'D/H']);
+  assert.deepEqual(K.splitSeq(''), []);
+  assert.deepEqual(K.splitSeq(' , '), []);
+  assert.deepEqual(K.splitSeq('x2,N.C.'), ['x2', 'N.C.']);
 });
 
 test('fuzz: rozdělení a spojení řádků s čekajícími akordy → akordy platné a žádný se neztratí', () => {
@@ -407,7 +458,33 @@ function xorshift(seed) {
   };
 }
 
-test('fuzz: náhodné úpravy textu s akordy → akordy platné, ostře rostoucí, žádný se neztratí, před úpravou beze změny', () => {
+test('setChord na konci řádku nahradí i starší akordy uložené dál za koncem textu', () => {
+  const { song, vids } = withChords('ab', [[[0, 'Am'], [4, 'G'], [6, 'C']]]);
+  const v = vids[0];
+  const set = (at, chords) => run(song, { type: 'setChord', variant: v, at, chords }).song.a[v].k;
+  assert.deepEqual(set(2, ['D']), [[0, 'Am'], [2, 'D']]);
+  assert.deepEqual(set(9, ['D', 'E']), [[0, 'Am'], [2, 'D'], [2, 'E']]);
+  assert.deepEqual(set(2, []), [[0, 'Am']]);
+  assert.deepEqual(set(0, ['F']), [[0, 'F'], [4, 'G'], [6, 'C']]);
+});
+
+test('fixSeqCase: velké první písmeno každého akordu sledu, za čárkou v závorce ne', () => {
+  assert.equal(K.fixSeqCase('c,g,am'), 'C,G,Am');
+  assert.equal(K.fixSeqCase('am, d'), 'Am, D');
+  assert.equal(K.fixSeqCase('g7(b9,b13),c'), 'G7(b9,b13),C');
+  assert.equal(K.fixSeqCase('x2,n.c.'), 'x2,n.c.');
+  assert.equal(K.fixSeqCase('Dm7'), 'Dm7');
+});
+
+test('smazaná mezera s akordem: akord přejde na písmeno za ní, se sledem tam se spojí (E před C G Am)', () => {
+  assert.deepEqual(K.shiftForText([[10, 'E']], 'Když Praha spí', 'Když Prahaspí'), [[10, 'E']]);
+  assert.deepEqual(K.shiftForText([[-1, 'G'], [10, 'E'], [11, 'C'], [11, 'G'], [11, 'Am']], 'Když Praha spí', 'Když Prahaspí'),
+    [[-1, 'G'], [10, 'E'], [10, 'C'], [10, 'G'], [10, 'Am']]);
+  // Smazané slovo: obě skupiny ze smazaného úseku jdou na písmeno za ním v pořadí.
+  assert.deepEqual(K.shiftForText([[5, 'G'], [8, 'D'], [11, 'C']], 'Když Praha spí', 'Když spí'), [[5, 'G'], [5, 'D'], [5, 'C']]);
+});
+
+test('fuzz: náhodné úpravy textu s akordy → akordy platné, sekvence a začátek drží, žádný se neztratí, před úpravou beze změny', () => {
   const CH = ['a', 'b', ' ', 'á', 'ř', '🎸', 'K', '+'];
   for (let seed = 1; seed <= 400; seed++) {
     const rand = xorshift(seed * 2654435761);
@@ -416,7 +493,12 @@ test('fuzz: náhodné úpravy textu s akordy → akordy platné, ostře rostouc�
     let x = word(1 + rnd(30));
     /** @type {[number, string][]} */
     let k = [];
-    for (let p = rnd(3); p <= Array.from(x).length + 2 && k.length < 12; p += 1 + rnd(4)) k.push([p, 'C' + k.length]);
+    let n = 0;
+    const len0 = Array.from(x).length;
+    for (let p = rand() < 0.3 ? -1 : rnd(3); p <= len0 && k.length < 12; p += 1 + rnd(4)) {
+      const m = rand() < 0.3 ? 1 + rnd(3) : 1;
+      for (let j = 0; j < m; j++) k.push([p, 'C' + n++]);
+    }
     if (!k.length) k = [[0, 'C0']];
     for (let step = 0; step < 15; step++) {
       const cps = Array.from(x);
@@ -424,24 +506,69 @@ test('fuzz: náhodné úpravy textu s akordy → akordy platné, ostře rostouc�
       const del = rnd(Math.min(5, cps.length - at) + 1);
       const ins = rand() < 0.6 ? word(rnd(4)) : '';
       const next = cps.slice(0, at).join('') + ins + cps.slice(at + del).join('');
+      const nlen = Array.from(next).length;
       const out = K.shiftForText(k, x, next) || [];
       const msg = 'seed ' + seed + ' krok ' + step + ' ' + JSON.stringify([x, next, k]);
+      const e = K.diff(x, next);
+      const hit = (/** @type {number} */ p) => p >= e.at && p < e.at + e.del;
       assert.equal(out.length, k.length, msg + ': počet');
       assert.deepEqual(out.map((c) => c[1]), k.map((c) => c[1]), msg + ': pořadí');
-      for (let i = 1; i < out.length; i++) assert.ok(out[i][0] > out[i - 1][0], msg + ': rostoucí');
+      for (let i = 1; i < out.length; i++) {
+        assert.ok(out[i][0] >= out[i - 1][0], msg + ': neklesající');
+        // Sekvence se neroztrhne; různá místa se spojí jen na konci řádku, nebo když se znak jednoho smazal.
+        if (k[i][0] === k[i - 1][0]) assert.equal(out[i][0], out[i - 1][0], msg + ': sekvence drží');
+        else if (out[i][0] === out[i - 1][0]) assert.ok(out[i][0] === nlen || hit(k[i][0]) || hit(k[i - 1][0]), msg + ': spojení jen na konci nebo ze smazaného');
+      }
+      for (let i = 0; i < k.length; i++) {
+        if (k[i][0] < 0) assert.equal(out[i][0], -1, msg + ': začátek se nehne');
+        assert.ok(out[i][0] <= nlen, msg + ': nejvýš konec řádku');
+      }
       assert.ok(LC.validate.validChords(out), msg + ': platné');
       // Akordy před místem úpravy (podle skutečného rozdílu) se nehnou.
-      const e = K.diff(x, next);
       for (let i = 0; i < k.length && k[i][0] < e.at; i++) assert.equal(out[i][0], k[i][0], msg + ': před úpravou');
       // Bez akordu v upraveném úseku zůstanou akordy za ním na svém znaku.
       if (!k.some((c) => c[0] >= e.at && c[0] < e.at + e.del)) {
         const d = Array.from(e.ins).length - e.del;
-        for (let i = 0; i < k.length; i++) if (k[i][0] >= e.at + e.del) assert.equal(out[i][0], k[i][0] + d, msg + ': za úpravou');
+        for (let i = 0; i < k.length; i++) if (k[i][0] >= e.at + e.del) assert.equal(out[i][0], Math.min(k[i][0] + d, nlen), msg + ': za úpravou');
       }
       x = next;
       k = out;
     }
   }
+});
+
+test('lomené akordy: bas se transponuje zvlášť, posuvka basu jako u kořene (cs, en, styl písně), i v sekvenci', () => {
+  const T = (c, n, o = { names: 'cs', flat: false }) => K.transpose(c, n, o);
+  assert.equal(T('D/H', 2), 'E/C#');
+  assert.equal(T('Bb/D', 2), 'C/E');
+  assert.equal(T('G/H', 2), 'A/C#');
+  assert.equal(T('Fis/Ais', 2), 'Gis/C');
+  assert.equal(T('Am/G', 2), 'Hm/A');
+  assert.equal(T('C6/9', 2), 'D6/9', '6/9 není bas');
+  assert.equal(T('D/H', 2, { names: 'cs', flat: false, style: 'cz' }), 'E/Cis', 'píseň psaná česky: bas bez posuvky přebírá styl');
+  assert.equal(T('D/H', 2, { names: 'en', flat: false }), 'E/C#');
+  assert.equal(T('G/B', 2, { names: 'en', flat: false }), 'A/C#', 'anglicky B = h i u basu');
+  assert.equal(T('D/X', 2), 'D/X', 'nerozpoznaný bas = celý akord beze změny');
+  // Sekvence D/H,G v písni: zobrazení i trvalý přepis po akordech.
+  let { song, vids } = withChords('Když Praha spí', [[[0, 'D/H'], [0, 'G'], [5, 'Em']]]);
+  const sp = K.spelling(song, 2, { names: 'cs' });
+  assert.deepEqual(K.display(song.a[vids[0]].x, song.a[vids[0]].k, { ...sp, shift: 2 }).map((it) => it.at + ':' + it.chord), ['0:E/C#', '0:A', '5:F#m']);
+  song = run(song, { type: 'transposeChords', n: 2 }).song;
+  assert.deepEqual(song.a[vids[0]].k, [[0, 'E/C#'], [0, 'A'], [5, 'F#m']]);
+  const items = K.display('Když', [[0, 'D/H'], [0, 'G']], { names: 'cs' });
+  assert.equal(LC.chordui.describe(items, 'Když'), 'Akordy: D, bas H, G nad Když.');
+});
+
+test('TXT s akordy: začátek řádku odsadí text, mezera, sekvence vedle sebe, konec 1 mezeru za textem', () => {
+  const { song } = withChords('Když Praha spí', [[[-1, 'G'], [-1, 'D'], [0, 'Am'], [4, 'E'], [11, 'C'], [11, 'G'], [11, 'Am'], [14, 'E7']]]);
+  assert.equal(LC.text.toTxt(song, { chords: true }), 'Noční město\n\n[Sloka 1]\nG D  Am  E      C G Am  E7\n     Když Praha spí\n');
+  assert.equal(LC.text.toTxt(song, { chords: { t: 2 } }), 'Noční město\n\n[Sloka 1]\nA E  Hm  F#     D A Hm  F#7\n     Když Praha spí\n');
+  // Konec řádku: 1 mezera za textem.
+  const end = withChords('Praha', [[[0, 'C'], [5, 'G']]]);
+  assert.equal(LC.text.toTxt(end.song, { chords: true }), 'Noční město\n\n[Sloka 1]\nC     G\nPraha\n');
+  assert.equal(K.chordLine([{ at: -1, chord: 'G' }, { at: 2, chord: 'C' }], 5), 'G    C');
+  assert.equal(K.chordIndent([{ at: -1, chord: 'G' }, { at: -1, chord: 'D' }]), 5);
+  assert.equal(K.chordIndent([{ at: 0, chord: 'G' }]), 0);
 });
 
 // --- sloučení odkazu --------------------------------------------------------------------------
