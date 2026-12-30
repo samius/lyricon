@@ -34,7 +34,7 @@ const CLIENT_ID = 'Iv1.testlyricon0000';
 const SLUG = 'lyricon-test';
 const APP_NAME = 'Lyricon Test (falešná)';
 const SECRET = 'falesny-secret-jen-pro-smoke';
-const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
+const NET_NOISE = /Failed to load resource: (the server responded with a status of (304|401|403|404|409|422|502)|net::ERR_INTERNET_DISCONNECTED)/;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
@@ -358,6 +358,27 @@ module.exports = async function smokeBand(t) {
         /Píseň se teprve přesouvá do knihovny Modrá louka\. Jinam ji přesuneš, až se dokončí synchronizace\./.test(pend) && /Jsi offline\. Přesun se dokončí po připojení k internetu\./.test(pend)
         && (await a.evaluate(`!!document.querySelector('.move-undo') && !!document.querySelector('.move-to-copy') && document.querySelector('.move-sync').disabled`)), pend);
       await snap(a, 'presouva-se-1280');
+      // Synchronizovat teď (síť pořád vypnutá, prohlížeč si myslí, že je online): fokus zůstane na tlačítku,
+      // „Synchronizuji…“ jde do živé oblasti, která v dialogu už byla.
+      // Falešný GitHub mezitím odpovídá 502: synchronizace se nepovede a přesun dál čeká (zbytek kroku beze změny).
+      const realHandle = fake.handle.bind(fake);
+      fake.handle = () => ({ status: 502, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify({ message: 'Bad Gateway' }) });
+      await a.evaluate(`Object.defineProperty(navigator, 'onLine', { get: () => true, configurable: true })`);
+      await a.click('dialog.move-dialog[open] .move-to-copy');
+      await a.keyboard.press('Escape');
+      await menuOf(a, movedId);
+      await a.click('.menu button:has-text("Přesunout do…")');
+      await a.waitForSelector('dialog.move-dialog[open] .move-pending');
+      await waitFor(a, `document.activeElement && document.activeElement.classList.contains('move-sync')`);
+      const during = await a.evaluate(`(() => { const st0 = document.querySelector('.move-status'); const b = document.querySelector('.move-sync'); b.click();
+        const st = document.querySelector('.move-status');
+        return { same: document.activeElement === b && b.isConnected, aria: b.getAttribute('aria-disabled'), dis: b.disabled, text: st.textContent, role: st.getAttribute('role'), kept: st === st0 }; })()`);
+      check('kapela C: Synchronizovat teď – fokus zůstane na tlačítku (aria-disabled), „Synchronizuji…“ v existující živé oblasti',
+        during.same && during.aria === 'true' && !during.dis && during.text === 'Synchronizuji…' && during.role === 'status' && during.kept, JSON.stringify(during));
+      await waitFor(a, `(() => { const b = document.querySelector('dialog.move-dialog[open] .move-sync'); return !!b && !b.hasAttribute('aria-disabled') && document.activeElement === b; })()`, 15000);
+      check('kapela C: po synchronizaci (přesun dál čeká) fokus zase na Synchronizovat teď', true);
+      await a.evaluate(`delete navigator.onLine`);
+      fake.handle = realHandle;
       await a.click('dialog.move-dialog[open] .move-undo');
       await waitFor(a, `lyriconDebug.library().includes(${JSON.stringify(mineId)}) && !lyriconDebug.library().includes(${JSON.stringify(movedId)})`);
       // Lišta přijde až po překreslení knihovny.
@@ -395,6 +416,23 @@ module.exports = async function smokeBand(t) {
       await b.evaluate(`dispatchEvent(new Event('online'))`);
       await waitFor(b, `!lyriconDebug.library().includes(${JSON.stringify(moved2)})`, 15000);
       check('kapela C: Janě vrácená píseň z kapely zmizí', true);
+
+      // Přesun neotevřené písně z ⋯ v knihovně: fokus na ⋯ přesunuté písně v cílové sekci, ne na souseda.
+      await a.keyboard.press('Escape');
+      await openSong(a, copyId);
+      const libBefore = await a.evaluate('lyriconDebug.library()');
+      await menuOf(a, mineId);
+      await a.click('.menu button:has-text("Přesunout do…")');
+      await a.waitForSelector('dialog.move-dialog[open] .move-do');
+      await a.click('dialog.move-dialog[open] .move-do');
+      await waitFor(a, `!lyriconDebug.library().includes(${JSON.stringify(mineId)})`);
+      const moved3 = (await a.evaluate('lyriconDebug.library()')).find((x) => !libBefore.includes(x));
+      await waitFor(a, `(() => { const e = document.activeElement; return !!e && e.dataset.lfocus === ${JSON.stringify('menu:' + moved3)} && !!e.closest('.lsec[data-lib="${L}"]'); })()`).catch(() => {});
+      const f4 = await a.evaluate(`(() => { const e = document.activeElement; return { lfocus: e && e.dataset.lfocus, sec: e && e.closest('.lsec') && e.closest('.lsec').dataset.lib, open: lyriconDebug.song().id }; })()`);
+      check('kapela C: přesun neotevřené písně z ⋯ – fokus na ⋯ přesunuté písně v sekci kapely, otevřená píseň beze změny',
+        !!moved3 && f4.lfocus === 'menu:' + moved3 && f4.sec === L && f4.open === copyId, JSON.stringify({ moved3, ...f4 }));
+      await a.click('#toast button:has-text("Vrátit")');
+      await waitFor(a, `lyriconDebug.library().includes(${JSON.stringify(mineId)}) && !lyriconDebug.library().includes(${JSON.stringify(moved3)})`);
     }
 
     // Jana (390 px, Moje písně jen v prohlížeči): z čipu písně kapely.
@@ -412,6 +450,9 @@ module.exports = async function smokeBand(t) {
       check('kapela C: přesun z kapely do Mých písní bez úložiště – žlutý rámeček a odkaz Kopírovat',
         /Z knihovny kapela-pisne zmizí všem členům kapely hned při příští synchronizaci\. Píseň pak bude jen v tomto prohlížeči/.test(w) && (await b.evaluate(`!!document.querySelector('.move-warn') && !!document.querySelector('.move-switch')`)), w);
       await snap(b, 'presunout-varovani-390');
+      const hint = await b.evaluate(`(() => { const p = document.querySelector('.move-copy-hint'); const l = p.querySelector('.move-switch'); const cs = getComputedStyle(l); return { text: p.textContent, pl: cs.paddingLeft, pr: cs.paddingRight }; })()`);
+      check('kapela C: „Chceš, aby píseň zůstala i v kapele? Použij Kopírovat.“, odkaz bez vnitřních okrajů (žádná mezera před tečkou)',
+        hint.text === 'Chceš, aby píseň zůstala i v kapele? Použij Kopírovat.' && hint.pl === '0px' && hint.pr === '0px', JSON.stringify(hint));
       await b.click('dialog.move-dialog[open] .move-switch');
       check('kapela C: Kopírovat místo přesunu – nadpis Kopírovat, rámeček zmizí', /^Kopírovat „/.test(await b.evaluate(`document.querySelector('dialog.move-dialog[open] h2').textContent`)) && !(await b.evaluate(`!!document.querySelector('.move-warn')`)));
     }
@@ -419,6 +460,48 @@ module.exports = async function smokeBand(t) {
     await b.click('dialog.move-dialog[open] .move-cancel');
     await waitFor(b, `!document.querySelector('dialog.move-dialog[open]') && document.activeElement && document.activeElement.classList.contains('lib-chip')`);
     check('kapela C: Zrušit vrátí fokus na čip', true);
+
+    // Lišta kopie Vrátit + Otevřít původní na telefonu (390 a 320); Vrátit kopii zruší.
+    await b.click('#editor .lib-chip');
+    await b.click('.menu button:has-text("Kopírovat do…")');
+    await b.waitForSelector('dialog.move-dialog[open] .move-do');
+    await b.click('dialog.move-dialog[open] .move-do');
+    await waitFor(b, `/^Kopie je v knihovně Moje písně\./.test(document.querySelector('#toast').textContent)`);
+    const bCopy = await b.evaluate('lyriconDebug.song().id');
+    // Kopie je otevřená s fokusem v řádku (psaní): po blur se vrátí spodní lišta a lišta se posune, snímky a ťuk až potom.
+    await b.evaluate(`document.activeElement && document.activeElement.blur()`);
+    await b.waitForTimeout(600);
+    const toastFits = () => b.evaluate(`(() => { const t = document.querySelector('#toast'); return [t, ...t.querySelectorAll('button')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && document.documentElement.scrollWidth <= innerWidth; })()`);
+    check('kapela C: telefon 390 – lišta kopie s Vrátit i Otevřít původní celá na obrazovce', await toastFits());
+    await snap(b, 'kopie-lista-390');
+    await b.setViewportSize({ width: 320, height: 640 });
+    check('kapela C: telefon 320 – lišta kopie s Vrátit i Otevřít původní celá na obrazovce', await toastFits());
+    await snap(b, 'kopie-lista-320');
+    await b.setViewportSize({ width: 390, height: 844 });
+    await b.click('#toast button:has-text("Vrátit")');
+    await waitFor(b, `!lyriconDebug.library().includes(${JSON.stringify(bCopy)}) && lyriconDebug.song().id === ${JSON.stringify(songId)}`).catch(() => {});
+    check('kapela C: Vrátit kopii na telefonu – kopie pryč, zase otevřená původní píseň',
+      await b.evaluate(`!lyriconDebug.library().includes(${JSON.stringify(bCopy)}) && lyriconDebug.song().id === ${JSON.stringify(songId)}`),
+      JSON.stringify({ toast: await toastText(b), open: await b.evaluate('lyriconDebug.song().id'), songId, bCopy, lib: await b.evaluate('lyriconDebug.library()') }));
+
+    // Nová neuložená píseň v kapele (UX C 2.7a): Přesunout jen změní knihovnu prvního uložení.
+    await b.evaluate(`document.querySelector('.lsec[data-lib="${LB}"] .lsec-new').click()`);
+    await waitFor(b, `lyriconDebug.song().id !== ${JSON.stringify(songId)} && lyriconDebug.libOf(lyriconDebug.song().id) === ${JSON.stringify(LB)}`);
+    const freshId = await b.evaluate('lyriconDebug.song().id');
+    if (await b.evaluate(`document.body.classList.contains('lib-open')`)) await b.click('#lib-toggle');
+    await b.click('#editor .lib-chip');
+    await b.click(`.menu button:has-text("${MOVE ? 'Přesunout do…' : 'Kopírovat do…'}")`);
+    await b.waitForSelector('dialog.move-dialog[open] .move-do');
+    const fresh = await b.evaluate(`(() => { const d = document.querySelector('dialog.move-dialog[open]'); return { src: (d.querySelector('.move-src') || {}).textContent || '', warn: !!d.querySelector('.move-warn, .move-copy-hint'), text: d.textContent.replace(/\\s+/g, ' ') }; })()`);
+    check('kapela C: neuložená píseň – jediná věta „Píseň ještě není uložená. Uloží se do knihovny Moje písně.“, bez rámečku a věty o kopii',
+      fresh.src === 'Píseň ještě není uložená. Uloží se do knihovny Moje písně.' && !fresh.warn && !/zmizí|Vznikne kopie/.test(fresh.text), JSON.stringify(fresh));
+    await snap(b, 'neulozena-390');
+    await b.click('dialog.move-dialog[open] .move-do');
+    await waitFor(b, `document.querySelector('#toast').textContent.startsWith('Píseň se uloží do knihovny Moje písně.')`);
+    check('kapela C: neuložená píseň – lišta „Píseň se uloží do knihovny Moje písně.“ bez Vrátit, píseň pořád stejná a v Moje písních',
+      (await b.evaluate(`document.querySelectorAll('#toast button:not(.toast-close)').length === 0 && lyriconDebug.song().id === ${JSON.stringify(freshId)} && !lyriconDebug.libOf(${JSON.stringify(freshId)})`)),
+      await toastText(b));
+    await openSong(b, songId);
 
     // ---------- 4. Smazat v kapele (jen se zapnutým LC.bands.DELETE) ----------
     const DELETE = await a.evaluate('LC.bands.DELETE');
