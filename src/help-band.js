@@ -12,7 +12,7 @@
     {"h":"GitHub – vlastník repa"},
     {"ul":[[["Vytvoř soukromé repo, třeba kapela-pisne.",""]],[["Settings → Collaborators → přidej účty členů.",""]],[["Povol pro repo Lyricon: Úložiště a záloha → Přidat knihovnu kapely → Repo kapely v seznamu chybí? → Povolit Lyricon pro repo kapely. Repo v organizaci povoluje její správce.",""]]]},
     {"h":"GitHub – člen kapely"},
-    {"ul":[[["Přijmi pozvánku k repu (e-mail od GitHubu nebo github.com).",""]],[["V Lyriconu: Úložiště a záloha → Přidat knihovnu kapely → vyber repo kapely. Lyricon pro repo povoluje jen vlastník, ty ho jen schválíš při přihlášení.",""]]]},
+    {"ul":[[["Přijmi pozvánku k repu (e-mail od GitHubu nebo github.com).",""]],[["V Lyriconu: Úložiště a záloha → Přidat knihovnu kapely → vyber repo kapely. Lyricon pro repo povoluje jen vlastník, ty při přihlášení jen potvrdíš, že Lyricon smí používat tvůj účet.",""]]]},
     {"h":"Kam se ukládá nová píseň"},
     {"p":[["Do knihovny písně, kterou máš otevřenou. Knihovnu vidíš na čipu nad textem písně. Do konkrétní knihovny přidáš píseň tlačítkem + u jejího názvu.",""]]},
     {"h":"Smazání"},

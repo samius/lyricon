@@ -11,7 +11,7 @@ Knihovna kapely je jedno repo na GitHubu, do kterého píšou všichni členové
 ## GitHub – člen kapely
 
 - Přijmi pozvánku k repu (e-mail od GitHubu nebo github.com).
-- V Lyriconu: Úložiště a záloha → Přidat knihovnu kapely → vyber repo kapely. Lyricon pro repo povoluje jen vlastník, ty ho jen schválíš při přihlášení.
+- V Lyriconu: Úložiště a záloha → Přidat knihovnu kapely → vyber repo kapely. Lyricon pro repo povoluje jen vlastník, ty při přihlášení jen potvrdíš, že Lyricon smí používat tvůj účet.
 
 ## Kam se ukládá nová píseň
 
