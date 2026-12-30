@@ -6,6 +6,9 @@
 //     aplikace) a přidá stejné repo; nová píseň v sekci kapely projde k Janě, Moje písně ne.
 //  2. Souběžné přídavky (Tomáš offline) se sloučí, žádná kopie.
 //  3. Stav po sekcích: Jana offline → „Offline · 1 změna čeká“ jen u kapely, Moje písně beze změny.
+//  3b. Kopírovat do… (kopie v repu kapely, původní zůstane) a s LC.moveui.MOVE Přesunout do…: offline
+//     řetězený přesun + Vrátit přesun nic nesmaže, online zápis do cíle před DELETE ve zdroji, Vrátit po
+//     odeslání; Jana z čipu: rámeček přesunu do Mých písní bez úložiště.
 //  4. Smazat v kapele (jen se zapnutým LC.bands.DELETE): Vrátit před odesláním nic nesmaže, smazání
 //     pošle DELETE jen do repa kapely; jinak v ⋯ Smazat chybí.
 //  5. Jana ztratí právo zápisu → „Jen ke čtení“ + karta; Odpojit (čeká 1 změna) → v repu nic nového,
@@ -289,6 +292,133 @@ module.exports = async function smokeBand(t) {
     await ctxB.setOffline(false);
     await b.evaluate(`dispatchEvent(new Event('online'))`);
     await waitFor(b, `/^Uloženo/.test(document.querySelector('.lsec[data-lib="${LB}"] .lsec-state').textContent.trim())`, 15000);
+
+    // ---------- 3b. Kopírovat do… / Přesunout do… (krok C, jen GitHub) ----------
+    const MOVE = await a.evaluate('LC.moveui.MOVE');
+    const menuOf = async (pg, id) => {
+      if (!(await pg.evaluate(`document.body.classList.contains('lib-open')`))) await pg.click('#lib-toggle');
+      await pg.click(`[data-song="${id}"] .song-menu`);
+      return pg.evaluate(`[...document.querySelectorAll('.menu button')].map((x) => x.textContent.trim())`);
+    };
+    const dlgText = (pg) => pg.evaluate(`document.querySelector('dialog.move-dialog[open]').textContent.replace(/\\s+/g, ' ')`);
+    const gone = async (full, id, timeout = 15000) => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end && files(full).some((p) => p.includes(id))) await a.waitForTimeout(100);
+      return !files(full).some((p) => p.includes(id));
+    };
+    await a.keyboard.press('Escape');
+    const mineItems = await menuOf(a, mineId);
+    check('kapela C: ⋯ písně v Moje písních: ' + (MOVE ? 'Přesunout do… i Kopírovat do…' : 'jen Kopírovat do… (přesun vypnutý)'),
+      mineItems.includes('Kopírovat do…') && mineItems.includes('Přesunout do…') === MOVE, JSON.stringify(mineItems));
+    // Kopie: nové id v repu kapely, původní zůstane v Moje písních, Jana ji uvidí.
+    await a.click('.menu button:has-text("Kopírovat do…")');
+    await a.waitForSelector('dialog.move-dialog[open] .move-do');
+    const copyDlg = await dlgText(a);
+    check('kapela C: dialog Kopírovat – nadpis, Teď v knihovně, viditelnost repa, věta o kopii, fokus na vybrané knihovně',
+      /Kopírovat „Jen moje“/.test(copyDlg) && /Teď v knihovně Moje písně \(GitHub\)/.test(copyDlg) && /Uvidí ji všichni, kdo mají přístup k repu tomas-pise\/kapela-pisne\./.test(copyDlg)
+      && /Vznikne kopie v knihovně Modrá louka\. Původní píseň zůstane v Moje písně\./.test(copyDlg)
+      && (await a.evaluate(`document.activeElement.name === 'move-to' && document.activeElement.checked`)), copyDlg);
+    await snap(a, 'kopirovat-1280');
+    await a.click('dialog.move-dialog[open] .move-do');
+    await waitFor(a, `/^Kopie je v knihovně Modrá louka\\./.test(document.querySelector('#toast').textContent)`);
+    const copyId = await a.evaluate('lyriconDebug.song().id');
+    check('kapela C: kopie otevřená, lišta s Vrátit a Otevřít původní', copyId !== mineId && (await a.evaluate(`[...document.querySelectorAll('#toast button')].map((x) => x.textContent).join('|')`)) === 'Vrátit|Otevřít původní');
+    check('kapela C: kopie v repu kapely, původní v Moje písních zůstala', (await waitFile(BAND, copyId)) && files(MINE).some((p) => p.includes(mineId)) && !files(MINE).some((p) => p.includes(copyId)));
+    await b.evaluate(`dispatchEvent(new Event('online'))`);
+    await waitFor(b, `lyriconDebug.library().includes(${JSON.stringify(copyId)})`, 15000);
+    check('kapela C: Jana kopii vidí v sekci kapely', await b.evaluate(`!!document.querySelector('.lsec[data-lib="${LB}"] [data-song="${copyId}"]')`));
+
+    if (MOVE) {
+      // Přesun offline: čeká na zápis cíle → ⋯ Přesunout do… ukáže rámeček řetězeného přesunu; Vrátit přesun nic nesmaže.
+      const commits0 = fake.commits.length;
+      await a.evaluate('lyriconDebug.flush()');
+      await ctxA.setOffline(true);
+      await a.evaluate(`dispatchEvent(new Event('offline'))`);
+      await a.keyboard.press('Escape');
+      // Otevřená píseň: po přesunu se otevře pod novým id.
+      await openSong(a, mineId);
+      await menuOf(a, mineId);
+      await a.click('.menu button:has-text("Přesunout do…")');
+      await a.waitForSelector('dialog.move-dialog[open] .move-do');
+      const moveDlg = await dlgText(a);
+      check('kapela C: dialog Přesunout – věta o zdroji „Z Moje písně zmizí. V historii repa … zůstane.“',
+        /Přesunout „Jen moje“/.test(moveDlg) && /Z Moje písně zmizí\. V historii repa tomas-pise\/moje-pisne na GitHubu zůstane\./.test(moveDlg), moveDlg);
+      await snap(a, 'presunout-1280');
+      await a.click('dialog.move-dialog[open] .move-do');
+      await waitFor(a, `/^„Jen moje“ je teď v knihovně Modrá louka\\./.test(document.querySelector('#toast').textContent)`);
+      const movedId = await a.evaluate('lyriconDebug.song().id');
+      check('kapela C: přesun otevřel píseň pod novým id v kapele, staré id z knihovny pryč',
+        movedId !== mineId && (await a.evaluate(`lyriconDebug.libOf(${JSON.stringify(movedId)}) === ${JSON.stringify(L)} && !lyriconDebug.library().includes(${JSON.stringify(mineId)})`)));
+      await a.keyboard.press('Escape');
+      await menuOf(a, movedId);
+      await a.click('.menu button:has-text("Přesunout do…")');
+      await a.waitForSelector('dialog.move-dialog[open] .move-pending');
+      const pend = await dlgText(a);
+      check('kapela C: řetězený přesun – „Píseň se teprve přesouvá…“, offline věta, Vrátit přesun a Kopírovat do…',
+        /Píseň se teprve přesouvá do knihovny Modrá louka\. Jinam ji přesuneš, až se dokončí synchronizace\./.test(pend) && /Jsi offline\. Přesun se dokončí po připojení k internetu\./.test(pend)
+        && (await a.evaluate(`!!document.querySelector('.move-undo') && !!document.querySelector('.move-to-copy') && document.querySelector('.move-sync').disabled`)), pend);
+      await snap(a, 'presouva-se-1280');
+      await a.click('dialog.move-dialog[open] .move-undo');
+      await waitFor(a, `lyriconDebug.library().includes(${JSON.stringify(mineId)}) && !lyriconDebug.library().includes(${JSON.stringify(movedId)})`);
+      // Lišta přijde až po překreslení knihovny.
+      await waitFor(a, `/^Přesun je vrácený\\. „Jen moje“ je zase v knihovně Moje písně\\./.test(document.querySelector('#toast').textContent)`).catch(() => {});
+      check('kapela C: Vrátit přesun – píseň zpátky v Moje písních pod starým id', /^Přesun je vrácený\. „Jen moje“ je zase v knihovně Moje písně\./.test(await toastText(a)), await toastText(a));
+      await ctxA.setOffline(false);
+      await a.evaluate(`dispatchEvent(new Event('online'))`);
+      await a.waitForTimeout(3000);
+      check('kapela C: vrácený přesun nic neodeslal ani nesmazal', files(MINE).some((p) => p.includes(mineId)) && !files(BAND).some((p) => p.includes(movedId))
+        && !fake.commits.slice(commits0).some((x) => x.op === 'remove'), JSON.stringify(fake.commits.slice(commits0)));
+
+      // Přesun online: zápis do repa kapely, pak DELETE v Moje písních; Vrátit po odeslání vrátí píseň zpět.
+      await a.keyboard.press('Escape');
+      await openSong(a, mineId);
+      await menuOf(a, mineId);
+      await a.click('.menu button:has-text("Přesunout do…")');
+      await a.waitForSelector('dialog.move-dialog[open] .move-do');
+      const commits1 = fake.commits.length;
+      await a.click('dialog.move-dialog[open] .move-do');
+      await waitFor(a, `/^„Jen moje“ je teď v knihovně Modrá louka\\./.test(document.querySelector('#toast').textContent)`);
+      const moved2 = await a.evaluate('lyriconDebug.song().id');
+      const sentOk = (await waitFile(BAND, moved2, 7000)) && (await gone(MINE, mineId, 7000));
+      const cs = fake.commits.slice(commits1);
+      const wIdx = cs.findIndex((x) => x.repo === BAND && x.op === 'write' && x.path.includes(moved2));
+      const rIdx = cs.findIndex((x) => x.repo === MINE && x.op === 'remove' && x.path.includes(mineId));
+      check('kapela C: přesun – nejdřív zápis do repa kapely, potom smazání v Moje písních (commit „lyricon: smazáno – Jen moje“)',
+        sentOk && wIdx >= 0 && rIdx > wIdx && cs[rIdx].message === 'lyricon: smazáno – Jen moje', JSON.stringify(cs.map((x) => [x.repo, x.op, x.message])));
+      await b.evaluate(`dispatchEvent(new Event('online'))`);
+      await waitFor(b, `lyriconDebug.library().includes(${JSON.stringify(moved2)})`, 15000);
+      check('kapela C: Jana přesunutou píseň vidí', true);
+      check('kapela C: lišta přesunu ještě s Vrátit', /Vrátit/.test(await toastText(a)), await toastText(a));
+      await a.click('#toast button:has-text("Vrátit")');
+      await waitFor(a, `lyriconDebug.library().includes(${JSON.stringify(mineId)}) && !lyriconDebug.library().includes(${JSON.stringify(moved2)})`);
+      check('kapela C: Vrátit po odeslání – píseň zpátky v repu Moje písně, z repa kapely pryč', (await waitFile(MINE, mineId)) && (await gone(BAND, moved2)));
+      await b.evaluate(`dispatchEvent(new Event('online'))`);
+      await waitFor(b, `!lyriconDebug.library().includes(${JSON.stringify(moved2)})`, 15000);
+      check('kapela C: Janě vrácená píseň z kapely zmizí', true);
+    }
+
+    // Jana (390 px, Moje písně jen v prohlížeči): z čipu písně kapely.
+    await b.keyboard.press('Escape');
+    await openSong(b, songId);
+    if (await b.evaluate(`document.body.classList.contains('lib-open')`)) await b.click('#lib-toggle');
+    await b.click('#editor .lib-chip');
+    const chipItems = await b.evaluate(`[...document.querySelectorAll('.menu button')].map((x) => x.textContent.trim())`);
+    check('kapela C: čip na telefonu otevře menu ' + (MOVE ? 'Přesunout do… / Kopírovat do…' : 'Kopírovat do…'),
+      JSON.stringify(chipItems) === JSON.stringify(MOVE ? ['Přesunout do…', 'Kopírovat do…'] : ['Kopírovat do…']), JSON.stringify(chipItems));
+    await b.click(`.menu button:has-text("${MOVE ? 'Přesunout do…' : 'Kopírovat do…'}")`);
+    await b.waitForSelector('dialog.move-dialog[open] .move-do');
+    if (MOVE) {
+      const w = await dlgText(b);
+      check('kapela C: přesun z kapely do Mých písní bez úložiště – žlutý rámeček a odkaz Kopírovat',
+        /Z knihovny kapela-pisne zmizí všem členům kapely hned při příští synchronizaci\. Píseň pak bude jen v tomto prohlížeči/.test(w) && (await b.evaluate(`!!document.querySelector('.move-warn') && !!document.querySelector('.move-switch')`)), w);
+      await snap(b, 'presunout-varovani-390');
+      await b.click('dialog.move-dialog[open] .move-switch');
+      check('kapela C: Kopírovat místo přesunu – nadpis Kopírovat, rámeček zmizí', /^Kopírovat „/.test(await b.evaluate(`document.querySelector('dialog.move-dialog[open] h2').textContent`)) && !(await b.evaluate(`!!document.querySelector('.move-warn')`)));
+    }
+    await snap(b, 'kopirovat-390');
+    await b.click('dialog.move-dialog[open] .move-cancel');
+    await waitFor(b, `!document.querySelector('dialog.move-dialog[open]') && document.activeElement && document.activeElement.classList.contains('lib-chip')`);
+    check('kapela C: Zrušit vrátí fokus na čip', true);
 
     // ---------- 4. Smazat v kapele (jen se zapnutým LC.bands.DELETE) ----------
     const DELETE = await a.evaluate('LC.bands.DELETE');
