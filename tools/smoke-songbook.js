@@ -377,6 +377,39 @@ module.exports = async function smokeSongbook(t) {
     await dctx.close();
   }
 
+  // ---------- vzhled Tmavý zvolený v aplikaci při světlém systému: list i tisk dál černé na bílém ----------
+  {
+    const vctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
+    await vctx.addInitScript(printStub);
+    await vctx.addInitScript(() => localStorage.setItem('lyricon:theme', 'dark'));
+    const { page: vp, errors: verr } = await open(vctx, base);
+    check('36 volba Tmavý při světlém systému: aplikace tmavá', await vp.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(14, 20, 48)'));
+    await makeSong(vp, 'Zvolená noc', ['Volba']);
+    await vp.click('.top [data-view="r"]');
+    await openBook(vp);
+    await built(vp, 1);
+    const prev = await vp.evaluate(() => ({
+      sheet: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen .sb-sheet'))).backgroundColor,
+      text: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen .reader-part p'))).color,
+      around: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-screen'))).backgroundColor,
+    }));
+    check('36 volba Tmavý: list náhledu bílý s černým textem, okolí listu tmavé', prev.sheet === 'rgb(255, 255, 255)' && prev.text === 'rgb(0, 0, 0)' && prev.around !== 'rgb(255, 255, 255)', JSON.stringify(prev));
+    await shot(vp, 'sb12-zpevnik-1280-volba-tmavy');
+    await vp.click('.sb-top .sb-print-btn');
+    await vp.emulateMedia({ media: 'print', colorScheme: 'light' });
+    const pc = await vp.evaluate(() => ({
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      bg: getComputedStyle(document.body).backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor,
+      text: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-print .reader-part p'))).color,
+      h: getComputedStyle(/** @type {HTMLElement} */ (document.querySelector('.sb-print .reader-part h3'))).color,
+    }));
+    check('36 volba Tmavý tiskne černou na bílé (color-scheme light)', pc.scheme === 'light' && pc.bg === 'rgb(255, 255, 255)' && pc.html === 'rgb(255, 255, 255)' && pc.text === 'rgb(0, 0, 0)' && pc.h === 'rgb(0, 0, 0)', JSON.stringify(pc));
+    const vpdf = pdfInfo(await vp.pdf({ format: 'A4' }));
+    check('36 volba Tmavý: page.pdf má strany', vpdf.pages >= 1, JSON.stringify(vpdf));
+    check('36 volba Tmavý: bez chyb v konzoli', verr.length === 0, verr.join(' | '));
+    await vctx.close();
+  }
+
   // ---------- iPad 1180: iOS nápověda vždy nad náhledem ----------
   {
     const ictx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
