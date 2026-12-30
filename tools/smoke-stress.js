@@ -2,7 +2,7 @@
 // Počítač 1280 a telefon 390 (dotyk), světlý i tmavý režim: přepínač Zobrazit důraz v panelu Píseň (klik i Alt+Shift+P),
 // podtržení mimo editovaný řádek, tučné v editovaném řádku hned při psaní (ANo, Ano, +a, Eva), Přepnout
 // důraz Alt+P (jeden krok Zpět) i pásem slabik na telefonu, počet slabik u řádku i u každé varianty
-// (Marešův song: 9 / 7, bez podbarvení; nastavení písně `sy` v odkazu, ne v localStorage), ruční oprava počtu, nápověda z editoru (? a Alt+N) i z telefonu
+// (ukázka s pevným textem: 9 / 7, bez podbarvení; nastavení písně `sy` v odkazu, ne v localStorage), ruční oprava počtu, nápověda z editoru (? a Alt+N) i z telefonu
 // (RYTMUS v listu Řádek, sekce Důraz v listu Píseň), Esc, tip jen jednou, kontrast textu nápovědy, nabídka TXT, Čtení.
 // Jen sekce 29: SMOKE_ONLY=29.
 'use strict';
@@ -17,6 +17,32 @@ const CONTRAST = `((fg, bg) => {
 
 /** Pozadí prvku: první neprůhledné pozadí směrem k předkům. */
 const BG = `((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\\(.*, 0\\)$/.test(c) && c !== 'transparent') return c; } return getComputedStyle(document.body).backgroundColor; })`;
+
+/**
+ * Pevný text pro kontroly důrazu a počtu slabik (dřívější ukázka, volné dílo): řádek = [první znění, ...varianty],
+ * verzálky jádra = důraz. Používané znění řádků 1–8 je první varianta.
+ */
+const STRESS_LINES = [
+  ['Kde DOmov můj,', 'Kde DOmov mám,'],
+  ['kde DOmov můj?', 'to nevím sám.', 'Nepovím vám.', 'Snad někde tam.', 'to dobře znám.'],
+  ['Voda hučí po lučinách,', 'Tam za vodou, za lučinou,', 'vybaven jsa mapou starou,', 'Sbalím batoh se svačinou,', 'Kdybych věděl, kde se skrývá,'],
+  ['bory šumí po skalinách,', 'sbalím batoh se svačinou,', 'vydám se tam přímou čarou.', 'vydám se tam za rodinou.', 'sotva bych se tázal zpěvem.'],
+  ['V sadě skví se jara květ,', 'Vidím známý hlohu květ,', 'Takových míst máme dost,', 'Kde však mám své bydliště,'],
+  ['zemský ráj to na pohled!', 'tudy už jsem jednou šel!', 'jsem na místě, odkud jsem vyšel!', 'chtělo by to přesnější popis.', 'zjistím zítra na poště.'],
+  ['A to je ta krásná země,', 'A tu cosi svitlo ve mně,'],
+  ['země česká, domov můj!', 'Vždyť je to můj vlastní dům!'],
+  ['ZEmě česká, DOmov můj!'],
+];
+/** Kombinace k pevnému textu ({ číslo řádku: index varianty }): list Řádek je s nimi dost dlouhý na posunutí. */
+const STRESS_COMBOS = [
+  { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 },
+  { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+  { 3: 2, 4: 2 },
+  { 3: 0, 4: 0, 5: 2, 6: 3 },
+  { 1: 1, 2: 1, 3: 3, 4: 3 },
+  { 1: 1, 2: 1, 3: 4, 4: 4 },
+  { 1: 1, 2: 4, 5: 3, 6: 4 },
+];
 
 /** @param {any} t pomocníci ze smoke.js */
 module.exports = async function smokeStress(t) {
@@ -33,10 +59,35 @@ module.exports = async function smokeStress(t) {
     if ((await p.getAttribute('#song-btn', 'aria-expanded')) !== 'true') await p.click('#song-btn');
     await waitFor(p, `!!document.querySelector('#panel [data-focus="stress-on"]')`);
   };
+  /**
+   * Ukázka (píseň s důrazem a počtem slabik), pak její sloka nahrazená pevným textem STRESS_LINES (kontroly
+   * níž počítají s jeho důrazy a počty slabik). Hlavní znění řádků 1–8 = první varianta.
+   */
   const openDemo = async (p) => {
     await p.waitForSelector('#library .demo-song', { state: 'attached' });
     await p.evaluate(`document.querySelector('#library .demo-song').click()`);
-    await waitFor(p, `document.querySelector('#title').value === 'Marešův song' && document.querySelectorAll('#editor .line').length === 9`);
+    await waitFor(p, `document.querySelector('#title').value === 'Marešův Blues' && document.querySelectorAll('#editor .line').length === 9`);
+    await p.evaluate(`(() => {
+      const D = lyriconDebug;
+      const lines = ${JSON.stringify(STRESS_LINES)};
+      const old = D.song().p.map((x) => x.i);
+      D.act({ type: 'insertParts', index: 0, parts: [{ t: 'Sloka', lines: lines.map((l) => l[0]) }] });
+      for (const pid of old) D.act({ type: 'deletePart', part: pid });
+      const lids = D.song().p[0].r;
+      const vids = lids.map((lid) => [D.song().r[lid].m]);
+      lines.forEach((l, i) => l.slice(1).forEach((x, j) => {
+        const v = D.act({ type: 'addVariant', line: lids[i], x }).created[0];
+        vids[i].push(v);
+        if (j === 0) D.act({ type: 'setMain', line: lids[i], variant: v });
+      }));
+      for (const c of ${JSON.stringify(STRESS_COMBOS)}) {
+        const m = {};
+        for (const [line, v] of Object.entries(c)) m[lids[Number(line) - 1]] = vids[Number(line) - 1][v];
+        D.act({ type: 'addCombo', m });
+      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    })()`);
+    await waitFor(p, `document.querySelectorAll('#editor .line').length === 9 && document.querySelectorAll('#editor .line.multi').length === 8`);
   };
 
   // ---------- počítač 1280 ----------
@@ -65,7 +116,7 @@ module.exports = async function smokeStress(t) {
       return [v.querySelector('textarea').value, s.textContent, getComputedStyle(s).backgroundColor, s.className]; })`);
     const want = { 'zemský ráj to na pohled!': '7 slabik', 'tudy už jsem jednou šel!': '7 slabik', 'jsem na místě, odkud jsem vyšel!': '9 slabik', 'chtělo by to přesnější popis.': '9 slabik', 'zjistím zítra na poště.': '7 slabik' };
     const noCompare = !(await p.evaluate(`/[+−-]\\d/.test(document.querySelector('#panel .variants').textContent)`));
-    check(`29: ${scheme} 1280: Marešův song – sloupec u řádku 6 = 7, karty 9 / 7 jen jako text, bez podbarvení a „+2“`,
+    check(`29: ${scheme} 1280: sloupec u řádku 6 = 7, karty 9 / 7 jen jako text, bez podbarvení a „+2“`,
       syl6 === '7' && cards.length === 5 && cards.every(([x, n, bg, cls]) => want[x] === n && /rgba\(0, 0, 0, 0\)|transparent/.test(bg) && cls === 'vsyl') && noCompare, JSON.stringify({ syl6, cards }));
     // Ruční oprava počtu: Upravit počet → + → Hotovo = ✎8; Vrátit automatický → 7.
     await p.click('#panel .syl-edit');
@@ -94,7 +145,7 @@ module.exports = async function smokeStress(t) {
       const last = l.lastChild; r.setStart(last, last.textContent.length - 1); r.setEnd(last, last.textContent.length); const a = r.getBoundingClientRect().right;
       l.querySelectorAll('.stress-b').forEach((e) => e.classList.remove('stress-b')); const b = r.getBoundingClientRect().right; return Math.abs(a - b); })()`);
     check(`29: ${scheme} 1280: falešné tučné neposouvá text (≤ 0,5 px)`, drift <= 0.5, String(drift));
-    await shot(p, `p29-marasuv-song-1280-${scheme}`);
+    await shot(p, `p29-duraz-1280-${scheme}`);
 
     // Vysoký kontrast (forced-colors): pole s průhledným textem, vrstva čitelná, podtržení i tučné zůstanou – žádné zdvojení textu.
     await p.emulateMedia({ forcedColors: 'active' });
@@ -220,7 +271,7 @@ module.exports = async function smokeStress(t) {
       // Psaní v nové písni: zapnutí důrazu v panelu Píseň, tučné hned při psaní.
       await p.click('.new-song');
       await p.click('.menu button:has-text("Prázdná")');
-      await waitFor(p, `lyriconDebug.song().t !== 'Marešův song' && document.querySelectorAll('#editor .line').length === 1`);
+      await waitFor(p, `lyriconDebug.song().t !== 'Marešův Blues' && document.querySelectorAll('#editor .line').length === 1`);
       await songPanel(p);
       check('29: nová píseň: panel Píseň – Důrazné slabiky a Počet slabik vypnuté, Zobrazit důraz není, ? Nápověda u Důrazu',
         await p.evaluate(`!document.querySelector('[data-focus="stress-view"]') && !document.querySelector('[data-focus="stress-on"]').checked && !document.querySelector('[data-focus="syl-on"]').checked && !!document.querySelector('#panel [data-focus="help-link:stress"]')`));

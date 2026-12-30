@@ -70,7 +70,7 @@
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
 //  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
-//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (Marešův song), ruční oprava,
+//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (pevný text), ruční oprava,
 //     nápověda z editoru i telefonu, Esc, tip jen jednou, TXT, Čtení; 1280/390 světlý i tmavý. SMOKE_ONLY=29.
 //  30. Google Disk (tools/smoke-drive.js): přihlášení přes Google proti falešnému Google API a skutečné
 //     službě /auth/google/*, prázdný Disk, nové zařízení, obnova tokenu, offline + souběh = kopie, koš,
@@ -115,7 +115,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 const { acquire: acquireLock } = require('./smoke-lock.js');
 // Název ukázkové písně (src/demo.js, sekce 17).
-const DEMO_TITLE = 'Marešův song';
+const DEMO_TITLE = 'Marešův Blues';
 
 const root = path.join(__dirname, '..');
 const shotsDir = process.env.SMOKE_SHOTS || '';
@@ -2336,23 +2336,23 @@ async function main() {
       const dLines = M_lines(demo);
       /** @param {any} s @param {number} i */
       const mainX = (s, i) => s.a[s.r[dLines[i]].m].x;
-      check('ukázka: 1 část, 8 řádků s variantami, 7 čipů kombinací (použitá Pracovní verze), vzkaz k písni',
-        demo.p.length === 1 && (await u.locator('#editor .line.multi').count()) === 8 && (await u.locator('#editor .chip').count()) === 7 &&
-        (await u.locator('#editor .chip.on').count()) === 1 && /Pracovní verze/.test(await u.textContent('#editor .chip.on')) && !!demo.n, JSON.stringify(demo.p.map((p) => p.t)));
-      await u.click('#editor .chip:has-text("Originál")');
+      check('ukázka: 1 část, 8 řádků s variantami, 5 čipů kombinací (použitá mám-vám), vzkaz k písni',
+        demo.p.length === 1 && (await u.locator('#editor .line.multi').count()) === 8 && (await u.locator('#editor .chip').count()) === 5 &&
+        (await u.locator('#editor .chip.on').count()) === 1 && /mám-vám/.test(await u.textContent('#editor .chip.on')) && !!demo.n, JSON.stringify(demo.p.map((p) => p.t)));
+      await u.click('#editor .chip:has-text("final?")');
       const dApplied = await songOf(u);
-      check('ukázka: čip Originál přepne všech 8 řádků naráz', mainX(dApplied, 0) === 'Kde DOmov můj,' && mainX(dApplied, 7) === 'země česká, domov můj!');
+      check('ukázka: čip final? přepne řádky naráz', mainX(dApplied, 0) === '+Kde domov můj' && mainX(dApplied, 1) === '+Kde domov můj');
       await u.keyboard.press('Control+z');
       // Změna pořadí přes UI (zadání: „…včetně změny pořadí“): nová část nad sloku, kombinace dál ukazují na stejné verše.
       await u.evaluate(`lyriconDebug.act({ type: 'addPart', t: 'Refrén', lines: ['Kde domov můj?'] })`);
       const refrenId = (await songOf(u)).p[1].i;
       await u.click(`[data-part="${refrenId}"] .part-menu`);
       await u.click('.menu [role="menuitem"]:has-text("Posunout nahoru")');
-      await u.click('#editor .chip:has-text("Originál")');
+      await u.click('#editor .chip:has-text("final?")');
       const dMoved = await songOf(u);
-      check('ukázka: Refrén posunutý nad sloku, Originál přepne stejné verše a čipy zůstanou u sloky',
-        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === 'Kde DOmov můj,' && mainX(dMoved, 7) === 'země česká, domov můj!' &&
-        (await u.locator(`[data-part="${demo.p[0].i}"] .chip`).count()) === 7, JSON.stringify(dMoved.p.map((p) => p.t)));
+      check('ukázka: Refrén posunutý nad sloku, final? přepne stejné verše a čipy zůstanou u sloky',
+        dMoved.p[0].i === refrenId && mainX(dMoved, 0) === '+Kde domov můj' && mainX(dMoved, 1) === '+Kde domov můj' &&
+        (await u.locator(`[data-part="${demo.p[0].i}"] .chip`).count()) === 5, JSON.stringify(dMoved.p.map((p) => p.t)));
       await u.keyboard.press('Control+z');
       await u.keyboard.press('Control+z');
       await u.keyboard.press('Control+z');
@@ -2460,7 +2460,7 @@ async function main() {
       await d3.tap('#lib-toggle');
       await d3.tap('#library .demo-song');
       await waitFor(d3, `document.querySelector('#title').value === ${JSON.stringify(DEMO_TITLE)}`);
-      check('telefon: ukázka z knihovny, knihovna se zavře', !(await d3.evaluate(`document.body.classList.contains('lib-open')`)) && (await d3.locator('#editor .chip').count()) === 7);
+      check('telefon: ukázka z knihovny, knihovna se zavře', !(await d3.evaluate(`document.body.classList.contains('lib-open')`)) && (await d3.locator('#editor .chip').count()) === 5);
       await shot(d3, 'm24-ukazka-telefon');
       check('telefon (ukázka): bez chyb konzole', errD.length === 0, errD.join(' | '));
       await ctxD.close();
