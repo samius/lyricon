@@ -598,6 +598,7 @@
     copy: (text) => writeClipboard(text).then(() => true, () => false),
     storageKind: () => (cloud && cloud.connected() ? cloud.kind() : null),
     bandOf: (id) => (libOfId(id) ? libName(libOfId(id)) : null),
+    hasBands: () => hasBands(),
   });
 
   /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */

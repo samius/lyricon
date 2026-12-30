@@ -45,6 +45,7 @@
    *   copy: (text: string) => Promise<boolean>,
    *   storageKind?: () => string | null,
    *   bandOf?: (id: string) => string | null,
+   *   hasBands?: () => boolean,
    * }} Env
    */
 
@@ -617,11 +618,14 @@
         h('p', { className: 'muted', text: 'Prohlížeč se může zeptat, jestli Lyricon smí k zařízením v místní síti. Povol to – spojení vede jen do tohoto počítače.' }),
       ];
       const trust = h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes Lyricon nic nejde. ' + TRUST.t3 });
+      // Knihovny kapel (UX kapela-repo krok C 2.7).
+      const bands = env.hasBands && env.hasBands() ? h('p', { className: 'muted ai-bands', text: 'AI vidí i písně knihoven kapel.' }) : null;
       if (layout === 'A') {
         return [
           h('p', { className: 'ai-intro', text: 'Claude může číst a upravovat písně v této kartě. Nastavíš to jednou, příště stačí kód.' }),
           h('ol', { className: 'ai-steps ai-setup' }, [...steps12, step('Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem', codeRow, 'ai-step-code')]),
           trust,
+          bands,
           trustDetails(),
           helpBox,
         ];
@@ -630,6 +634,7 @@
         h('p', { className: 'ai-intro', text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k Lyriconu“ a kód, který ti řekne, zadej sem.' }),
         ...codeRow,
         trust,
+        bands,
         trustDetails(),
         again,
       ];
