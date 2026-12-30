@@ -1352,7 +1352,6 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .ai-error code.origin { white-space: normal; overflow-wrap: anywhere; }
 .ai-error button { margin-left: var(--space-3); }
 .ai-ok { font: var(--text-headline); color: var(--success); }
-.ai-warn { background: var(--primary-tint); border-radius: var(--radius-m); padding: var(--space-3) var(--space-4); font: var(--text-subhead); }
 .ai-who { white-space: pre-line; color: var(--primary); font-weight: 600; }
 .dialog .ai-changes-head { font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
 .ai-changes { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }

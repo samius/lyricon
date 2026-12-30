@@ -26,6 +26,13 @@ test('chyba zastaralého mostu: krátká hláška, postup odkazuje na Řešení 
   assert.deepEqual(A.OUTDATED, ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.']);
 });
 
+test('jiná verze nástrojů mostu a aplikace: jedna informace bez výzvy k aktualizaci', () => {
+  assert.equal(A.VERSION_NOTE, 'Verze lyricon-mcp a Lyriconu se liší. Některé úpravy přes Claude nemusí jít – tu píseň pak uprav přímo v aplikaci.');
+  assert.doesNotMatch(A.VERSION_NOTE, /aktualiz|obnov/i);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'aiui.js'), 'utf8');
+  assert.match(src, /c\.toolsMatch\) \? h\('p', \{ className: 'ai-version', text: VERSION_NOTE \}\)/, 'obyčejný odstavec, ne .ai-warn');
+});
+
 test('příkazy bez vlastní adresy: node, Claude Code, seznam, odebrání a Windows přesně podle UX', () => {
   const c = A.commands(null);
   assert.equal(c.node, 'node --version');

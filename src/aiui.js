@@ -81,6 +81,12 @@
   /** Chyba „zastaralý most“ v dialogu: nadpis a text. */
   const OUTDATED = ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.'];
 
+  /**
+   * Připojeno, ale most a aplikace mají jiné nástroje (toolsMatch false): starý most bez nových nástrojů
+   * i nekompatibilní rozdíl se dnes poznat nedají, proto jedna informace bez výzvy k aktualizaci.
+   */
+  const VERSION_NOTE = 'Verze lyricon-mcp a Lyriconu se liší. Některé úpravy přes Claude nemusí jít – tu píseň pak uprav přímo v aplikaci.';
+
   /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
   function platform(ua) {
     if (/Mac/.test(ua)) return 'mac';
@@ -668,9 +674,8 @@
     function connectedView(close) {
       const list = C.clients;
       const head = list.map((c) => '✦ ' + c.client + ' · připojeno od ' + hhmm(c.since) + ' · tato karta' + (c.live ? '' : ' (obnovuji spojení…)')).join('\n');
-      const warn = list.some((c) => !c.toolsMatch)
-        ? h('p', { className: 'ai-warn', text: 'Verze lyricon-mcp a aplikace se liší. Aktualizuj lyricon-mcp a obnov stránku; některé úpravy nemusí fungovat.' })
-        : null;
+      // Jiný toolsHash mostu a aplikace: jen informace (novější most nemusí existovat), bez výzvy k aktualizaci.
+      const warn = list.some((c) => !c.toolsMatch) ? h('p', { className: 'ai-version', text: VERSION_NOTE }) : null;
       /** Vrátit jen u poslední změny každé písně. */
       const seen = new Set();
       const rows = changes.map((ch) => {
@@ -788,7 +793,7 @@
     };
   }
 
-  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, OUTDATED, TRUST, PAIRED_KEY };
+  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, OUTDATED, VERSION_NOTE, TRUST, PAIRED_KEY };
   LC.aiui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

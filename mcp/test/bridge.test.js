@@ -371,7 +371,8 @@ test('toolsHash: shoda bez varování; jiná verze nástrojů → toolsMatch fal
   assert.equal(res.toolsMatch, false);
   old.onCall = () => ({ ok: true, data: { songs: 3 } });
   const st2 = JSON.parse((await env.bridge.callTool('lyricon_status', {})).text);
-  assert.match(st2.warning, /Verze lyricon-mcp a otevřené aplikace Lyricon se liší/);
+  assert.equal(st2.warning, 'Verze lyricon-mcp a otevřené aplikace Lyricon se liší. Některé nástroje nemusí fungovat; když úprava písně nejde, řekni uživateli, ať ji udělá přímo v aplikaci Lyricon.');
+  assert.doesNotMatch(st2.warning, /aktualiz/i, 'novější most nemusí existovat: bez výzvy k aktualizaci');
   assert.notEqual(TOOLS_HASH, 'jina');
 });
 
