@@ -567,6 +567,34 @@ test('úklid při startu: písně a klíče neznámé knihovny pryč, známé a 
   assert.deepEqual([...a.storage.map.keys()].filter((k) => /lyricon:(in|sync)/.test(k)).sort(), ['lyricon:in:bbbbbbbbbb', 'lyricon:sync@g4242-of']);
 });
 
+test('jedna vadná nebo duplicitní položka lyricon:libs = poškozený seznam: úklid nic nesmaže, přidání odmítne', async () => {
+  const a = browser({ bands: { [BAND]: new FakeRepo(), [BAND2]: new FakeRepo() } });
+  a.put(song('aaaaaaaaaa'), BAND);
+  a.put(song('bbbbbbbbbb'), BAND2);
+  a.storage.setItem('lyricon:sync@' + BAND + ':aaaaaaaaaa', '{"r":"1","d":1,"m":"cccccccccc@"}');
+  const libs = JSON.parse(a.storage.getItem(B.KEY));
+  const bad = [
+    // Chybí vlastník repa (kontrola položky neprojde).
+    [{ ...libs[0], owner: undefined }, libs[1]],
+    // Neznámý druh úložiště.
+    [libs[0], { ...libs[1], kind: 'dropbox' }],
+    // Stejná knihovna dvakrát.
+    [libs[0], libs[1], { ...libs[0], name: 'jinak' }],
+  ];
+  for (const v of bad) {
+    a.storage.setItem(B.KEY, JSON.stringify(v));
+    const before = [...a.storage.map.entries()];
+    assert.deepEqual(B.list(a.storage), [], JSON.stringify(v));
+    assert.deepEqual(B.prune(a.storage), [], JSON.stringify(v));
+    assert.deepEqual(B.add(a.storage, { kind: 'github', owner: 'x', repo: 'y', rid: 9, name: '' }), { ok: false, code: 'broken' });
+    assert.equal(B.rename(a.storage, BAND, 'x'), false);
+    assert.deepEqual([...a.storage.map.entries()], before, 'nic se nezměnilo');
+  }
+  a.storage.setItem(B.KEY, JSON.stringify(libs));
+  assert.deepEqual(B.prune(a.storage), []);
+  assert.deepEqual(B.list(a.storage).map((l) => l.L), [BAND, BAND2]);
+});
+
 // --- seznam knihoven ---------------------------------------------------------------
 
 test('lyricon:libs: přidání, stejné úložiště jen jednou, ne úložiště Mých písní, název jen v zařízení', () => {

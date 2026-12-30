@@ -79,8 +79,9 @@
   }
 
   /**
-   * Uložený seznam; null = záznam je poškozený (pak se nic neuklízí, ať se kvůli chybě nesmažou
-   * písně kapel). @param {StorageLike} storage @returns {Lib[] | null}
+   * Uložený seznam; null = záznam je poškozený: není to pole, některá položka neprojde kontrolou
+   * nebo je tam knihovna dvakrát. Pak se nic neuklízí ani nepřidává, ať se kvůli jedné vadné
+   * položce nesmažou písně knihovny, kterou nejde přečíst. @param {StorageLike} storage @returns {Lib[] | null}
    */
   function read(storage) {
     const raw = storage.getItem(KEY);
@@ -92,7 +93,8 @@
       const out = [];
       for (const x of v) {
         const lib = cleanLib(x);
-        if (lib && !out.some((l) => l.L === lib.L)) out.push(lib);
+        if (!lib || out.some((l) => l.L === lib.L)) return null;
+        out.push(lib);
       }
       return out;
     } catch {
