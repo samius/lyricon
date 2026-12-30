@@ -761,6 +761,10 @@ async function fuzzOne(seed) {
   let n = 0;
   /** Názvy, které nikdy nesmí zmizet (nic se v fuzzu nemaže). */
   const alive = new Set();
+  /** Název podle id (kopie i přesun ho nesou dál) a kolik souborů se stejným názvem smí být navíc. */
+  const titleOf = new Map();
+  const extra = new Map();
+  const more = (t, d) => extra.set(t, (extra.get(t) || 0) + d);
   const undos = [];
   const localIds = () => [...storage.map.keys()].filter((k) => k.startsWith(SONG)).map((k) => k.slice(SONG.length));
   const log = [];
@@ -770,6 +774,7 @@ async function fuzzOne(seed) {
       const L = pick(libsOf);
       const s = song(LC.util.newSongId(null, rnd), 'S' + ++n);
       alive.add(s.t);
+      titleOf.set(s.id, s.t);
       B.setIn(storage, s.id, L);
       storage.setItem(SONG + s.id, LC.codec.withFragment(HREF, LC.codec.encodeSync(s)));
       log.push('new ' + s.id + ' ' + (L || 'mine'));
@@ -793,12 +798,16 @@ async function fuzzOne(seed) {
       const move = rnd() < 0.7;
       const t = await B.transfer(storage, { id, to, move, getHref: () => HREF + '#x', rng: rnd });
       assert.ok(t.ok, JSON.stringify(t));
+      titleOf.set(t.id, titleOf.get(id));
+      if (!move) more(titleOf.get(id), 1);
       undos.push(t.undo);
       log.push((move ? 'move ' : 'copy ') + id + ' → ' + t.id);
     } else if (r < 0.67) {
       const u = undos.pop();
       if (!u) continue;
-      log.push('undo ' + u.newId + ' ' + B.undo(storage, u));
+      const ok = B.undo(storage, u);
+      if (ok && !u.move) more(titleOf.get(u.newId), -1);
+      log.push('undo ' + u.newId + ' ' + ok);
     } else {
       const L = pick(libsOf);
       if (rnd() < 0.25) {
@@ -808,6 +817,8 @@ async function fuzzOne(seed) {
         });
       }
       const res = await syncs[L].run();
+      // Smazání, které přebila úprava jinde, píseň legitimně vrátí (i druhou kopii po přesunu).
+      for (const id of res.restored) more(titleOf.get(id), 1);
       assert.ok(!res.error || res.error.code === 'gh-offline', res.error && res.error.code + ' ' + (res.error.cause && res.error.cause.stack));
       log.push('sync ' + (L || 'mine') + (res.error ? ' offline' : ''));
     }
@@ -819,6 +830,7 @@ async function fuzzOne(seed) {
     for (const L of libsOf) {
       const res = await syncs[L].run();
       assert.equal(res.error, null, log.join('\n'));
+      for (const id of res.restored) more(titleOf.get(id), 1);
       if (res.uploaded.length || res.downloaded.length || res.deletedRemote.length || res.copies.length || res.moving.length) busy = true;
     }
     if (!busy) break;
@@ -845,6 +857,16 @@ async function fuzzOne(seed) {
   const titles = new Set();
   for (const L of libsOf) for (const name of repos[L].files.keys()) titles.add(marker(LC.codec.decodeFile(repos[L].text(name)).song.t));
   for (const t of alive) assert.ok(titles.has(t), 'ztracená píseň ' + t + '\n' + ctx);
+  // Žádný duplikát: soubor s přesně tímto názvem (bez kopie ze souběhu) jen jednou, navíc jen kopie
+  // a písně vrácené kvůli úpravě jinde. Přesun se nesmí změnit v kopii.
+  const count = new Map();
+  for (const L of libsOf) {
+    for (const name of repos[L].files.keys()) {
+      const t = LC.codec.decodeFile(repos[L].text(name)).song.t;
+      count.set(t, (count.get(t) || 0) + 1);
+    }
+  }
+  for (const t of alive) assert.ok((count.get(t) || 0) <= 1 + (extra.get(t) || 0), 'duplikát ' + t + ' ×' + count.get(t) + '\n' + ctx);
 }
 
 test('fuzz: dvě knihovny s přesuny, kopiemi, vrácením, cizími úpravami a výpadky – nic se neztratí, knihovna = její úložiště', async () => {
