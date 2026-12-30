@@ -24,13 +24,13 @@ test('lint v1.1: token a jeho klíč jen v auth.js, fetch jen v klientech úlož
   assert.deepEqual(token[2], ['auth.js']);
   assert.ok(!token[0].test("case 'gh-auth':"), 'kód chyby gh-auth není token');
   assert.ok(net[0].test('await fetch(url)') && !net[0].test('// TypeError z fetch'));
-  assert.deepEqual(net[2], ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js']);
+  assert.deepEqual(net[2], ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js', 'spike-onepick.js']); // spike-onepick.js jen ve větvi spiku
   // Google Disk: token jen v gauth.js, Drive API jen v gdrive.js.
   assert.ok(gtoken[0].test("getItem('lyricon:gd-auth')") && !gtoken[0].test("'lyricon:gd-login'"));
   assert.deepEqual(gtoken[2], ['gauth.js']);
   for (const code of ["'https://www.googleapis.com/drive/v3/files'", "'https://www.googleapis.com/upload/drive/v2/files/x'", "const API = 'https://www.googleapis.com';"]) assert.ok(drive[0].test(code), code);
   assert.ok(!drive[0].test("'https://www.googleapis.com/auth/drive.file'"), 'scope není volání API');
-  assert.deepEqual(drive[2], ['gdrive.js']);
+  assert.deepEqual(drive[2], ['gdrive.js', 'spike-onepick.js']); // jen ve větvi spiku
   assert.ok(JS_RULES.some(([re]) => re.test('console.log(x)')));
 });
 
