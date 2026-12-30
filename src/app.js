@@ -79,7 +79,8 @@
   /** @type {Song | null} */
   let undoable = null;
   /** Knihovna: id → přehled (dekódováno z URL v localStorage). */
-  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string, g: string[] }[]} */
+  /** L = knihovna kapely ("" = Moje písně, src/libs.js). */
+  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string, g: string[], L: string }[]} */
   let library = [];
   /** Otevřené pole „+ Štítek“ (UX štítků 2.1): rozepsaný text a zvýrazněný návrh (-1 = žádný). */
   /** @type {{ text: string, active: number } | null} */
@@ -179,9 +180,17 @@
       if (s === 'saved') noteSaved();
       // Offline: „N změn čeká“ v patičce hned po uložení.
       if (s === 'saved' && cloud) cloud.localSaved();
+      if (s === 'saved' && bands) bands.localSaved();
       quotaNotice(s);
     },
     onConflict: (copy, from) => conflict(copy, from),
+    // Knihovna nové písně (UX kapela-repo 6.1) se zapíše až s jejím prvním uložením; kopie při
+    // souběhu zůstane v knihovně původní písně.
+    onNew: (id, from) => {
+      const L = from !== null ? libOf(from) : newLibs.get(id) || '';
+      newLibs.delete(id);
+      if (L && cloudStorage && LC.libs.get(cloudStorage, L)) LC.libs.setIn(cloudStorage, id, L);
+    },
   });
   /** Podpis u poznámek zapamatovaný v prohlížeči (UX 8.1). */
   let signState = store.readSign();
@@ -237,6 +246,8 @@
    * úložiště prohlížeče není co synchronizovat (null).
    */
   const cloudStorage = LC.store.browserStorage();
+  /** Přihlášení ke GitHubu, podle kterého běží knihovny kapel (změna = bands.relogin). */
+  let authSig = cloudStorage ? LC.auth.via(/** @type {any} */ (cloudStorage)) + ':' + (LC.auth.user(/** @type {any} */ (cloudStorage)) || '') : '';
   const cloud = cloudStorage ? LC.ghui.create({
     storage: /** @type {any} */ (cloudStorage),
     protocol: location.protocol,
@@ -266,14 +277,119 @@
       renderLibrary();
       paintStatus(store.status);
       if (document.querySelector('.storage-dialog .persist-row')) void paintPersist();
+      // Přihlášení ke GitHubu se v této kartě změnilo (přihlášení, odhlášení): knihovny kapel podle něj.
+      const a = cloudStorage ? LC.auth.via(/** @type {any} */ (cloudStorage)) + ':' + (LC.auth.user(/** @type {any} */ (cloudStorage)) || '') : '';
+      if (a !== authSig) {
+        authSig = a;
+        if (bands) bands.relogin();
+      }
     },
-    deleteAllSongs: () => deleteAllSongs(),
+    deleteAllSongs: (kind) => deleteAllSongs(kind),
+    bands: () => ({ names: bands ? bands.list().filter((l) => l.kind === 'github').map((l) => l.name) : [], pending: () => (bands ? bands.pendingAll() : Promise.resolve([])) }),
+    onBandLogin: () => {
+      if (!bands) return;
+      bands.relogin();
+      bands.addDialog();
+    },
+    bandSync: async () => {
+      if (bands) await bands.syncAll();
+    },
     openDialog: (view) => {
       const open = document.querySelector('dialog.storage-dialog[open]');
       if (open) /** @type {HTMLDialogElement} */ (open).close();
       storageDialog(view);
     },
   }) : null;
+
+  /**
+   * Knihovny kapel (UX kapela-repo, krok B; src/bands.js, logika src/libs.js): každá synchronizuje
+   * zvlášť, Moje písně dál řídí `cloud`. Píseň bez `lyricon:in:<id>` patří do Moje písně.
+   */
+  const bands = cloudStorage ? LC.bands.create({
+    storage: /** @type {any} */ (cloudStorage),
+    config: LC.config,
+    origin: location.origin,
+    protocol: location.protocol,
+    online: () => navigator.onLine !== false,
+    visible: () => document.visibilityState !== 'hidden',
+    getHref: () => location.href,
+    locks: globalThis.navigator && /** @type {any} */ (navigator).locks,
+    flush: async () => {
+      await store.flush();
+    },
+    localIds: () => new Set(library.map((x) => x.id)),
+    toast: (text, actions, ms) => toast.show(text, actions || [], ms ? { ms } : {}),
+    onSynced: (res) => synced(res),
+    onChange: () => {
+      renderLibrary();
+      paintStatus(store.status);
+      paintChip();
+    },
+    openSong: (id) => void switchTo(id),
+    openId: () => (dirty ? song().id : null),
+    titleOf: (id) => {
+      const x = library.find((e) => e.id === id);
+      return (x && x.t.trim()) || 'Bez názvu';
+    },
+    ghui: cloud,
+    beforeDisconnect: async (L) => {
+      // Otevřená píseň z odpojované knihovny: nejdřív pryč z ní (UX 8), ať se nic neuloží zpět.
+      if (libOfId(song().id) !== L) return;
+      await store.flush();
+      store.drop();
+      newLibs.delete(song().id);
+    },
+    afterDisconnect: async (L) => {
+      await refreshLibrary();
+      // Otevřená píseň byla z odpojené knihovny: první píseň Moje písně (UX kapela-repo 8).
+      if (libOfId(song().id) === L || (dirty && store.urlOf(song().id) === null)) {
+        const first = library.find((x) => !x.L);
+        if (first) await switchTo(first.id, { replace: true });
+        else await newSong(undefined, { replace: true, lib: '' });
+      }
+    },
+    afterAdd: (L) => {
+      if (bands) bands.setCollapsed(L, false);
+      void refreshLibrary().then(() => {
+        setLibrary(true);
+        const t = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape('sec:' + L) + '"]'));
+        if (t) t.focus();
+      });
+    },
+    openStorage: () => storageDialog(),
+    openHelp: () => bandHelp(),
+    copy: (text) => writeClipboard(text).then(() => true, () => false),
+    share: typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches
+      ? (text) => navigator.share({ text }).then(() => true, () => false) : null,
+  }) : null;
+  /** Knihovna nové, ještě neuložené písně (id → knihovna; zapíše ji store.onNew). @type {Map<string, string>} */
+  const newLibs = new Map();
+  /** Knihovna uložené písně ("" = Moje písně). @param {string} id */
+  function libOf(id) {
+    return cloudStorage ? LC.libs.libOf(/** @type {any} */ (cloudStorage), id) : '';
+  }
+  /** Knihovna písně včetně nové neuložené. @param {string} id */
+  function libOfId(id) {
+    return newLibs.has(id) ? /** @type {string} */ (newLibs.get(id)) : libOf(id);
+  }
+  /** Jsou připojené knihovny kapel (knihovna se sekcemi, čip, patička)? */
+  function hasBands() {
+    return !!bands && bands.list().length > 0;
+  }
+  /** Název knihovny pro texty. @param {string} L */
+  function libName(L) {
+    const l = L && bands ? bands.get(L) : null;
+    return l ? l.name : 'Moje písně';
+  }
+  /**
+   * Úprava písně: odeslat po klidu do jejího úložiště (Moje písně nebo knihovna kapely).
+   * @param {string} [id]
+   */
+  function edited(id = song().id) {
+    const L = libOfId(id);
+    if (L && bands) bands.edited(L);
+    else if (cloud) cloud.edited();
+  }
 
   /**
    * Připojení AI (v1.2 krok 3): spojení s mostem lyricon-mcp (src/aiconnect.js), volání nástrojů jde
@@ -306,6 +422,7 @@
     maxTouchPoints: navigator.maxTouchPoints || 0,
     copy: (text) => writeClipboard(text).then(() => true, () => false),
     storageKind: () => (cloud && cloud.connected() ? cloud.kind() : null),
+    bandOf: (id) => (libOfId(id) ? libName(libOfId(id)) : null),
   });
 
   /** Výška spodní lišty Psaní/Čtení na telefonu (app.css .bottom-bar, 52 px + okraj). */
@@ -336,10 +453,35 @@
     localSaving = s === 'saving';
     // S připojeným GitHubem říká Uloženo / Ukládám… ukazatel GitHubu (UX v1.0 4.1); chyby úložiště
     // prohlížeče zůstávají tady.
-    const cloudOn = !!(cloud && cloud.connected());
+    const cloudOn = !!indicatorStatus();
     el.textContent = cloudOn && (s === 'saved' || s === 'saving') ? '' : STATUS[s] || '';
     el.classList.toggle('error', s === 'quota' || s === 'no-storage');
     paintCloud();
+  }
+
+  /**
+   * Stav pro ukazatel v hlavičce: knihovna otevřené písně (UX kapela-repo 5.4) – píseň knihovny
+   * kapely ukazuje stav té knihovny s jejím názvem, jinak Moje písně (cloud.status()).
+   * @returns {{ kind: string, text: string, title: string, label: string, transient?: boolean } | null}
+   */
+  function indicatorStatus() {
+    const L = bands ? libOfId(song().id) : '';
+    if (!L || !bands) return cloud ? cloud.status() : null;
+    const lib = bands.get(L);
+    const st = bands.state(L);
+    if (!lib || !st) return null;
+    const where = 'v GitHubu (' + lib.name + ')';
+    if (st.kind === 'error' || st.kind === 'readonly' || st.kind === 'nologin') {
+      const e = LC.bands.cardError(st.code, lib);
+      return { kind: 'error', text: '⚠ ' + lib.name + ' neukládá', title: e ? e.title + (e.text ? ' ' + e.text : '') : st.text, label: lib.name + ' neukládá' };
+    }
+    if (st.kind === 'offline') {
+      const transient = /neodpovídá/.test(st.text);
+      return { kind: 'offline', text: 'Uloženo v zařízení · offline', title: (transient ? 'GitHub teď neodpovídá. Změny se odešlou samy později.' : 'Změny se uloží do GitHubu po připojení k internetu.') + ' (' + lib.name + ')', label: transient ? 'Uloženo v zařízení, GitHub teď neodpovídá' : 'Uloženo v zařízení, offline', transient };
+    }
+    if (st.kind === 'saving') return { kind: 'saving', text: 'Ukládám… ☁', title: 'Ukládám do GitHubu (' + lib.name + ')', label: 'Ukládám do GitHubu (' + lib.name + ')' };
+    if (st.kind === 'waiting') return { kind: 'waiting', text: 'Uloženo ☁', title: 'Uloženo v zařízení, do GitHubu za chvíli (' + lib.name + ').', label: 'Uloženo v zařízení, do GitHubu (' + lib.name + ') se odešle za chvíli' };
+    return { kind: 'ok', text: 'Uloženo ☁✓', title: 'Uloženo ' + where + ' ' + T.libraryDate(lib.at), label: 'Uloženo ' + where };
   }
 
   /** Poslední stav ukazatele GitHubu (oznámení čtečce jen při přechodu do chyby a z ní). */
@@ -353,7 +495,7 @@
   function paintCloud() {
     const el = /** @type {HTMLButtonElement | null} */ (document.getElementById('cloud'));
     if (!el) return;
-    const st = cloud ? cloud.status() : null;
+    const st = indicatorStatus();
     const quiet = store.status === 'quota' || store.status === 'no-storage';
     el.classList.toggle('hidden', !st || quiet);
     if (!st) {
@@ -479,7 +621,7 @@
       kind: 'conflict',
       actions: [{ label: 'Otevřít verzi z jiné karty', run: () => void switchTo(from) }],
     });
-    if (cloud) cloud.edited();
+    edited(copy.id);
     void refreshLibrary();
   }
 
@@ -546,7 +688,7 @@
   let openRec = null;
   /** @param {string} id */
   function readRec(id) {
-    return cloudStorage ? cloudStorage.getItem(LC.sync.REC_PREFIX + id) : null;
+    return cloudStorage ? cloudStorage.getItem(LC.sync.recKey(libOf(id), id)) : null;
   }
   /** @param {string} rec */
   function isDeletedRec(rec) {
@@ -656,7 +798,7 @@
     dirty = true;
     lastEdit = Date.now();
     persistLater();
-    if (cloud) cloud.edited();
+    edited();
     if (rerender) render();
     else updateTools();
   }
@@ -1066,6 +1208,8 @@
       if (title.value !== s.t) title.value = s.t;
       document.title = ai.alerting ? '(!) Potvrď smazání – Lyricon' : T.songTitle(s) + ' – Lyricon';
       ai.paintIndicator($('ai-ind'));
+      // Ukazatel úložiště ukazuje knihovnu otevřené písně (jiná píseň = možná jiná knihovna).
+      if (hasBands()) paintCloud();
       const w = view();
       document.querySelectorAll('button[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.view === w)));
       document.body.dataset.mode = w;
@@ -3533,6 +3677,38 @@
   /** Panel nápovědy (Důraz a slabiky z src/help-stress.js, Akordy z src/help-chords.js). */
   function renderHelp() {
     const H = helpTopic === 'chords' ? LC.helpChords : LC.helpStress;
+    const blocks = helpBlocks(H);
+    $('panel').replaceChildren(
+      h('div', { className: 'panel-head' }, [
+        h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
+        h('h2', { id: 'help-title', tabIndex: -1, text: H.TITLE }),
+        h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeHelp(true) }),
+      ]),
+      h('div', { className: 'help-body', role: 'region', 'aria-labelledby': 'help-title' }, blocks),
+    );
+  }
+
+  /**
+   * Nápověda „Knihovna kapely“ (src/help-band.js, UX kapela-repo 9) v dialogu nad Úložiště a záloha;
+   * po zavření fokus zpět na tlačítko, které ji otevřelo.
+   */
+  function bandHelp() {
+    const opener = /** @type {HTMLElement | null} */ (document.activeElement);
+    const dlg = LC.dom.dialog(LC.helpBand.TITLE, [h('div', { className: 'help-body band-help-body' }, helpBlocks(LC.helpBand))], [{ label: 'Zavřít', primary: true }], {
+      className: 'band-help-dialog',
+      onClose: () => {
+        if (opener && opener.isConnected) opener.focus();
+      },
+    });
+    const b = /** @type {HTMLElement | null} */ (dlg.querySelector('.dialog-buttons button'));
+    if (b) b.focus();
+  }
+
+  /**
+   * Bloky nápovědy (vygenerované z docs/*.md) jako prvky.
+   * @param {{ BLOCKS: any[] }} H
+   */
+  function helpBlocks(H) {
     /** @param {[string, string]} r */
     const run = (r) => {
       /** @type {Node} */
@@ -3543,7 +3719,7 @@
       return n;
     };
     let caption = '';
-    const blocks = H.BLOCKS.map((b) => {
+    return H.BLOCKS.map((b) => {
       if (b.h) {
         caption = b.h;
         return h('h3', { className: 'help-h', text: b.h });
@@ -3566,14 +3742,6 @@
         })))),
       ]);
     });
-    $('panel').replaceChildren(
-      h('div', { className: 'panel-head' }, [
-        h('button', { type: 'button', className: 'grip', 'aria-label': 'Zvětšit panel', title: 'Zvětšit / zmenšit', onclick: () => document.body.classList.toggle('sheet-full') }),
-        h('h2', { id: 'help-title', tabIndex: -1, text: H.TITLE }),
-        h('button', { type: 'button', className: 'sheet-close', text: 'Zavřít', onclick: () => closeHelp(true) }),
-      ]),
-      h('div', { className: 'help-body', role: 'region', 'aria-labelledby': 'help-title' }, blocks),
-    );
   }
 
   /**
@@ -5231,6 +5399,7 @@
     }
     return h('div', {
       className: 'tags-row',
+      dataset: { chip: chipSig() },
       onfocusout: (/** @type {FocusEvent} */ e) => {
         if (rendering || !tagField) return;
         const row = /** @type {HTMLElement} */ (e.currentTarget);
@@ -5243,7 +5412,37 @@
           if (document.contains(row)) row.replaceWith(renderTags(song()));
         }, 0);
       },
-    }, [list, tail]);
+    }, [libChip(), list, tail]);
+  }
+
+  /** Podpis čipu knihovny (paintChip pozná, že se změnil). */
+  function chipSig() {
+    if (!hasBands()) return '';
+    const L = libOfId(song().id);
+    return L + ':' + libName(L);
+  }
+
+  /**
+   * Čip knihovny první v řádku štítků (UX kapela-repo 6.2, v kroku B jen popisek): kam se píseň
+   * ukládá. Jen s aspoň jednou knihovnou kapely.
+   */
+  function libChip() {
+    if (!hasBands()) return null;
+    const L = libOfId(song().id);
+    const name = libName(L);
+    return h('span', { className: 'lib-chip', title: name }, [
+      LC.dom.icon(L ? 'people' : 'book', 'lib-chip-icon'),
+      h('span', { className: 'sr-only', text: 'Knihovna ' }),
+      h('span', { className: 'lib-chip-name', text: name }),
+    ]);
+  }
+
+  /** Knihovny se změnily (přidaná, odpojená, přejmenovaná): čip otevřené písně znovu. */
+  function paintChip() {
+    const row = /** @type {HTMLElement | null} */ (document.querySelector('#editor .tags-row'));
+    if (!row || row.dataset.chip === chipSig()) return;
+    if (tagField && row.contains(document.activeElement)) return;
+    row.replaceWith(renderTags(song()));
   }
 
   /**
@@ -5403,6 +5602,111 @@
   /** Podpis zobrazeného obsahu knihovny: stejný = nepřekreslovat (klik by se ztratil). */
   let librarySig = '';
 
+  /**
+   * Stav Moje písně pro hlavičku sekce (UX kapela-repo 5.2): bez úložiště „Jen v tomto prohlížeči“.
+   * @returns {{ kind: string, text: string, icon: string }}
+   */
+  function mineState() {
+    const st = cloud ? cloud.status() : null;
+    if (!st) return { kind: 'local', text: 'Jen v tomto prohlížeči', icon: 'cloud' };
+    const n = (cloud && cloud.names()) || LC.ghui.NAMES.github;
+    if (st.kind === 'error') return { kind: 'error', text: 'Neukládá', icon: 'warn' };
+    if (st.kind === 'offline') return { kind: 'offline', text: st.transient ? n.nom + ' teď neodpovídá' : 'Offline', icon: 'cloudoff' };
+    if (st.kind === 'saving') return { kind: 'saving', text: 'Synchronizuji…', icon: 'sync' };
+    if (st.kind === 'waiting') return { kind: 'waiting', text: 'Uloženo v zařízení', icon: 'cloud' };
+    return { kind: 'ok', text: st.title.replace(' ' + n.loc + ' ', ' '), icon: /^Uloženo/.test(st.title) ? 'cloudok' : 'cloud' };
+  }
+
+  /**
+   * Patička knihovny s knihovnami kapel (UX kapela-repo 5.4): nadpis Úložiště a záloha, druhý řádek
+   * = nejhorší stav ze všech knihoven (chyba > offline > synchronizace > uloženo).
+   * @param {ReturnType<NonNullable<typeof cloud>['footer']> | null} cloudFoot
+   */
+  function bandFooter(cloudFoot) {
+    const w = bands ? bands.worst() : null;
+    const m = mineState();
+    const cloudOn = !!(cloud && cloud.connected());
+    /** @type {{ title: string, sub: string, error: boolean, authBad: boolean, ico: string }} */
+    const out = { title: 'Úložiště a záloha', sub: '', error: false, authBad: false, ico: 'cloud' };
+    if (w && w.kind === 'error') return { ...out, sub: w.name + ' neukládá', error: true, ico: 'warn' };
+    if (cloudOn && m.kind === 'error') return { ...out, sub: 'Moje písně neukládá', error: true, ico: 'warn', authBad: !!(cloudFoot && cloudFoot.authBad) };
+    if ((w && w.kind === 'offline') || (cloudOn && m.kind === 'offline')) {
+      const n = w ? w.waiting : 0;
+      return { ...out, sub: 'Offline' + (n ? ' · ' + T.count(n, ['změna', 'změny', 'změn']) + (n === 1 ? ' čeká' : n <= 4 ? ' čekají' : ' čeká') : ''), ico: 'cloudoff' };
+    }
+    if ((w && w.kind === 'saving') || (cloudOn && m.kind === 'saving')) return { ...out, sub: 'Synchronizuji…', ico: 'sync' };
+    if ((w && w.kind === 'waiting') || (cloudOn && m.kind === 'waiting')) return { ...out, sub: 'Uloženo v zařízení', ico: 'cloud' };
+    const at = w ? w.at : 0;
+    return { ...out, sub: at ? 'Vše uloženo · ' + T.libraryDate(at) : 'Vše uloženo', ico: 'cloudok' };
+  }
+
+  /**
+   * Knihovna po sekcích (UX kapela-repo 5.1, kroku B 1.4): Moje písně, pak knihovny kapel v pořadí
+   * připojení. Hlavička sbalí / rozbalí (Šipka vlevo / vpravo), + založí novou píseň v sekci.
+   * @param {typeof library} items písně po filtru @param {ReturnType<NonNullable<typeof bands>['list']>} libs
+   * @param {ReturnType<typeof LC.tagui.filter>} filt @param {(x: typeof library[number]) => HTMLElement} songItem
+   * @param {string | null} loadingLib
+   */
+  function librarySections(items, libs, filt, songItem, loadingLib) {
+    if (!bands) return [];
+    const cur = song();
+    const coll = bands.collapsed();
+    const groups = [{ key: 'm', L: '', name: 'Moje písně', state: mineState() }, ...libs.map((l) => ({ key: l.L, L: l.L, name: l.name, state: bands.state(l.L) || { kind: 'waiting', text: '', icon: 'cloud' } }))];
+    return groups.map((g) => {
+      const all = library.filter((x) => (x.L || '') === g.L);
+      const shown = items.filter((x) => (x.L || '') === g.L);
+      // Filtr štítků přes všechny knihovny: sekce bez shody se skryje.
+      if (filt.active && !shown.some((x) => filt.hits.has(x.id))) return null;
+      const isColl = coll.has(g.key);
+      const visible = isColl ? shown.filter((x) => x.id === cur.id) : shown;
+      const headId = 'lsec-' + g.key;
+      const n = T.count(all.length, ['píseň', 'písně', 'písní']);
+      const label = g.name + (g.L ? ', knihovna kapely, GitHub' : '') + ', ' + n + (g.state.text ? ', ' + g.state.text.toLocaleLowerCase('cs') : '');
+      const toggle = (/** @type {boolean} */ open) => {
+        bands.setCollapsed(g.key, !open);
+        librarySig = '';
+        renderLibrary();
+      };
+      const empty = !all.length && !isColl;
+      return h('section', { className: 'lsec', 'aria-labelledby': headId, dataset: { lib: g.key } }, [
+        h('div', { className: 'lsec-head' }, [
+          h('button', {
+            type: 'button', id: headId, className: 'lsec-toggle', 'aria-expanded': String(!isColl), 'aria-label': label, dataset: { lfocus: 'sec:' + g.key },
+            onclick: () => toggle(isColl),
+            onkeydown: (/** @type {KeyboardEvent} */ e) => {
+              if (e.key === 'ArrowLeft' && !isColl) toggle(false);
+              else if (e.key === 'ArrowRight' && isColl) toggle(true);
+              else return;
+              e.preventDefault();
+            },
+          }, [
+            h('span', { className: 'lsec-line' }, [
+              LC.dom.icon(isColl ? 'right' : 'down', 'lsec-chev'),
+              h('span', { className: 'lsec-name', text: g.name, title: g.name }),
+              h('span', { className: 'lsec-n', text: String(all.length) }),
+            ]),
+            h('span', { className: 'lsec-state lsec-' + g.state.kind }, [LC.dom.icon(g.state.icon), h('span', { text: iconless(g.state.text) })]),
+          ]),
+          h('button', {
+            type: 'button', className: 'icon lsec-new', 'aria-label': 'Nová píseň do knihovny ' + g.name, title: 'Nová píseň do knihovny ' + g.name,
+            dataset: { lfocus: 'secnew:' + g.key }, onclick: () => void newSong(undefined, { lib: g.L }),
+          }, [LC.dom.icon('plus')]),
+        ]),
+        visible.length ? h('ul', { className: 'songs' }, visible.map(songItem))
+          : !empty ? null
+            : g.L ? h('div', { className: 'lsec-empty' }, [
+              h('p', { className: 'muted', text: 'Zatím tu nejsou žádné písně.' }),
+              h('button', { type: 'button', className: 'lsec-empty-new', text: 'Nová píseň sem', dataset: { lfocus: 'secempty:' + g.key }, onclick: () => void newSong(undefined, { lib: g.L }) }),
+            ])
+            : loadingLib ? h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])
+              : h('div', { className: 'lib-empty' }, [
+                h('p', { className: 'muted', text: 'Tady budou tvoje písně.' }),
+                h('button', { type: 'button', className: 'demo-song', text: 'Otevřít ukázkovou píseň', dataset: { lfocus: 'demo-song' }, onclick: () => void openDemo() }),
+              ]),
+      ]);
+    });
+  }
+
   function renderLibrary() {
     if (renaming) return;
     const cur = song();
@@ -5412,9 +5716,15 @@
     const filt = tagFilter.view(library.map((x) => (x.id === cur.id ? { ...x, g: LC.tags.of(cur) } : x)), lib);
     if (!lib.size) tagFilter.open = false;
     const items = library.filter((x) => !filt.active || filt.hits.has(x.id) || x.id === cur.id);
-    const foot = cloud && cloud.footer();
+    const libs = bands ? bands.list() : [];
+    // Sekce knihoven jen s aspoň jednou knihovnou kapely (UX kapela-repo 5.1).
+    const sectioned = libs.length > 0;
+    const cloudFoot = cloud && cloud.footer();
+    const foot = sectioned ? bandFooter(cloudFoot) : cloudFoot;
     const loadingLib = cloud ? cloud.loading() : null;
-    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, cloud && cloud.syncing, ai.sig(), [...aiSongs]]);
+    const secSig = sectioned && bands ? [libs.map((l) => [l.L, l.name, bands.state(l.L)]), mineState(), [...bands.collapsed()], newLibs.get(cur.id) || ''] : null;
+    const anySync = !!(cloud && cloud.syncing) || !!(bands && bands.syncing);
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, anySync, ai.sig(), [...aiSongs], secSig]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
     // Fokus v knihovně přežije překreslení (uložení, synchronizace, AI): každé tlačítko má stálý klíč data-lfocus.
@@ -5425,6 +5735,44 @@
     const menuKey = ma && $('library').contains(ma) && ma.dataset.lfocus ? ma.dataset.lfocus : null;
     // Píseň, která zmizí (smazaná tady, od AI nebo synchronizací): fokus na sousední, jinak na Novou píseň.
     const near = libNeighbors(keep || menuKey);
+    /** Řádek písně v knihovně. @param {typeof library[number]} x */
+    const songItem = (x) => {
+      const isCur = x.id === cur.id;
+      const t = isCur ? T.songTitle(cur) : x.t.trim() || 'Bez názvu';
+      const date = T.libraryDate(isCur ? cur.u : x.u);
+      const tags = (isCur ? LC.tags.of(cur) : x.g).map((g) => LC.tagui.display(g, lib));
+      const outside = filt.active && !filt.hits.has(x.id);
+      // Kopie ze zálohy: přípona jako štítek pod názvem, celý název v popisku.
+      const bk = LC.backup.splitTitle(t);
+      return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
+        h('button', {
+          type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false, dataset: { lfocus: 'open:' + x.id },
+          // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7). Kopie ze
+          // zálohy vždy, s názvem bez přípony, ať se datum nečte dvakrát.
+          'aria-label': tags.length || outside || bk ? (bk ? bk.base : t) + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
+            (bk ? ', ' + bk.label : '') + (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
+          onclick: () => void switchTo(x.id),
+        }, [
+          h('span', { className: 'song-title', text: bk ? bk.base : t, title: bk ? t : false }),
+          h('span', { className: 'song-meta' + (bk ? ' has-backup' : '') }, [
+            h('span', { className: 'song-date', text: date + (aiSongs.has(x.id) ? ' · AI' : '') }),
+            x.f ? h('span', { className: 'tag', text: 'z odkazu' }) : null,
+            bk ? h('span', { className: 'tag tag-backup', text: bk.label }) : null,
+            outside ? h('span', { className: 'song-outside', text: 'mimo filtr' }) : null,
+            tags.length ? h('span', { className: 'song-tags', text: '· ' + tags.join(' · '), title: tags.join(', ') }) : null,
+          ]),
+        ]),
+        h('button', {
+          type: 'button', className: 'song-menu icon', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { lfocus: 'menu:' + x.id },
+          onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
+            { label: 'Přejmenovat', icon: 'rename', run: () => startRename(x.id) },
+            { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
+            // Smazat v knihovně kapely jen se zapnutým LC.bands.DELETE (UX kroku B 1.5).
+            ...(x.L && !LC.bands.DELETE ? [] : [null, { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) }]),
+          ], 'Píseň ' + t),
+        }, [LC.dom.icon('more')]),
+      ]);
+    };
     $('library').replaceChildren(
       h('div', { className: 'lib-head' }, [
         h('h2', { text: 'Knihovna' }),
@@ -5444,44 +5792,8 @@
         h('p', { className: 'muted', text: 'Žádná píseň nemá všechny vybrané štítky.' }),
         h('button', { type: 'button', className: 'filter-clear', text: 'Zrušit filtr', dataset: { lfocus: 'filter-clear' }, onclick: () => setFilter(() => tagFilter.clear()) }),
       ])] : []),
-      ...(items.length
-        ? [h('ul', { className: 'songs' }, items.map((x) => {
-          const isCur = x.id === cur.id;
-          const t = isCur ? T.songTitle(cur) : x.t.trim() || 'Bez názvu';
-          const date = T.libraryDate(isCur ? cur.u : x.u);
-          const tags = (isCur ? LC.tags.of(cur) : x.g).map((g) => LC.tagui.display(g, lib));
-          const outside = filt.active && !filt.hits.has(x.id);
-          // Kopie ze zálohy: přípona jako štítek pod názvem, celý název v popisku.
-          const bk = LC.backup.splitTitle(t);
-          return h('li', { className: 'song' + (isCur ? ' current' : ''), dataset: { song: x.id } }, [
-            h('button', {
-              type: 'button', className: 'song-open', 'aria-current': isCur ? 'true' : false, dataset: { lfocus: 'open:' + x.id },
-              // Čtečka: „Noční vlak, upraveno dnes 14:02, štítky Dejavu, rozepsáno“ (UX štítků 7). Kopie ze
-              // zálohy vždy, s názvem bez přípony, ať se datum nečte dvakrát.
-              'aria-label': tags.length || outside || bk ? (bk ? bk.base : t) + ', upraveno ' + date + (aiSongs.has(x.id) ? ', AI' : '') + (x.f ? ', z odkazu' : '') +
-                (bk ? ', ' + bk.label : '') + (tags.length ? ', štítky ' + tags.join(', ') : '') + (outside ? ', mimo filtr' : '') : false,
-              onclick: () => void switchTo(x.id),
-            }, [
-              h('span', { className: 'song-title', text: bk ? bk.base : t, title: bk ? t : false }),
-              h('span', { className: 'song-meta' + (bk ? ' has-backup' : '') }, [
-                h('span', { className: 'song-date', text: date + (aiSongs.has(x.id) ? ' · AI' : '') }),
-                x.f ? h('span', { className: 'tag', text: 'z odkazu' }) : null,
-                bk ? h('span', { className: 'tag tag-backup', text: bk.label }) : null,
-                outside ? h('span', { className: 'song-outside', text: 'mimo filtr' }) : null,
-                tags.length ? h('span', { className: 'song-tags', text: '· ' + tags.join(' · '), title: tags.join(', ') }) : null,
-              ]),
-            ]),
-            h('button', {
-              type: 'button', className: 'song-menu icon', 'aria-label': 'Možnosti písně ' + t, 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { lfocus: 'menu:' + x.id },
-              onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
-                { label: 'Přejmenovat', icon: 'rename', run: () => startRename(x.id) },
-                { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
-                null,
-                { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) },
-              ], 'Píseň ' + t),
-            }, [LC.dom.icon('more')]),
-          ]);
-        }))]
+      ...(sectioned ? librarySections(items, libs, filt, songItem, loadingLib).filter(/** @returns {x is HTMLElement} */ (x) => !!x) : items.length
+        ? [h('ul', { className: 'songs' }, items.map(songItem))]
         // Prázdná knihovna jen bez filtru: s filtrem stačí hláška filtru.
         : filt.active ? []
           // První stahování z GitHubu: písně teprve přijdou, ne prázdný stav s ukázkou.
@@ -5492,24 +5804,27 @@
         ])]),
       h('div', { className: 'lib-foot' }, [
         h('button', { type: 'button', className: 'lib-storage' + (foot && foot.error ? ' error' : ''), title: 'Úložiště a záloha (Alt+U)', dataset: { lfocus: 'lib-storage' }, onclick: () => storageDialog() }, [
-          LC.dom.icon(foot && foot.error ? 'warn' : foot && /✓/.test(foot.title + (foot.sub || '')) ? 'cloudok' : 'cloud', 'lib-storage-icon'),
+          LC.dom.icon(foot && foot.ico ? foot.ico : foot && foot.error ? 'warn' : foot && /✓/.test(foot.title + (foot.sub || '')) ? 'cloudok' : 'cloud', 'lib-storage-icon'),
           // Logo služby před jejím názvem, jen připojeno (UX ikon úložišť kap. 1 bod 8); stavová ikona vlevo zůstává.
           h('span', { className: 'lib-storage-title' }, [
-            foot && cloud && cloud.kind() ? LC.dom.brandIcon(cloud.kind() === 'gdrive' ? 'drive' : 'github', 16) : null,
+            foot && !sectioned && cloud && cloud.kind() ? LC.dom.brandIcon(cloud.kind() === 'gdrive' ? 'drive' : 'github', 16) : null,
             document.createTextNode(iconless(foot ? foot.title : '☁ Úložiště a záloha')),
           ]),
           foot ? (foot.sub ? h('span', { className: 'lib-storage-sub', text: iconless(foot.sub) }) : null)
             : h('span', { className: 'lib-storage-sub', text: 'Písně jsou jen v tomto prohlížeči.' }),
         ]),
         // Synchronizovat teď (UX v1.0 2.1, 4.2); automatika přijde v kroku 4.
+        // S knihovnami kapel synchronizuje všechny knihovny (UX kapela-repo 5.4).
         foot && cloud ? h('button', {
-          type: 'button', className: 'lib-sync', dataset: { lfocus: 'lib-sync' }, text: cloud.syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
+          type: 'button', className: 'lib-sync', dataset: { lfocus: 'lib-sync' }, text: anySync ? 'Synchronizuji…' : 'Synchronizovat teď',
           // Během synchronizace zůstane fokusovatelné (aria-disabled, klik se ignoruje), fokus nikam neskáče.
-          'aria-disabled': cloud.syncing ? 'true' : false,
+          'aria-disabled': anySync ? 'true' : false,
           disabled: navigator.onLine === false || foot.authBad,
           title: navigator.onLine === false ? 'Jsi offline' : foot.authBad ? 'Nejdřív obnov přihlášení ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).dat + ' (☁ Úložiště a záloha)' : '',
           onclick: () => {
-            if (!cloud.syncing) void cloud.syncNow();
+            if (anySync) return;
+            if (cloud.connected()) void cloud.syncNow();
+            if (sectioned && bands) void bands.syncAll();
           },
         }) : null,
         // Telefon pod 360 px: vzkaz k písni rovnou k psaní (tlačítko Píseň je tam jen ikona).
@@ -5616,7 +5931,8 @@
 
   /** Ukázková píseň (s variantami a kombinacemi) jako nová píseň v knihovně. */
   async function openDemo() {
-    await newSong(LC.demo.create());
+    // Ukázková píseň vždy do Moje písně (UX kapela-repo 6.1).
+    await newSong(LC.demo.create(), { lib: '' });
     void refreshLibrary();
   }
 
@@ -5670,7 +5986,7 @@
    * v opačném pořadí: uplatní se jen nejnovější, starší výsledek se zahodí.
    */
   const refreshLibrary = LC.util.latestOnly(() => store.library(), (lib) => {
-    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) }));
+    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), L: libOf(s.id) }));
     renderLibrary();
     if (setlistDlg) setlistDlg.paint();
     if (bookScreen) bookScreen.paint();
@@ -5680,7 +5996,7 @@
   function noteSaved() {
     const s = song();
     if (!dirty) return;
-    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s) };
+    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), L: libOfId(s.id) };
     const i = library.findIndex((x) => x.id === s.id);
     if (i >= 0) library[i] = entry;
     else library.push(entry);
@@ -5712,7 +6028,10 @@
     // Odchod z uložené písně: čekající úpravy hned do GitHubu (tech 3.2). Smazaná píseň ne – Vrátit
     // by jinak znamenal smazání a nové nahrání.
     const prev = history.present;
-    if (cloud && prev.id !== s.id && store.urlOf(prev.id) !== null) cloud.flushPending();
+    if (prev.id !== s.id && store.urlOf(prev.id) !== null) {
+      if (libOf(prev.id) && bands) bands.flushPending();
+      else if (cloud) cloud.flushPending();
+    }
     remoteChanged.clear();
     decidedOpen = null;
     panelShows = '';
@@ -5777,15 +6096,22 @@
   }
 
   /**
-   * Nová prázdná píseň (do knihovny až po první úpravě).
-   * @param {Song} [s] hotová píseň (Vložit text) @param {{ replace?: boolean }} [opts] viz switchTo
+   * Nová prázdná píseň (do knihovny až po první úpravě). Knihovna (UX kapela-repo 6.1): `lib`, jinak
+   * knihovna otevřené písně; zapíše se s prvním uložením (store.onNew).
+   * @param {Song} [s] hotová píseň (Vložit text) @param {{ replace?: boolean, lib?: string }} [opts] viz switchTo
    */
   async function newSong(s, opts = {}) {
+    const L = opts.lib !== undefined ? opts.lib : libOfId(song().id);
     await store.flush();
     store.detach();
     if (opts.replace) globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     else globalThis.history.pushState(null, '', location.href.split('#')[0]);
-    loadSong(s || M.createSong(), { dirty: !!s });
+    const next = s || M.createSong();
+    if (L && bands && bands.get(L)) {
+      newLibs.set(next.id, L);
+      bands.setCollapsed(L, false);
+    }
+    loadSong(next, { dirty: !!s });
     notice('');
     closeLibraryIfOverlay();
     render();
@@ -5858,7 +6184,7 @@
    */
   async function renameSong(id, t) {
     const res = await LC.actions.renameSong({ store, editor: editorFor(false) }, id, t);
-    if (cloud && res !== 'stale' && res !== 'failed') cloud.edited();
+    if (res !== 'stale' && res !== 'failed') edited(id);
     await refreshLibrary();
     if (res === 'stale') toast.show('Nový název se neuložil – píseň se mezitím změnila v jiné kartě. Zkus to znovu.');
     else if (res === 'failed') toast.show('Nový název se nepodařilo uložit – ' + storageProblem() + '.');
@@ -5876,8 +6202,16 @@
     const copy = { ...src, id: U.newSongId((x) => taken.has(x)), o: src.id, t: U.cutChars(T.songTitle(src) + ' (kopie)', U.LIMITS.title), u: Date.now() };
     delete copy.f;
     delete copy.ui;
+    // Kopie zůstane ve stejné knihovně (UX kroku B 1.2).
+    const L = libOfId(id);
+    try {
+      if (L && cloudStorage) LC.libs.setIn(/** @type {any} */ (cloudStorage), copy.id, L);
+    } catch {
+      /* plné úložiště: put níže selže taky */
+    }
     const ok = await store.put(copy);
-    if (ok && cloud) cloud.edited();
+    if (!ok && L && cloudStorage) LC.libs.setIn(/** @type {any} */ (cloudStorage), copy.id, '');
+    if (ok) edited(copy.id);
     await refreshLibrary();
     // Kopie se neotevře, lišta řekne, že vznikla.
     if (ok) toast.show('Vytvořena kopie „' + copy.t + '“.');
@@ -5902,12 +6236,17 @@
     // Smazání od AI: jen stav, který akce zkontrolovala (CAS proti jiné kartě i psaní v této kartě).
     const ex = opts.expect;
     if (ex && !(ex.url === null ? isCur && song() === ex.song : store.urlOf(id) === ex.url && !(isCur && dirty))) return 'stale';
+    // Píseň v knihovně kapely (UX kroku B 1.5): smaže se v repu všem členům, jen když je to zapnuté.
+    const L = libOfId(id);
+    if (L && !LC.bands.DELETE) return 'stale';
     if (isCur) await store.flush();
     const entry = library.find((x) => x.id === id);
     const t = isCur ? T.songTitle(song()) : (entry && entry.t.trim()) || 'Bez názvu';
     const removed = store.remove(id);
-    // Připojený GitHub: smazat i tam při další synchronizaci (Vrátit to zruší).
-    const inRepo = !!cloud && cloud.markDeleted(id, t);
+    // Připojené úložiště: smazat i tam při další synchronizaci (Vrátit to zruší).
+    const inRepo = L ? !!bands && bands.markDeleted(L, id, t) : !!cloud && cloud.markDeleted(id, t);
+    // Píseň kapely, která v repu ještě nebyla: příslušnost pryč hned (Vrátit ji zapíše zpět).
+    if (L && !inRepo && cloudStorage) LC.libs.setIn(/** @type {any} */ (cloudStorage), id, '');
     library = library.filter((x) => x.id !== id);
     if (isCur) {
       const next = library[0];
@@ -5916,12 +6255,19 @@
     } else renderLibrary();
     const restore = () => {
       if (store.urlOf(id) !== null) return;
+      // Příslušnost ke knihovně kapely zpět (po odeslání smazání ji synchronizace uklidila).
+      if (L && cloudStorage && bands && bands.get(L)) LC.libs.setIn(/** @type {any} */ (cloudStorage), id, L);
       store.restore(removed);
-      if (cloud) cloud.unmarkDeleted(id);
+      if (L) {
+        if (bands) bands.unmarkDeleted(L, id);
+      } else if (cloud) cloud.unmarkDeleted(id);
       void refreshLibrary().then(() => (isCur ? switchTo(id) : undefined));
     };
     if (opts.ai) aiRestore.set(id, restore);
-    else toast.show('Píseň „' + t + '“ smazána' + (inRepo ? ' i ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).from : '') + '.', [{ label: 'Vrátit', run: restore }]);
+    else if (L && inRepo) {
+      const text = LC.bands.deletedText(t, libName(L));
+      toast.show(text, [{ label: 'Vrátit', run: restore }], { ms: LC.ghui.noticeMs(text) });
+    } else toast.show('Píseň „' + t + '“ smazána' + (!L && inRepo ? ' i ' + ((cloud && cloud.names()) || LC.ghui.NAMES.github).from : '') + '.', [{ label: 'Vrátit', run: restore }]);
   }
 
   // ---------- AI (v1.2 krok 3: UX MCP kap. 4, tech kap. 1.4) ----------
@@ -6124,7 +6470,18 @@
    * @param {string} name @param {unknown} input @param {AbortSignal} signal
    */
   function aiHandle(name, input, signal) {
-    return cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), signal, confirm: (req) => ai.confirmDelete(req, signal) }, name, input));
+    return cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), signal, confirm: (req) => aiConfirm(req, signal) }, name, input));
+  }
+
+  /**
+   * Potvrzení smazání od AI. Píseň knihovny kapely, dokud je smazání v kapelách vypnuté
+   * (LC.bands.DELETE), se nesmaže a dialog se ani neukáže.
+   * @param {{ songs: { id: string, title: string, updated: string, lines: number }[] }} req @param {AbortSignal} [signal]
+   * @returns {Promise<'yes' | 'no' | 'timeout'>}
+   */
+  function aiConfirm(req, signal) {
+    if (!LC.bands.DELETE && req.songs.some((x) => libOfId(x.id))) return Promise.resolve('no');
+    return ai.confirmDelete(req, signal);
   }
 
   /**
@@ -6133,8 +6490,12 @@
    */
   function cloudAfter(name, p) {
     const a = LC.actions.get(name);
-    if (!cloud || (a && a.readOnly)) return p;
-    return p.finally(() => cloud.edited());
+    if ((!cloud && !bands) || (a && a.readOnly)) return p;
+    return p.finally(() => {
+      if (cloud) cloud.edited();
+      // Akce může psát i do písně knihovny kapely: odeslat i tam (nic čekajícího = prázdný průchod).
+      if (bands) for (const l of bands.list()) bands.edited(l.L);
+    });
   }
 
   /** Oprávnění Chrome k místní síti (UX 3.4): 'denied' = uživatel ho zakázal. @returns {Promise<string | null>} */
@@ -7974,11 +8335,16 @@
     const ghSlot = h('div');
     // Systémové Sdílet… jen na dotykovém zařízení, kde prohlížeč soubor zálohy sdílet dovolí.
     const shareBackup = canShareBackup();
+    const bandSlot = h('div');
+    const withBands = hasBands();
     const dlg = LC.dom.dialog('Úložiště a záloha', [
+      // S knihovnami kapel dostane sekce úložiště nadpis Moje písně (UX kapela-repo 4.1).
+      withBands ? h('h3', { className: 'mine-head', text: 'Moje písně' }) : null,
       cloud ? ghSlot : h('p', { className: 'storage-lead', text: 'Písně jsou zatím jen v tomto prohlížeči.' }),
+      bandSlot,
       h('section', { className: 'backup-section' }, [
         h('h3', { text: 'Záloha do souboru' }),
-        h('p', { className: 'muted', text: 'Jeden soubor se všemi písněmi. Obnovení nic nesmaže, jen přidá, co v knihovně chybí.' }),
+        h('p', { className: 'muted', text: 'Jeden soubor se všemi písněmi' + (withBands ? ' ze všech knihoven' : '') + '. Obnovení nic nesmaže, jen přidá, co v knihovně chybí.' }),
         h('div', { className: 'backup-row' }, [
           h('button', {
             type: 'button', className: 'backup-download', text: shareBackup ? 'Uložit zálohu knihovny…' : 'Stáhnout zálohu knihovny',
@@ -8012,6 +8378,9 @@
       if (f) void restoreFile(f);
     });
     if (cloud) ghSlot.replaceWith(cloud.section(/** @type {HTMLDialogElement} */ (dlg), view));
+    const bandSec = bands ? bands.section(/** @type {HTMLDialogElement} */ (dlg)) : null;
+    if (bandSec) bandSlot.replaceWith(bandSec);
+    else bandSlot.remove();
     if (persist.supported) void paintPersist();
     // První fokus: hlavní tlačítko (UX v1.0 9), ve Vyměnit token pole tokenu.
     // Návrat z GitHubu: fokus na nadpis dialogu (UX v2.0 10).
@@ -8088,12 +8457,23 @@
     }
   }
 
-  /** Odpojit a smazat písně i z tohoto zařízení (UX v1.0 6.1): cizí nebo sdílený počítač. */
-  async function deleteAllSongs() {
+  /**
+   * Odpojit a smazat písně i z tohoto zařízení (UX v1.0 6.1): cizí nebo sdílený počítač. Odhlášení
+   * z GitHubu smaže i místní kopie knihoven kapel (zůstanou připojené, nic se nesmaže v repu – UX
+   * kapela-repo 8); odhlášení z Google Disku jen Moje písně.
+   * @param {'github' | 'gdrive'} [kind]
+   */
+  async function deleteAllSongs(kind = 'github') {
     await store.flush();
+    if (kind === 'github' && bands) await bands.wipeAll();
     const lib = await store.library();
-    for (const x of lib.songs) store.remove(x.song.id);
-    for (const b of lib.broken) store.remove(b.key.slice(LC.store.SONG_PREFIX.length));
+    // Písně kapel se při odhlášení z Disku nemažou: jejich smazání by se jinak odeslalo do repa.
+    const mine = (/** @type {string} */ id) => !libOf(id);
+    for (const x of lib.songs) if (mine(x.song.id)) store.remove(x.song.id);
+    for (const b of lib.broken) {
+      const id = b.key.slice(LC.store.SONG_PREFIX.length);
+      if (mine(id)) store.remove(id);
+    }
     library = [];
     await newSong(undefined, { replace: true });
     await refreshLibrary();
@@ -8291,6 +8671,14 @@
   }
 
   async function start() {
+    // Písně neznámé knihovny kapely (pád uprostřed Odpojit) pryč dřív, než se čte knihovna.
+    if (cloudStorage) {
+      try {
+        LC.libs.prune(/** @type {any} */ (cloudStorage));
+      } catch {
+        /* úklid počká na další start */
+      }
+    }
     $('undo').addEventListener('click', undo);
     $('redo').addEventListener('click', redo);
     $('share').addEventListener('click', () => void share());
@@ -8346,12 +8734,17 @@
     addEventListener('pagehide', () => {
       store.flushSync();
       if (cloud) cloud.flushPending();
+      if (bands) bands.flushPending();
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         store.flushSync();
         if (cloud) cloud.flushPending();
-      } else if (cloud) cloud.pull();
+        if (bands) bands.flushPending();
+      } else {
+        if (cloud) cloud.pull();
+        if (bands) bands.pull();
+      }
     });
     // Zpět/Vpřed mezi písněmi uvnitř aplikace: uložená verze, žádná kopie. Cílová adresa se vezme
     // hned; čekající změny otevřené písně jdou jen do úložiště (detach), do adresy už ne –
@@ -8384,7 +8777,12 @@
     addEventListener('storage', (e) => {
       // GitHub připojený / odpojený / jinak nastavený v jiné kartě (nastavení, token).
       if (cloud) cloud.storageChanged(e.key);
-      if (e.key === LC.sync.REC_PREFIX + song().id) openRec = e.newValue;
+      if (bands) bands.storageChanged(e.key);
+      if (e.key === LC.sync.recKey(libOf(song().id), song().id)) openRec = e.newValue;
+      if (e.key === LC.libs.KEY) {
+        void refreshLibrary();
+        paintChip();
+      }
       if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
       if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
       // Otevřenou píseň smazala jiná karta: neukládat ji zpět (ani jako kopii).
@@ -8418,6 +8816,10 @@
         cloud.pull();
       });
       $('cloud').addEventListener('click', () => storageDialog());
+    }
+    if (bands) {
+      addEventListener('offline', () => bands.refresh());
+      addEventListener('online', () => bands.pull());
     }
     // Prohlížeč umí aplikaci nainstalovat (Chromium); výchozí nabídku prohlížeče nerušíme.
     addEventListener('beforeinstallprompt', () => (installable = true));
@@ -8489,6 +8891,7 @@
     if (aiConnector.hasSaved) void aiConnector.resumeAll();
     // GitHub: při startu stáhnout změny a odeslat, co čeká (tech 3.2, obnova po zavření karty).
     if (cloud) cloud.pull();
+    if (bands) bands.pull();
     paintCloud();
     // Dokončení přihlášení přes GitHub (výměna kódu, seznam rep) až s hotovým editorem.
     if (cloud && ghReturn) void cloud.resumeLogin(ghReturn);
@@ -8498,7 +8901,7 @@
     try {
       LC.webmcp.register({
         modelContext: /** @type {any} */ (navigator).modelContext,
-        call: (name, input) => cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => ai.confirmDelete(req) }, name, input)),
+        call: (name, input) => cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => aiConfirm(req) }, name, input)),
       });
     } catch {
       /* WebMCP v této kartě nebude; most i aplikace fungují dál (do konzole nic – lint) */
@@ -8533,6 +8936,10 @@
     syncTiming: (t) => cloud && cloud.setTiming(t),
     /** Smoke: stav ukazatele GitHubu a poslední výsledek synchronizace. */
     cloud: () => (cloud ? { status: cloud.status(), syncing: cloud.syncing, last: cloud.last } : null),
+    /** Smoke: knihovny kapel – zkrácené časování, stav a poslední výsledek každé knihovny. */
+    bandTiming: (t) => bands && bands.setTiming(t),
+    bands: () => (bands ? bands.list().map((l) => ({ L: l.L, name: l.name, writable: l.writable, state: bands.state(l.L), last: bands.last(l.L) })) : null),
+    libOf: (id) => libOfId(id),
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void start());

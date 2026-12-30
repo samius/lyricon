@@ -44,6 +44,7 @@
    *   maxTouchPoints: number,
    *   copy: (text: string) => Promise<boolean>,
    *   storageKind?: () => string | null,
+   *   bandOf?: (id: string) => string | null,
    * }} Env
    */
 
@@ -718,10 +719,13 @@
         const s = req.songs[0];
         let answer = /** @type {'yes' | 'no' | 'timeout'} */ ('no');
         const when = new Date(s.updated);
+        const band = env.bandOf ? env.bandOf(s.id) : null;
         const meta = '(upravena ' + when.getDate() + '. ' + (when.getMonth() + 1) + '., ' + T.lines(s.lines) + ')';
         const dlg = LC.dom.dialog('AI chce smazat píseň', [
           h('p', { text: clientNames() + ' chce smazat píseň ' + q(s.title) + ' ' + meta + '.' }),
-          h('p', { className: 'muted', text: 'Smazání půjde 10 s vrátit, potom jen ze zálohy nebo ' + (env.storageKind && env.storageKind() === 'gdrive' ? 'z koše na Google Disku' : 'z historie v GitHubu') + '. Bez odpovědi do ' + Math.round(LC.aiconnect.CONFIRM_MS / 1000) + ' s píseň zůstane.' }),
+          // Píseň knihovny kapely (UX kapela-repo krok B 1.5): zmizí všem členům.
+          band ? h('p', { className: 'ai-band', text: 'Z knihovny ' + band + ' zmizí všem členům kapely.' }) : null,
+          h('p', { className: 'muted', text: 'Smazání půjde 10 s vrátit, potom jen ze zálohy nebo ' + (!band && env.storageKind && env.storageKind() === 'gdrive' ? 'z koše na Google Disku' : 'z historie v GitHubu') + '. Bez odpovědi do ' + Math.round(LC.aiconnect.CONFIRM_MS / 1000) + ' s píseň zůstane.' }),
         ], [
           { label: 'Nechat', run: (close) => close() },
           { label: 'Smazat', run: (close) => {
