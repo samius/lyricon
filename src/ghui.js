@@ -900,6 +900,7 @@
       leaving = true;
       const old = syncer;
       const wasApp = LC.auth.via(storage) === 'app';
+      const wasPat = LC.auth.via(storage) === 'pat';
       const wasDrive = !!dcfg;
       flowGen++;
       gflowGen++;
@@ -941,7 +942,7 @@
         leaving = false;
       }
       changed();
-      if (!opts.quiet) deps.toast(wasDrive ? (ghBands && deleteSongs ? 'Odhlášeno z Google Disku i z GitHubu.' : 'Odhlášeno z Google Disku.') : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
+      if (!opts.quiet) deps.toast(wasDrive ? (ghBands && deleteSongs && wasApp ? 'Odhlášeno z Google Disku i z GitHubu.' : ghBands && deleteSongs && wasPat ? 'Odhlášeno z Google Disku, token GitHubu zapomenut.' : 'Odhlášeno z Google Disku.') : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
     }
 
     /**
@@ -2404,6 +2405,10 @@
         // U Disku jde o knihovny kapel na GitHubu: přihlášení k němu zůstane, se smazáním písní ne.
         const bandNames = deps.bands ? deps.bands().names : [];
         const listNames = (/** @type {string[]} */ xs) => xs.join(', ');
+        // Přihlášení ke GitHubu jen u GitHub App; vlastní token se se smazáním písní zapomene, bez přihlášení nic.
+        const ghVia = drive ? LC.auth.via(storage) : null;
+        const ghApp = ghVia === 'app';
+        const ghOut = ghApp ? ', a odhlásit i z GitHubu' : ghVia === 'pat' ? ', a zapomenout token GitHubu' : '';
         const lostN = (pending > 0 ? pending : 0) + bandPending.reduce((k, b) => k + b.n, 0);
         const bandLost = bandPending.some((b) => b.n > 0);
         const lostLoc = drive && bandLost ? (pending > 0 ? 'na Google Disku ani v GitHubu' : 'v GitHubu') : nm().loc;
@@ -2434,13 +2439,12 @@
         return [
           h('p', { text: drive ? 'Přihlášení se z tohoto prohlížeče smaže. Písně na Google Disku zůstanou.' : app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
           bandNames.length ? h('p', { className: 'gh-band-note', text: drive
-            ? (delSongs ? 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu: z tohoto prohlížeče se smažou i s přihlášením ke GitHubu. V repu kapely písně zůstanou.'
-              : 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu: zůstanou v tomto prohlížeči i s přihlášením ke GitHubu.')
+            ? 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu. Když písně v zařízení necháš, zůstanou tu ' + (ghApp ? 'i s přihlášením ke GitHubu' : 'i ony') + '. Písně v repu kapely zůstanou vždy.'
             : 'Knihovny kapel ' + listNames(bandNames) + ' zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.' }) : null,
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
-            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? ', i knihoven kapel ' + listNames(bandNames) + (drive ? ', a odhlásit i z GitHubu' : '') : '') + ' (cizí nebo sdílený počítač)')]),
+            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? ', i knihoven kapel ' + listNames(bandNames) + (drive ? ghOut : '') : '') + ' (cizí nebo sdílený počítač)')]),
           ]),
           bandNames.length && delSongs && lostN > 0 ? h('div', { className: 'gh-problem gh-lost' }, [
             h('p', { text: count(lostN, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + lostLoc + ' (' + listNames(lostWhere) + '). Po odhlášení se ztratí.' }),
