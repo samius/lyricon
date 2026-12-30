@@ -5,7 +5,7 @@
 // „Smazat i tak“ (role status, fokus z klávesnice, Esc, Enter, Vrátit), Smazat řádek v panelu Řádek (i v kombinaci,
 // na jediném řádku části = „Část smazána.“), jediný řádek písně, jediný prázdný řádek první části, první řádek další části (spojení částí).
 // Telefon 390×844 (dotyk): podvržený beforeinput deleteContentBackward bez keydown, keydown + beforeinput jen
-// jednou, skrytý obsah bez přesunu fokusu, Smazat řádek ve spodním panelu (≥ 44 px).
+// jednou, keydown smaže znak a beforeinput hned potom prázdný řádek, skrytý obsah bez přesunu fokusu, Smazat řádek ve spodním panelu (≥ 44 px).
 // Jen sekce 40: SMOKE_ONLY=40.
 'use strict';
 
@@ -289,13 +289,25 @@ module.exports = async function smokeBlankLine(t) {
     await fakeDelete(p);
     check('40: 390: keydown Backspace a po něm beforeinput: smaže se jen jeden prázdný řádek', JSON.stringify(await texts(p)) === '["raz","","tri"]', JSON.stringify(await texts(p)));
 
+    // 2b. keydown Backspace smaže poslední znak (kurzor nebyl na začátku) → beforeinput hned potom smaže prázdný řádek
+    // (iOS: druhý Backspace do 0,5 s se nesmí ztratit).
+    await p.waitForTimeout(600);
+    ls = await fresh(p, 'raz\nx\ntri');
+    await caretStart(p, ls[1], true);
+    await p.evaluate(`document.activeElement.setSelectionRange(1, 1)`);
+    await p.keyboard.press('Backspace');
+    const afterChar = await texts(p);
+    const prevented2 = await fakeDelete(p);
+    await waitFor(p, `LC.model.lineOrder(lyriconDebug.song()).length === 2`, 3000).catch(() => {});
+    check('40: 390: keydown Backspace smaže znak, beforeinput hned potom smaže prázdný řádek',
+      JSON.stringify(afterChar) === '["raz","","tri"]' && prevented2 && JSON.stringify(await texts(p)) === '["raz","tri"]',
+      JSON.stringify({ afterChar, prevented2, t: await texts(p) }));
+
     // 3. skrytý obsah přes beforeinput: lišta, fokus zůstane v řádku (klávesnice se nezavře), ťuk na Smazat i tak.
     ls = await fresh(p, 'raz\ndva\ntri');
     const v1 = await mainOf(p, ls[1]);
     await p.evaluate(`(() => { ${actJs({ type: 'addVariant', line: ls[1], x: 'skryté znění' })}; ${actJs({ type: 'setMain', line: ls[1], variant: v1 })}; ${actJs({ type: 'setText', variant: v1, x: '' })}; })()`);
     await caretStart(p, ls[1], true);
-    // Backspace z klávesnice v kroku 2 je pro stránku ještě „čerstvý“ (beforeinput do 0,5 s po něm se přeskočí).
-    await p.waitForTimeout(600);
     await fakeDelete(p);
     await waitFor(p, `!!document.querySelector('#toast:not(.hidden) button')`);
     f = await focusInfo(p);

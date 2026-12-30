@@ -7031,7 +7031,6 @@
    */
   function lineKey(e, lid) {
     if (e.isComposing) return;
-    if (e.key === 'Backspace') backspaceAt = e.timeStamp;
     const s = song();
     const pid = M.partOfLine(s).get(lid);
     const pi = s.p.findIndex((p) => p.i === pid);
@@ -7077,6 +7076,9 @@
         focusLine(newLineId, 0);
       }
     } else if (e.key === 'Backspace' && !mod && !e.altKey && start === 0 && end === 0) {
+      // Jen tady keydown řeší řádek: beforeinput hned po něm se přeskočí. Backspace uvnitř textu
+      // (smazání znaku) čas nenastaví, takže další smazání prázdného řádku přes beforeinput (iOS) projde.
+      backspaceAt = e.timeStamp;
       if (lineBackspace(lid, input, true)) e.preventDefault();
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && e.shiftKey && !mod) {
       // Shift+Alt+↑/↓: označit úsek řádků od kotvy (UX 5.1, 12).
