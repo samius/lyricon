@@ -29,7 +29,7 @@
    *     remove(id: string): unknown,
    *   },
    *   editor?: { songId(): string | null, current(): Song, apply(song: Song, label: string): void, ready?: () => Promise<boolean> },
-   *   confirm?: (req: { type: 'delete', songs: { id: string, title: string, updated: string, lines: number }[] }) => Promise<'yes' | 'no' | 'timeout'>,
+   *   confirm?: (req: { type: 'delete' | 'move', songs: { id: string, title: string, updated: string, lines: number }[], library?: string }) => Promise<'yes' | 'no' | 'timeout'>,
    *   remove?: (id: string, title: string, expect: { url: string | null, song: Song }) => Promise<'stale' | void> | 'stale' | void,
    *   signal?: AbortSignal,
    *   sync?: { markDeleted(id: string, title?: string): void },
@@ -41,10 +41,16 @@
    *   sign?: () => string,
    *   libraries?: () => LibraryInfo[],
    *   libraryOf?: (id: string) => string,
+   *   transfer?: (id: string, library: string, move: boolean, expect: { url: string | null, song: Song } | null) => Promise<{ ok: true, id: string } | { ok: false, code: string }>,
+   *   pendingTo?: (id: string) => boolean,
+   *   place?: (id: string, library: string) => void,
    * }} ActionCtx
    *   `sign` = iniciály uživatele z prohlížeče (lyricon:sign): srdíčko od AI je hlas za něj (UX hlasování kap. 7).
    *   `libraries` = knihovny (Moje písně s id "" a knihovny kapel, src/libs.js), `libraryOf` = knihovna
    *   písně podle id (tech kapela-repo kap. 5). Bez nich (jediná knihovna) se knihovna nikde neuvádí.
+   *   `transfer` = kopie / přesun do jiné knihovny (src/libs.js transfer, v aplikaci i s přepnutím
+   *   editoru; expect = co akce přečetla, jinak `stale`), `pendingTo` = píseň se ještě přesouvá,
+   *   `place` = knihovna nové písně před jejím zápisem (lyricon_create_song).
    *
    * @typedef {{ id: string, name: string, storage: string, where?: string, writable: boolean, pending?: number }} LibraryInfo
    *   id "" = Moje písně, `g…`/`d…` = knihovna kapely; storage = "browser" | "github" | "gdrive";
@@ -74,6 +80,10 @@
     cancelled: 'Volání bylo zrušeno, nic se nezměnilo.',
     bridge: 'Tento nástroj obsluhuje lyricon-mcp, ne aplikace.',
     initials: 'Votes belong to people: ask the user to set their initials in Lyricon first.',
+    pending: 'Song is still being moved; wait for sync.',
+    move_declined: 'Uživatel přesun nepotvrdil, píseň zůstala.',
+    move_timeout: 'Uživatel přesun nepotvrdil.',
+    no_library: 'Knihovna s tímto id není připojená. Seznam knihoven vrací lyricon_status (`libraries`).',
     decided: 'Line is decided; ask the user to undo the decision first.',
   };
 
@@ -90,6 +100,7 @@
   /** @type {Schema} */
   const SONG_ID = { type: 'string', pattern: '^[0-9a-z]{6,32}$', description: 'Song ID (from lyricon_list_songs).' };
   /** @type {Schema} */
+  const LIB_ID = { type: 'string', maxLength: 140, description: 'Library id from lyricon_status `libraries` ("" = Moje písně, the user\'s own library).' };
   const BASE_HASH = { type: 'string', minLength: 1, maxLength: 64, description: 'The `hash` returned by your last read of this song (lyricon_get_song / lyricon_list_songs).' };
   /** @type {Schema} */
   const INDEX = { type: 'integer', minimum: 0, maximum: L.lines, description: '0-based position; omitted = at the end.' };
@@ -512,6 +523,68 @@
     return LC.ops.apply(s, { type: 'deletePart', part: song.p[0].i }, o).song;
   }
 
+  /**
+   * Cílová knihovna (lyricon_create_song, copy, move): připojená a zapisovatelná, jinak chyba.
+   * @param {ActionCtx} ctx @param {string} id @returns {LibraryInfo}
+   */
+  function targetLib(ctx, id) {
+    const lib = ctx.libraries ? ctx.libraries().find((l) => l.id === id) : id === '' ? { id: '', name: 'Moje písně', storage: 'browser', writable: true } : null;
+    if (!lib) throw new ActionError('not_found', MSG.no_library);
+    if (!lib.writable) throw new ActionError('read_only', 'Do knihovny ' + lib.name + ' teď nejde zapisovat (jen ke čtení). Nic se nezměnilo.');
+    return lib;
+  }
+
+  /**
+   * Chyba kopie / přesunu (kód LC.libs.transfer) pro AI. @param {string} code @param {LibraryInfo} lib
+   * @returns {ActionError}
+   */
+  function transferError(code, lib) {
+    switch (code) {
+      case 'pending': return new ActionError('pending', MSG.pending);
+      case 'missing': return new ActionError('not_found', MSG.not_found);
+      case 'unknown': return new ActionError('not_found', MSG.no_library);
+      case 'same': return new ActionError('invalid', 'Píseň už v knihovně ' + lib.name + ' je. Nic se nezměnilo.');
+      case 'read_only': return new ActionError('read_only', 'Píseň teď nejde přesunout: do zdrojové nebo cílové knihovny nejde zapisovat (jen ke čtení). Kopírovat jde. Nic se nezměnilo.');
+      case 'stale': return new ActionError('stale', MSG.stale);
+      default: return new ActionError('storage_error', MSG.storage_error);
+    }
+  }
+
+  /**
+   * Kopie nebo přesun do jiné knihovny (lyricon_copy_song / lyricon_move_song).
+   * @param {ActionCtx} ctx @param {{ id: string, library: string, baseHash?: string }} input @param {boolean} move
+   */
+  async function transferSong(ctx, input, move) {
+    if (!ctx.transfer || !ctx.libraries || !ctx.libraryOf) throw new ActionError('unsupported', MSG.unsupported);
+    const cur = await read(ctx, input.id);
+    if (move && (await hashOf(ctx, cur.song)) !== input.baseHash) throw new ActionError('stale', MSG.stale);
+    const lib = targetLib(ctx, input.library);
+    if (ctx.libraryOf(input.id) === lib.id) throw transferError('same', lib);
+    const title = titleOf(cur.song.t);
+    /** @type {{ url: string | null, song: Song } | null} */
+    let expect = null;
+    if (move) {
+      if (ctx.pendingTo && ctx.pendingTo(input.id)) throw transferError('pending', lib);
+      const src = ctx.libraries().find((l) => l.id === ctx.libraryOf?.(input.id));
+      if (src && !src.writable) throw transferError('read_only', lib);
+      if (!ctx.confirm) throw new ActionError('declined', MSG.move_declined);
+      const answer = await ctx.confirm({ type: 'move', songs: [{ id: cur.song.id, title, updated: iso(cur.song.u), lines: lineCount(cur.song) }], library: lib.id });
+      if (answer === 'timeout') throw new ActionError('timeout', MSG.move_timeout);
+      if (answer !== 'yes') throw new ActionError('declined', MSG.move_declined);
+      // Během čekání na potvrzení se píseň mohla změnit.
+      const again = await read(ctx, input.id);
+      if ((await hashOf(ctx, again.song)) !== input.baseHash) throw new ActionError('stale', MSG.stale);
+      expect = { url: again.url, song: again.song };
+    }
+    if (ctx.signal && ctx.signal.aborted) throw new ActionError('cancelled', MSG.cancelled);
+    const res = await ctx.transfer(input.id, lib.id, move, expect);
+    if (!res.ok) throw transferError(res.code, lib);
+    return {
+      id: res.id, title, library: lib.id, libraryName: lib.name,
+      message: move ? 'Píseň „' + title + '“ je teď v knihovně ' + lib.name + ' (nové ID ' + res.id + ').' : 'Kopie písně „' + title + '“ je v knihovně ' + lib.name + ' (nové ID ' + res.id + ').',
+    };
+  }
+
   // --- akce ---------------------------------------------------------------------------------
 
   /**
@@ -551,13 +624,16 @@
         query: { type: 'string', maxLength: 200 },
         tags: { type: 'array', maxItems: G.MAX_TAGS, items: TAG, description: 'Songs must have all of these tags.' },
         limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 50.' },
+        library: { ...LIB_ID, description: 'Only songs of this library (id from lyricon_status `libraries`).' },
       }),
       readOnly: true,
       destructive: false,
       async run(ctx, input) {
         const q = G.fold((input.query || '').trim());
         const tags = (input.tags || []).map(G.clean).filter(Boolean);
-        const hits = (await songs(ctx)).filter((s) => (!q || found(s, q)) && G.matches(s, tags));
+        const lib = input.library;
+        const inLib = (/** @type {Song} */ s) => lib === undefined || !ctx.libraryOf || ctx.libraryOf(s.id) === lib;
+        const hits = (await songs(ctx)).filter((s) => (!q || found(s, q)) && G.matches(s, tags) && inLib(s));
         const limit = input.limit || 50;
         const list = [];
         for (const s of hits.slice(0, limit)) list.push(await summary(ctx, s));
@@ -602,10 +678,13 @@
         title: str(L.title),
         text: { type: 'string', maxLength: 200000 },
         tags: { type: 'array', maxItems: G.MAX_TAGS, items: TAG },
+        library: { ...LIB_ID, description: 'Library for the new song (id from lyricon_status `libraries`). Default "" = Moje písně.' },
       }, ['title', 'text']),
       readOnly: false,
       destructive: false,
       async run(ctx, input) {
+        const lib = input.library ? targetLib(ctx, input.library) : null;
+        if (lib && !ctx.place) throw new ActionError('unsupported', MSG.unsupported);
         const all = await songs(ctx);
         const taken = new Set(all.map((s) => s.id));
         const t = now(ctx);
@@ -630,14 +709,16 @@
           extra.truncatedLines = cut;
         }
         for (let i = 0; ; i++) {
+          if (lib && ctx.place) ctx.place(song.id, lib.id);
           const res = await ctx.store.putNew(song);
           if (res.result === 'ok') break;
+          if (lib && ctx.place && res.result === 'failed') ctx.place(song.id, '');
           if (res.result !== 'taken' || i >= CAS_TRIES) throw new ActionError('storage_error', MSG.storage_error);
           taken.add(song.id);
           song = { ...song, id: U.newSongId((x) => taken.has(x)) };
         }
         notify(ctx, 'create', song);
-        return { id: song.id, title: song.t, tags: G.of(song), hash: await hashOf(ctx, song), parts: song.p.length, lines: lineCount(song), ...extra };
+        return { id: song.id, title: song.t, ...libraryFields(ctx, song.id), tags: G.of(song), hash: await hashOf(ctx, song), parts: song.p.length, lines: lineCount(song), ...extra };
       },
     },
     {
@@ -719,6 +800,28 @@
         }
         notify(ctx, 'delete', again.song, { before: again.song, after: again.song, editor: again.editor });
         return { deleted: true, message: 'Píseň „' + title + '“ smazána.' };
+      },
+    },
+    {
+      name: 'lyricon_copy_song',
+      title: 'Copy song to library',
+      description: 'Copy a song to another library (`library` = id from lyricon_status `libraries`, "" = Moje písně). The copy gets a new ID (returned); the original stays where it is. Errors: `read_only` = the library is read-only.',
+      inputSchema: obj({ id: SONG_ID, library: LIB_ID }, ['id', 'library']),
+      readOnly: false,
+      destructive: false,
+      async run(ctx, input) {
+        return transferSong(ctx, input, false);
+      },
+    },
+    {
+      name: 'lyricon_move_song',
+      title: 'Move song to library',
+      description: 'Move a song to another library (`library` = id from lyricon_status `libraries`, "" = Moje písně). In a band library the song disappears for all band members. The user must confirm it in the app; tell them "Potvrď přesun v Lyriconu." The moved song gets a new ID (returned). Errors: `declined` / `timeout` = not confirmed, the song stays; `pending` = the song is still being moved, wait for sync; `read_only` = source or target library is read-only (copying still works).',
+      inputSchema: obj({ id: SONG_ID, library: LIB_ID, baseHash: BASE_HASH }, ['id', 'library', 'baseHash']),
+      readOnly: false,
+      destructive: true,
+      async run(ctx, input) {
+        return transferSong(ctx, input, true);
       },
     },
     {

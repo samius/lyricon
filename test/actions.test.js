@@ -85,7 +85,8 @@ async function fails(p, code, re) {
 test('nástroje: jména, anotace, schémata jen z podporovaných klíčových slov', () => {
   assert.deepEqual(A.ACTIONS.map((a) => a.name), [
     'lyricon_status', 'lyricon_list_songs', 'lyricon_list_tags', 'lyricon_get_song', 'lyricon_create_song',
-    'lyricon_edit_song', 'lyricon_set_tags', 'lyricon_delete_song', 'lyricon_open_song', 'lyricon_pair',
+    'lyricon_edit_song', 'lyricon_set_tags', 'lyricon_delete_song', 'lyricon_copy_song', 'lyricon_move_song',
+    'lyricon_open_song', 'lyricon_pair',
   ]);
   const walk = (s, where) => {
     assert.ok(s && typeof s === 'object', where);
@@ -102,7 +103,7 @@ test('nástroje: jména, anotace, schémata jen z podporovaných klíčových sl
     walk(a.inputSchema, a.name);
     assert.ok(a.description.length > 20, a.name);
     assert.equal(typeof a.readOnly, 'boolean');
-    assert.equal(a.destructive, a.name === 'lyricon_delete_song');
+    assert.equal(a.destructive, ['lyricon_delete_song', 'lyricon_move_song'].includes(a.name));
     assert.equal(!!a.run, a.name !== 'lyricon_pair', a.name);
   }
 });
@@ -831,4 +832,107 @@ test('knihovny (krok A datový model): s ctx.libraries nesou status, seznam i p�
   const g = await ok(t.call('lyricon_get_song', { id: 'bbbbbbbbbb' }));
   assert.equal(g.library, 'g4242');
   assert.equal(g.libraryName, 'Modrá louka');
+});
+
+/** Akce s knihovnami nad skutečným LC.libs (kapela g4242, druhá jen pro čtení g7). */
+function withLibs(songs, opts = {}) {
+  const t = setup(songs);
+  const st = t.storage;
+  LC.libs.add(st, { kind: 'github', owner: 'kapela', repo: 'louka', rid: 4242, name: 'Modrá louka' });
+  LC.libs.add(st, { kind: 'github', owner: 'cizi', repo: 'repo', rid: 7, name: 'Cizí', writable: false });
+  const calls = [];
+  Object.assign(t.ctx, {
+    libraries: () => [{ id: '', name: 'Moje písně', storage: 'browser', writable: true }, ...LC.libs.list(st).map((l) => ({ id: l.L, name: l.name, storage: 'github', writable: l.writable }))],
+    libraryOf: (id) => LC.libs.libOf(st, id),
+    pendingTo: (id) => LC.libs.pendingTo(st, id),
+    place: (id, L) => LC.libs.setIn(st, id, L),
+    transfer: async (id, L, move, expect) => {
+      calls.push({ id, L, move, expect });
+      if (expect && st.getItem(SONG + id) !== expect.url) return { ok: false, code: 'stale' };
+      const r = await LC.libs.transfer(st, { id, to: L, move, getHref: () => HREF + '#x' });
+      return r.ok ? { ok: true, id: r.id } : r;
+    },
+    confirm: async (req) => {
+      calls.push({ confirm: req });
+      return opts.answer || 'yes';
+    },
+    ...opts.ctx,
+  });
+  return { ...t, calls };
+}
+
+test('kopie do knihovny (lyricon_copy_song): nové id v kapele, původní zůstane, bez potvrzení', async () => {
+  const t = withLibs([song('aaaaaaaaaa')]);
+  const r = await ok(t.call('lyricon_copy_song', { id: 'aaaaaaaaaa', library: 'g4242' }));
+  assert.equal(r.library, 'g4242');
+  assert.equal(r.libraryName, 'Modrá louka');
+  assert.notEqual(r.id, 'aaaaaaaaaa');
+  assert.equal(LC.libs.libOf(t.storage, r.id), 'g4242');
+  assert.ok(await t.get('aaaaaaaaaa'));
+  assert.equal((await t.get(r.id)).o, 'aaaaaaaaaa');
+  assert.equal(t.calls.some((c) => c.confirm), false);
+  await fails(t.call('lyricon_copy_song', { id: 'aaaaaaaaaa', library: 'g7' }), 'read_only');
+  await fails(t.call('lyricon_copy_song', { id: 'aaaaaaaaaa', library: 'g999' }), 'not_found', /lyricon_status/);
+  await fails(t.call('lyricon_copy_song', { id: 'aaaaaaaaaa', library: '' }), 'invalid');
+  await fails(t.call('lyricon_copy_song', { id: 'zzzzzzzzzz', library: 'g4242' }), 'not_found');
+});
+
+test('přesun (lyricon_move_song): potvrzení v aplikaci se zamčeným cílem, baseHash, nové id', async () => {
+  const t = withLibs([song('aaaaaaaaaa')]);
+  const { hash } = await ok(t.call('lyricon_get_song', { id: 'aaaaaaaaaa' }));
+  await fails(t.call('lyricon_move_song', { id: 'aaaaaaaaaa', library: 'g4242', baseHash: 'jiný' }), 'stale');
+  const r = await ok(t.call('lyricon_move_song', { id: 'aaaaaaaaaa', library: 'g4242', baseHash: hash }));
+  const conf = t.calls.find((c) => c.confirm).confirm;
+  assert.equal(conf.type, 'move');
+  assert.equal(conf.library, 'g4242');
+  assert.deepEqual(conf.songs.map((s) => s.id), ['aaaaaaaaaa']);
+  assert.equal(await t.get('aaaaaaaaaa'), null);
+  assert.equal(LC.libs.libOf(t.storage, r.id), 'g4242');
+  assert.match(r.message, /je teď v knihovně Modrá louka/);
+  // Kontrola obsahu po potvrzení (CAS): aplikace dostane URL, kterou akce přečetla.
+  assert.equal(t.calls.find((c) => c.move).expect.url !== undefined, true);
+});
+
+test('přesun od AI: nepotvrzený / bez odpovědi nic nezmění; píseň, která se ještě přesouvá = pending; zdroj jen pro čtení = read_only', async () => {
+  for (const [answer, code] of [['no', 'declined'], ['timeout', 'timeout']]) {
+    const t = withLibs([song('aaaaaaaaaa')], { answer });
+    const { hash } = await ok(t.call('lyricon_get_song', { id: 'aaaaaaaaaa' }));
+    await fails(t.call('lyricon_move_song', { id: 'aaaaaaaaaa', library: 'g4242', baseHash: hash }), code, /přesun nepotvrdil/);
+    assert.ok(await t.get('aaaaaaaaaa'));
+    assert.equal(t.calls.some((c) => c.move !== undefined), false);
+  }
+  const t = withLibs([song('aaaaaaaaaa')]);
+  // Moje písně s úložištěm: přesun neodeslané písně čeká na první odeslání zdroje (pending).
+  t.storage.setItem(LC.sync.CONFIG_KEY, '{"p":"github"}');
+  const { hash } = await ok(t.call('lyricon_get_song', { id: 'aaaaaaaaaa' }));
+  const r = await ok(t.call('lyricon_move_song', { id: 'aaaaaaaaaa', library: 'g4242', baseHash: hash }));
+  const h2 = (await ok(t.call('lyricon_get_song', { id: r.id }))).hash;
+  const e = await fails(t.call('lyricon_move_song', { id: r.id, library: '', baseHash: h2 }), 'pending');
+  assert.equal(e.message, 'Song is still being moved; wait for sync.');
+  // Kopie během přesunu jde.
+  await ok(t.call('lyricon_copy_song', { id: r.id, library: '' }));
+  // Zdroj jen pro čtení: přesun ne (kopie ano), a to ještě před potvrzením.
+  LC.libs.setIn(t.storage, 'aaaaaaaaaa', 'g7');
+  t.storage.setItem(SONG + 'aaaaaaaaaa', LC.codec.withFragment(HREF, LC.codec.encodeSync(song('aaaaaaaaaa'))));
+  const before = t.calls.length;
+  const h3 = (await ok(t.call('lyricon_get_song', { id: 'aaaaaaaaaa' }))).hash;
+  await fails(t.call('lyricon_move_song', { id: 'aaaaaaaaaa', library: '', baseHash: h3 }), 'read_only');
+  assert.equal(t.calls.length, before);
+});
+
+test('přesun / kopie bez knihoven (jediná knihovna) = unsupported; seznam písní s filtrem knihovny; nová píseň do kapely', async () => {
+  const plain = setup([song('aaaaaaaaaa')]);
+  await fails(plain.call('lyricon_copy_song', { id: 'aaaaaaaaaa', library: '' }), 'unsupported');
+  const t = withLibs([song('aaaaaaaaaa'), song('bbbbbbbbbb', 'Kapelní')]);
+  LC.libs.setIn(t.storage, 'bbbbbbbbbb', 'g4242');
+  const l = await ok(t.call('lyricon_list_songs', { library: 'g4242' }));
+  assert.deepEqual(l.songs.map((s) => s.id), ['bbbbbbbbbb']);
+  assert.deepEqual((await ok(t.call('lyricon_list_songs', { library: '' }))).songs.map((s) => s.id), ['aaaaaaaaaa']);
+  const c = await ok(t.call('lyricon_create_song', { title: 'Nová', text: 'řádek', library: 'g4242' }));
+  assert.equal(c.library, 'g4242');
+  assert.equal(LC.libs.libOf(t.storage, c.id), 'g4242');
+  await fails(t.call('lyricon_create_song', { title: 'Nová', text: 'řádek', library: 'g7' }), 'read_only');
+  await fails(t.call('lyricon_create_song', { title: 'Nová', text: 'řádek', library: 'gx' }), 'not_found');
+  const m = await ok(t.call('lyricon_create_song', { title: 'Moje', text: 'řádek' }));
+  assert.equal(LC.libs.libOf(t.storage, m.id), '');
 });

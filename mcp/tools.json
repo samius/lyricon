@@ -40,6 +40,11 @@
             "minimum": 1,
             "maximum": 200,
             "description": "Default 50."
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "Only songs of this library (id from lyricon_status `libraries`)."
           }
         },
         "additionalProperties": false
@@ -116,6 +121,11 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "Library for the new song (id from lyricon_status `libraries`). Default \"\" = Moje písně."
           }
         },
         "additionalProperties": false,
@@ -832,6 +842,71 @@
         "additionalProperties": false,
         "required": [
           "id",
+          "baseHash"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "lyricon_copy_song",
+      "title": "Copy song to library",
+      "description": "Copy a song to another library (`library` = id from lyricon_status `libraries`, \"\" = Moje písně). The copy gets a new ID (returned); the original stays where it is. Errors: `read_only` = the library is read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-z]{6,32}$",
+            "description": "Song ID (from lyricon_list_songs)."
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "Library id from lyricon_status `libraries` (\"\" = Moje písně, the user's own library)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "library"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "lyricon_move_song",
+      "title": "Move song to library",
+      "description": "Move a song to another library (`library` = id from lyricon_status `libraries`, \"\" = Moje písně). In a band library the song disappears for all band members. The user must confirm it in the app; tell them \"Potvrď přesun v Lyriconu.\" The moved song gets a new ID (returned). Errors: `declined` / `timeout` = not confirmed, the song stays; `pending` = the song is still being moved, wait for sync; `read_only` = source or target library is read-only (copying still works).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-z]{6,32}$",
+            "description": "Song ID (from lyricon_list_songs)."
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "Library id from lyricon_status `libraries` (\"\" = Moje písně, the user's own library)."
+          },
+          "baseHash": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The `hash` returned by your last read of this song (lyricon_get_song / lyricon_list_songs)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "library",
           "baseHash"
         ]
       },

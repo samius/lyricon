@@ -6652,16 +6652,60 @@
    * @param {string} name @param {unknown} input @param {AbortSignal} signal
    */
   function aiHandle(name, input, signal) {
-    return cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), signal, confirm: (req) => aiConfirm(req, signal) }, name, input));
+    return cloudAfter(name, LC.actions.call({ ...aiBase, ...aiLibs(), editor: editorFor(true), signal, confirm: (req) => aiConfirm(req, signal) }, name, input));
   }
 
   /**
-   * Potvrzení smazání od AI. Píseň knihovny kapely, dokud je smazání v kapelách vypnuté
+   * Knihovny pro AI (tech kapela-repo kap. 5): jen s aspoň jednou knihovnou kapely (bez nich se
+   * knihovna v odpovědích neuvádí). Kopie / přesun od AI jdou stejnou cestou jako z menu, lišta
+   * s Vrátit je v přehledu změn AI.
+   */
+  function aiLibs() {
+    if (!hasBands() || !cloudStorage) return {};
+    const storage = /** @type {any} */ (cloudStorage);
+    return {
+      libraries: () => libInfos().map((l) => ({
+        id: l.L, name: l.name, storage: l.kind, ...(l.kind === 'github' && l.owner ? { where: l.owner + '/' + l.repo } : {}), writable: !l.off,
+      })),
+      libraryOf: (/** @type {string} */ id) => libOfId(id),
+      pendingTo: (/** @type {string} */ id) => LC.libs.pendingTo(storage, id),
+      place: (/** @type {string} */ id, /** @type {string} */ L) => {
+        if (store.urlOf(id) === null) LC.libs.setIn(storage, id, L);
+      },
+      transfer: async (/** @type {string} */ id, /** @type {string} */ L, /** @type {boolean} */ move, /** @type {{ url: string | null, song: Song } | null} */ expect) => {
+        const title = songTitleOf(id);
+        const res = await transferSong(id, L, move, { ai: true, expect: expect || undefined });
+        if (!res.ok) return res;
+        const t = transfers.get(res.id);
+        const revert = t ? () => void undoTransfer(t) : null;
+        if (!move) aiSongs.add(res.id);
+        ai.record({
+          id: res.id, title, at: Date.now(), kind: move ? 'move' : 'copy',
+          text: (move ? 'AI přesunula ' : 'AI zkopírovala ') + quoted(title) + ' do knihovny ' + libName(L) + '.',
+          revert, canRevert: () => transfers.has(res.id),
+        }, revert ? [{ label: 'Vrátit', run: revert }] : []);
+        return res;
+      },
+    };
+  }
+
+  /**
+   * Potvrzení smazání a přesunu od AI. Píseň knihovny kapely, dokud je smazání v kapelách vypnuté
    * (LC.bands.DELETE), se nesmaže a dialog se ani neukáže.
-   * @param {{ songs: { id: string, title: string, updated: string, lines: number }[] }} req @param {AbortSignal} [signal]
+   * @param {{ type?: string, songs: { id: string, title: string, updated: string, lines: number }[], library?: string }} req @param {AbortSignal} [signal]
    * @returns {Promise<'yes' | 'no' | 'timeout'>}
    */
   function aiConfirm(req, signal) {
+    if (req.type === 'move') {
+      // Přesun od AI (UX kroku C 2.7): stejný dialog jako Přesunout, cíl zamčený; vypnutý přesun = ne.
+      const s = req.songs[0];
+      if (!LC.moveui.MOVE || !s || req.library === undefined) return Promise.resolve('no');
+      return moveDialog.open({ id: s.id, title: s.title, L: libOfId(s.id) }, true, () => null, { to: req.library, signal }).then((a) => {
+        const lid = activeLine();
+        if (lid && view() === 'e') focusLine(lid);
+        return a;
+      });
+    }
     if (!LC.bands.DELETE && req.songs.some((x) => libOfId(x.id))) return Promise.resolve('no');
     return ai.confirmDelete(req, signal);
   }
@@ -9092,7 +9136,7 @@
     try {
       LC.webmcp.register({
         modelContext: /** @type {any} */ (navigator).modelContext,
-        call: (name, input) => cloudAfter(name, LC.actions.call({ ...aiBase, editor: editorFor(true), confirm: (req) => aiConfirm(req) }, name, input)),
+        call: (name, input) => cloudAfter(name, LC.actions.call({ ...aiBase, ...aiLibs(), editor: editorFor(true), confirm: (req) => aiConfirm(req) }, name, input)),
       });
     } catch {
       /* WebMCP v této kartě nebude; most i aplikace fungují dál (do konzole nic – lint) */
