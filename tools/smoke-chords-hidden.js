@@ -5,8 +5,9 @@
 // akordů, TXT jen text, druhá píseň s akordy dál; Zpět / Znovu; obnovení stránky a odkaz v novém profilu
 // pole přenesou; Alt+Shift+K ve schované písni ohlásí, kde se akordy zapnou, a v jiné písni akordy zmizí;
 // zápis Alt+K Am ␣ G ⏎ akordy zapne, jeden toast až po zavření bubliny, jedno Zpět vrátí akord
-// i schování (i s vypnutým zařízením); zpěvník: Jen píseň → Bez akordů (neukládá se), S akordy → věta
-// o schované písni, víc písní → „U 1 písně jsou akordy schované.“; 1280 světlý a 390 tmavý.
+// i schování (i s vypnutým zařízením); schovaná píseň s transpozicí: hláška „schované a transponované“ v panelu,
+// pásu i toastu; smazání akordu ve schované písni nic nezapne; zpěvník: Jen píseň → Bez akordů (neukládá se), S akordy → věta
+// o schované písni bez volby transpozice, víc písní → „U 1 písně jsou akordy schované.“; 1280 světlý a 390 tmavý.
 // Jen sekce 43: SMOKE_ONLY=43.
 'use strict';
 
@@ -14,6 +15,7 @@ const fs = require('node:fs');
 
 const LINES = ['Když Praha spí a Eva jde', 'domů přes most, kde lampy blikají', 'ticho je tu všude'];
 const HIDDEN_HERE = 'Akordy v této písni jsou schované. Zapneš je v Píseň → Akordy v této písni.';
+const HIDDEN_KEY = 'Akordy v této písni jsou schované a transponované (+2). Pro zápis je vrať do původní tóniny.';
 
 /** @param {any} t pomocníci ze smoke.js */
 module.exports = async function smokeChordsHidden(t) {
@@ -250,15 +252,41 @@ module.exports = async function smokeChordsHidden(t) {
       await ctx2.close();
     }
 
-    // 7. Zápis akordu ve schované písni s transpozicí: zablokovaný s Vrátit tóninu (transpozice zůstala uložená).
+    // 7. Schovaná píseň s transpozicí: hláška řekne, že jsou akordy schované a transponované (panel, pás, toast).
+    await openPanel(p);
+    const spB = await p.evaluate(() => document.querySelector('#panel .sp-blocked')?.textContent || '');
+    check(`43: ${N}: schovaná píseň s transpozicí +2: panel „${HIDDEN_KEY}“ s Vrátit tóninu`, spB === HIDDEN_KEY + ' Vrátit tóninu', spB);
+    await shot(p, `ah06-hlaska-schovana-transpozice-${N}-${S.scheme}`);
+    if (N === '390') {
+      await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.sheet-close'))?.click());
+      await p.waitForTimeout(300);
+      await p.tap(`#editor [data-line="${l1}"] .text`);
+      await p.waitForTimeout(200);
+      await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+      await p.waitForTimeout(500);
+      await p.tap(`#editor [data-line="${l1}"] .more`);
+    } else {
+      await p.click(`#editor [data-line="${l1}"] .text`);
+    }
+    await waitFor(p, `!!document.querySelector('#panel .chord-block')`);
+    const bandB = await p.evaluate(() => ({ text: document.querySelector('#panel .chord-block .hint')?.textContent || '', btn: !!document.querySelector('#panel .chord-unblock') }));
+    check(`43: ${N}: schovaná píseň s transpozicí +2: pás „${HIDDEN_KEY}“ s Vrátit tóninu`, bandB.text === HIDDEN_KEY && bandB.btn, JSON.stringify(bandB));
+    if (N === '390') {
+      await p.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.sheet-close'))?.click());
+      await p.waitForTimeout(300);
+    }
+
+    // Zápis akordu ve schované písni s transpozicí: zablokovaný s Vrátit tóninu (transpozice zůstala uložená).
     await p.evaluate((l3) => {
       const ta = /** @type {HTMLTextAreaElement} */ (document.querySelector(`#editor [data-line="${l3}"] .text`));
       ta.focus();
       ta.setSelectionRange(0, 0);
     }, l3);
     await p.keyboard.press('Alt+KeyK');
-    await waitFor(p, `/Akordy jsou transponované \\(\\+2\\)/.test(document.getElementById('toast').textContent)`);
-    check(`43: ${N}: schovaná píseň s transpozicí +2: zápis zablokovaný s Vrátit tóninu (transpozice zůstala uložená)`, !(await p.$('.chord-ed')));
+    await waitFor(p, `/schované a transponované \\(\\+2\\)/.test(document.getElementById('toast').textContent)`);
+    const tB = await p.evaluate(() => document.querySelector('#toast')?.textContent || '');
+    check(`43: ${N}: schovaná píseň s transpozicí +2: zápis zablokovaný, toast „${HIDDEN_KEY}“ s Vrátit tóninu (transpozice zůstala uložená)`,
+      !(await p.$('.chord-ed')) && tB.startsWith(HIDDEN_KEY) && tB.includes('Vrátit tóninu'), tB);
     await p.evaluate(() => /** @type {HTMLElement} */ ([...document.querySelectorAll('#toast button')].find((b) => b.textContent === 'Vrátit tóninu')).click());
     await waitFor(p, `!/"\\w+",2,/.test(localStorage.getItem('lyricon:chord-key') || '')`);
 
@@ -306,6 +334,37 @@ module.exports = async function smokeChordsHidden(t) {
     await p.evaluate(`document.getElementById('undo').click()`);
     await waitFor(p, `lyriconDebug.song().kh === 1`);
 
+    // Smazání akordu ve schované písni není zápis: kh zůstane, vypnuté zařízení se nezapne, jen „Akord smazán.“
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    await p.keyboard.press('Alt+Shift+KeyK');
+    await waitFor(p, `localStorage.getItem('lyricon:chord-view') === '0'`);
+    await countToasts(p);
+    await p.evaluate((l1) => {
+      const ta = /** @type {HTMLTextAreaElement} */ (document.querySelector(`#editor [data-line="${l1}"] .text`));
+      ta.focus();
+      ta.setSelectionRange(0, 0);
+    }, l1);
+    await p.keyboard.press('Alt+KeyK');
+    await waitFor(p, `!!document.querySelector('.chord-ed')`);
+    const edVal = await p.inputValue('.ce-in');
+    await p.fill('.ce-in', '');
+    await p.keyboard.press('Enter');
+    await waitFor(p, `!document.querySelector('.chord-ed')`);
+    const del = await p.evaluate((l1) => {
+      const s = /** @type {any} */ (globalThis).lyriconDebug.song();
+      return { kh: s.kh, k: (s.a[s.r[l1].m].k || []).map((/** @type {any} */ c) => c.join(':')).join(' '), dev: localStorage.getItem('lyricon:chord-view'), ed: document.querySelectorAll('#editor .stress-layer .ch').length };
+    }, l1);
+    const delLive = await live(p);
+    tl = await toasts(p);
+    check(`43: ${N}: smazání akordu ve schované písni: píseň dál schovaná, zařízení dál vypnuté, žádný toast, ohlášení „Akord smazán.“`,
+      edVal === 'Am' && del.kh === 1 && del.k === '5:G 15:C' && del.dev === '0' && del.ed === 0 && tl.length === 0 && delLive === 'Akord smazán.',
+      JSON.stringify({ edVal, del, tl, delLive }));
+    await p.evaluate(`document.getElementById('undo').click()`);
+    await waitFor(p, `(lyriconDebug.song().a[lyriconDebug.song().r[${JSON.stringify(l1)}].m].k || []).length === 3`);
+    await p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    await p.keyboard.press('Alt+Shift+KeyK');
+    await waitFor(p, `localStorage.getItem('lyricon:chord-view') !== '0'`);
+
     // 8. Zpěvník: Jen píseň → Bez akordů (odvozené, neuloží se), S akordy → věta; víc písní → „U 1 písně…“.
     await view(p, 'r');
     await waitFor(p, `!document.getElementById('reader').classList.contains('hidden')`);
@@ -326,9 +385,17 @@ module.exports = async function smokeChordsHidden(t) {
     }
     await p.locator('.sb-opts .seg-opt', { hasText: 'S akordy' }).click();
     await p.waitForTimeout(400);
+    /** Volba „Transpozice a capo z tohoto zařízení“ a věta pod ní (skryté třídou hidden). @param {any} page */
+    const keyOpt = (page) => page.evaluate(() => {
+      const lab = [...document.querySelectorAll('.sb-opts .sb-check')].find((l) => /Transpozice a capo/.test(l.textContent || ''));
+      const hint = document.querySelector('.sb-opts .sb-key-hint');
+      return { chk: !!lab && !lab.classList.contains('hidden'), hint: !!hint && !hint.classList.contains('hidden') };
+    });
     const sb2 = await p.evaluate(() => ({
       hint: document.querySelector('.sb-hidden-hint:not(.hidden)')?.textContent || '', cs: document.querySelectorAll('.sb-doc .cs').length, saved: localStorage.getItem('lyricon:songbook'),
     }));
+    const ko2 = await keyOpt(p);
+    check(`43: ${N}: zpěvník Jen píseň (schovaná) → S akordy: volba „Transpozice a capo z tohoto zařízení“ i věta pod ní skryté`, !ko2.chk && !ko2.hint, JSON.stringify(ko2));
     check(`43: ${N}: zpěvník Jen píseň → S akordy: věta „${HIDDEN_HERE}“, akordy v náhledu dál schované`,
       sb2.hint === HIDDEN_HERE && sb2.cs === 0 && /"chords":true/.test(sb2.saved || ''), JSON.stringify(sb2));
     await shot(p, `ah04-zpevnik-jedna-${N}-${S.scheme}`);
@@ -360,6 +427,8 @@ module.exports = async function smokeChordsHidden(t) {
         hint: document.querySelector('.sb-hidden-hint:not(.hidden)')?.textContent || '', songs,
       };
     });
+    const ko3 = await keyOpt(p);
+    check(`43: ${N}: zpěvník víc písní, jedna s viditelnými akordy: volba transpozice a věta vidět`, ko3.chk && ko3.hint, JSON.stringify(ko3));
     const rec = sb3.songs.find((x) => /Recitace/.test(x.t));
     const other = sb3.songs.find((x) => /Píseň s akordy/.test(x.t));
     check(`43: ${N}: zpěvník víc písní, S akordy = podle písní: „U 1 písně jsou akordy schované.“, schovaná bez akordů, druhá s akordy`,

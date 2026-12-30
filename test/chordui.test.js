@@ -284,4 +284,8 @@ test('zápis: při transpozici nebo capu zablokovaný s hláškou (UX akordů 3.
   assert.equal(C.writeBlocked({ t: 2, c: 0 }), 'Akordy jsou transponované (+2). Pro úpravy je vrať do původní tóniny.');
   assert.equal(C.writeBlocked({ t: -1, c: 3 }), 'Akordy jsou transponované (−1). Pro úpravy je vrať do původní tóniny.');
   assert.equal(C.writeBlocked({ t: 0, c: 3 }), 'Akordy jsou transponované (capo 3). Pro úpravy je vrať do původní tóniny.');
+  // Schované akordy v písni: hláška řekne, proč zápis brání transpozice, kterou nic neukazuje.
+  assert.equal(C.writeBlocked({ t: 0, c: 0 }, true), null);
+  assert.equal(C.writeBlocked({ t: 2, c: 0 }, true), 'Akordy v této písni jsou schované a transponované (+2). Pro zápis je vrať do původní tóniny.');
+  assert.equal(C.writeBlocked({ t: 0, c: 2 }, true), 'Akordy v této písni jsou schované a transponované (capo 2). Pro zápis je vrať do původní tóniny.');
 });

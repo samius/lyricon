@@ -2591,7 +2591,7 @@
     const { t, c } = cv.key;
     const names = chordPrefs.names();
     const acc = chordPrefs.acc();
-    const blocked = LC.chordui.writeBlocked(chordPrefs.key(s.id));
+    const blocked = LC.chordui.writeBlocked(chordPrefs.key(s.id), !!s.kh);
     const out = [
       songAction('sp-write', 'plus', 'Zapsat akord', 'Alt+K', 'sp-write', () => writeChordFromPanel(), !!blocked),
     ];
@@ -2846,7 +2846,7 @@
    * přišel (pole na místo kurzoru, segment pásu), aby šlo hned psát dál.
    */
   function chordWriteBlocked() {
-    const msg = LC.chordui.writeBlocked(chordPrefs.key(song().id));
+    const msg = LC.chordui.writeBlocked(chordPrefs.key(song().id), !!song().kh);
     if (!msg) return false;
     const a = document.activeElement;
     const key = a instanceof HTMLElement ? a.dataset.focus : undefined;
@@ -2939,7 +2939,8 @@
     }
     if (res.song === song()) return true;
     const wasHidden = !!song().kh;
-    const dev = ensureChordsShown(wasHidden);
+    // Smazání není zápis: schovaná píseň zůstane schovaná a zařízení se nezapne.
+    const dev = wasHidden && !chords.length ? false : ensureChordsShown(wasHidden);
     const ok = !!act(() => res.song, { ...(merge ? { merge, hold: true } : {}), render: opts.render !== false });
     if (ok && chords.length) chordTipDone();
     if (ok && wasHidden && !song().kh) {
@@ -3399,7 +3400,7 @@
     if (chordSel && (chordSel.lid !== lid || chordSel.vid !== vid)) chordSel = null;
     const fine = matchMedia('(pointer: fine)').matches && !isNarrow();
     const out = [h('h3', { className: 'note-head chord-head', text: fine ? 'Akordy' : 'Akordy – ťukni na slabiku' })];
-    const block = LC.chordui.writeBlocked(cv.key);
+    const block = LC.chordui.writeBlocked(cv.key, !!s.kh);
     if (fine && !block) out.push(h('p', { className: 'hint', text: 'Klikni na slabiku nebo použij Alt+K v řádku.' }));
     if (block) {
       out.push(h('div', { className: 'chord-block' }, [
@@ -4919,12 +4920,13 @@
       const withChords = shown.filter((x) => LC.chordui.hasChords(x.song));
       chordGroup.classList.toggle('hidden', !withChords.length);
       const show = chordMode().show;
-      keyChk.el.classList.toggle('hidden', !show);
-      keyHint.classList.toggle('hidden', !show);
       const hiddenText = show ? SB.hiddenNote(withChords.filter((x) => x.song.kh).length, one) : '';
       hiddenHint.textContent = hiddenText;
       hiddenHint.classList.toggle('hidden', !hiddenText);
       const keys = withChords.filter((x) => !x.song.kh).map((x) => ({ title: x.title, ...chordPrefs.key(x.id) }));
+      // Bez písně s viditelnými akordy volba transpozice nic neovlivní (transpozice je jen schovaná).
+      keyChk.el.classList.toggle('hidden', !show || !keys.length);
+      keyHint.classList.toggle('hidden', !show || !keys.length);
       keyHint.textContent = SB.keyNote(keys);
       const none = !keys.some((k) => k.t || k.c);
       keyChk.box.disabled = none;
