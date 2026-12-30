@@ -120,6 +120,17 @@
     return cutChars(out, max);
   }
 
+  /** Znaky, které v řádku nejsou vidět: mezery (i NBSP), nulová šířka, měkký spojovník, směr textu, BOM. */
+  const INVISIBLE = /[\s\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/gu;
+
+  /**
+   * Je text řádku prázdný? Po odstranění mezer a neviditelných znaků (vložený text, iOS) nic nezbude.
+   * @param {string} s
+   */
+  function isBlank(s) {
+    return String(s).replace(INVISIBLE, '') === '';
+  }
+
   /**
    * Pozice v textu po cleanLine: kolik UTF-16 jednotek zabere vyčištěný úsek před `pos`. Textarea drží text,
    * jak ho prohlížeč dostal (třeba NFD), uložený text je NFC – kurzor se musí přepočítat. Bez zkrácení na limit.
@@ -212,7 +223,7 @@
   const api = {
     latestOnly, FORMAT_VERSION, LONG_URL, LIMITS, LcError, has, isObj,
     ID_RE, SONG_ID_RE, newSongId, MAX_NX, CTRL_LINE, CTRL_NOTE,
-    idFromNumber, idToNumber, randomSongId, cleanLine, cleanPos, joinPos, cleanNote, cleanSign, isSign, cutChars, shortDate,
+    idFromNumber, idToNumber, randomSongId, cleanLine, isBlank, cleanPos, joinPos, cleanNote, cleanSign, isSign, cutChars, shortDate,
   };
   LC.util = api;
   if (typeof module === 'object' && module) module.exports = api;

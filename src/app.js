@@ -1254,6 +1254,7 @@
           paintLayer(/** @type {HTMLTextAreaElement} */ (e.target));
         },
         onkeydown: (/** @type {KeyboardEvent} */ e) => lineKey(e, lid),
+        onbeforeinput: (/** @type {InputEvent} */ e) => lineBeforeInput(e, lid),
         onpaste: (/** @type {ClipboardEvent} */ e) => linePaste(e, lid),
       })), 'line-wrap', chords),
       // ♥ = používaná varianta má aspoň jeden hlas, za ním počet od 2 hlasů (UX hlasování 4.1).
@@ -1498,6 +1499,8 @@
       h('p', { className: 'hint desk-only', text: 'Pro kombinaci označ řádky Shift/Ctrl+klikem do okraje nebo Shift+Alt+↑/↓.' }),
       // Sólo píseň bez akordů: jediný vstup do zápisu akordů dotykem (UX akordů 3.3 bod 2).
       ...(!chordView(s).has && chordAdd !== s.id + ':' + lid ? [h('button', { type: 'button', className: 'add-chords', text: 'Přidat akordy', dataset: { focus: 'add-chords' }, onclick: () => addChordsTo(lid) })] : []),
+      // Jediný řádek písně se nemaže (píseň má vždy aspoň jeden řádek).
+      ...(M.lineOrder(s).length > 1 ? [h('button', { type: 'button', className: 'del-line', dataset: { focus: 'del-line:' + lid }, onclick: () => removeLine(lid, true) }, [LC.dom.icon('trash'), h('span', { text: 'Smazat řádek' })])] : []),
     );
     LC.dom.autosize(panel.querySelectorAll('textarea.vtext'));
     autosizeNotes(panel);
@@ -6876,6 +6879,152 @@
     setTimeout(() => el.remove(), 1500);
   }
 
+  /** Čas poslední klávesy Backspace v řádku: beforeinput, který ji následuje, už nic nedělá. */
+  let backspaceAt = -Infinity;
+
+  /**
+   * Smazání z beforeinput (deleteContentBackward): klávesnice iOS a Androidu u prázdného pole keydown
+   * Backspace poslat nemusí. Když keydown přišel, postaral se on.
+   * @param {InputEvent} e @param {string} lid
+   */
+  function lineBeforeInput(e, lid) {
+    if (e.inputType !== 'deleteContentBackward' || e.isComposing) return;
+    const input = /** @type {HTMLTextAreaElement} */ (e.target);
+    if (input.selectionStart !== 0 || input.selectionEnd !== 0) return;
+    if (e.timeStamp - backspaceAt < 500) return;
+    if (lineBackspace(lid, input, false)) e.preventDefault();
+  }
+
+  /**
+   * Backspace na začátku řádku (UX 3.1). Vrací true, když se výchozí akce prohlížeče má zrušit.
+   * Prázdný řádek (po odstranění mezer a neviditelných znaků) zmizí vždy – i pod řádkem s variantami;
+   * se skrytým obsahem se nejdřív zeptá lištou. První řádek části za jinou částí části spojí.
+   * @param {string} lid @param {HTMLTextAreaElement} input @param {boolean} key z klávesnice (fokus na lištu)
+   */
+  function lineBackspace(lid, input, key) {
+    const s = song();
+    if (!U.has(s.r, lid)) return false;
+    const pid = M.partOfLine(s).get(lid);
+    const pi = s.p.findIndex((p) => p.i === pid);
+    const part = s.p[pi];
+    if (!part) return false;
+    const idx = part.r.indexOf(lid);
+    const line = s.r[lid];
+    if (idx === 0 && pi > 0) {
+      if (act({ type: 'mergePart', part: part.i })) {
+        focusLine(lid, 0);
+        // Název části zmizí: lišta s Vrátit, ať to není potichu.
+        undoToast('Části spojeny.');
+      }
+      return true;
+    }
+    if (U.isBlank(input.value) && U.isBlank(M.mainText(s, lid))) {
+      blankBackspace(lid, key);
+      return true;
+    }
+    if (idx < 1) return false;
+    const prev = part.r[idx - 1];
+    const prevText = M.mainText(s, prev);
+    if (U.isBlank(prevText) && !M.lineExtras(s, prev).any) {
+      // Prázdný řádek nad textem zmizí sám; neviditelné znaky se do textu nepřilepí.
+      const op = { type: 'deleteLine', line: prev };
+      confirmDelete(op, { title: 'Smazat řádek?', lead: 'Prázdný řádek je', button: 'Smazat řádek' }, (aff) => {
+        if (!act(op, { render: false })) return;
+        render();
+        focusLine(lid, 0);
+        if (aff.length) undoToast('Řádek smazán' + changedCombos(aff.length) + '.');
+      });
+      return true;
+    }
+    const prevLen = prevText.length;
+    // Spojený text projde cleanLine (NFC), konec předchozího řádku je v něm na pozici po vyčištění.
+    const joinedLen = U.joinPos(prevText, M.mainText(s, lid));
+    if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
+      // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
+      focusLine(prev, prevLen);
+      toast.show('Spojený řádek by byl moc dlouhý.');
+      return true;
+    }
+    if (line.v.length === 1 && s.r[prev].v.length === 1) {
+      const op = { type: 'joinLine', line: lid };
+      const x = M.mainText(s, lid);
+      confirmDelete(op, { title: 'Spojit řádky?', lead: 'Řádek „' + x + '“ je', button: 'Spojit řádky' }, (aff) => {
+        if (!act(op, { render: false })) return;
+        setUi({ s: prev });
+        render();
+        focusLine(prev, joinedLen);
+        if (aff.length) undoToast('Řádky spojeny' + changedCombos(aff.length) + '.');
+      });
+      return true;
+    }
+    // Řádek s alternativami se nespojuje, kurzor jen přejde na konec předchozího.
+    focusLine(prev, prevLen);
+    return true;
+  }
+
+  /**
+   * Backspace na začátku prázdného řádku. Jediný řádek písně zůstane (jen bez neviditelných znaků);
+   * skrytý obsah (další varianta s textem, poznámka, akordy, hlasy) → lišta „Smazat i tak“.
+   * @param {string} lid @param {boolean} key
+   */
+  function blankBackspace(lid, key) {
+    const s = song();
+    if (M.lineOrder(s).length < 2) {
+      if (M.mainText(s, lid) !== '') act({ type: 'setText', variant: s.r[lid].m, x: '' });
+      else render();
+      focusLine(lid, 0);
+      return;
+    }
+    const ex = M.lineExtras(s, lid);
+    if (!ex.any) {
+      removeLine(lid, false);
+      return;
+    }
+    toast.show(T.lineExtras(ex), [{ label: 'Smazat i tak', run: () => {
+      if (song() === s) removeLine(lid, true);
+    } }]);
+    if (!key) return;
+    // Z klávesnice: fokus na „Smazat i tak“ (Enter smaže), Esc vrátí kurzor do řádku.
+    const btn = /** @type {HTMLElement | null} */ ($('toast').querySelector('button'));
+    if (!btn) return;
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      toast.hide();
+      focusLine(lid, 0);
+    });
+    btn.focus({ preventScroll: true });
+  }
+
+  /**
+   * Smaže řádek (Backspace na prázdném řádku, Smazat řádek v panelu). Jediný řádek části smaže i část.
+   * Kurzor na konec předchozího řádku části, jinak na začátek dalšího řádku písně.
+   * @param {string} lid @param {boolean} announce lišta „Řádek smazán.“ s Vrátit i bez kombinací (jediný řádek části: „Část smazána.“ vždy)
+   */
+  function removeLine(lid, announce) {
+    const s = song();
+    const order = M.lineOrder(s);
+    const pos = order.indexOf(lid);
+    const pid = M.partOfLine(s).get(lid);
+    const part = s.p.find((p) => p.i === pid);
+    if (pos < 0 || order.length < 2 || !part) return;
+    const idx = part.r.indexOf(lid);
+    const op = part.r.length === 1 ? { type: 'deletePart', part: part.i } : { type: 'deleteLine', line: lid };
+    const target = idx > 0 ? part.r[idx - 1] : order[pos + 1] || order[pos - 1];
+    const atEnd = target === order[pos - 1];
+    const x = M.mainText(s, lid);
+    confirmDelete(op, { title: 'Smazat řádek?', lead: U.isBlank(x) ? 'Prázdný řádek je' : 'Řádek „' + x + '“ je', button: 'Smazat řádek' }, (aff) => {
+      if (!act(op, { render: false })) return;
+      setUi({ s: target });
+      render();
+      focusLine(target, atEnd ? M.mainText(song(), target).length : 0);
+      // Jediný řádek části smaže část i s názvem (jako Smazat část) – Backspace i Smazat řádek v panelu.
+      if (op.type === 'deletePart') undoToast('Část smazána' + changedCombos(aff.length) + '.');
+      else if (announce || aff.length) undoToast('Řádek smazán' + changedCombos(aff.length) + '.');
+    });
+  }
+
   /**
    * Klávesy v řádku editoru (UX 3.1, 4.2, 12).
    * @param {KeyboardEvent} e @param {string} lid
@@ -6927,51 +7076,10 @@
         focusLine(newLineId, 0);
       }
     } else if (e.key === 'Backspace' && !mod && !e.altKey && start === 0 && end === 0) {
-      if (idx > 0) {
-        const prev = part.r[idx - 1];
-        const prevLen = M.mainText(s, prev).length;
-        // Spojený text projde cleanLine (NFC), konec předchozího řádku je v něm na pozici po vyčištění.
-        const joinedLen = U.joinPos(M.mainText(s, prev), M.mainText(s, lid));
-        e.preventDefault();
-        if (line.v.length === 1 && s.r[prev].v.length === 1 && !LC.ops.canJoin(s, lid)) {
-          // Spojený text by přesáhl limit řádku: nespojit (konec by se uřízl), jen přejít.
-          focusLine(prev, prevLen);
-          toast.show('Spojený řádek by byl moc dlouhý.');
-          return;
-        }
-        if (line.v.length === 1 && s.r[prev].v.length === 1) {
-          const op = { type: 'joinLine', line: lid };
-          const x = M.mainText(s, lid);
-          confirmDelete(op, { title: 'Spojit řádky?', lead: x.trim() ? 'Řádek „' + x + '“ je' : 'Prázdný řádek je', button: 'Spojit řádky' }, (aff) => {
-            if (!act(op, { render: false })) return;
-            setUi({ s: prev });
-            render();
-            focusLine(prev, joinedLen);
-            if (aff.length) undoToast('Řádky spojeny' + changedCombos(aff.length) + '.');
-          });
-          return;
-        }
-        // Řádek s alternativami se nespojuje, kurzor jen přejde na konec předchozího.
-        focusLine(prev, prevLen);
-      } else if (pi > 0) {
-        e.preventDefault();
-        if (act({ type: 'mergePart', part: part.i })) {
-          focusLine(lid, 0);
-          // Název části zmizí: lišta s Vrátit, ať to není potichu.
-          undoToast('Části spojeny.');
-        }
-      } else if (input.value === '' && line.v.length === 1 && part.r.length > 1) {
-        e.preventDefault();
-        const next = part.r[1];
-        const op = { type: 'deleteLine', line: lid };
-        confirmDelete(op, { title: 'Smazat řádek?', lead: 'Prázdný řádek je', button: 'Smazat řádek' }, (aff) => {
-          if (!act(op, { render: false })) return;
-          setUi({ s: next });
-          render();
-          focusLine(next, 0);
-          if (aff.length) undoToast('Řádek smazán' + changedCombos(aff.length) + '.');
-        });
-      }
+      // Jen tady keydown řeší řádek: beforeinput hned po něm se přeskočí. Backspace uvnitř textu
+      // (smazání znaku) čas nenastaví, takže další smazání prázdného řádku přes beforeinput (iOS) projde.
+      backspaceAt = e.timeStamp;
+      if (lineBackspace(lid, input, true)) e.preventDefault();
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && e.shiftKey && !mod) {
       // Shift+Alt+↑/↓: označit úsek řádků od kotvy (UX 5.1, 12).
       e.preventDefault();

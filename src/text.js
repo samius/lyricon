@@ -78,6 +78,21 @@
     return n + ' ' + f;
   }
 
+  /**
+   * Lišta před smazáním prázdného řádku se skrytým obsahem: „Řádek má ještě další variantu s textem a poznámku.“
+   * @param {{ variants: number, note: boolean, chords: boolean, votes: boolean }} ex
+   */
+  function lineExtras(ex) {
+    const items = [];
+    if (ex.variants === 1) items.push('další variantu s textem');
+    else if (ex.variants > 1) items.push(count(ex.variants, ['další variantu', 'další varianty', 'dalších variant']) + ' s textem');
+    if (ex.note) items.push('poznámku');
+    if (ex.chords) items.push('akordy');
+    if (ex.votes) items.push('hlasy');
+    const list = items.length > 1 ? items.slice(0, -1).join(', ') + ' a ' + items[items.length - 1] : items.join('');
+    return 'Řádek má ještě ' + list + '.';
+  }
+
   /** @param {number} n */
   function lines(n) {
     return count(n, ['řádek', 'řádky', 'řádků']);
@@ -248,7 +263,7 @@
     return { n, mine, others, anon, names, text, label };
   }
 
-  const api = { rhymeWord, rhymeUrl, RHYME_BASE, vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName, voteView };
+  const api = { rhymeWord, rhymeUrl, RHYME_BASE, vPrep, zPrep, variantOf, inN, inCombos, inParts, count, lineExtras, lines, markedLines, libraryDate, songTitle, comboName, assembled, toTxt, fileName, voteView };
   LC.text = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

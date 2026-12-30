@@ -73,11 +73,13 @@ module.exports = async function smokeChordInput(t, helpers) {
     await waitFor(p, `!!document.querySelector('#panel .add-chords')`);
     const solo = await p.evaluate(() => ({
       add: document.querySelector('#panel .add-chords')?.textContent,
-      last: document.querySelector('#panel')?.lastElementChild?.classList.contains('add-chords'),
+      // Poslední položka panelu kromě nebezpečné akce „Smazat řádek“ (ta je vždy úplně dole).
+      last: (() => { const a = document.querySelector('#panel .add-chords'); const n = a?.nextElementSibling;
+        return !!a && (!n || (n.classList.contains('del-line') && !n.nextElementSibling)); })(),
       band: document.querySelectorAll('.cband, .chord-head').length,
       layer: document.querySelectorAll('#editor .stress-layer, .chord-ed').length,
     }));
-    check('34: zápis: sólo píseň bez akordů – v panelu Řádek jen „Přidat akordy“ (poslední), žádná sekce, vrstva ani bublina',
+    check('34: zápis: sólo píseň bez akordů – v panelu Řádek jen „Přidat akordy“ (poslední před Smazat řádek), žádná sekce, vrstva ani bublina',
       solo.add === 'Přidat akordy' && solo.last && solo.band === 0 && solo.layer === 0, JSON.stringify(solo));
 
     // 2. Alt+K: zapne Zobrazit akordy, bublina nad písmenem u kurzoru, značka místa, popisky.

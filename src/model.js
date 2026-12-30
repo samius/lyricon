@@ -88,6 +88,22 @@
     return line ? song.a[line.m].x : '';
   }
 
+  /**
+   * Co řádek skrývá kromě textu používané varianty (mazání prázdného řádku): kolik dalších variant má
+   * text, poznámky, akordy, hlasy. Rozhodnutí samo se nepočítá.
+   * @param {Song} song @param {string} lineId
+   * @returns {{ variants: number, note: boolean, chords: boolean, votes: boolean, any: boolean }}
+   */
+  function lineExtras(song, lineId) {
+    const line = song.r[lineId];
+    const vs = line ? line.v.map((vid) => song.a[vid]).filter((v) => !!v) : [];
+    const variants = line ? line.v.filter((vid) => vid !== line.m && song.a[vid] && !U.isBlank(song.a[vid].x)).length : 0;
+    const note = vs.some((v) => !!v.n);
+    const chords = !!line && (!!(line.k && line.k.length) || vs.some((v) => !!(v.k && v.k.length)));
+    const votes = vs.some((v) => !!v.h);
+    return { variants, note, chords, votes, any: variants > 0 || note || chords || votes };
+  }
+
   /** Kombinace, ve kterých je řádek. @param {Song} song @param {string} lineId */
   function combosWithLine(song, lineId) {
     return combos(song).filter((c) => U.has(c.m, lineId));
@@ -236,7 +252,7 @@
 
   const api = {
     createSong, allocIds, lineOrder, partOfLine, lineOfVariant, combos,
-    isComboActive, activeCombos, mainText, combosWithLine, combosWithVariant, counts,
+    isComboActive, activeCombos, mainText, lineExtras, combosWithLine, combosWithVariant, counts,
     inSongOrder, lineRange, comboLines, comboHome, isComboFixed, favorites, votes, voters, isBandSong, byVotes,
   };
   LC.model = api;
