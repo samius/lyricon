@@ -67,7 +67,9 @@ test('text lišty se skrytým obsahem: jedna věta, seznam s čárkou a „a“'
   assert.equal(T.lineExtras({ ...none, variants: 1 }), 'Řádek má ještě další variantu s textem.');
   assert.equal(T.lineExtras({ ...none, variants: 1, note: true }), 'Řádek má ještě další variantu s textem a poznámku.');
   assert.equal(T.lineExtras({ ...none, variants: 2, note: true, chords: true, votes: true }), 'Řádek má ještě 2 další varianty s textem, poznámku, akordy a hlasy.');
-  assert.equal(T.lineExtras({ ...none, variants: 5 }), 'Řádek má ještě 5 další variant s textem.');
+  assert.equal(T.lineExtras({ ...none, variants: 5 }), 'Řádek má ještě 5 dalších variant s textem.');
+  assert.equal(T.lineExtras({ ...none, variants: 4 }), 'Řádek má ještě 4 další varianty s textem.');
+  assert.equal(T.lineExtras({ ...none, variants: 12, votes: true }), 'Řádek má ještě 12 dalších variant s textem a hlasy.');
   assert.equal(T.lineExtras({ ...none, chords: true }), 'Řádek má ještě akordy.');
 });
 

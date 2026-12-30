@@ -85,7 +85,7 @@
   function lineExtras(ex) {
     const items = [];
     if (ex.variants === 1) items.push('další variantu s textem');
-    else if (ex.variants > 1) items.push(ex.variants + ' další ' + (ex.variants <= 4 ? 'varianty' : 'variant') + ' s textem');
+    else if (ex.variants > 1) items.push(count(ex.variants, ['další variantu', 'další varianty', 'dalších variant']) + ' s textem');
     if (ex.note) items.push('poznámku');
     if (ex.chords) items.push('akordy');
     if (ex.votes) items.push('hlasy');
