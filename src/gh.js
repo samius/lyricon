@@ -510,12 +510,13 @@
         return out;
       },
       /**
-       * Repa jedné instalace (stránkování po 100).
+       * Repa jedné instalace (stránkování po 100). push = uživatel smí do repa zapisovat (GitHub ho
+       * vrací v permissions; chybí = nevíme, ověří check() při připojení).
        * @param {number} inst
-       * @returns {Promise<{ rid: number, owner: string, repo: string, private: boolean, inst: number }[]>}
+       * @returns {Promise<{ rid: number, owner: string, repo: string, private: boolean, inst: number, push: boolean }[]>}
        */
       async repos(inst) {
-        /** @type {{ rid: number, owner: string, repo: string, private: boolean, inst: number }[]} */
+        /** @type {{ rid: number, owner: string, repo: string, private: boolean, inst: number, push: boolean }[]} */
         const out = [];
         for (let page = 1; page <= MAX_PAGES; page++) {
           const j = await get('/user/installations/' + encodeURIComponent(String(inst)) + '/repositories?per_page=100&page=' + page);
@@ -524,7 +525,7 @@
           for (const r of list) {
             const full = r && typeof r.full_name === 'string' ? parseRepo(r.full_name) : null;
             if (!full || typeof r.id !== 'number') continue;
-            out.push({ rid: r.id, owner: full.owner, repo: full.repo, private: r.private === true, inst });
+            out.push({ rid: r.id, owner: full.owner, repo: full.repo, private: r.private === true, inst, push: !(r.permissions && r.permissions.push === false) });
           }
           if (list.length < 100) break;
         }

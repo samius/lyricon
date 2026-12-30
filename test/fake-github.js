@@ -8,6 +8,9 @@
 //    s PKCE (authorize → kód), token endpoint github.com/login/oauth/access_token (oauthFetch – volá
 //    ho přihlašovací služba), user tokeny ghu_ (8 h) a jednorázové refresh tokeny ghr_, /user,
 //    /user/installations, /user/installations/{id}/repositories, permissions.push v /repos.
+//  - Knihovny kapel (tech kapela-repo kap. 6): spolupracovníci repa (addCollaborator, push po repu).
+//    Uživatel vidí instalaci, kterou založil, nebo ve které je aspoň jedno repo, kam má přístup
+//    (vlastník nebo spolupracovník); zápis user tokenem jen do repa instalace, kam má push.
 // Tokeny i jména jsou vymyšlené.
 const crypto = require('node:crypto');
 
@@ -54,6 +57,41 @@ class FakeGitHub {
     this.clientId = null;
     this.clientSecret = null;
     this.seq = 1;
+    /** 'vlastník/repo' → Map<login, push> (spolupracovníci repa) */
+    this.collabs = new Map();
+  }
+
+  /** Spolupracovník repa (pozvánka přijatá). push = smí zapisovat (false = jen čtení). */
+  addCollaborator(full, login, opts = {}) {
+    if (!this.collabs.has(full)) this.collabs.set(full, new Map());
+    this.collabs.get(full).set(login, opts.push !== false);
+  }
+
+  /** Má uživatel k repu přístup sám za sebe (vlastník nebo spolupracovník)? */
+  ownsOrCollab(login, full) {
+    return full.split('/')[0] === login || !!(this.collabs.get(full) && this.collabs.get(full).has(login));
+  }
+
+  /** Repa instalace (výběr, nebo všechna repa účtu). */
+  instRepos(inst) {
+    return inst.all ? [...this.repos.keys()].filter((f) => f.startsWith(inst.account + '/')) : [...inst.repos].filter((f) => this.repos.has(f));
+  }
+
+  /** Instalace, které uživatel vidí: založil je, nebo v nich má přístup aspoň k jednomu repu. */
+  visibleInstallations(login) {
+    const u = this.users.get(login);
+    const out = [];
+    for (const [id, inst] of this.installations) {
+      if ((u && u.installations.includes(id)) || this.instRepos(inst).some((f) => this.ownsOrCollab(login, f))) out.push(id);
+    }
+    return out;
+  }
+
+  /** Smí uživatel do repa zapisovat (user token)? Spolupracovník podle push, jinak podle účtu. */
+  userPush(login, full) {
+    const c = this.collabs.get(full);
+    if (c && c.has(login) && full.split('/')[0] !== login) return c.get(login) && this.users.get(login).push;
+    return this.users.get(login).push;
   }
 
   /** Uživatel GitHubu (pro přihlášení přes GitHub App). push = má do rep právo zápisu. */
@@ -69,16 +107,18 @@ class FakeGitHub {
     return id;
   }
 
-  /** Repa, ke kterým má user token přístup (průnik instalací). */
+  /**
+   * Repa, ke kterým má user token přístup (průnik instalací a práv uživatele): repa instalací, které
+   * založil, a v cizích instalacích repa, kde je vlastník nebo spolupracovník.
+   */
   userRepos(login) {
     const u = this.users.get(login);
     const out = new Set();
     if (!u) return out;
-    for (const id of u.installations) {
+    for (const id of this.visibleInstallations(login)) {
       const inst = this.installations.get(id);
-      if (!inst) continue;
-      if (inst.all) for (const full of this.repos.keys()) { if (full.startsWith(inst.account + '/')) out.add(full); }
-      else for (const full of inst.repos) out.add(full);
+      const mine = u.installations.includes(id);
+      for (const full of this.instRepos(inst)) if (mine || this.ownsOrCollab(login, full)) out.add(full);
     }
     return out;
   }
@@ -234,15 +274,16 @@ class FakeGitHub {
       };
       if (url.pathname === '/user') return json(200, { login: tok.user, id: 1 });
       if (url.pathname === '/user/installations') {
-        const list = this.users.get(tok.user).installations.map((id) => ({ id, account: { login: this.installations.get(id).account }, repository_selection: this.installations.get(id).all ? 'all' : 'selected', app_slug: 'lyricon-test' }));
+        const list = this.visibleInstallations(tok.user).map((id) => ({ id, account: { login: this.installations.get(id).account }, repository_selection: this.installations.get(id).all ? 'all' : 'selected', app_slug: 'lyricon-test' }));
         return json(200, { total_count: list.length, installations: pageOf(list) });
       }
       const im = /^\/user\/installations\/(\d+)\/repositories$/.exec(url.pathname);
       if (im) {
         const inst = this.installations.get(Number(im[1]));
-        if (!inst || !this.users.get(tok.user).installations.includes(Number(im[1]))) return json(404, { message: 'Not Found' });
-        const names = inst.all ? [...this.repos.keys()].filter((f) => f.startsWith(inst.account + '/')) : [...inst.repos];
-        const list = names.filter((f) => this.repos.has(f)).map((f) => ({ id: this.repos.get(f).id, name: f.split('/')[1], full_name: f, owner: { login: f.split('/')[0] }, private: this.repos.get(f).private }));
+        if (!inst || !this.visibleInstallations(tok.user).includes(Number(im[1]))) return json(404, { message: 'Not Found' });
+        const mine = this.users.get(tok.user).installations.includes(Number(im[1]));
+        const names = this.instRepos(inst).filter((f) => mine || this.ownsOrCollab(tok.user, f));
+        const list = names.map((f) => ({ id: this.repos.get(f).id, name: f.split('/')[1], full_name: f, owner: { login: f.split('/')[0] }, private: this.repos.get(f).private, permissions: { admin: false, push: this.userPush(tok.user, f), pull: true } }));
         return json(200, { total_count: list.length, repositories: pageOf(list) });
       }
     }
@@ -253,7 +294,7 @@ class FakeGitHub {
     if (!repo || (allowed !== '*' && !allowed.has(full))) return json(404, { message: 'Not Found' });
     const rest = m[3] || '';
     if (rest === '') {
-      const perms = tok.user ? { permissions: { admin: false, push: tok.write, pull: true } } : {};
+      const perms = tok.user ? { permissions: { admin: false, push: this.userPush(tok.user, full), pull: true } } : {};
       return json(200, { id: repo.id, full_name: full, private: repo.private, archived: repo.archived, default_branch: repo.defaultBranch, ...perms });
     }
     let mm = /^\/branches\/(.+)$/.exec(rest);
@@ -302,7 +343,7 @@ class FakeGitHub {
       return json(200, list, { etag, 'cache-control': 'private, max-age=60, s-maxage=60' });
     }
     if (method !== 'PUT' && method !== 'DELETE') return json(404, { message: 'Not Found' });
-    if (!tok.write) return json(403, { message: 'Resource not accessible by personal access token' });
+    if (tok.user ? !this.userPush(tok.user, full) : !tok.write) return json(403, { message: tok.user ? 'Resource not accessible by integration' : 'Resource not accessible by personal access token' });
     if (repo.archived) return json(403, { message: 'Repository was archived so is read-only.' });
     if (typeof body.message !== 'string' || !body.message) return json(422, { message: 'Invalid request.' });
     if (!files && repo.branches.size) return json(404, { message: 'Branch ' + branchName + ' not found' });
