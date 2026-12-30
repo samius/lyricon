@@ -71,7 +71,7 @@ test('ukázka: pět kombinací, srdíčka s hlasy FŠ, poznámky FŠ a JKT', () 
   assert.deepEqual(vs.filter((v) => v.h).map((v) => [read(v.x), v.hb]), [['Země česká, domov můj', ['FŠ']]]);
   assert.deepEqual(vs.filter((v) => v.n).map((v) => [read(v.x), v.n, v.nb]).sort(), [
     ['To nevím sám', 'Tady bych zopakoval první verš', 'FŠ'],
-    ['Voda hučí po lučinách', 'Asi by mohla hučet i jinde, ale na "skalinám" není žádnej jinej rým', 'JKT'],
+    ['Voda hučí po lučinách', 'Asi by mohla hučet i jinde, ale na "skalinách" není žádnej jinej rým', 'JKT'],
     ['Své trvalé bydliště', 'tohle mi k těm skalinám moc nesedí, dávám to do sekce Byrokratická', 'FŠ'],
     ['Země česká, domov můj', 'To opakování tomů dá grády', 'FŠ'],
   ].sort());
