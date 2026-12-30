@@ -268,7 +268,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
 | Alt+1 / Alt+2 / Alt+3 | Psaní / Oblíbené / Čtení |
 | Alt+U | Úložiště a záloha |
 | Alt+K | akord u kurzoru: bublina nad písmenem (v řádku i v kartě varianty) |
-| Alt+Shift+K | zobrazí / skryje akordy (jen v písni s akordy) |
+| Alt+Shift+K | zobrazí / skryje akordy ve všech písních na tomto zařízení (jen v písni s akordy) |
 | Esc | zavře menu, dialog, panel řádku; zruší označení řádků; zavře kartu kombinace, knihovnu |
 | ? (mimo psaní textu) | nápověda klávesových zkratek (také `?` v hlavičce, na telefonu v knihovně) |
 
@@ -402,7 +402,9 @@ při prvním otevření písně s textem (`lyricon:chord-tip`).
   `am` → `Am`); nerozpoznaný zápis (`N.C.`, `x2`) se uloží beze změny a transpozice ho nemění.
 - Během transpozice nebo capa akordy psát nejde – aplikace nabídne **Vrátit tóninu**.
 
-- **Píseň** → sekce **Akordy** (v písni s akordy): **Zobrazit akordy** (Alt+Shift+K),
+- **Píseň** → sekce **Akordy** (v písni s akordy): **Akordy v této písni** (pole písně `kh`, putuje s ní; schová
+  akordy jen v této písni všude včetně zpěvníku, zápis nového akordu je zase zapne) a pod ním, když jsou v písni
+  zapnuté, **Zobrazit akordy** (Alt+Shift+K, všechny písně na tomto zařízení),
   **Transpozice** −/+, **Capo**, **Posuvky** (podle tóniny / ♯ / ♭) a **Zápis** (H, B česky / B, B♭ anglicky).
 - Transpozice a capo jsou jen zobrazení na tomto zařízení (u každé písně zvlášť, klíče `lyricon:chord-*`).
   Odkaz ani soubor je nenesou. **Přepsat akordy v písni o …** transpozici do písně zapíše (Zpět ji vrátí).

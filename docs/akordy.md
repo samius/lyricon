@@ -45,8 +45,10 @@ Klikni na akord (na telefonu ťukni na slabiku s akordem). Prázdné pole a Ente
 
 ## Transpozice a capo
 
-**Píseň** → sekce **Akordy**. Mění jen zobrazení na tomto zařízení. Trvale změnit tóninu pro všechny jde přes **Přepsat akordy v písni**. Při transpozici se nové akordy nepíšou – nejdřív **Vrátit tóninu**.
+**Píseň** → sekce **Akordy**. Mění jen zobrazení na tomto zařízení. Trvale změnit tóninu pro všechny jde přes **Přepsat akordy v písni**. Při transpozici se nové akordy nepíšou – nejdřív **Vrátit tóninu**. V písni se schovanými akordy se transpozice neukazuje, zůstane uložená.
 
 ## Skrýt akordy
 
-V sekci Akordy (Píseň) přepínač **Zobrazit akordy** (**Alt+Shift+K**). Platí pro všechny písně na tomto zařízení.
+- **Jen v jedné písni:** Píseň → sekce Akordy → přepínač **Akordy v této písni**. Platí všude, kde se píseň ukazuje (Psaní, Čtení, Oblíbené, zpěvník), a putuje s písní ke každému, s kým ji sdílíš. Akordy se nesmažou, po zapnutí jsou zpět. Když do takové písně zapíšeš nový akord, akordy se v ní zase zapnou.
+- **Ve všech písních na tomto zařízení:** přepínač **Zobrazit akordy** (**Alt+Shift+K**), třeba když zrovna jen zpíváš. Ostatním se nic nezmění.
+- Akordy uvidíš, jen když jsou zapnuté oba.
