@@ -10,7 +10,7 @@
 //   - žádný <script> ani obsluha událostí v atributech, CSP v <meta> skripty nepovoluje,
 //   - zakázané formulace o soukromí nikde v textu ani v alt,
 //   - velikost jednoho načtení (HTML + obrázky zobrazené v daném režimu a šířce); nic se nestáhne zbytečně,
-//   - přepínač vzhledu (Podle systému / Světlý / Tmavý): v každé šířce a v obou systémových režimech se klávesnicí
+//   - přepínač vzhledu (jedno tlačítko, měsíc / slunce): v každé šířce a v obou systémových režimech se klávesnicí
 //     přepne na opačný vzhled a znovu se zkontroluje totéž (kontrast, přetečení, cíle, obrázky). Navíc: barvy
 //     stránky i všechny snímky aplikace odpovídají zvolenému vzhledu, snímků je vidět stejně jako před přepnutím,
 //     fokus na přepínači je vidět, a přepnutím se stáhnou jen varianty, které jsou teď vidět. Limit velikosti
@@ -72,10 +72,9 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     if (csp !== CSP) problems.push(file + ': CSP v <meta> má být přesně: ' + CSP);
     const plain = html.replace(/<[^>]*\salt="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     for (const re of FORBIDDEN) if (re.test(plain)) problems.push(file + ': zakázaná formulace: ' + re);
-    // Přepínač vzhledu: tři přepínače se jménem pro čtečku, výchozí Podle systému; bez :has() se nesmí ukázat.
+    // Přepínač vzhledu: jedno zaškrtávací pole se jménem pro čtečku, výchozí nezaškrtnuté (podle systému); bez :has() se nesmí ukázat.
     const css = (/<style>([\s\S]*?)<\/style>/.exec(html) || ['', ''])[1];
-    if (!/<div class="theme" role="radiogroup" aria-label="[^"]+">/.test(html)) problems.push(file + ': chybí přepínač vzhledu (radiogroup se jménem)');
-    if (!/<input type="radio" name="theme" id="theme-auto" checked>/.test(html) || /id="theme-(light|dark)" checked/.test(html)) problems.push(file + ': výchozí vzhled musí být Podle systému');
+    if (!/<input type="checkbox" id="theme-flip" autocomplete="off" aria-label="[^"]+">/.test(html)) problems.push(file + ': chybí přepínač vzhledu (nezaškrtnuté pole se jménem)');
     const shown = [...css.matchAll(/\.theme\s*\{[^}]*display:\s*([a-z-]+)/g)].map((m) => ({ at: m.index || 0, v: m[1] }));
     const sup = css.indexOf('@supports selector(:has(*))');
     if (sup < 0 || !shown.length || shown[0].v !== 'none' || shown.some((x) => x.v !== 'none' && x.at < sup)) problems.push(file + ': přepínač vzhledu musí být skrytý a ukázat se jen v @supports selector(:has(*))');
@@ -102,15 +101,6 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     const body = opts.edit && type.startsWith('text/html') ? Buffer.from(opts.edit(fs.readFileSync(f, 'utf8'))) : fs.readFileSync(f);
     return route.fulfill({ status: 200, headers: { ...headers, 'content-type': type }, body });
   });
-  /** Klávesnicí zvolí vzhled (auto / light / dark): fokus na vybranou volbu a šipkami na cílovou. @param {import('playwright-core').Page} p @param {string} to */
-  const pick = async (p, to) => {
-    const order = ['auto', 'light', 'dark'];
-    await p.focus('.theme input:checked');
-    const from = order.indexOf((await p.evaluate(`document.activeElement.id`)).replace('theme-', ''));
-    const d = order.indexOf(to) - from;
-    for (let k = 0; k < Math.abs(d); k++) await p.keyboard.press(d > 0 ? 'ArrowRight' : 'ArrowLeft');
-    await p.evaluate(`document.activeElement && document.activeElement.blur()`);
-  };
   for (const [file, prefix] of PAGES) for (const scheme of ['light', 'dark']) {
     for (const [w, h] of WIDTHS) {
       const mobile = w < 760;
@@ -194,7 +184,8 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
         const srcs = vis.map((i) => decodeURIComponent(new URL(i.currentSrc || i.src).pathname));
         const sw = document.querySelector('.theme');
         return { overflow: de.scrollWidth - de.clientWidth, height: de.scrollHeight, low, small, broken, srcs, bg: getComputedStyle(document.body).backgroundColor,
-          sw: !!sw && sw.getClientRects().length > 0 && sw.getBoundingClientRect().top < 200, picked: (document.querySelector('.theme input:checked') || {}).id || '' };
+          sw: !!sw && sw.getClientRects().length > 0 && sw.getBoundingClientRect().top < 200, flipped: !!(document.querySelector('#theme-flip') || {}).checked,
+          icon: [...document.querySelectorAll('.theme svg')].filter((x) => x.getClientRects().length).map((x) => x.getAttribute('class')).join(' ') };
       })()`);
         if (info.overflow > 0) issues.push('přetéká do strany o ' + info.overflow + ' px');
         for (const x of info.low) issues.push('kontrast: ' + x);
@@ -202,6 +193,7 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
         for (const x of info.broken) issues.push('nenačtený obrázek: ' + x);
         if (!info.sw) issues.push('přepínač vzhledu není vidět nahoře na stránce');
         if (info.bg !== BG[theme]) issues.push('pozadí stránky ' + info.bg + ' neodpovídá vzhledu ' + theme);
+        if (info.icon !== 'on-' + theme) issues.push('ikona přepínače: ' + (info.icon || 'žádná') + ', čekám on-' + theme);
         const other = theme === 'light' ? 'dark' : 'light';
         for (const x of info.srcs) if (new RegExp('-' + other + '\\.webp$').test(x)) issues.push('snímek druhého vzhledu: ' + path.basename(x));
         return info;
@@ -212,7 +204,7 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       await p.goto(ORIGIN + (file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, '')));
       const info = await measure(scheme);
       info.srcs = files(info.srcs);
-      if (info.picked !== 'theme-auto') issues.push('výchozí volba přepínače je ' + info.picked);
+      if (info.flipped) issues.push('přepínač je po otevření přepnutý');
       const first = new Set(loaded.keys());
       const bytes = sum(loaded.values());
       for (const f of first) if (f !== page && !info.srcs.includes(f)) issues.push('staženo zbytečně: ' + path.basename(f));
@@ -222,19 +214,19 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       problems.push(...issues.map((i) => `${file} ${w} ${scheme}: ${i}`));
 
       // Přepnutí proti systému jen klávesnicí: Tab dojde na přepínač (nejvýš třetí zastávka od začátku
-      // stránky), šipka vpravo jednou = Světlý, dvakrát = Tmavý.
+      // stránky), mezerník vzhled otočí.
       issues = [];
       const to = scheme === 'light' ? 'dark' : 'light';
       await p.evaluate(`document.activeElement && document.activeElement.blur()`);
       let tabs = 0;
-      while (tabs < 3 && (await p.evaluate(`document.activeElement ? document.activeElement.id : ''`)) !== 'theme-auto') {
+      while (tabs < 3 && (await p.evaluate(`document.activeElement ? document.activeElement.id : ''`)) !== 'theme-flip') {
         await p.keyboard.press('Tab');
         tabs++;
       }
-      if ((await p.evaluate(`document.activeElement ? document.activeElement.id : ''`)) !== 'theme-auto') issues.push('na přepínač vzhledu se nejde dostat klávesou Tab');
-      for (let k = 0; k < (to === 'light' ? 1 : 2); k++) await p.keyboard.press('ArrowRight');
+      if ((await p.evaluate(`document.activeElement ? document.activeElement.id : ''`)) !== 'theme-flip') issues.push('na přepínač vzhledu se nejde dostat klávesou Tab');
+      await p.keyboard.press('Space');
       const focus = await p.evaluate(`(() => { const a = document.activeElement; const s = a && a.nextElementSibling; const cs = s ? getComputedStyle(s) : null; return { id: a ? a.id : '', checked: !!(a && a.checked), ring: !!cs && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2, ringColor: cs ? cs.outlineColor : '', back: cs ? cs.backgroundColor : '' }; })()`);
-      if (focus.id !== 'theme-' + to || !focus.checked) issues.push('klávesnicí se nepřepnulo na ' + to + ' (fokus ' + focus.id + ')');
+      if (focus.id !== 'theme-flip' || !focus.checked) issues.push('klávesnicí se nepřepnulo na ' + to + ' (fokus ' + focus.id + ')');
       if (!focus.ring || focus.ringColor === focus.back) issues.push('fokus na přepínači není vidět');
       const sw = await measure(to);
       sw.srcs = files(sw.srcs);
@@ -278,15 +270,15 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       // Čtení stavu přes CDP funguje i s vypnutým JavaScriptem stránky; klik je skutečný vstup.
       const bg = () => p.evaluate(`getComputedStyle(document.body).backgroundColor`);
       if ((await bg()) !== BG.light) issues.push('výchozí pozadí ' + (await bg()));
-      await p.click('label:has(#theme-dark)');
-      if ((await bg()) !== BG.dark) issues.push('po volbě Tmavý je pozadí ' + (await bg()));
+      await p.click('label:has(#theme-flip)');
+      if ((await bg()) !== BG.dark) issues.push('po přepnutí je pozadí ' + (await bg()));
       if (file === '/') {
         const imgs = await p.evaluate(`[...document.images].filter((i) => i.getClientRects().length).map((i) => (i.currentSrc || i.src).split('/').pop())`);
-        if (imgs.some((/** @type {string} */ x) => x.endsWith('-light.webp')) || !imgs.some((/** @type {string} */ x) => x.endsWith('-dark.webp'))) issues.push('po volbě Tmavý jsou vidět snímky: ' + imgs.join(' '));
+        if (imgs.some((/** @type {string} */ x) => x.endsWith('-light.webp')) || !imgs.some((/** @type {string} */ x) => x.endsWith('-dark.webp'))) issues.push('po přepnutí jsou vidět snímky: ' + imgs.join(' '));
       }
-      await p.click('label:has(#theme-auto)');
-      if ((await bg()) !== BG.light) issues.push('po volbě Podle systému je pozadí ' + (await bg()));
-      await p.click('label:has(#theme-dark)');
+      await p.click('label:has(#theme-flip)');
+      if ((await bg()) !== BG.light) issues.push('po druhém přepnutí je pozadí ' + (await bg()));
+      await p.click('label:has(#theme-flip)');
       await p.reload();
       if ((await bg()) !== BG.light) issues.push('po obnovení neplatí systém: pozadí ' + (await bg()));
       report(`${name} ${file}`, issues);
