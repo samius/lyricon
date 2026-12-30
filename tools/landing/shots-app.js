@@ -12,10 +12,11 @@
 //   sdilet-*.webp         840×501   dialog Sdílet
 //   uloziste-*.webp       760×…     dialog Úložiště a záloha od nadpisu po sekci Knihovny kapel: obě přihlášení
 //                                   (Přihlásit přes Google, Přihlásit přes GitHub) a Přidat knihovnu kapely
-//   pisen-*.webp          600×1380  panel Píseň (tlačítko Píseň v liště): sekce Akordy (Zapsat akord, transpozice,
-//                                   capo, zápis), Důraz a Slabiky
+//   pisen-*.webp          600×1500  panel Píseň (tlačítko Píseň v liště): sekce Akordy (Zapsat akord, přepínače
+//                                   Akordy v této písni a Zobrazit akordy, transpozice, capo, zápis), Důraz a Slabiky
 //   zpevnik-*.webp        760×687   zpěvník (Čtení → Zpěvník): levý horní roh stránky A4 v náhledu 1 : 1, píseň s akordy
-//   kapela-*.webp         560×…     přehled písní (panel Knihovna) se sekcemi Moje písně a knihovna kapely. GitHub je
+//   kapela-*.webp         560×…     přehled písní (panel Knihovna) se sekcemi Moje písně a knihovna kapely, dole celá
+//                                   patička s volbou Vzhled (Systém / Světlý / Tmavý). GitHub je
 //                                   falešný (test/fake-github.js): účet, repo, kapela i písně jsou vymyšlené a čas
 //                                   v prohlížeči je pevný (BAND_NOW), takže data u písní vyjdou vždy stejně.
 'use strict';
@@ -175,7 +176,12 @@ async function waitFor(p, expr, ms = 5000) {
     await waitFor(p, `/^Vše uloženo/.test(document.querySelector('#library .lib-storage-sub').textContent.trim())`, 15000);
     await p.evaluate(`document.activeElement && document.activeElement.blur()`);
     await p.mouse.move(900, 500);
+    // Panel Knihovna je vysoký jako okno a delší obsah se v něm posouvá. Okno se zvýší o to, co se nevešlo, aby
+    // byla patička vidět celá (Úložiště a záloha, Připojit AI, Vzhled).
+    const over = /** @type {number} */ (await p.evaluate(`(() => { const l = document.querySelector('#library'); return l.scrollHeight - l.clientHeight; })()`));
+    if (over > 0) await p.setViewportSize({ width: 1280, height: 760 + over });
     await p.waitForTimeout(500);
+    if (await p.evaluate(`(() => { const l = document.querySelector('#library'); return l.scrollHeight > l.clientHeight || !document.querySelector('#library .lib-theme input:checked'); })()`)) throw new Error('patička knihovny (volba Vzhled) není na snímku celá');
     const r = await p.evaluate(`(() => { const r = document.querySelector('#library').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
     await save(await p.screenshot({ clip: r }), 560, Math.round(560 * r.height / r.width), 'kapela-' + scheme + '.webp');
     await ctx.close();
@@ -240,6 +246,8 @@ async function waitFor(p, expr, ms = 5000) {
         await p.setViewportSize({ width: w, height: 1000 });
         await p.click('#song-btn');
         await waitFor(p, `document.querySelectorAll('#panel .sp-sec').length >= 3`);
+        // Na snímku musí být oba přepínače akordů: Akordy v této písni (píseň) i Zobrazit akordy (zařízení), oba zapnuté.
+        await waitFor(p, `['cp:song', 'cp:show'].every((k) => { const i = document.querySelector('#panel input[data-focus="' + k + '"]'); return !!i && i.checked; })`);
         await blur();
         const panel = await box('#panel');
         const secs = await box('#panel .sp-sec:nth-of-type(3)');
