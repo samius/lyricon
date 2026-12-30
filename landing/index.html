@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://lyricon.cz/theme.js https://www.lyricon.cz/theme.js; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Lyricon – psaní textů písní</title>
-<meta name="description" content="Bezplatná aplikace na psaní textů písní: varianty řádků, akordy, hlasování kapely a zpěvník do PDF. U nás se písně neukládají, jsou v tvém prohlížeči a, když chceš, na tvém Google Disku nebo ve tvém GitHubu.">
+<meta name="description" content="Bezplatná aplikace na psaní textů písní: varianty řádků, akordy, hlasování kapely, společná knihovna kapely a zpěvník do PDF. U nás se písně neukládají, jsou v tvém prohlížeči a, když chceš, na tvém Google Disku nebo ve tvém GitHubu.">
 <meta name="theme-color" content="#141b3d">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
@@ -21,9 +21,11 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Logo Lyricon: zlaté pero s notou na tmavě modrém pozadí, pod ním Texty písní s variantami řádků">
 <meta name="twitter:card" content="summary_large_image">
+<script src="theme.js"></script>
 <style>
   /* Tokeny z app.css (stejné názvy). CSP dovoluje jen inline styl, proto jsou tady.
-     Rozměry v px odpovídají škále 4/8 (space-2 … space-12) a rádiusům 6/10/14. Bez JavaScriptu, bez cizích zdrojů.
+     Rozměry v px odpovídají škále 4/8 (space-2 … space-12) a rádiusům 6/10/14. Bez cizích zdrojů; jediný skript
+     je theme.js (pamatuje si volbu vzhledu), stránka funguje celá i bez něj.
      Screenshoty aplikace v img/ vyrábí npm run landing:shots (tools/landing/shots-app.js). */
   :root {
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -65,6 +67,41 @@
       --shadow-2: 0 4px 16px rgba(0,0,0,.45);
     }
   }
+  /* Přepínač vzhledu: tři nativní přepínače (radio) a :has(), funguje i bez JavaScriptu. Výchozí je Podle systému.
+     theme.js si volbu pamatuje (localStorage) a uloženou zapíše na <html data-theme> ještě před vykreslením,
+     proto má každé pravidlo i variantu s [data-theme]. Tmavé tokeny jsou stejné jako v @media výše. */
+  :root:has(#theme-light:checked), :root[data-theme="light"] {
+    --bg: #f5f6fa;
+    --surface: #ffffff;
+    --surface-2: #eceef6;
+    --text: #141b3d;
+    --text-muted: #555c7c;
+    --separator: #dfe2ec;
+    --primary: #2b3a8f;
+    --primary-hover: #23307a;
+    --on-primary: #ffffff;
+    --primary-tint: #e7eaf8;
+    --accent: #8a6414;
+    --focus: #a5761a;
+    --shadow-2: 0 4px 12px rgba(20,27,61,.12), 0 1px 3px rgba(20,27,61,.08);
+    color-scheme: light;
+  }
+  :root:has(#theme-dark:checked), :root[data-theme="dark"] {
+    --bg: #0e1430;
+    --surface: #161d40;
+    --surface-2: #121936;
+    --text: #eceef8;
+    --text-muted: #a6add0;
+    --separator: #2a3466;
+    --primary: #a3b3ff;
+    --primary-hover: #b8c4ff;
+    --on-primary: #0e1430;
+    --primary-tint: #26306a;
+    --accent: #e0c070;
+    --focus: #e0c070;
+    --shadow-2: 0 4px 16px rgba(0,0,0,.45);
+    color-scheme: dark;
+  }
   *, *::before, *::after { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; font: 400 1rem/1.5rem var(--font-sans); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
@@ -77,7 +114,8 @@
   .wrap { max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 
   /* Hero: navy plocha z loga, stejná ve světlém i tmavém režimu (logo je zlaté a bílé). */
-  .hero { background: radial-gradient(circle at 50% 38%, #1f2b6b 0%, #18225a 45%, #131d38 100%); color: #eceef8; text-align: center; padding: calc(48px + var(--safe-t)) 0 0; }
+  .hero { background: radial-gradient(circle at 50% 38%, #1f2b6b 0%, #18225a 45%, #131d38 100%); color: #eceef8; text-align: center; padding: calc(16px + var(--safe-t)) 0 0; }
+  .hero .bar { display: flex; justify-content: flex-end; min-height: 16px; margin-bottom: 16px; }
   .hero :focus-visible { outline-color: var(--brand-gold); }
   .hero .logo { width: min(200px, 52vw); margin: 0 auto 24px; }
   .hero h1 { font: 700 2.125rem/2.5rem var(--font-sans); letter-spacing: -.01em; max-width: 22ch; margin: 0 auto; text-wrap: balance; }
@@ -89,6 +127,30 @@
   .shot img, .shot-s img, .shot-m img { border-radius: 14px; border: 1px solid var(--separator); box-shadow: var(--shadow-2); background: var(--surface); }
   .hero .shot img { border-color: #2a3466; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
   .after-hero { height: 48px; }
+  /* Přepínač vzhledu leží na navy ploše (hero, hlavička), proto má v obou režimech stejné barvy. Prohlížeč bez
+     :has() ho neuvidí vůbec (@supports) a stránka se dál řídí systémem. */
+  .theme { display: none; }
+  @supports selector(:has(*)) {
+    .theme { display: inline-flex; padding: 0; margin: 0; border: 1px solid #2a3466; border-radius: 10px; background: #101838; overflow: hidden; }
+  }
+  .theme label { position: relative; display: flex; }
+  .theme input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .theme span { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; background: #101838; color: #c9cfeb; font: 500 .8125rem/1.25rem var(--font-sans); white-space: nowrap; }
+  .theme input:hover + span { color: #ffffff; }
+  .theme input:checked + span { background: #e0c070; color: #141b3d; font-weight: 600; }
+  .theme input:focus-visible + span { outline: 3px solid #ffffff; outline-offset: -4px; border-radius: 9px; }
+  .theme input:checked:focus-visible + span { outline-color: #141b3d; }
+
+  /* Snímky aplikace mají světlou a tmavou variantu. Vybírá je CSS, aby šly přepnout: oba obrázky jsou v HTML,
+     skrytý má loading="lazy", a ten prohlížeč nestahuje. Platí to i pro snímek v hero: s uloženou volbou proti
+     systému by se jinak stáhly obě varianty. */
+  .on-dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .on-light { display: none; }
+    .on-dark { display: block; }
+  }
+  :root:has(#theme-light:checked) .on-light, :root:has(#theme-dark:checked) .on-dark, :root[data-theme="light"] .on-light, :root[data-theme="dark"] .on-dark { display: block; }
+  :root:has(#theme-light:checked) .on-dark, :root:has(#theme-dark:checked) .on-light, :root[data-theme="light"] .on-dark, :root[data-theme="dark"] .on-light { display: none; }
   @media (max-width: 759px) { .hero .shot { max-width: 300px; } }
 
   section { padding: 64px 0; }
@@ -147,7 +209,7 @@
 
   @media (min-width: 760px) {
     .wrap { padding-left: 24px; padding-right: 24px; }
-    .hero { padding-top: 64px; }
+    .hero { padding-top: 24px; }
     .hero .logo { width: 240px; }
     section { padding: 80px 0; }
     .row { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 48px; }
@@ -164,17 +226,26 @@
 <body>
 <header class="hero">
   <div class="wrap">
+    <div class="bar">
+    <div class="theme" role="radiogroup" aria-label="Vzhled stránky">
+      <label><input type="radio" name="theme" id="theme-auto" checked><span>Podle systému</span></label>
+      <label><input type="radio" name="theme" id="theme-light"><span>Světlý</span></label>
+      <label><input type="radio" name="theme" id="theme-dark"><span>Tmavý</span></label>
+    </div>
+    </div>
     <picture><source srcset="img/logo-svisle-400.webp" type="image/webp"><img class="logo" src="img/logo-svisle-400.png" alt="Lyricon – songwriting app" width="400" height="489"></picture>
     <h1>Piš texty písní po svém</h1>
     <p class="claim">Každý řádek může mít víc znění. Nad slova napíšeš akordy a hotové písně vytiskneš jako zpěvník.</p>
     <a class="cta" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
     <p class="sub">Zdarma · bez účtu · funguje offline</p>
     <figure class="shot">
-      <picture>
-        <source media="(max-width: 759px) and (prefers-color-scheme: dark)" srcset="img/psani-telefon-dark.webp" type="image/webp" width="600" height="800">
+      <picture class="on-light">
         <source media="(max-width: 759px)" srcset="img/psani-telefon-light.webp" type="image/webp" width="600" height="800">
-        <source media="(prefers-color-scheme: dark)" srcset="img/psani-dark.webp" type="image/webp" width="1400" height="950">
-        <img src="img/psani-light.webp" alt="Lyricon, pohled Psaní: ukázková píseň Marešův Blues s akordy nad textem. Řádky s více zněními mají v okraji jejich počet, nad slokou jsou pojmenované kombinace a vedle textu panel se zněními vybraného řádku." width="1400" height="950">
+        <img loading="lazy" src="img/psani-light.webp" alt="Lyricon, pohled Psaní: ukázková píseň Marešův Blues s akordy nad textem. Řádky s více zněními mají v okraji jejich počet, nad slokou jsou pojmenované kombinace a vedle textu panel se zněními vybraného řádku." width="1400" height="950">
+      </picture>
+      <picture class="on-dark">
+        <source media="(max-width: 759px)" srcset="img/psani-telefon-dark.webp" type="image/webp" width="600" height="800">
+        <img loading="lazy" src="img/psani-dark.webp" alt="Lyricon, pohled Psaní: ukázková píseň Marešův Blues s akordy nad textem. Řádky s více zněními mají v okraji jejich počet, nad slokou jsou pojmenované kombinace a vedle textu panel se zněními vybraného řádku." width="1400" height="950">
       </picture>
     </figure>
   </div>
@@ -197,10 +268,8 @@
       </dl>
     </div>
     <figure class="shot-s">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/varianty-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/varianty-light.webp" alt="Lyricon na telefonu: list Řádek 1 se zněními téhož řádku." width="560" height="833">
-      </picture>
+      <img class="on-light" loading="lazy" src="img/varianty-light.webp" alt="Lyricon na telefonu: list Řádek 1 se zněními téhož řádku." width="560" height="833">
+      <img class="on-dark" loading="lazy" src="img/varianty-dark.webp" alt="Lyricon na telefonu: list Řádek 1 se zněními téhož řádku." width="560" height="833">
       <figcaption>Na telefonu se znění řádku vysunou zdola.</figcaption>
     </figure>
   </div>
@@ -212,18 +281,19 @@
       <p class="kicker">Akordy a rytmus</p>
       <h2 id="h-akordy">Akordy drží u slov, i když text přepíšeš</h2>
       <p class="lead">Akord napíšeš nad slabiku, do mezery mezi slovy, před řádek i za něj. Když řádek upravíš, akordy se posunou s textem.</p>
+      <p class="lead">Co nechceš, nepřekáží. Akordy jsou jen tam, kde je napíšeš, takže píseň bez nich zůstane čistý text. Důrazné slabiky a počet slabik si zapneš jen u písní, kde je potřebuješ.</p>
       <dl class="facts">
         <div><dt>Víc akordů a lomené akordy</dt><dd>Na jedno místo napíšeš i několik akordů za sebou. Lomený akord zapíšeš s lomítkem, třeba D/F#.</dd></div>
         <div><dt>Transpozice a capo</dt><dd>Mění jen to, co vidíš na svém zařízení. V písni zůstanou akordy tak, jak jsou zapsané. Natrvalo je převedeš tlačítkem Přepsat akordy v písni.</dd></div>
-        <div><dt>Důrazné slabiky</dt><dd>Vyznačíš slabiky, na které padá doba, a Lyricon je podtrhne. Zapíná se to u každé písně zvlášť.</dd></div>
-        <div><dt>Počet slabik</dt><dd>Na konci řádku vidíš, kolik má slabik. Kde se Lyricon splete, opravíš číslo ručně. I tohle si zapneš jen u písní, kde to chceš.</dd></div>
+        <div><dt>Důrazné slabiky</dt><dd>Vyznačíš slabiky, na které padá doba, a Lyricon je podtrhne.</dd></div>
+        <div><dt>Počet slabik</dt><dd>Na konci řádku vidíš, kolik má slabik. Kde se Lyricon splete, opravíš číslo ručně.</dd></div>
+        <div><dt>Přepínače u písně</dt><dd>Důrazné slabiky a počet slabik mají v každé písni každé svůj přepínač a jedno jde zapnout bez druhého. V nové písni jsou oba vypnuté. Nastavení putuje s písní.</dd></div>
+        <div><dt>Skrýt akordy</dt><dd>Přepínač Zobrazit akordy schová akordy ve všech písních na tomto zařízení najednou. V písních zůstanou zapsané.</dd></div>
       </dl>
     </div>
     <figure class="shot-s">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/pisen-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/pisen-light.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, přepínač Zobrazit akordy, transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1380">
-      </picture>
+      <img class="on-light" loading="lazy" src="img/pisen-light.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, přepínač Zobrazit akordy, transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1380">
+      <img class="on-dark" loading="lazy" src="img/pisen-dark.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, přepínač Zobrazit akordy, transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1380">
       <figcaption>Akordy, důraz i slabiky jsou pod tlačítkem Píseň.</figcaption>
     </figure>
   </div>
@@ -247,16 +317,41 @@
       <p class="warn"><b>Odkaz není šifrovaný.</b> Kdo ho má, uvidí celou píseň, i nepoužitá znění a poznámky. Posílej ho jen lidem, kterým text ukázat chceš.</p>
     </div>
     <figure class="shot-m">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/sdilet-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/sdilet-light.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
-      </picture>
+      <img class="on-light" loading="lazy" src="img/sdilet-light.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
+      <img class="on-dark" loading="lazy" src="img/sdilet-dark.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-kapela">
+  <div class="wrap row flip">
+    <div>
+      <p class="kicker">Knihovny kapel</p>
+      <h2 id="h-kapela">Kapela píše do jedné knihovny</h2>
+      <p class="lead">Kapela sdílí jednu knihovnu písní. V přehledu ji máš pod sekcí Moje písně. Co je v Mých písních, vidíš dál jen ty.</p>
+      <ol class="steps">
+        <li><p><b>Vlastník založí repo</b>Knihovna kapely je obyčejné repo na GitHubu, nejlíp soukromé. Vlastník do něj pozve členy a povolí pro něj Lyricon.</p></li>
+        <li><p><b>Členové se připojí</b>Přijmou pozvánku a v Lyriconu zvolí Úložiště a záloha → Přidat knihovnu kapely. Každý se přihlašuje vlastním účtem na GitHubu.</p></li>
+        <li><p><b>Píšete společně</b>Změny ostatních se stáhnou samy. Když jste oba jen přidávali, Lyricon úpravy sloučí. Když se úpravy střetnou, nic se nepřepíše a vedle písně vznikne kopie.</p></li>
+      </ol>
+      <dl class="facts">
+        <div><dt>Přesun a kopie</dt><dd>V menu ⋯ u písně zvolíš Přesunout do… nebo Kopírovat do… a píseň dáš z Mých písní do knihovny kapely nebo zpátky. Hned potom jde akce vrátit. Při přesunu se původní píseň smaže až po uložení v cíli.</dd></div>
+        <div><dt>Smazání</dt><dd>Píseň smazaná nebo přesunutá z knihovny kapely zmizí všem členům. V historii repa na GitHubu zůstane.</dd></div>
+        <div><dt>Odpojení</dt><dd>Když knihovnu odpojíš, smaže se jen kopie v tvém prohlížeči. V repu se nic nesmaže a ostatním nic nezmizí.</dd></div>
+        <div><dt>Právo zápisu</dt><dd>Knihovnu připojíš jen s právem zápisu do repa. Když ti vlastník později nechá jen čtení, Lyricon u knihovny ukáže Jen ke čtení a tvoje změny počkají v tvém prohlížeči.</dd></div>
+      </dl>
+      <p class="warn"><b>Jen přes GitHub.</b> Každý člen potřebuje vlastní účet na GitHubu. Na Google Disku knihovny kapel zatím nejsou, Disk slouží jen pro tvoje vlastní písně.</p>
+    </div>
+    <figure class="shot-s">
+      <img class="on-light" loading="lazy" src="img/kapela-light.webp" alt="Přehled písní v aplikaci se dvěma sekcemi. Moje písně mají dvě písně a stav Uloženo včera. Pod nimi je knihovna Naše kapela se třemi písněmi a stavem Uloženo dnes 10:12. Dole je Úložiště a záloha se stavem Vše uloženo." width="560" height="1408">
+      <img class="on-dark" loading="lazy" src="img/kapela-dark.webp" alt="Přehled písní v aplikaci se dvěma sekcemi. Moje písně mají dvě písně a stav Uloženo včera. Pod nimi je knihovna Naše kapela se třemi písněmi a stavem Uloženo dnes 10:12. Dole je Úložiště a záloha se stavem Vše uloženo." width="560" height="1408">
+      <figcaption>Přehled písní: Moje písně a pod nimi knihovna kapely.</figcaption>
     </figure>
   </div>
 </section>
 
 <section aria-labelledby="h-zpevnik">
-  <div class="wrap row flip">
+  <div class="wrap row">
     <div>
       <p class="kicker">Zpěvník</p>
       <h2 id="h-zpevnik">Vytiskni si zpěvník, nebo ho ulož jako PDF</h2>
@@ -267,23 +362,21 @@
       </dl>
     </div>
     <figure class="shot-m">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/zpevnik-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/zpevnik-light.webp" alt="Náhled zpěvníku v aplikaci: horní část stránky A4 s písní Marešův Blues, nadpisem Sloka 1 a akordy nad řádky textu." width="760" height="687">
-      </picture>
+      <img class="on-light" loading="lazy" src="img/zpevnik-light.webp" alt="Náhled zpěvníku v aplikaci: horní část stránky A4 s písní Marešův Blues, nadpisem Sloka 1 a akordy nad řádky textu." width="760" height="687">
+      <img class="on-dark" loading="lazy" src="img/zpevnik-dark.webp" alt="Náhled zpěvníku v aplikaci: horní část stránky A4 s písní Marešův Blues, nadpisem Sloka 1 a akordy nad řádky textu." width="760" height="687">
       <figcaption>Náhled stránky zpěvníku před tiskem.</figcaption>
     </figure>
   </div>
 </section>
 
 <section class="trust" aria-labelledby="h-soukromi">
-  <div class="wrap row">
+  <div class="wrap row flip">
     <div>
       <p class="kicker">Soukromí</p>
       <h2 id="h-soukromi">U nás se písně neukládají</h2>
-      <p class="lead">Písně jsou v tvém prohlížeči a, když chceš, ve tvém GitHubu nebo na tvém Google Disku. Tvoje texty nikdy neprojdou našimi servery.</p>
+      <p class="lead">Tvoje písně jsou uložené u tebe: v tvém prohlížeči a, když chceš, ve tvém GitHubu nebo na tvém Google Disku. U nás nejsou. Tvoje texty nikdy neprojdou našimi servery.</p>
       <ul class="none" aria-label="Co Lyricon nemá">
-        <li>žádné účty</li><li>žádná databáze</li><li>žádná analytika</li><li>žádné cookies</li>
+        <li>žádné účty</li><li>žádná databáze písní</li><li>žádné cookies</li>
       </ul>
       <blockquote aria-label="Lyricon, GitHub a Google Disk">
         <p>Lyricon čte a zapisuje jen do repa, které vybereš. K repům, které mu na GitHubu nepovolíš, ani k tvému e-mailu přístup nemá. Z tvého účtu zná jen uživatelské jméno.</p>
@@ -291,13 +384,12 @@
         <p>Písně jdou z tvého prohlížeče přímo do tvého repa na GitHubu nebo na tvůj Disk. Lyricon je u sebe neukládá a nevidí je.</p>
         <p>Přihlášení a jeho obnovu zprostředkuje přihlašovací služba Lyricon. Písně přes ni nejdou, tokeny si neukládá a nic nezapisuje do logů.</p>
       </blockquote>
+      <p class="t-note">Písně z knihovny kapely jsou v repu kapely na GitHubu. Uvidí je a můžou upravovat všichni, kdo k tomu repu mají přístup.</p>
       <p class="t-note">Jak Lyricon s GitHubem a Google Diskem pracuje, popisuje i aplikace v dialogu Úložiště a záloha. Kód je otevřený, takže si to můžeš ověřit: <a href="https://github.com/samius/lyricon" rel="noopener">github.com/samius/lyricon</a>.</p>
     </div>
     <figure class="shot-m">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/uloziste-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/uloziste-light.webp" alt="Dialog Úložiště a záloha v aplikaci: sekce Uložit na Google Disk s tlačítkem Přihlásit přes Google a sekce Uložit do GitHubu s tlačítkem Přihlásit přes GitHub a odkazem Vytvořit repo." width="760" height="875">
-      </picture>
+      <img class="on-light" loading="lazy" src="img/uloziste-light.webp" alt="Dialog Úložiště a záloha v aplikaci: sekce Uložit na Google Disk s tlačítkem Přihlásit přes Google, sekce Uložit do GitHubu s tlačítkem Přihlásit přes GitHub a odkazem Vytvořit repo a sekce Knihovny kapel s tlačítkem Přidat knihovnu kapely." width="760" height="1040">
+      <img class="on-dark" loading="lazy" src="img/uloziste-dark.webp" alt="Dialog Úložiště a záloha v aplikaci: sekce Uložit na Google Disk s tlačítkem Přihlásit přes Google, sekce Uložit do GitHubu s tlačítkem Přihlásit přes GitHub a odkazem Vytvořit repo a sekce Knihovny kapel s tlačítkem Přidat knihovnu kapely." width="760" height="1040">
       <figcaption>Dialog Úložiště a záloha v aplikaci.</figcaption>
     </figure>
   </div>
@@ -310,11 +402,11 @@
     <div class="cols">
       <div>
         <h3>Synchronizace, když ji chceš</h3>
-        <p>Lyricon funguje i bez úložiště, jen v prohlížeči. Když se přihlásíš přes Google nebo GitHub, písně se samy synchronizují mezi počítačem, tabletem a telefonem. Na Google Disku je najdeš ve složce Lyricon. Na GitHubu si vybereš nebo založíš repo (nejlíp soukromé) a změny se ukládají jako commity, takže máš i historii verzí. Připojené je vždy jedno úložiště.</p>
+        <p>Lyricon funguje i bez úložiště, jen v prohlížeči. Když se přihlásíš přes Google nebo GitHub, Moje písně se samy synchronizují mezi počítačem, tabletem a telefonem. Na Google Disku je najdeš ve složce Lyricon. Na GitHubu si vybereš nebo založíš repo (nejlíp soukromé) a změny se ukládají jako commity, takže máš i historii verzí. Moje písně mají vždy jedno úložiště: Google Disk, nebo GitHub. Knihovny kapel jsou vždy na GitHubu a na každém zařízení si je přidáš zvlášť.</p>
       </div>
       <div>
         <h3>Záloha a psaní offline</h3>
-        <p>Celou knihovnu si kdykoli stáhneš jako jeden soubor se zálohou. Aplikaci si můžeš nainstalovat na plochu počítače, tabletu i telefonu a psát bez připojení.</p>
+        <p>Všechny písně, své i z knihoven kapel, si kdykoli stáhneš jako jeden soubor se zálohou. Aplikaci si můžeš nainstalovat na plochu počítače, tabletu i telefonu a psát bez připojení.</p>
       </div>
     </div>
   </div>
@@ -335,7 +427,6 @@
       <h2 id="h-kod">Zdarma a pod licencí MIT</h2>
       <p class="lead">Celý Lyricon je na GitHubu. Můžeš si přečíst, co dělá, nebo si ho spustit u sebe: jsou to statické soubory, které stačí otevřít v prohlížeči.</p>
       <p class="more"><a href="https://github.com/samius/lyricon" rel="noopener">Zdrojový kód na GitHubu</a></p>
-      <p class="soon">Připravujeme: společné knihovny písní pro kapely.</p>
     </div>
   </div>
 </section>
@@ -359,7 +450,7 @@
       <li><a href="mailto:samius05@gmail.com">Kontakt: samius05@gmail.com</a></li>
     </ul>
     <p>Provozovatel: Milan Krupa, IČO 76362736.</p>
-    <p>Lyricon je open source pod licencí MIT. Tahle stránka nemá žádné vlastní skripty, nenačítá cizí fonty ani měřicí kódy a skript, který do ní vkládá Cloudflare, blokuje.</p>
+    <p>Lyricon je open source pod licencí MIT. Tahle stránka má jediný vlastní skript: pamatuje si v tvém prohlížeči vzhled, který si zvolíš. Nenačítá cizí fonty a skript, který do ní vkládá Cloudflare, blokuje.</p>
   </div>
 </footer>
 </body>

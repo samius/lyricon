@@ -10,15 +10,19 @@
 //   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), od nadpisu sloky po 4. řádek s akordy
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
-//   uloziste-*.webp       760×875   dialog Úložiště a záloha od nadpisu po „Pokročilé: vlastní token“: obě
-//                                   přihlášení (Přihlásit přes Google, Přihlásit přes GitHub)
+//   uloziste-*.webp       760×…     dialog Úložiště a záloha od nadpisu po sekci Knihovny kapel: obě přihlášení
+//                                   (Přihlásit přes Google, Přihlásit přes GitHub) a Přidat knihovnu kapely
 //   pisen-*.webp          600×1380  panel Píseň (tlačítko Píseň v liště): sekce Akordy (Zapsat akord, transpozice,
 //                                   capo, zápis), Důraz a Slabiky
 //   zpevnik-*.webp        760×687   zpěvník (Čtení → Zpěvník): levý horní roh stránky A4 v náhledu 1 : 1, píseň s akordy
+//   kapela-*.webp         560×…     přehled písní (panel Knihovna) se sekcemi Moje písně a knihovna kapely. GitHub je
+//                                   falešný (test/fake-github.js): účet, repo, kapela i písně jsou vymyšlené a čas
+//                                   v prohlížeči je pevný (BAND_NOW), takže data u písní vyjdou vždy stejně.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { FakeGitHub } = require('../../test/fake-github.js');
 
 const root = path.join(__dirname, '..', '..');
 const out = path.resolve(process.argv[2] || path.join(root, 'landing', 'img'));
@@ -27,6 +31,22 @@ const QUALITY = Number(process.env.LANDING_WEBP_Q) || 0.6;
 /** Pevné písmo snímků (tokeny z app.css). */
 const FONTS = '\n:root { --font-sans: "DejaVu Sans", sans-serif; --font-serif: "DejaVu Serif", serif; --font-mono: "DejaVu Sans Mono", monospace; }\n';
 /** @type {Record<string, string>} */
+/** Snímek knihovny kapely: vymyšlený účet, jeho repo s Mými písněmi, repo kapely, název knihovny a písně. */
+const BAND_USER = 'kytarista';
+const BAND_MINE = 'kytarista/moje-pisne';
+const BAND_REPO = 'kytarista/kapela-pisne';
+const BAND_NAME = 'Naše kapela';
+/** Pevný čas v prohlížeči při posledním uložení (středa 30. 12. 2026 10:12 v Praze). */
+const BAND_NOW = Date.parse('2026-12-30T10:12:00+01:00');
+const DAY = 24 * 3600 * 1000;
+/** [knihovna (m = Moje písně, b = kapela), název, první řádek, o kolik dřív než BAND_NOW vznikla]. Poslední zůstane otevřená. */
+const BAND_SONGS = /** @type {[string, string, string, number][]} */ ([
+  ['m', 'Ranní vlak', 'Vlak v šest deset', 9 * DAY],
+  ['b', 'Za vodou', 'Za vodou svítá', 6 * DAY],
+  ['b', 'Přídavek', 'Ještě jednu, než zhasnou', 2 * DAY],
+  ['m', 'Rozepsaná', 'První řádek mám', DAY],
+  ['b', 'Píseň o louce', 'Za vodou louka', 0],
+]);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
 /**
@@ -66,18 +86,106 @@ async function waitFor(p, expr, ms = 5000) {
     console.log(file);
   };
 
+  /**
+   * Soubory repa pod adresou aplikace; s `fake` jde api.github.com na falešný GitHub. Nic jiného ven nejde.
+   * @param {import('playwright-core').Route} route @param {InstanceType<typeof FakeGitHub>} [fake]
+   */
+  const serve = (route, fake) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (fake && u.origin === 'https://api.github.com') {
+      const r = fake.handle({ method: req.method(), url: req.url(), headers: req.headers(), body: req.postData() });
+      return route.fulfill({ status: r.status, headers: r.headers, body: r.body });
+    }
+    if (u.origin !== ORIGIN) return route.abort();
+    const f = path.join(root, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
+    if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
+    const body = fs.readFileSync(f);
+    return route.fulfill({ status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: u.pathname === '/app.css' ? Buffer.concat([body, Buffer.from(FONTS)]) : body });
+  };
+
+  /**
+   * kapela-*.webp: panel Knihovna se sekcemi Moje písně a knihovna kapely, každá ve svém repu na falešném
+   * GitHubu. Přihlášení a repo Mých písní jsou vložené do úložiště prohlížeče (token vydá falešný GitHub, jako
+   * tools/smoke-band.js), knihovna kapely se připojí dialogem Přidat knihovnu kapely jako u uživatele a písně
+   * vzniknou v aplikaci.
+   * @param {string} scheme
+   */
+  /** Počet souborů písní v repu. @param {InstanceType<typeof FakeGitHub>} fake @param {string} full */
+  const songFiles = (fake, full) => [...(fake.files(full) || new Map()).keys()].filter((f) => f.endsWith('.lyricon')).length;
+  const bandShot = async (scheme) => {
+    const fake = new FakeGitHub();
+    const mine = fake.addRepo(BAND_MINE, { private: true });
+    fake.addRepo(BAND_REPO, { private: true });
+    fake.put(BAND_MINE, 'README.md', '# Moje písně');
+    fake.put(BAND_REPO, 'README.md', '# ' + BAND_NAME);
+    fake.addUser(BAND_USER);
+    fake.addInstallation(BAND_USER, [BAND_MINE, BAND_REPO]);
+    const tok = fake.issue(BAND_USER);
+    const first = BAND_NOW - 10 * DAY;
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 2, colorScheme: /** @type {'light' | 'dark'} */ (scheme), serviceWorkers: 'block', locale: 'cs-CZ', timezoneId: 'Europe/Prague' });
+    await ctx.route('**/*', (route) => serve(route, fake));
+    await ctx.clock.setFixedTime(first);
+    const [owner, repo] = BAND_MINE.split('/');
+    await ctx.addInitScript(([auth, sync]) => {
+      localStorage.setItem('lyricon:stress-tip', '1');
+      localStorage.setItem('lyricon:chord-tip', '1');
+      if (!localStorage.getItem('lyricon:gh-auth')) localStorage.setItem('lyricon:gh-auth', auth);
+      if (!localStorage.getItem('lyricon:sync')) localStorage.setItem('lyricon:sync', sync);
+    }, [
+      JSON.stringify({ k: 'app', at: tok.access_token, ae: BAND_NOW + 8 * 3600e3, rt: tok.refresh_token, re: BAND_NOW + 180 * DAY, u: BAND_USER }),
+      JSON.stringify({ p: 'github', owner, repo, branch: '', dir: 'lyricon', rid: mine.id, etag: null, at: 0, via: 'app', txt: 0 }),
+    ]);
+    const p = await ctx.newPage();
+    await p.goto(ORIGIN + '/');
+    await waitFor(p, `document.documentElement.dataset.ready === '1'`);
+    await p.evaluate(`lyriconDebug.bandTiming({ idle: 200, max: 1000, pull: 60000 }); lyriconDebug.syncTiming({ idle: 200, max: 1000, pull: 60000 })`);
+    await p.keyboard.press('Alt+u');
+    await waitFor(p, `!!document.querySelector('dialog[open] .band-add')`);
+    await p.click('dialog[open] .band-add');
+    await waitFor(p, `!!document.querySelector('dialog.band-add-dialog[open] input[name="band-repo"]')`, 15000);
+    await p.fill('#band-name', BAND_NAME);
+    await p.click('.band-do-add');
+    await waitFor(p, `!!document.querySelector('.band-add-dialog .band-done')`, 15000);
+    await p.click('.band-done');
+    await p.keyboard.press('Escape');
+    await waitFor(p, `!document.querySelector('dialog[open]') && document.querySelectorAll('#library .lsec').length === 2`);
+    const L = await p.evaluate(`lyriconDebug.bands()[0].L`);
+    for (const [lib, title, line, ago] of BAND_SONGS) {
+      await ctx.clock.setFixedTime(BAND_NOW - ago);
+      const key = lib === 'm' ? 'm' : L;
+      await p.click(`#library .lsec[data-lib="${key}"] .lsec-new`);
+      await p.evaluate(`(() => { lyriconDebug.act({ type: 'setTitle', t: ${JSON.stringify(title)} }); const s = lyriconDebug.song(); lyriconDebug.act({ type: 'insertLine', part: s.p[0].i, index: 1, text: ${JSON.stringify(line)} }); })()`);
+      await p.evaluate(`lyriconDebug.flush()`);
+      await waitFor(p, `[...document.querySelectorAll('#library .lsec[data-lib="${key}"] [data-song]')].some((x) => x.textContent.includes(${JSON.stringify(title)}))`);
+      // Píseň musí být ve svém repu dřív, než se čas posune dál (stav sekce „Uloženo …“).
+      const want = BAND_SONGS.slice(0, BAND_SONGS.findIndex((x) => x[1] === title) + 1).filter((x) => x[0] === lib).length;
+      const end = Date.now() + 15000;
+      while (songFiles(fake, lib === 'm' ? BAND_MINE : BAND_REPO) < want) {
+        if (Date.now() > end) throw new Error('píseň „' + title + '“ se neodeslala do repa');
+        await p.waitForTimeout(100);
+      }
+      await waitFor(p, `/^Uloženo/.test(document.querySelector('#library .lsec[data-lib="${key}"] .lsec-state').textContent.trim())`, 15000);
+    }
+    // Každá píseň jen ve svém repu.
+    for (const [lib, full] of [['m', BAND_MINE], ['b', BAND_REPO]]) {
+      const want = BAND_SONGS.filter((x) => x[0] === lib).length;
+      if (songFiles(fake, full) !== want) throw new Error('v repu ' + full + ' je ' + songFiles(fake, full) + ' písní, čekám ' + want);
+    }
+    await waitFor(p, `/^Vše uloženo/.test(document.querySelector('#library .lib-storage-sub').textContent.trim())`, 15000);
+    await p.evaluate(`document.activeElement && document.activeElement.blur()`);
+    await p.mouse.move(900, 500);
+    await p.waitForTimeout(500);
+    const r = await p.evaluate(`(() => { const r = document.querySelector('#library').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+    await save(await p.screenshot({ clip: r }), 560, Math.round(560 * r.height / r.width), 'kapela-' + scheme + '.webp');
+    await ctx.close();
+  };
+
   for (const scheme of ['light', 'dark']) {
     for (const mobile of [false, true]) {
       const [w, h] = mobile ? [390, 780] : [980, 640];
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: /** @type {'light' | 'dark'} */ (scheme), hasTouch: mobile, isMobile: mobile, serviceWorkers: 'block', locale: 'cs-CZ' });
-      await ctx.route('**/*', (route) => {
-        const u = new URL(route.request().url());
-        if (u.origin !== ORIGIN) return route.abort();
-        const f = path.join(root, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
-        if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
-        const body = fs.readFileSync(f);
-        return route.fulfill({ status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: u.pathname === '/app.css' ? Buffer.concat([body, Buffer.from(FONTS)]) : body });
-      });
+      await ctx.route('**/*', (route) => serve(route));
       // Tipy k důrazu a akordům (jednorázové lišty) jsou na snímcích už zavřené.
       await ctx.addInitScript(() => {
         localStorage.setItem('lyricon:stress-tip', '1');
@@ -147,15 +255,16 @@ async function waitFor(p, expr, ms = 5000) {
         await save(await p.locator('dialog[open]').screenshot(), 840, 501, 'sdilet' + sfx);
         await p.keyboard.press('Escape');
         await waitFor(p, `!document.querySelector('dialog[open]')`);
-        // Úložiště a záloha: ve vyšším okně se dialog neposouvá. Výřez od horního okraje dialogu po sbalené
-        // „Pokročilé: vlastní token“, řez v půli mezery před sekcí Záloha do souboru. Obě přihlášení musí být vidět.
-        await p.setViewportSize({ width: w, height: 1300 });
+        // Úložiště a záloha: ve vyšším okně se dialog neposouvá. Výřez od horního okraje dialogu po sekci
+        // Knihovny kapel (Přidat knihovnu kapely), řez v půli mezery před sekcí Záloha do souboru. Obě přihlášení
+        // i celá sekce Knihovny kapel musí být vidět.
+        await p.setViewportSize({ width: w, height: 1500 });
         await p.keyboard.press('Alt+u');
-        await waitFor(p, `!!document.querySelector('dialog[open] .gd-login') && !!document.querySelector('dialog[open] .gh-login')`);
+        await waitFor(p, `!!document.querySelector('dialog[open] .gd-login') && !!document.querySelector('dialog[open] .gh-login') && !!document.querySelector('dialog[open] .bands-section .band-add')`);
         await p.waitForTimeout(400);
         await blur();
         const dlg = await box('dialog[open]');
-        const last = await box('dialog[open] details.gh-pat summary');
+        const last = await box('dialog[open] .bands-section');
         const next = await box('dialog[open] .backup-section');
         await cut({ x: dlg.x, y: dlg.y, width: dlg.width, height: Math.round((last.bottom + next.y) / 2 - dlg.y) }, 760, 'uloziste' + sfx);
         await p.keyboard.press('Escape');
@@ -175,6 +284,7 @@ async function waitFor(p, expr, ms = 5000) {
       }
       await ctx.close();
     }
+    await bandShot(scheme);
   }
   await browser.close();
 })().catch((e) => {
