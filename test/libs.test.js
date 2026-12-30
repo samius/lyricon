@@ -695,6 +695,37 @@ test('přesun během odesílání zdroje: čekající přesun (m) zůstane i po 
   assert.equal(LC.codec.decodeFile(band.text(S.fileName(t.id))).song.n, 'úprava');
 });
 
+// Mezera z posudku D2 (a): cílová knihovna přesunu přejde na jiné úložiště (sync-of), záznamy se
+// zahodí. Odeslaný cíl přesunu (tady ještě místně smazaný) nesmí zdroj vrátit: přesun se převede na
+// obyčejné smazání zdroje, stejně jako při odpojení cílové knihovny.
+for (const del of [true, false]) {
+  test('cíl přesunu přejde na jiné úložiště, odeslaný cíl ' + (del ? 'místně smazaný' : 'zůstal') + ': zdroj se smaže, píseň se nevrátí', async () => {
+    const mine = new FakeRepo();
+    const band = new FakeRepo();
+    const a = browser({ mine, bands: { [BAND]: band } });
+    a.put(song('aaaaaaaaaa'), BAND);
+    await a.runAll();
+    const t = await a.transfer('aaaaaaaaaa', '', true);
+    assert.ok(t.ok);
+    await a.syncs[''].run();
+    assert.deepEqual(remoteIds(mine), [t.id]);
+    if (del) {
+      a.storage.removeItem(SONG + t.id);
+      a.syncs[''].markDeleted(t.id, 'Píseň aaaaaaaaaa');
+    }
+    // Moje písně v jiném repu (jiná větev / jiné repo): záznamy Mých písní se zahodí.
+    const mine2 = new FakeRepo();
+    a.syncs[''] = S.createSync({ storage: a.storage, provider: mine2.provider({ id: 'repo-2' }), getHref: () => HREF + '#x', now: () => NOW, rng: seq(3), ...B.syncEnv(a.storage, '') });
+    await a.syncs[''].run();
+    await a.runAll();
+    await a.runAll();
+    assert.deepEqual(remoteIds(band), [], 'zdroj se v kapele smaže');
+    assert.equal(await a.get('aaaaaaaaaa'), null, 'zdroj se nevrátí');
+    assert.equal(a.rec(BAND, 'aaaaaaaaaa'), null);
+    assert.deepEqual(remoteIds(mine2), del ? [] : [t.id]);
+  });
+}
+
 // --- odpojení a úklid --------------------------------------------------------------
 
 test('odpojení kapely: místní písně a klíče kapely pryč, úložiště kapely, Moje písně i druhá kapela beze změny', async () => {

@@ -303,6 +303,37 @@
     return { id: x[1], to: x[2] };
   }
 
+  /** Klíče záznamů synchronizace všech knihoven (Moje písně i kapely). @param {StorageLike} storage */
+  function allRecordKeys(storage) {
+    const out = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k) continue;
+      const L = nsOfKey(k);
+      if (k.startsWith(REC_PREFIX) || (L !== null && k.startsWith(keysFor(L).rec))) out.push(k);
+    }
+    return out;
+  }
+
+  /**
+   * Čekající přesuny do knihovny ns, jejichž cílová píseň je odeslaná (sent), se změní na obyčejné
+   * smazání zdroje (záznam bez `m`). Volá se, když záznamy cíle zmizí (odpojení knihovny, jiné
+   * úložiště): bez záznamu cíle by zdroj přesun zrušil a píseň stáhl zpět, i když ji cíl už má.
+   * @param {StorageLike} storage @param {string} ns @param {(id: string) => boolean} sent
+   */
+  function settleMovesTo(storage, ns, sent) {
+    for (const k of allRecordKeys(storage)) {
+      const r = parseRecord(storage.getItem(k));
+      const mv = r && r.d && r.m ? parseMove(r.m) : null;
+      if (!r || !mv || mv.to !== ns || !sent(mv.id)) continue;
+      /** @type {SyncRecord} */
+      const next = { r: r.r, d: 1 };
+      if (r.h) next.h = r.h;
+      if (r.t) next.t = r.t;
+      storage.setItem(k, JSON.stringify(next));
+    }
+  }
+
   /** @returns {SyncResult} */
   function emptyResult() {
     return {
@@ -1016,6 +1047,8 @@
         alive();
         ofNow = null;
         if (storage.getItem(K.of) !== of) {
+          // Odeslané cíle přesunů sem: zdroj se smaže (jinak by bez záznamu cíle přesun zrušil).
+          settleMovesTo(storage, ns, (x) => !!readRecord(x));
           for (const k of syncKeys(storage, ns)) if (k.startsWith(REC)) storage.removeItem(k);
           storage.removeItem(K.dirty);
           storage.removeItem(K.broken);
@@ -1245,7 +1278,7 @@
   const api = {
     createSync, forget, fileName, idOf, fileText, fingerprintInput, contentHash, parseRecord, fnv, SyncError,
     CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
-    IN_PREFIX, NS_RE, keysFor, nsOfKey, recKey, recordedIn, parseMove,
+    IN_PREFIX, NS_RE, keysFor, nsOfKey, recKey, recordedIn, parseMove, allRecordKeys, settleMovesTo,
   };
   LC.sync = api;
   if (typeof module === 'object' && module) module.exports = api;
