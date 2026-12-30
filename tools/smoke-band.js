@@ -58,7 +58,7 @@ module.exports = async function smokeBand(t) {
   fake.addUser(TOMAS);
   fake.addUser(JANA);
   fake.addUser(PETR);
-  fake.addInstallation(TOMAS, [MINE, BAND]);
+  const inst = fake.addInstallation(TOMAS, [MINE, BAND]);
   fake.addCollaborator(BAND, JANA, { push: true });
 
   const allowed = new Set(webFiles());
@@ -242,6 +242,9 @@ module.exports = async function smokeBand(t) {
     check('kapela: přihlášení kvůli kapele nezaložilo Moje písně na GitHubu', await b.evaluate(`localStorage.getItem('lyricon:sync') === null && !!localStorage.getItem('lyricon:gh-auth')`));
     const pickB = await b.evaluate(`[...document.querySelectorAll('.band-add-dialog .gh-repo-opt')].map((l) => l.textContent.replace(/\\s+/g, ' ').trim())`);
     check('kapela: Jana vidí jen repo kapely (Tomášovo Moje písně ne)', pickB.length === 1 && /tomas-pise\/kapela-pisne/.test(pickB[0]), JSON.stringify(pickB));
+    const fits = (sel) => b.evaluate(`(() => { const d = document.querySelector('dialog.band-add-dialog'); return [...d.querySelectorAll(${JSON.stringify(sel)})].map((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }).concat(d.scrollWidth <= d.clientWidth); })()`);
+    const fitPick = await fits('.dialog-buttons button');
+    check('kapela: telefon – Přidat knihovnu i Zrušit celé na obrazovce, dialog nejde posouvat do strany', fitPick.length === 3 && fitPick.every(Boolean), JSON.stringify(fitPick));
     await snap(b, 'pridat-390');
     await b.click('.band-do-add');
     await b.waitForSelector('.band-add-dialog .band-done', { timeout: 15000 });
@@ -358,6 +361,24 @@ module.exports = async function smokeBand(t) {
     await b.waitForSelector('.band-add-dialog .gh-repo-opt');
     check('kapela: repo jen pro čtení nejde vybrat (důvod pod názvem)', await b.evaluate(`(() => { const o = document.querySelector('.band-add-dialog .gh-repo-opt'); return o.classList.contains('off') && /jen ke čtení – o zápis požádej vlastníka/.test(o.textContent) && o.querySelector('input').disabled; })()`));
     await b.keyboard.press('Escape');
+    // Veřejné repo: mezikrok „Repo je veřejné“ se dvěma tlačítky na telefonu celý na obrazovce.
+    const PUB = 'tomas-pise/kapela-verejna';
+    fake.addRepo(PUB, { private: false });
+    fake.put(PUB, 'README.md', '# Veřejná');
+    fake.installations.get(inst).repos.add(PUB);
+    fake.addCollaborator(PUB, JANA, { push: true });
+    await openStorage(b);
+    await b.click('.band-add');
+    await b.waitForSelector('.band-add-dialog input[name="band-repo"]:not([disabled])');
+    await b.click('.band-add-dialog .gh-repo-opt:not(.off) input[name="band-repo"]');
+    await b.click('.band-do-add');
+    await b.waitForSelector('.band-add-dialog .band-public-ok', { timeout: 15000 });
+    const fitPub = await fits('.dialog-buttons button');
+    check('kapela: telefon – „Repo je veřejné“: Přesto použít i Zpět celé na obrazovce, dialog nejde posouvat do strany', fitPub.length === 3 && fitPub.every(Boolean), JSON.stringify(fitPub));
+    await snap(b, 'verejne-390');
+    await b.click('.band-public-back');
+    await b.keyboard.press('Escape');
+    check('kapela: veřejné repo se bez Přesto použít nepřidá', await b.evaluate('lyriconDebug.bands().length === 0'));
 
     // ---------- 6. Petr bez přístupu: prázdný výběr ----------
     const ctxC = await context(PETR);
