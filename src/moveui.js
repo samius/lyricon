@@ -83,6 +83,19 @@
     return 'Vznikne kopie v knihovně ' + to.name + '. Původní píseň zůstane v ' + src.name + '.';
   }
 
+  /**
+   * Nová, ještě neuložená píseň (UX C 2.7a): Přesunout i Kopírovat jen změní knihovnu prvního uložení.
+   * Věta v dialogu místo věty o zdroji, o kopii i rámečku 2.3. @param {string} toName
+   */
+  function unsavedText(toName) {
+    return 'Píseň ještě není uložená. Uloží se do knihovny ' + toName + '.';
+  }
+
+  /** Lišta po akci u neuložené písně (UX C 2.7a), bez Vrátit. @param {string} toName */
+  function unsavedDoneText(toName) {
+    return 'Píseň se uloží do knihovny ' + toName + '.';
+  }
+
   /** Lišta po akci (UX 7). @param {boolean} move @param {string} title @param {string} toName */
   function doneText(move, title, toName) {
     return move ? q(title) + ' je teď v knihovně ' + toName + '.' : 'Kopie je v knihovně ' + toName + '.';
@@ -192,6 +205,7 @@
    *   undoFor: (id: string) => Transfer | null,
    *   transfer: (id: string, to: string, move: boolean) => Promise<unknown>,
    *   undo: (t: Transfer) => Promise<unknown>,
+   *   unsaved?: (id: string) => boolean,
    *   confirmMs?: number,
    * }} deps
    */
@@ -283,7 +297,10 @@
               t.sync && !online ? h('p', { className: 'muted move-offline', text: OFFLINE_TEXT }) : null,
               h('p', { className: 'muted move-status', role: 'status', text: syncing ? 'Synchronizuji…' : '' }),
               h('div', { className: 'gh-row move-actions' }, [
-                t.sync ? h('button', { type: 'button', className: 'move-sync', text: 'Synchronizovat teď', disabled: !online || syncing, onclick: () => void syncNow() }) : null,
+                // Během synchronizace aria-disabled, ne disabled: fokus zůstane na tlačítku (UX C kontrola D1).
+                t.sync ? h('button', { type: 'button', className: 'move-sync', text: 'Synchronizovat teď', disabled: !online, 'aria-disabled': syncing ? 'true' : null, onclick: () => {
+                  if (!syncing && deps.online()) void syncNow();
+                } }) : null,
                 undoT ? h('button', { type: 'button', className: 'move-undo', text: 'Vrátit přesun', onclick: () => {
                   refocus = false;
                   close();
@@ -308,7 +325,9 @@
             choice = first ? first.L : null;
           }
           const to = choice === null ? null : info(choice);
-          const warn = isMove && to ? browserOnlyWarning(src, to) : null;
+          // Neuložená píseň (UX C 2.7a): nic se nekopíruje ani nikomu nezmizí, jen jiná knihovna pro první uložení.
+          const unsaved = !ai && !!deps.unsaved && deps.unsaved(song.id);
+          const warn = isMove && to && !unsaved ? browserOnlyWarning(src, to) : null;
           const vis = to ? visibility(to) : null;
           fill([
             h('p', { className: 'fine muted move-from', text: nowIn(src) }),
@@ -334,7 +353,7 @@
             vis ? h('p', { className: 'move-vis', text: vis }) : null,
             warn ? h('div', { className: 'gh-problem gh-all move-warn' }, [h('p', { text: warn })]) : null,
             warn && !ai ? h('p', { className: 'move-copy-hint' }, [
-              document.createTextNode('Chceš, aby písně zůstaly i kapele? Použij '),
+              document.createTextNode('Chceš, aby píseň zůstala i v kapele? Použij '),
               h('button', { type: 'button', className: 'linklike move-switch', text: 'Kopírovat', onclick: () => {
                 isMove = false;
                 // Odkaz v kopii zmizí (rámeček patří jen k přesunu): fokus na vybranou knihovnu.
@@ -342,7 +361,7 @@
               } }),
               document.createTextNode('.'),
             ]) : null,
-            to && !warn ? h('p', { className: 'fine muted move-src', text: isMove ? sourceText(src) : copyText(src, to) }) : null,
+            to && !warn ? h('p', { className: 'fine muted move-src', text: unsaved ? unsavedText(to.name) : isMove ? sourceText(src) : copyText(src, to) }) : null,
             h('div', { className: 'dialog-buttons' }, [
               h('button', { type: 'button', className: 'move-cancel', text: ai ? 'Nepřesouvat' : 'Zrušit', onclick: close }),
               h('button', {
@@ -363,7 +382,12 @@
 
         async function syncNow() {
           syncing = true;
-          paint('.move-status');
+          // Jen text v existující živé oblasti a stav tlačítka: překreslení by fokus shodilo na body a
+          // nově vložený role=status s textem čtečky nepřečtou.
+          const st = body.querySelector('.move-status');
+          if (st) st.textContent = 'Synchronizuji…';
+          const btn = body.querySelector('.move-sync');
+          if (btn) btn.setAttribute('aria-disabled', 'true');
           try {
             await deps.syncAll();
           } finally {
@@ -397,7 +421,7 @@
 
   const api = {
     MOVE, DONE_MS, OFFLINE_TEXT,
-    service, optionDetail, heading, nowIn, visibility, sourceText, browserOnlyWarning, copyText, doneText, failText,
+    service, optionDetail, heading, nowIn, visibility, sourceText, browserOnlyWarning, copyText, unsavedText, unsavedDoneText, doneText, failText,
     pendingText, undoReason, undoFailText, undoOkText, syncNotes, create,
   };
   LC.moveui = api;

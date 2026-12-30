@@ -51,6 +51,9 @@ test('řetězený přesun (C 2.4): rámeček, zdroj bez práva zápisu bez Synch
 test('lišty po akci a chyby přesunu', () => {
   assert.equal(M.doneText(true, 'Píseň o louce', 'Modrá louka'), '„Píseň o louce“ je teď v knihovně Modrá louka.');
   assert.equal(M.doneText(false, 'Píseň o louce', 'Modrá louka'), 'Kopie je v knihovně Modrá louka.');
+  // Neuložená nová píseň (C 2.7a): jen knihovna prvního uložení, u Přesunout i Kopírovat stejně.
+  assert.equal(M.unsavedText('Modrá louka'), 'Píseň ještě není uložená. Uloží se do knihovny Modrá louka.');
+  assert.equal(M.unsavedDoneText('Moje písně'), 'Píseň se uloží do knihovny Moje písně.');
   assert.equal(M.failText(true, 'stale', 'Modrá louka'), 'Přesun se nepovedl: píseň se mezitím změnila. Zkus to znovu.');
   assert.equal(M.failText(false, 'read_only', 'Modrá louka'), 'Kopie se nepovedla: do knihovny Modrá louka teď nemůžeš zapisovat.');
   assert.equal(M.failText(true, 'quota', 'X'), 'Přesun se nepovedl: úložiště prohlížeče je plné.');

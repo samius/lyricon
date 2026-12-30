@@ -2009,9 +2009,13 @@ button.lib-chip:hover { background: var(--hover); }
 .move-dialog .move-src { margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .move-dialog .move-warn p { margin: 0; }
 .move-dialog .move-copy-hint { margin: 0 0 var(--space-3); }
+/* Bez mezery před tečkou za odkazem Kopírovat. */
+.move-copy-hint .linklike { padding-inline: 0; }
 .move-info { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; }
 .move-ico { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--text-muted); }
-.move-dialog .move-status:empty { display: none; }
+/* Prázdná živá oblast zůstane v dokumentu (display: none by ji vyřadil a „Synchronizuji…“ by se nepřečetlo). */
+.move-dialog .move-status:empty { margin: 0; }
+.move-dialog button.move-sync[aria-disabled="true"] { cursor: progress; }
 .move-actions { flex-wrap: wrap; }
 @media (forced-colors: active) { .lib-chip { border-color: CanvasText; } }
 

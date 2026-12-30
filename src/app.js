@@ -456,6 +456,7 @@
     undoFor: (id) => transfers.get(id) || null,
     transfer: (id, to, move) => transferSong(id, to, move),
     undo: (t) => undoTransfer(t),
+    unsaved: (id) => song().id === id && store.urlOf(id) === null,
     confirmMs: LC.aiconnect.CONFIRM_MS,
   });
 
@@ -496,7 +497,7 @@
       if (to && bands) bands.setCollapsed(to, false);
       paintChip();
       renderLibrary();
-      if (!opts.ai) toast.show(LC.moveui.doneText(move, title, toName));
+      if (!opts.ai) toast.show(LC.moveui.unsavedDoneText(toName));
       return { ok: true, id };
     }
     const res = await LC.libs.transfer(/** @type {any} */ (cloudStorage), { id, to, move, getHref: () => location.href });
@@ -524,6 +525,8 @@
         { label: 'Vrátit', run: () => void undoTransfer(t) },
         ...(move ? [] : [{ label: 'Otevřít původní', run: () => void switchTo(t.oldId) }]),
       ], { ms: LC.moveui.DONE_MS });
+      // Přesun neotevřené písně (⋯ v knihovně): fokus na přesunutou píseň, ne na souseda (UX C kontrola D4).
+      if (move && !isCur) focusAfterUndo(res.id);
     }
     return { ok: true, id: res.id };
   }
