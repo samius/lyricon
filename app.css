@@ -1693,6 +1693,8 @@ button.decide .ico { width: 16px; height: 16px; }
 .cs { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; white-space: pre; }
 .cs .c { min-height: 1.25rem; padding-right: 0.8em; font: 600 1rem/1.25rem var(--font-sans); color: var(--primary); white-space: nowrap; }
 .cs .ch { color: var(--primary); }
+/* Akord za koncem řádku nemá pod sebou text: řádka textu drží výšku, ať je akord ve stejné výšce jako ostatní. */
+.cs .t:empty::before { content: "\200b"; }
 .cs .ch.unk { color: var(--text-muted); }
 .w { display: inline-block; white-space: nowrap; }
 /* Sloupec roztažený akordem uprostřed slova: spojovník, ať se slovo čte jako jedno (la‑ mpy). */
