@@ -230,6 +230,29 @@ test('Odhlásit (i se smazáním písní ze zařízení) nepošle DELETE; po př
   assert.equal(files(w.fake, BAND).length, 1);
 });
 
+test('čekající změny kapely se počítají i bez přihlášení a s vlastním tokenem (odhlášení z Disku je hlásí)', async () => {
+  const w = await world();
+  const tomas = await member(w, 'tomas-pise');
+  const a = write(tomas.storage, tomas.L, 'Píseň o louce', 'Za vodou louka');
+  const b = write(tomas.storage, tomas.L, 'Druhá', 'Druhý řádek');
+  await tomas.bands.syncAll();
+  assert.deepEqual(await tomas.bands.pendingAll(), [{ name: 'Modrá louka', n: 0 }]);
+  A.forget(tomas.storage);
+  tomas.bands.relogin();
+  assert.equal(tomas.bands.state(tomas.L)?.text, 'Nepřihlášeno');
+  // Úprava písně kapely bez přihlášení: uloží se na později.
+  const { song } = fromText('Za vodou louka\nA ještě řádek', 'Píseň o louce');
+  song.id = a;
+  tomas.storage.setItem(SONG + a, LC.codec.withFragment(HREF, LC.codec.encodeSync(song)));
+  assert.deepEqual(await tomas.bands.pendingAll(), [{ name: 'Modrá louka', n: 1 }], 'Nepřihlášeno: upravená píseň čeká');
+  remove(tomas, b);
+  assert.deepEqual(await tomas.bands.pendingAll(), [{ name: 'Modrá louka', n: 2 }], 'i smazání čeká');
+  // Vlastní token: knihovny kapel se nesynchronizují (jen GitHub App), počet je stejný.
+  A.savePat(tomas.storage, 'github_pat_11BANDTOKEN000000000000000000');
+  tomas.bands.relogin();
+  assert.deepEqual(await tomas.bands.pendingAll(), [{ name: 'Modrá louka', n: 2 }], 'vlastní token');
+});
+
 test('Smazat v kapele: DELETE jen do repa té knihovny, commit „lyricon: smazáno – …“, druhému členovi píseň zmizí', async () => {
   const w = await world();
   const tomas = await member(w, 'tomas-pise');

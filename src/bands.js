@@ -511,10 +511,15 @@
         edited,
         stop,
         countWaiting,
-        /** Čekající změny (offline, dialog Odpojit). */
+        /**
+         * Čekající změny (offline, dialog Odpojit, odhlášení z Disku). Počítají se i bez přihlášení
+         * (Nepřihlášeno, vlastní token): jen ze záznamů a otisků, bez poskytovatele.
+         */
         async pending() {
           const s = ensure();
-          return s ? s.pending() : 0;
+          if (s) return s.pending();
+          if (!lib()) return 0;
+          return S.createSync({ storage, provider: /** @type {any} */ (null), getHref: deps.getHref, ...L_.syncEnv(storage, L) }).pending();
         },
         /** Smazání písně se při další synchronizaci provede i v repu kapely. Vrací, jestli tam píseň je. @param {string} id @param {string} t */
         markDeleted(id, t) {
