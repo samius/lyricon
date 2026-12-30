@@ -30,7 +30,7 @@
    *   lines: string[] }} MergeItem
    *   `needs`: položky, bez kterých tahle nejde (kombinace bez potřebného znění), `lines`: řádky mé
    *   písně, kterých se týká (pro záblesk po sloučení; nové řádky dostanou ID až při apply).
-   * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables' | 'chords', legend: string, mine: string, theirs: string,
+   * @typedef {{ id: string, kind: 'main' | 'title' | 'stress' | 'lang' | 'syllables' | 'chords' | 'chords-hidden', legend: string, mine: string, theirs: string,
    *   theirsNew: boolean, needs?: string, theirsDecided?: boolean }} MergeConflict
    *   `theirsDecided`: u spoluautora je řádek rozhodnutý (volba Z odkazu převezme i Rozhodnuto).
    * @typedef {{ items: MergeItem[], conflicts: MergeConflict[], lineConflicts: number, empty: boolean }} MergePlan
@@ -149,6 +149,11 @@
   /** Počet slabik u řádků (sy písně). @param {Song} s */
   function sylModeName(s) {
     return s.sy ? 'zapnutý' : 'vypnutý';
+  }
+
+  /** Akordy v této písni (kh písně). @param {Song} s */
+  function hiddenName(s) {
+    return s.kh ? 'schované' : 'zobrazené';
   }
 
   /** „7 slabik“. @param {number} n */
@@ -595,6 +600,9 @@
     if (!!theirs.sy !== !!mine.sy) {
       conflicts.push({ id: 'sy', kind: 'syllables', legend: 'Počet slabik u řádků', mine: sylModeName(mine), theirs: sylModeName(theirs), theirsNew: false });
     }
+    if (!!theirs.kh !== !!mine.kh) {
+      conflicts.push({ id: 'kh', kind: 'chords-hidden', legend: 'Akordy v této písni', mine: hiddenName(mine), theirs: hiddenName(theirs), theirsNew: false });
+    }
     if (langOf(theirs) !== langOf(mine)) {
       conflicts.push({ id: 'lg', kind: 'lang', legend: 'Jazyk písně', mine: langName(langOf(mine)), theirs: langName(langOf(theirs)), theirsNew: false });
     }
@@ -920,6 +928,10 @@
       if (theirs.sy) s.sy = 1;
       else delete s.sy;
     }
+    if (take.has('kh')) {
+      if (theirs.kh) s.kh = 1;
+      else delete s.kh;
+    }
     if (take.has('lg')) {
       if (langOf(theirs) !== 'cs') s.lg = theirs.lg;
       else delete s.lg;
@@ -1093,17 +1105,19 @@
 
   /**
    * Píseň s režimem důrazu, počtem slabik u řádků a jazykem (kopie jen při změně).
-   * @param {Song} s @param {{ st: number, sy: number, lg: string }} f
+   * @param {Song} s @param {{ st: number, sy: number, kh: number, lg: string }} f
    */
   function withFlags(s, f) {
-    const { st, sy, lg } = f;
-    if ((s.st ? 1 : 0) === st && (s.sy ? 1 : 0) === sy && langOf(s) === lg) return s;
+    const { st, sy, kh, lg } = f;
+    if ((s.st ? 1 : 0) === st && (s.sy ? 1 : 0) === sy && (s.kh ? 1 : 0) === kh && langOf(s) === lg) return s;
     /** @type {Song} */
     const out = { ...s };
     if (st) out.st = 1;
     else delete out.st;
     if (sy) out.sy = 1;
     else delete out.sy;
+    if (kh) out.kh = 1;
+    else delete out.kh;
     if (lg !== 'cs') out.lg = lg;
     else delete out.lg;
     return out;
@@ -1156,15 +1170,16 @@
    */
   function forSync(base, mine, theirs, opts = {}) {
     if (!grows(base, mine) || !grows(base, theirs)) return { song: null, reason: 'changed' };
-    // Režim důrazných slabik, počet slabik u řádků a jazyk: změna jen na jedné straně oproti base se
+    // Režim důrazných slabik, počet slabik u řádků, schované akordy a jazyk: změna jen na jedné straně oproti base se
     // přijme, obě strany stejně = taky; dvě různé změny jazyka = spor (u zapnuto/vypnuto nastat nemůže).
     // Obě strany pak nesou výslednou hodnotu, takže plan ani ověření spor nevidí.
     const st = pick(base.st ? 1 : 0, mine.st ? 1 : 0, theirs.st ? 1 : 0);
     const sy = pick(base.sy ? 1 : 0, mine.sy ? 1 : 0, theirs.sy ? 1 : 0);
+    const kh = pick(base.kh ? 1 : 0, mine.kh ? 1 : 0, theirs.kh ? 1 : 0);
     const lg = pick(langOf(base), langOf(mine), langOf(theirs));
-    if (st === null || sy === null || lg === null) return { song: null, reason: 'conflict' };
-    mine = withFlags(mine, { st, sy, lg });
-    theirs = withFlags(theirs, { st, sy, lg });
+    if (st === null || sy === null || kh === null || lg === null) return { song: null, reason: 'conflict' };
+    mine = withFlags(mine, { st, sy, kh, lg });
+    theirs = withFlags(theirs, { st, sy, kh, lg });
     const chords = syncChords(base, mine, theirs);
     if (!chords) return { song: null, reason: 'conflict' };
     [mine, theirs] = chords;

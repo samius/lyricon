@@ -111,6 +111,9 @@
 //  42. Vzhled (tools/smoke-theme.js): Systém / Světlý / Tmavý v patičce knihovny, volba proti opačnému
 //     systému, obnovení bez probliknutí (první snímek i theme-color), návrat na Systém a živé sledování,
 //     GitHub mark, bez přechodů, klávesnice, druhá karta, CSP, telefon 390, 320 px s písmem 200 %. SMOKE_ONLY=42.
+//  43. Akordy v této písni (tools/smoke-chords-hidden.js): přepínač v panelu Píseň (fokus, Zobrazit akordy jen
+//     u zapnuté písně), Psaní / Čtení / Oblíbené / TXT bez akordů, Zpět, obnovení a odkaz, Alt+Shift+K ve
+//     schované písni, zápis akordu akordy zapne (jeden toast, jedno Zpět), zpěvník; 1280 i 390. SMOKE_ONLY=43.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -369,7 +372,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js', 43: './smoke-chords-hidden.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2900,6 +2903,8 @@ async function main() {
     await require('./smoke-band.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 42. vzhled: Systém / Světlý / Tmavý ----------
     await require('./smoke-theme.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 43. akordy v této písni (pole písně kh) ----------
+    await require('./smoke-chords-hidden.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

@@ -192,6 +192,8 @@
     setStressMode: (s, op) => ({ song: withOptional(s, 'st', op.on ? 1 : 0) }),
     /** { on: boolean } – počet slabik u řádků písně (`sy` písně, docs/url-format.md kap. 2b) */
     setSyllableMode: (s, op) => ({ song: withOptional(s, 'sy', op.on ? 1 : 0) }),
+    /** { on: boolean } – akordy v této písni schované (`kh`, docs/url-format.md kap. 2c); akordy zůstávají */
+    setChordsHidden: (s, op) => ({ song: withOptional(s, 'kh', op.on ? 1 : 0) }),
     /** { lg: string } – jazyk písně pro počet slabik (kód ISO 639, 2–3 malá písmena); výchozí cs se nezapisuje */
     setLanguage: (s, op) => {
       if (typeof op.lg !== 'string' || !LC.validate.LANG_RE.test(op.lg)) throw fail('neplatný jazyk písně');
@@ -417,7 +419,10 @@
       const out = rest.slice();
       out.splice(i < 0 ? out.length : i, 0, ...list.map((c) => /** @type {[number, string]} */ ([at, c])));
       if (out.length > U.LIMITS.chords) throw new U.LcError('limit', 'řádek může mít nejvýš ' + U.LIMITS.chords + ' akordů');
-      return { song: { ...base, a: { ...base.a, [op.variant]: withChords(v, out) } } };
+      const next = { ...base, a: { ...base.a, [op.variant]: withChords(v, out) } };
+      // Zápis nového nebo změněného akordu akordy v písni zase zapne (ve stejném kroku Zpět); smazání ne.
+      if (list.length && next.kh && !sameChords(k, out)) delete next.kh;
+      return { song: next };
     },
     /**
      * { variant, from, to } – přesun všech akordů místa `from` (sekvence jede celá) na místo `to` (−1 =
@@ -747,6 +752,11 @@
     const nl = { ...line };
     delete nl.k;
     return { ...song, a, r: { ...song.r, [lineId]: nl } };
+  }
+
+  /** Stejné akordy (pozice i zápis) ve stejném pořadí. @param {Chords} a @param {Chords} b */
+  function sameChords(a, b) {
+    return a.length === b.length && a.every((c, i) => c[0] === b[i][0] && c[1] === b[i][1]);
   }
 
   /**

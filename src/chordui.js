@@ -585,12 +585,15 @@
 
   /**
    * Akordy, na kterých se zápis zastaví (UX akordů 3.5 bod 7): transpozice nebo capo ≠ 0 → zápis
-   * zablokovaný, vrací hlášku; jinak null.
-   * @param {ChordKeyView} v
+   * zablokovaný, vrací hlášku; jinak null. `hidden` = akordy v písni jsou schované (transpozici nic
+   * neukazuje, hláška řekne proč).
+   * @param {ChordKeyView} v @param {boolean} [hidden]
    */
-  function writeBlocked(v) {
+  function writeBlocked(v, hidden = false) {
     if (!v.t && !v.c) return null;
-    return 'Akordy jsou transponované (' + (v.t ? signed(v.t) : 'capo ' + v.c) + '). Pro úpravy je vrať do původní tóniny.';
+    const what = '(' + (v.t ? signed(v.t) : 'capo ' + v.c) + ')';
+    if (hidden) return 'Akordy v této písni jsou schované a transponované ' + what + '. Pro zápis je vrať do původní tóniny.';
+    return 'Akordy jsou transponované ' + what + '. Pro úpravy je vrať do původní tóniny.';
   }
 
   const api = {

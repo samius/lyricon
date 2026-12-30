@@ -74,6 +74,8 @@ interface Song {
   st?: number;
   /** počet slabik u řádků zapnutý (kap. 2b) */
   sy?: number;
+  /** akordy v této písni schované (kap. 2c) */
+  kh?: number;
   [extra: string]: unknown;
 }
 interface Part { i: string; t: string; r: string[]; [extra: string]: unknown }

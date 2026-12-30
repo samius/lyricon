@@ -21,7 +21,7 @@
   const ALL = '';
 
   /**
-   * @typedef {{ id: string, t: string, u: number, g?: unknown }} SongRef
+   * @typedef {{ id: string, t: string, u: number, g?: unknown, kh?: boolean }} SongRef
    * @typedef {{ o: string[], x: string[], t?: string, u?: number }} Setlist
    * @typedef {{ song: SongRef, on: boolean, n: number }} Item
    */
@@ -357,6 +357,29 @@
   }
 
   /**
+   * Věta pod volbou S akordy, když mají některé vybrané písně akordy schované (pole písně `kh`):
+   * u jediné písně zpěvníku odkaz, kde se akordy zapnou, jinak počet. Bez schovaných písní ''.
+   * @param {number} hidden počet písní se schovanými akordy @param {boolean} one zdroj Jen píseň
+   */
+  function hiddenNote(hidden, one) {
+    if (!hidden) return '';
+    if (one) return 'Akordy v této písni jsou schované. Zapneš je v Píseň → Akordy v této písni.';
+    return 'U ' + hidden + (hidden === 1 ? ' písně' : ' písní') + ' jsou akordy schované.';
+  }
+
+  /**
+   * Výchozí volba Akordy zpěvníku: uložená volba, jinak Zobrazit akordy zařízení. Zdroj Jen píseň se
+   * schovanými akordy začíná Bez akordů, dokud uživatel v tomto zpěvníku nezvolí sám (`picked`) –
+   * odvozená volba se neukládá, aby neovlivnila další zpěvníky.
+   * @param {boolean | null} saved uložená volba @param {boolean} device Zobrazit akordy
+   * @param {{ hiddenOne: boolean, picked: boolean }} ctx
+   */
+  function chordsShown(saved, device, ctx) {
+    if (ctx.hiddenOne && !ctx.picked) return false;
+    return saved === null ? device : saved;
+  }
+
+  /**
    * Píseň v zpěvníku chybí (nejde načíst): „1 píseň se nepodařilo načíst a ve zpěvníku chybí: A.“
    * @param {string[]} titles
    */
@@ -396,7 +419,7 @@
   const api = {
     KEY, MAX_LISTS, MAX_IDS, ALL, title, byTitle, byNewest, select, clean, order, withOrder, move, setOn, sort, count, moved,
     copyText, toc, pageStep, createStore,
-    OPTIONS_KEY, FONT_PT, options, songsWord, heading, coverLine, keyNote, brokenNote, platformOf, pdfHint, bookTitle,
+    OPTIONS_KEY, FONT_PT, options, songsWord, heading, coverLine, keyNote, hiddenNote, chordsShown, brokenNote, platformOf, pdfHint, bookTitle,
   };
   LC.songbook = api;
   if (typeof module === 'object' && module) module.exports = api;

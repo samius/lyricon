@@ -217,6 +217,29 @@ Příklad: `"a":{"4":{"x":"verš A","h":1,"hb":["TK","JN"],"k":[[-1,"G"],[0,"Am"
 
 Příklad: `{…,"g":["folk"],"lg":"sk","st":1,"sy":1}`, `"a":{"4":{"x":"PRAha je +Eva","sy":[6,"1djd720"]}}`.
 
+## 2c. Akordy v této písni
+
+Volitelné pole písně, **bez změny verze `lc1`**:
+
+| Pole | Kde | Tvar | Význam | Výchozí (nezapisuje se) |
+|---|---|---|---|---|
+| `kh` | píseň | `1` | **akordy v této písni schované** (nastavení písně, putuje s ní v odkazu, souboru, synchronizaci a zálohách) | zobrazené |
+
+- Akordy (`k`) zůstávají v písni beze změny; `kh` jen říká, že se nemají ukazovat. Platí v Psaní, Čtení,
+  Oblíbených, kombinacích, v TXT (bez volby s akordy) a ve zpěvníku (volba S akordy = podle písní).
+- Akordy jsou vidět, jen když jsou zapnuté v písni (`kh` chybí) **a** na zařízení (Zobrazit akordy,
+  `lyricon:chord-view`, mimo formát).
+- **Validace při otevření:** `kh: 0` se tiše vynechá, jiná hodnota než `0`/`1` se zahodí s varováním
+  `chords-hidden-dropped`, píseň se otevře.
+- **Kanonický JSON:** píseň `…, ui, g, lg, st, sy, kh`.
+- **Op:** `setChordsHidden {on}` (jde vrátit krokem Zpět). `setChord` s novým nebo změněným akordem `kh`
+  ve stejném kroku odebere (zápis akordu akordy v písni zase zapne); smazání akordu, `setChords`,
+  `moveChord` a `transposeChords` `kh` nemění.
+- **Sloučení vráceného odkazu:** jiná hodnota = spor (výchozí Moje). **Synchronizace:** změna jen na jedné
+  straně se přijme (jako `st`, `sy`).
+
+Příklad: `{…,"st":1,"sy":1,"kh":1}`.
+
 ## 3. Kontroly při otevření (nedůvěryhodný vstup)
 
 V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže hlášku:
@@ -239,6 +262,7 @@ V tomto pořadí; každá selže s kódem chyby, podle kterého aplikace ukáže
 | 14 | štítky `g` | vyčistí se a zkrátí podle pravidel (kap. 2), bez varování |
 | 15 | pole pro kapelu `hb`, `d`, `k` (kap. 2a) | neplatné se zahodí, varování `band-dropped` |
 | 16 | důrazné slabiky a počet slabik `st`, `lg`, `sy` (kap. 2b) | neplatné se zahodí, varování `stress-dropped` |
+| 17 | akordy v této písni `kh` (kap. 2c) | neplatné se zahodí, varování `chords-hidden-dropped` |
 
 Limity: části ≤ 500, řádky ≤ 5 000, varianty ≤ 20 000, kombinace ≤ 2 000, řádků v kombinaci ≤ 500,
 verš ≤ 2 000 znaků, poznámka ≤ 10 000, název ≤ 300, ID `^[0-9a-z]{1,8}$`. Texty bez řídicích znaků
@@ -268,7 +292,8 @@ Pravidla:
    přidanými volitelnými). Starší aplikace nové pole nezná, takže ho podle bodu 3 řadí za své známé klíče;
    kanonický tvar (a s ním otisk obsahu pro synchronizaci a sloučení) pak vyjde ve starší i novější
    aplikaci stejně jen tehdy, když nové pole i v novější aplikaci stojí za všemi ostatními. Proto jsou
-   `st` a `lg` u písně až za `g`, `sy` u písně až za `st` a `sy` u varianty za `k` (kap. 2b).
+   `st` a `lg` u písně až za `g`, `sy` u písně až za `st` a `sy` u varianty za `k` (kap. 2b), `kh` u písně
+   až za `sy` (kap. 2c).
 
 Příklady takového rozšíření: iniciály autora poznámky `nb` (krok 5, kap. 2), štítky `g` (v1.2, kap. 2)
 a pole pro kapelu `hb`, `d`, `k` (v1.2, kap. 2a). Autor u varianty (`b`) se podle rozhodnutí zadání nedělá.

@@ -14,7 +14,7 @@
   // Totéž platí pro důrazné slabiky `st`, jazyk `lg` (píseň) a ruční počet slabik `sy` (varianta),
   // docs/url-format.md kap. 2b: „g, lg, st“ i „k, sy“ jsou abecedně. Počet slabik u řádků `sy` (píseň)
   // přibyl po `st`, proto je až za ním.
-  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui', 'g', 'lg', 'st', 'sy'];
+  const SONG_KEYS = ['id', 't', 'n', 'nb', 'u', 'nx', 'f', 'o', 'p', 'r', 'a', 'c', 'ui', 'g', 'lg', 'st', 'sy', 'kh'];
   const PART_KEYS = ['i', 't', 'r'];
   const LINE_KEYS = ['m', 'v', 'd', 'k'];
   const VARIANT_KEYS = ['x', 'h', 'n', 'nb', 'hb', 'k', 'sy'];
@@ -121,6 +121,7 @@
     if (song.lg && song.lg !== 'cs') put('lg', song.lg);
     if (song.st) put('st', 1);
     if (song.sy) put('sy', 1);
+    if (song.kh) put('kh', 1);
     return extras(song, SONG_KEYS.concat(omit), out);
   }
 

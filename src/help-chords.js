@@ -19,9 +19,9 @@
     {"h":"Upravit a smazat"},
     {"p":[["Klikni na akord (na telefonu ťukni na slabiku s akordem). Prázdné pole a Enter akord smaže, u více akordů na jednom místě všechny.",""]]},
     {"h":"Transpozice a capo"},
-    {"p":[["Píseň","b"],[" → sekce ",""],["Akordy","b"],[". Mění jen zobrazení na tomto zařízení. Trvale změnit tóninu pro všechny jde přes ",""],["Přepsat akordy v písni","b"],[". Při transpozici se nové akordy nepíšou – nejdřív ",""],["Vrátit tóninu","b"],[".",""]]},
+    {"p":[["Píseň","b"],[" → sekce ",""],["Akordy","b"],[". Mění jen zobrazení na tomto zařízení. Trvale změnit tóninu pro všechny jde přes ",""],["Přepsat akordy v písni","b"],[". Při transpozici se nové akordy nepíšou – nejdřív ",""],["Vrátit tóninu","b"],[". V písni se schovanými akordy se transpozice neukazuje, zůstane uložená.",""]]},
     {"h":"Skrýt akordy"},
-    {"p":[["V sekci Akordy (Píseň) přepínač ",""],["Zobrazit akordy","b"],[" (",""],["Alt+Shift+K","b"],["). Platí pro všechny písně na tomto zařízení.",""]]},
+    {"ul":[[["Jen v jedné písni:","b"],[" Píseň → sekce Akordy → přepínač ",""],["Akordy v této písni","b"],[". Platí všude, kde se píseň ukazuje (Psaní, Čtení, Oblíbené, zpěvník), a putuje s písní ke každému, s kým ji sdílíš. Akordy se nesmažou, po zapnutí jsou zpět. Když do takové písně zapíšeš nový akord, akordy se v ní zase zapnou.",""]],[["Ve všech písních na tomto zařízení:","b"],[" přepínač ",""],["Zobrazit akordy","b"],[" (",""],["Alt+Shift+K","b"],["), třeba když zrovna jen zpíváš. Ostatním se nic nezmění.",""]],[["Akordy uvidíš, jen když jsou zapnuté oba.",""]]]},
     ],
   };
   LC.helpChords = api;
