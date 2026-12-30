@@ -1,12 +1,12 @@
 // @ts-check
-// Vzhled aplikace: Podle systému / Světlý / Tmavý (volba pro zařízení, ne pro píseň).
-//  - Volba v localStorage `lyricon:theme` = 'light' | 'dark'; Podle systému = klíč chybí. Nejde do písně,
+// Vzhled aplikace: Systém / Světlý / Tmavý (volba pro zařízení, ne pro píseň).
+//  - Volba v localStorage `lyricon:theme` = 'light' | 'dark'; Systém = klíč chybí. Nejde do písně,
 //    odkazu, souboru, synchronizace ani do Zpět. Bez úložiště platí volba do obnovení stránky.
 //  - Na <html> je vždy `data-theme` = výsledný režim ('light' | 'dark'), podle něj app.css přepíná tokeny;
 //    `data-theme-fixed` = uživatel zvolil režim sám (pak color-scheme jen ten režim, jinak „light dark“).
 //  - Skript se načítá synchronně v <head> (ne defer), takže první vykreslený snímek je už ve zvoleném
 //    režimu, včetně meta theme-color. CSP beze změny: soubor ze stejného původu, žádný inline kód ani styl.
-//  - Podle systému sleduje změnu prefers-color-scheme za běhu; volba z jiné karty přijde událostí storage.
+//  - Systém sleduje změnu prefers-color-scheme za běhu; volba z jiné karty přijde událostí storage.
 //  - Přepnutí za běhu nespustí přechody barev (třída theme-switch na dobu přepnutí).
 // Bez DOM v Node testech: createTheme dostane prostředí zvenku, samo se spustí jen v prohlížeči.
 (function (LC) {
@@ -24,7 +24,7 @@
   /** @param {unknown} v @returns {v is Choice} */
   const isChoice = (v) => typeof v === 'string' && /** @type {readonly string[]} */ (CHOICES).includes(v);
 
-  /** Uložená volba; cokoli jiného (i chyba úložiště) = Podle systému. @param {Pick<Storage, 'getItem'> | null | undefined} storage @returns {Choice} */
+  /** Uložená volba; cokoli jiného (i chyba úložiště) = Systém. @param {Pick<Storage, 'getItem'> | null | undefined} storage @returns {Choice} */
   function read(storage) {
     try {
       const v = storage ? storage.getItem(KEY) : null;
@@ -34,7 +34,7 @@
     }
   }
 
-  /** Uloží volbu (Podle systému = smazat klíč). Vrací false, když úložiště nejde použít. @param {Pick<Storage, 'setItem' | 'removeItem'> | null | undefined} storage @param {Choice} choice */
+  /** Uloží volbu (Systém = smazat klíč). Vrací false, když úložiště nejde použít. @param {Pick<Storage, 'setItem' | 'removeItem'> | null | undefined} storage @param {Choice} choice */
   function write(storage, choice) {
     try {
       if (!storage) return false;
@@ -50,7 +50,7 @@
   const resolve = (choice, systemDark) => (choice === 'system' ? (systemDark ? 'dark' : 'light') : choice);
 
   /**
-   * Obsah meta theme-color: Podle systému každá meta svou barvu podle svého media (prohlížeč vybere sám),
+   * Obsah meta theme-color: Systém každá meta svou barvu podle svého media (prohlížeč vybere sám),
    * při pevné volbě všechny barvu zvoleného režimu.
    * @param {string} media @param {Choice} choice
    */

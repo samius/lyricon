@@ -1,5 +1,5 @@
 /* lyricon – vzhled podle redesignu (Apple HIG, barvy z loga). Tokeny = DESIGN.md / tokens.css 1:1.
-   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim „modrá noc“: volba Vzhled v patičce knihovny (Podle systému / Světlý / Tmavý),
+   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim „modrá noc“: volba Vzhled v patičce knihovny (Systém / Světlý / Tmavý),
    výsledný režim nastaví src/theme.js do <html data-theme> ještě před prvním vykreslením. */
 :root {
   color-scheme: light dark;
@@ -108,7 +108,7 @@
   /* výška hlavičky včetně safe area (sticky sloupce, scroll-padding) */
   --head: calc(var(--top-h) + var(--safe-t));
 }
-/* ---------- barvy: tmavý režim „modrá noc“ (data-theme z src/theme.js: Tmavý, nebo Podle systému v tmavém systému) ---------- */
+/* ---------- barvy: tmavý režim „modrá noc“ (data-theme z src/theme.js: Tmavý, nebo Systém v tmavém systému) ---------- */
 :root[data-theme="dark"] {
   --bg: #0e1430;
   --surface: #161d40;
@@ -147,7 +147,7 @@
   --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
   --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
-/* Nativní prvky (radio, checkbox, select, posuvníky, výběr): Podle systému „light dark“, pevná volba jen ten režim. */
+/* Nativní prvky (radio, checkbox, select, posuvníky, výběr): Systém „light dark“, pevná volba jen ten režim. */
 :root[data-theme-fixed] { color-scheme: light; }
 :root[data-theme-fixed][data-theme="dark"] { color-scheme: dark; }
 /* Přepnutí vzhledu za běhu bez přechodů barev (src/theme.js přidá třídu jen na dobu přepnutí). */
@@ -549,14 +549,14 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .lib-foot button.lib-sync[aria-disabled="true"] { cursor: progress; }
 .lib-foot button.lib-sync[aria-disabled="true"]:hover { background: var(--fill); }
 button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
-/* Vzhled (Podle systému / Světlý / Tmavý): popisek na vlastním řádku v ose textu tlačítek patičky, segmenty pod ním
+/* Vzhled (Systém / Světlý / Tmavý): popisek na vlastním řádku v ose textu tlačítek patičky, segmenty pod ním
    odsazené jako Synchronizovat teď. Segmenty se neusekávají: co se nevejde (320 px, velké písmo), zalomí se na další řádek. */
 .lib-theme { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0 var(--space-3) 36px; }
 .lib-theme-lab { font: var(--text-callout); color: var(--text); }
 .lib-theme .seg { display: flex; flex-wrap: wrap; max-width: 100%; background: var(--fill); }
-/* Úzký vodorovný padding: na počítači (patička ~255 px, odsazení 36 px) se tři segmenty vejdou do jednoho řádku i v širokém písmu
+/* Vodorovný padding 8 px: na počítači (patička ~255 px, odsazení 36 px) se tři krátké segmenty vejdou do jednoho řádku i v širokém písmu
    (DejaVu Sans). Jediný segment širší než patička (320 px a 200 % písma) zalomí text uvnitř sebe, nic se neusekne. */
-.lib-theme .seg-opt { padding: 0 3px; text-align: center; overflow-wrap: anywhere; }
+.lib-theme .seg-opt { padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere; }
 .lib-storage-sub { grid-column: 2; color: var(--text-muted); font: var(--text-footnote); }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--danger); font-weight: 600; }
 .lib-foot button.lib-storage.error .lib-storage-icon { color: var(--danger); }

@@ -49,7 +49,7 @@ function env({ dark = false, stored = null, fail = false } = {}) {
 
 const state = (e) => ({ theme: e.attrs.get('data-theme'), fixed: e.attrs.has('data-theme-fixed'), metas: e.metas.map((m) => m.content) });
 
-test('vzhled: výchozí Podle systému – režim podle systému, meta theme-color každá svou barvu', () => {
+test('vzhled: výchozí Systém – režim podle systému, meta theme-color každá svou barvu', () => {
   for (const dark of [false, true]) {
     const e = env({ dark });
     assert.equal(e.theme.choice(), 'system');
@@ -66,11 +66,11 @@ test('vzhled: uložená volba platí hned při startu i proti opačnému systém
   assert.equal(a.flushes + b.flushes, 0, 'první použití bez vypínání přechodů (nic se nepřekresluje)');
 });
 
-test('vzhled: neplatná uložená hodnota = Podle systému', () => {
+test('vzhled: neplatná uložená hodnota = Systém', () => {
   for (const v of ['system', 'auto', 'DARK', '']) assert.equal(env({ dark: true, stored: v }).theme.choice(), 'system', v);
 });
 
-test('vzhled: změna volby se použije hned a uloží; Podle systému klíč smaže', () => {
+test('vzhled: změna volby se použije hned a uloží; Systém klíč smaže', () => {
   const e = env({ dark: false });
   let n = 0;
   e.theme.onChange(() => n++);
@@ -96,7 +96,7 @@ test('vzhled: přepnutí za běhu vypne přechody jen na dobu přepnutí (tříd
   assert.equal(e.classes.size, 0);
 });
 
-test('vzhled: Podle systému sleduje systém živě, pevná volba ne', () => {
+test('vzhled: Systém sleduje systém živě, pevná volba ne', () => {
   const e = env({ dark: false });
   let n = 0;
   e.theme.onChange(() => n++);
@@ -109,7 +109,7 @@ test('vzhled: Podle systému sleduje systém živě, pevná volba ne', () => {
   assert.equal(state(e).theme, 'light');
   assert.equal(n, 2, 'změna systému při pevné volbě nic nehlásí');
   e.theme.set('system');
-  assert.equal(state(e).theme, 'dark', 'návrat na Podle systému = aktuální stav systému');
+  assert.equal(state(e).theme, 'dark', 'návrat na Systém = aktuální stav systému');
 });
 
 test('vzhled: volba z jiné karty (událost storage) se převezme', () => {

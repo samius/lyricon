@@ -1,9 +1,9 @@
-// Smoke 42 – přepínač vzhledu (Podle systému / Světlý / Tmavý) v patičce knihovny.
+// Smoke 42 – přepínač vzhledu (Systém / Světlý / Tmavý) v patičce knihovny.
 // Počítač 1280×900: místo v patičce (pod Úložištěm, nad zkratkami), radio skupina s popiskem Vzhled, výchozí
-// Podle systému. Volba proti opačnému systému (tokeny, color-scheme, theme-color, GitHub mark na obyčejném
+// Systém. Volba proti opačnému systému (tokeny, color-scheme, theme-color, GitHub mark na obyčejném
 // i hlavním tlačítku, kontrast patičky), přepnutí bez přechodů barev (s kontrolou kontroly), obnovení stránky
 // = první snímek už ve zvoleném režimu (záznam z init skriptu při vložení <body> a v prvním snímku; kontrola
-// kontroly se zablokovaným src/theme.js), změna systému při pevné volbě nic nemění, návrat na Podle systému
+// kontroly se zablokovaným src/theme.js), změna systému při pevné volbě nic nemění, návrat na Systém
 // (klíč zmizí, živé sledování systému), klávesnice (šipky, Tab ven a zpět, fokus po překreslení), druhá karta
 // převezme volbu, žádné porušení CSP. Telefon 390×844 (dotyk): volba ve ☰ knihovně, segmenty ≥ 44 px;
 // 320 px s písmem 200 %: segmenty celé, bez vodorovného posunu knihovny.
@@ -91,8 +91,8 @@ module.exports = async function smokeTheme(t) {
     await p.waitForSelector('#library .lib-theme');
 
     let s = await state(p);
-    check('42 výchozí Podle systému (světlý systém): světlý, color-scheme „light dark“, theme-color #ffffff, nic uloženo',
-      s.choice === 'system' && s.labelOn === 'Podle systému' && matches(s, exp('light', false)) && s.key === null, JSON.stringify(s));
+    check('42 výchozí Systém (světlý systém): světlý, color-scheme „light dark“, theme-color #ffffff, nic uloženo',
+      s.choice === 'system' && s.labelOn === 'Systém' && matches(s, exp('light', false)) && s.key === null, JSON.stringify(s));
 
     const place = await p.evaluate(`(() => {
       const foot = document.querySelector('#library .lib-foot');
@@ -104,10 +104,10 @@ module.exports = async function smokeTheme(t) {
     const iTheme = place.kids.indexOf('lib-theme');
     check('42 Vzhled v patičce knihovny pod Úložištěm a zálohou, nad zkratkami',
       iTheme > place.kids.indexOf('lib-storage') && place.kids.indexOf('lib-storage') >= 0 && iTheme < place.kids.indexOf('lib-help'), JSON.stringify(place.kids));
-    check('42 radio skupina s popiskem Vzhled: Podle systému · Světlý · Tmavý',
-      place.lab === 'Vzhled' && place.radios.join('|') === 'Podle systému=system|Světlý=light|Tmavý=dark' && place.names === 1, JSON.stringify(place));
+    check('42 radio skupina s popiskem Vzhled: Systém · Světlý · Tmavý',
+      place.lab === 'Vzhled' && place.radios.join('|') === 'Systém=system|Světlý=light|Tmavý=dark' && place.names === 1, JSON.stringify(place));
     // Na počítači (patička ~255 px, segmenty odsazené 36 px) se segmenty při výchozím písmu vejdou do jednoho řádku.
-    // Kalibrované na nejširší písmo DejaVu Sans na atlasu (rezerva necelý 1 px); na stroji s užším písmem kontrola projde vždy.
+    // S DejaVu Sans na atlasu ~191 px z 215 px; na stroji s užším písmem rezerva roste.
     const segRows = () => p.evaluate(`(() => { const opts = [...document.querySelectorAll('.lib-theme .seg-opt')];
       return { rows: new Set(opts.map((o) => Math.round(o.getBoundingClientRect().top))).size, cut: opts.filter((o) => o.scrollWidth > o.clientWidth + 1).length,
         w: opts.map((o) => Math.round(o.getBoundingClientRect().width)), foot: Math.round(document.querySelector('#library .lib-foot').getBoundingClientRect().width) }; })()`);
@@ -120,7 +120,7 @@ module.exports = async function smokeTheme(t) {
     const named = await p.getByRole('radiogroup', { name: 'Vzhled' }).count();
     check('42 přístupné jméno skupiny „Vzhled“', named === 1, String(named));
     let m = await marks(p);
-    check('42 Podle systému světlý: GitHub mark černý, na hlavním tlačítku bílý', m.plain === 'rgb(0, 0, 0)' && m.primary === 'rgb(255, 255, 255)', JSON.stringify(m));
+    check('42 Systém světlý: GitHub mark černý, na hlavním tlačítku bílý', m.plain === 'rgb(0, 0, 0)' && m.primary === 'rgb(255, 255, 255)', JSON.stringify(m));
     const auL = await p.evaluate(`__contrast.audit('#library .lib-foot', 4.5)`);
     check('42 světlý: text patičky s přepínačem ≥ 4,5 : 1', auL.texts >= 5 && auL.low.length === 0, JSON.stringify(auL));
     await crop(p, '#library .lib-foot', 'vz01-paticka-1280-svetly-system');
@@ -196,20 +196,20 @@ module.exports = async function smokeTheme(t) {
     check('42 volba z druhé karty se v první projeví hned (i zaškrtnutí)', matches(await state(p), exp('light', true)));
     await p2.close();
 
-    // Návrat na Podle systému: klíč zmizí, živé sledování systému.
-    await pick(p, 'Podle systému');
+    // Návrat na Systém: klíč zmizí, živé sledování systému.
+    await pick(p, 'Systém');
     s = await state(p);
-    check('42 návrat na Podle systému: klíč smazaný, světlý podle systému, „light dark“, dvě meta podle media',
+    check('42 návrat na Systém: klíč smazaný, světlý podle systému, „light dark“, dvě meta podle media',
       s.choice === 'system' && s.key === null && matches(s, exp('light', false)) &&
       (await p.evaluate(`[...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.media + ' ' + m.content).join('|')`)) === '(prefers-color-scheme: light) #ffffff|(prefers-color-scheme: dark) #0e1430', JSON.stringify(s));
     await p.emulateMedia({ colorScheme: 'dark' });
     await waitFor(p, `document.documentElement.dataset.theme === 'dark'`);
     s = await state(p);
     m = await marks(p);
-    check('42 Podle systému: systém přepnutý na tmavý → stránka tmavá hned (živě)', s.choice === 'system' && matches(s, exp('dark', false)) && m.plain === 'rgb(255, 255, 255)', JSON.stringify({ s, m }));
+    check('42 Systém: systém přepnutý na tmavý → stránka tmavá hned (živě)', s.choice === 'system' && matches(s, exp('dark', false)) && m.plain === 'rgb(255, 255, 255)', JSON.stringify({ s, m }));
     await p.emulateMedia({ colorScheme: 'light' });
     await waitFor(p, `document.documentElement.dataset.theme === 'light'`);
-    check('42 Podle systému: zpět světlý systém → světlá', matches(await state(p), exp('light', false)));
+    check('42 Systém: zpět světlý systém → světlá', matches(await state(p), exp('light', false)));
 
     const csp = await p.evaluate('window.__csp');
     check('42 1280: žádné porušení CSP (securitypolicyviolation) ani chyba v konzoli', csp.length === 0 && errors.length === 0, JSON.stringify(csp) + ' ' + errors.join(' | '));
@@ -218,7 +218,7 @@ module.exports = async function smokeTheme(t) {
     const cd = await ctxOf({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
     const { page: d, errors: derr } = await open(cd, base);
     await d.waitForSelector('#library .lib-theme');
-    check('42 výchozí Podle systému (tmavý systém): tmavý', matches(await state(d), exp('dark', false)));
+    check('42 výchozí Systém (tmavý systém): tmavý', matches(await state(d), exp('dark', false)));
     await pick(d, 'Světlý');
     s = await state(d);
     m = await marks(d);
@@ -285,7 +285,7 @@ module.exports = async function smokeTheme(t) {
         return { rows: new Set(opts.map((o) => Math.round(o.getBoundingClientRect().top))).size, cut: opts.filter((o) => o.scrollWidth > o.clientWidth + 1).map((o) => o.textContent),
           libScroll: lib.scrollWidth - lib.clientWidth, segRight: Math.round(seg.right), libRight: Math.round(lib.getBoundingClientRect().right), texts: opts.map((o) => o.textContent) }; })()`);
       check('42 320 px a písmo 200 %: segmenty se zalomí celé, knihovna bez vodorovného posunu',
-        g.cut.length === 0 && g.libScroll <= 1 && g.segRight <= g.libRight && g.texts.join('|') === 'Podle systému|Světlý|Tmavý', JSON.stringify(g));
+        g.cut.length === 0 && g.libScroll <= 1 && g.segRight <= g.libRight && g.texts.join('|') === 'Systém|Světlý|Tmavý', JSON.stringify(g));
       await shot(n, 'vz10-320-pismo-200');
       await pick(n, 'Tmavý', true);
       check('42 320 px: volba Tmavý dotykem funguje i se zalomenými segmenty', (await state(n)).theme === 'dark');

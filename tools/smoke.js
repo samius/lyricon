@@ -108,8 +108,8 @@
 //  41. Knihovny kapel (tools/smoke-band.js): dva členové na jednom repu (falešný GitHub, přihlašovací služba
 //     v procesu), přidání knihovny, sekce a čip, souběžné přídavky, stav po sekcích, Smazat v kapele (jen se
 //     zapnutým LC.bands.DELETE), jen ke čtení, Odpojit bez zásahu do repa, prázdný výběr, odhlášení. SMOKE_ONLY=41.
-//  42. Vzhled (tools/smoke-theme.js): Podle systému / Světlý / Tmavý v patičce knihovny, volba proti opačnému
-//     systému, obnovení bez probliknutí (první snímek i theme-color), návrat na Podle systému a živé sledování,
+//  42. Vzhled (tools/smoke-theme.js): Systém / Světlý / Tmavý v patičce knihovny, volba proti opačnému
+//     systému, obnovení bez probliknutí (první snímek i theme-color), návrat na Systém a živé sledování,
 //     GitHub mark, bez přechodů, klávesnice, druhá karta, CSP, telefon 390, 320 px s písmem 200 %. SMOKE_ONLY=42.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
@@ -2898,7 +2898,7 @@ async function main() {
     await require('./smoke-blank-line.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 41. knihovny kapel (dva členové na jednom repu) ----------
     await require('./smoke-band.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
-    // ---------- 42. vzhled: Podle systému / Světlý / Tmavý ----------
+    // ---------- 42. vzhled: Systém / Světlý / Tmavý ----------
     await require('./smoke-theme.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {

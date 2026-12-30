@@ -377,7 +377,7 @@ module.exports = async function smokeDesign(t) {
       check(vp.width + ' s dotykem: bez chyb konzole', errors.length === 0, errors.join(' | '));
     }
     // ---------- 24e. tmavý režim „modrá noc“ (krok 2) – počítač 1440 ----------
-    // Tmavý podle systému (výchozí volba Vzhledu Podle systému; pevná volba v sekci 42). Kontrast textu ≥ 4,5 : 1 všude, kde je
+    // Tmavý podle systému (výchozí volba Vzhledu Systém; pevná volba v sekci 42). Kontrast textu ≥ 4,5 : 1 všude, kde je
     // text vidět, žádná světlá plocha kromě záměrně světlých tokenů (hlavní tlačítko, toast, potvrzení).
     {
       const { page: p, errors } = await page({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });

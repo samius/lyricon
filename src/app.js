@@ -6042,7 +6042,7 @@
   }
 
   /** Volby vzhledu v patičce knihovny. @type {['system' | 'light' | 'dark', string][]} */
-  const THEME_OPTS = [['system', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']];
+  const THEME_OPTS = [['system', 'Systém'], ['light', 'Světlý'], ['dark', 'Tmavý']];
 
   /**
    * Vzhled v patičce knihovny: segmentový přepínač (radio skupina), volba pro zařízení, platí hned.
@@ -9084,7 +9084,7 @@
     // Prohlížeč umí aplikaci nainstalovat (Chromium); výchozí nabídku prohlížeče nerušíme.
     addEventListener('beforeinstallprompt', () => (installable = true));
     matchMedia(WIDE).addEventListener('change', (e) => setLibrary(e.matches));
-    // Vzhled změněný tady, v jiné kartě nebo systémem (Podle systému): překreslit volbu v patičce.
+    // Vzhled změněný tady, v jiné kartě nebo systémem (Systém): překreslit volbu v patičce.
     if (LC.theme.current) LC.theme.current.onChange(() => renderLibrary());
     // Jiná šířka = jiné zalomení dlouhých řádků.
     let resizing = false;
