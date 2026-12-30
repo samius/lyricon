@@ -222,7 +222,7 @@ jen v Cloudflare). Na `file://` se Google nenabízí. Nasazení a ruční kontro
   celou píseň: i nepoužité varianty, srdíčka, kombinace, poznámky a iniciály. Dialog Sdílet to říká.
 - Část za `#` prohlížeč na server neposílá (ani na app.lyricon.cz), ale odkaz uvidí každá služba,
   přes kterou ho pošleš (e-mail, chat), a zůstane v historii prohlížeče.
-- Aplikace nemá účty, analytiku ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`
+- Aplikace nemá účty, měřicí kód ani cizí zdroje (CSP `'self'`, pro připojení `https://api.github.com`
   a `ws://127.0.0.1:47815`–`47819` pro most lyricon-mcp); texty odesílá jen do tvého GitHub repa, když ho
   připojíš, a AI, když ji připojíš (co AI přečte, je součástí tvé konverzace s Claude). Přihlašovací služba
   (`/auth/github/*` na stejné adrese) dostane jen kód a tokeny GitHubu, tokeny ani písně neukládá a nic neloguje; se zapnutým
@@ -620,7 +620,8 @@ v Chromu s dotazem na místní síť, ve Firefoxu a Safari: kontrolní seznam v 
 - Logo, ikony, favicon a og:image: hotové exporty v repu (`icons/`, `favicon.ico`, `og-image.png`, obrázky
   v `landing/`). Vyrábí je `npm run icons -- <složka s originály loga>` (`tools/icons.js`, headless Chromium,
   bez další závislosti) a commitnou se. Originály loga v repu nejsou.
-- Úvodní stránka (`landing/`, jen HTML a obrázky, bez JavaScriptu): screenshoty aplikace s ukázkovou písní
+- Úvodní stránka (`landing/`, HTML, obrázky a jediný skript `theme.js`, který si pamatuje volbu vzhledu;
+  stránka funguje i bez něj): screenshoty aplikace s ukázkovou písní
   v `landing/img/` vyrábí `npm run landing:shots`, kontrolu (4 šířky × světlý/tmavý režim, kontrast AA,
   žádné cizí požadavky, velikost) dělá `npm run landing:check [-- <složka pro screenshoty>]`. Obojí jen
   ručně (headless Chromium), není součástí `npm test`.
