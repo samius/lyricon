@@ -34,9 +34,9 @@ const ONLY_IN = [
   [/lyricon:gh-auth|github_pat_|\bghp_|\bgh[ousr]_/, 'token GitHubu mimo auth.js', ['auth.js']],
   // Google Disk: token (klíč lyricon:gd-auth) jen v gauth.js, Drive API (www.googleapis.com) jen v gdrive.js.
   [/lyricon:gd-auth/, 'token Googlu mimo gauth.js', ['gauth.js']],
-  [/googleapis\.com\/(drive|upload)|\bAPI = 'https:\/\/www\.googleapis\.com'/, 'Drive API mimo gdrive.js', ['gdrive.js']],
+  [/googleapis\.com\/(drive|upload)|\bAPI = 'https:\/\/www\.googleapis\.com'/, 'Drive API mimo gdrive.js', ['gdrive.js', 'spike-onepick.js']],
   // auth.js, gauth.js: jen přihlašovací služba na vlastním původu (/auth/github/*, /auth/google/*, tech 10.1).
-  [/\bfetch\s*\(/, 'fetch mimo gh.js, gdrive.js, auth.js a gauth.js', ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js']],
+  [/\bfetch\s*\(/, 'fetch mimo gh.js, gdrive.js, auth.js a gauth.js', ['gh.js', 'gdrive.js', 'auth.js', 'gauth.js', 'spike-onepick.js']],
   // v1.2 krok 3: spojení s lyricon-mcp jen v aiconnect.js (a jen na 127.0.0.1).
   [/\bWebSocket\b/, 'WebSocket mimo aiconnect.js', ['aiconnect.js']],
 ];

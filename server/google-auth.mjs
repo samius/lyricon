@@ -54,10 +54,27 @@ function fail(error, status) {
   return json(status, { error });
 }
 
-/** Přesměrování zpět do aplikace s výsledkem ve fragmentu. @param {URL} url @param {Record<string, string>} params */
-function back(url, params) {
+/** Přesměrování zpět do aplikace s výsledkem ve fragmentu. @param {URL} url @param {Record<string, string>} params @param {string} [page] */
+function back(url, params, page = '/') {
   const frag = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
-  return new Response(null, { status: 303, headers: { ...BASE_HEADERS, Location: url.origin + '/#' + frag } });
+  return new Response(null, { status: 303, headers: { ...BASE_HEADERS, Location: url.origin + page + '#' + frag } });
+}
+
+// SPIKE OnePick (jen větev bot/lyricon-disk-spike): state s předponou „spike“ = návrat na testovací
+// stránku /?spike=onepick s klíči sp-… včetně picked_file_ids a scope (src/spike-onepick.js).
+const PICKED_RE = /^[A-Za-z0-9_-]{1,200}(,[A-Za-z0-9_-]{1,200}){0,49}$/;
+const SCOPE_RE = /^[A-Za-z0-9.:/_ -]{0,300}$/;
+
+/** @param {URL} url @param {string} state */
+function spikeCallback(url, state) {
+  const q = url.searchParams;
+  const page = '/?spike=onepick';
+  if (q.has('error')) return back(url, { 'sp-error': String(q.get('error')).slice(0, 64).replace(/[^A-Za-z0-9_.-]/g, '_'), 'sp-state': state }, page);
+  const code = q.get('code') || '';
+  if (!CODE_RE.test(code)) return back(url, { 'sp-error': 'bad_code' }, page);
+  const picked = q.get('picked_file_ids') || '';
+  const scope = q.get('scope') || '';
+  return back(url, { 'sp-code': code, 'sp-state': state, 'sp-picked': PICKED_RE.test(picked) ? picked : '', 'sp-scope': SCOPE_RE.test(scope) ? scope : '?' }, page);
 }
 
 /** Povolené původy: původ služby + ALLOWED_ORIGINS. @param {URL} url @param {Record<string, any>} env */
@@ -71,6 +88,7 @@ function callback(url) {
   const q = url.searchParams;
   const state = q.get('state') || '';
   const okState = STATE_RE.test(state);
+  if (okState && state.startsWith('spike')) return spikeCallback(url, state);
   if (q.has('error')) {
     const error = q.get('error') === 'access_denied' ? 'denied' : 'failed';
     return back(url, okState ? { 'gd-error': error, 'gd-state': state } : { 'gd-error': error });

@@ -41,6 +41,7 @@ interface LCNamespace {
   ghui: typeof import('./ghui.js');
   aiui: typeof import('./aiui.js');
   webmcp: typeof import('./webmcp.js');
+  spikeOnepick: typeof import('./spike-onepick.js');
 }
 
 declare var LC: LCNamespace;

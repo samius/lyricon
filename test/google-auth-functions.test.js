@@ -243,3 +243,18 @@ test('Google přihlašovací služba nic neloguje a nic neukládá (žádné con
   }
   assert.deepEqual(calls, []);
 });
+
+test('SPIKE OnePick: state „spike…“ vrací na /?spike=onepick s picked_file_ids a scope, běžný návrat beze změny', async () => {
+  const { handle } = await load();
+  const state = 'spike' + 'S'.repeat(43);
+  const picked = '1AbC-d_E,2xYz';
+  let r = await read(await handle(new Request(ORIGIN + '/auth/google/callback?picked_file_ids=' + picked + '&code=4/0AbC&scope=' + encodeURIComponent(SCOPE) + '&state=' + state), ENV));
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.location, ORIGIN + '/?spike=onepick#sp-code=4%2F0AbC&sp-state=' + state + '&sp-picked=' + encodeURIComponent(picked) + '&sp-scope=' + encodeURIComponent(SCOPE));
+  r = await read(await handle(new Request(ORIGIN + '/auth/google/callback?picked_file_ids=a%22b&code=4/0AbC&state=' + state), ENV));
+  assert.equal(r.headers.location, ORIGIN + '/?spike=onepick#sp-code=4%2F0AbC&sp-state=' + state + '&sp-picked=&sp-scope=');
+  r = await read(await handle(new Request(ORIGIN + '/auth/google/callback?error=access_denied&state=' + state), ENV));
+  assert.equal(r.headers.location, ORIGIN + '/?spike=onepick#sp-error=access_denied&sp-state=' + state);
+  r = await read(await handle(new Request(ORIGIN + '/auth/google/callback?picked_file_ids=x&code=4/0AbC&state=' + 'S'.repeat(43)), ENV));
+  assert.equal(r.headers.location, ORIGIN + '/#gd-code=4%2F0AbC&gd-state=' + 'S'.repeat(43));
+});

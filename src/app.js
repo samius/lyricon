@@ -8291,6 +8291,8 @@
   }
 
   async function start() {
+    // SPIKE OnePick (jen větev bot/lyricon-disk-spike): ?spike=onepick = testovací stránka místo aplikace.
+    if (LC.spikeOnepick.active()) return void LC.spikeOnepick.run();
     $('undo').addEventListener('click', undo);
     $('redo').addEventListener('click', redo);
     $('share').addEventListener('click', () => void share());
