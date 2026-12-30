@@ -9,6 +9,7 @@ interface LCNamespace {
   stress: typeof import('./stress.js');
   helpStress: typeof import('./help-stress.js');
   helpChords: typeof import('./help-chords.js');
+  helpBand: typeof import('./help-band.js');
   chords: typeof import('./chords.js');
   chordui: typeof import('./chordui.js');
   tags: typeof import('./tags.js');
@@ -37,6 +38,7 @@ interface LCNamespace {
   gauth: typeof import('./gauth.js');
   gdrive: typeof import('./gdrive.js');
   libs: typeof import('./libs.js');
+  bands: typeof import('./bands.js');
   actions: typeof import('./actions.js');
   aiconnect: typeof import('./aiconnect.js');
   ghui: typeof import('./ghui.js');

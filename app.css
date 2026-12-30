@@ -544,6 +544,7 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .lib-foot button.lib-sync:hover { background: var(--fill-hover); }
 .lib-foot button.lib-sync[aria-disabled="true"] { cursor: progress; }
 .lib-foot button.lib-sync[aria-disabled="true"]:hover { background: var(--fill); }
+button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 .lib-storage-sub { grid-column: 2; color: var(--text-muted); font: var(--text-footnote); }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--danger); font-weight: 600; }
 .lib-foot button.lib-storage.error .lib-storage-icon { color: var(--danger); }
@@ -733,7 +734,9 @@ button.gd-login:disabled { opacity: 0.75; cursor: progress; }
   .gd-row a, .gd-row button { flex: 1 1 100%; justify-content: center; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; flex-direction: column; padding-top: calc(var(--space-5) + var(--safe-t)); }
   .storage-dialog[open] { display: flex; }
-  .storage-dialog .dialog-buttons { margin-top: auto; padding-top: var(--space-5); }
+  .storage-dialog .dialog-buttons { margin-top: auto; padding-top: var(--space-5); flex-wrap: nowrap; }
+  /* Tlačítka jsou ve sloupci (column-reverse): se zalomením by každé tlačítko se základem 100 % dostalo vlastní sloupec vedle. */
+  .storage-dialog > .gh-back { align-self: flex-start; }
   .storage-dialog .dialog-buttons button, .backup-row button { flex: 1 1 100%; min-height: 44px; }
 }
 
@@ -1948,4 +1951,86 @@ button.cband-more { display: block; min-height: 36px; margin: var(--space-1) 0 0
   .sb-print { position: static; width: auto; }
   .sb-sheet + .sb-sheet { break-before: page; }
   .sb-doc .sr-only { display: none; }
+}
+
+/* ---------- Knihovny kapel (UX kapela-repo kap. 4–6, 8, 10) ---------- */
+/* Sekce knihovny: hlavička = tlačítko sbalit/rozbalit (šipka · název · počet, pod tím stav) + vpravo „+“ 44 × 44. */
+.lsec { margin: var(--space-3) 0 0; }
+.lsec + .lsec { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--separator); }
+.lsec-head { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+button.lsec-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--touch);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+button.lsec-toggle:hover { background: var(--hover); }
+.lsec-line { display: flex; align-items: center; gap: var(--space-2); max-width: 100%; min-width: 0; }
+.lsec-chev { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.lsec-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-callout); font-weight: 600; }
+.lsec-n { flex: none; color: var(--text-muted); font: var(--text-footnote); }
+.lsec-state { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; margin-left: 24px; color: var(--text-muted); font: var(--text-footnote); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lsec-state .ico { flex: none; width: 16px; height: 16px; }
+.lsec-state.lsec-ok .ico { color: var(--success); }
+.lsec-state.lsec-error .ico, .lsec-state.lsec-readonly .ico, .lsec-state.lsec-nologin .ico { color: var(--warning-ink); }
+button.lsec-new { flex: none; width: var(--touch); min-width: var(--touch); height: var(--touch); padding: 0; justify-content: center; color: var(--primary); }
+.lsec .songs { margin-top: var(--space-1); }
+.lsec-empty { margin: var(--space-1) var(--space-3) var(--space-2); }
+.lsec-empty p { margin: 0 0 var(--space-2); font: var(--text-footnote); }
+button.lsec-empty-new { min-height: var(--control-h-s); padding: 0 var(--space-3); font: var(--text-footnote); font-weight: 500; }
+.lsec .lib-empty { margin-top: var(--space-1); }
+
+/* Čip knihovny nad textem (v kroku B jen popisek): první v řádku štítků. */
+.lib-chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: min(100%, 24ch); height: 32px; padding: 0 var(--space-4) 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-full); color: var(--text); font: var(--text-footnote); font-weight: 500; line-height: 1; }
+.lib-chip-icon { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.lib-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (forced-colors: active) { .lib-chip { border-color: CanvasText; } }
+
+/* Dialog Úložiště a záloha: nadpis Moje písně a sekce Knihovny kapel s kartami. */
+.storage-dialog h3.mine-head { margin-bottom: 0; }
+.bands-section { margin: var(--space-6) 0 0; }
+.bands-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.bands-head h3 { margin: 0; }
+button.band-help { display: inline-flex; align-items: center; gap: var(--space-1); }
+button.band-help .ico { width: 16px; height: 16px; }
+.band-card { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--separator); border-radius: var(--radius-m); }
+.band-card.error { border-color: var(--warning-ink); }
+.band-name { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; overflow-wrap: anywhere; }
+.band-ico { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--text-muted); }
+.band-where { margin: var(--space-1) 0 0; color: var(--text-muted); font: var(--text-footnote); overflow-wrap: anywhere; }
+.band-state { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.band-state .ico { width: 16px; height: 16px; }
+.band-state.band-ok .ico { color: var(--success); }
+.band-state.band-error .ico, .band-state.band-readonly .ico, .band-state.band-nologin .ico { color: var(--warning-ink); }
+.band-card .gh-problem { background: var(--warning-tint); }
+.band-row { margin-bottom: 0; }
+.band-rename { width: 100%; min-height: var(--control-h); padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); font: var(--text-body); }
+.band-rename-label { display: block; margin-bottom: var(--space-1); font: var(--text-footnote); font-weight: 600; }
+button.tinted { background: var(--primary-tint); color: var(--primary); }
+button.tinted:hover { background: var(--primary-tint-hover); }
+button.band-add { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--touch); padding: 0 var(--space-5); }
+.band-lost, .band-full, .gh-lost { background: var(--warning-tint); }
+.gh-band-note { margin: var(--space-3) 0; }
+
+/* Přidat knihovnu kapely: výběr repa, důvod nevybratelného repa, návod pro vlastníka. */
+.band-add-dialog .gh-repo-opt.off { color: var(--text-muted); }
+.band-why { display: block; margin-left: 28px; font: var(--text-footnote); }
+.band-missing { margin: var(--space-4) 0; }
+.band-missing summary { min-height: var(--touch); display: flex; align-items: center; color: var(--primary); cursor: pointer; }
+.band-missing h4 { margin: var(--space-4) 0 var(--space-2); font: var(--text-callout); font-weight: 600; }
+.band-missing ol { margin: 0 0 var(--space-3); padding-left: var(--space-6); }
+.msgbox { margin: var(--space-2) 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--surface-2); font: var(--text-subhead); user-select: text; overflow-wrap: anywhere; }
+.band-help-body h3 { margin: var(--space-5) 0 var(--space-2); }
+.band-help-body p, .band-help-body ul { margin: 0 0 var(--space-3); }
+
+@media (forced-colors: active) {
+  .band-card, .band-card.error { border-color: CanvasText; }
 }

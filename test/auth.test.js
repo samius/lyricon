@@ -394,7 +394,8 @@ test('účet: přihlášený login, instalace (All repositories), repa se strán
   const repos = await acct.repos(all);
   assert.equal(repos.length, 130);
   assert.ok(fake.requests.some((r) => /repositories\?per_page=100&page=2$/.test(r.path)), 'druhá stránka');
-  assert.deepEqual(Object.keys(repos[0]).sort(), ['inst', 'owner', 'private', 'repo', 'rid']);
+  assert.deepEqual(Object.keys(repos[0]).sort(), ['inst', 'owner', 'private', 'push', 'repo', 'rid']);
+  assert.equal(repos[0].push, true, 'vlastník repa smí zapisovat');
   fake.put('jana-pise/repo-005', 'lyricon/README.md', '# x');
   assert.equal(await acct.hasDir('jana-pise', 'repo-005', 'lyricon'), true);
   assert.equal(await acct.hasDir('jana-pise', 'repo-006', 'lyricon'), false);

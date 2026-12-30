@@ -320,15 +320,89 @@ module.exports = async function smokeDrive(t) {
     check('Disk složka v koši: nová složka, písně ze zařízení nahrané, nic místně nesmazané', !!folder() && folder().id !== oldFid && driveNames().length === (await titles(a)).length, JSON.stringify({ drive: driveNames(), lib: await titles(a) }));
     await closeDialog(a);
 
-    // ---------- odhlášení ----------
+    // ---------- odhlášení (s knihovnou kapely na GitHubu) ----------
+    const BAND = 'tomas-pise/kapela-disk';
+    const BAND_PAT = 'github_pat_11SMOKEBANDDRIVE00000000000000';
+    const bandRepo = gh.addRepo(BAND);
+    gh.put(BAND, 'lyricon/README.md', '# Písně\n');
+    gh.addToken(BAND_PAT, [BAND]);
+    // Kapela Nepřihlášeno (bez přihlášení ke GitHubu) s neodeslanou změnou: jedna píseň patří kapele, záznam v ní nemá.
+    await a.evaluate(`(() => { localStorage.removeItem('lyricon:gh-auth');
+      localStorage.setItem('lyricon:libs', JSON.stringify([{ L: 'g${bandRepo.id}', name: 'Modrá louka', kind: 'github', owner: 'tomas-pise', repo: 'kapela-disk', rid: ${bandRepo.id}, etag: null, at: 0, writable: true }]));
+      const k = Object.keys(localStorage).find((x) => x.startsWith('lyricon:song:'));
+      localStorage.setItem('lyricon:in:' + k.slice('lyricon:song:'.length), 'g${bandRepo.id}'); })()`);
+    const bandDialog = `(() => { const d = document.querySelector('dialog.storage-dialog'); const lost = d.querySelector('.gh-lost');
+      return { note: d.querySelector('.gh-band-note').textContent, opt: d.querySelector('input.gh-delete-songs').parentElement.textContent, btn: d.querySelector('.gh-do-disconnect').textContent,
+        lost: lost ? lost.textContent : null, focus: !!document.activeElement && document.activeElement.classList.contains('gh-delete-songs') }; })()`;
+    const NOTE_NONE = 'Knihovna kapely Modrá louka je na GitHubu. Když písně v zařízení necháš, zůstane tu i ona. Písně v repu kapely zůstanou vždy.';
     await openDialog(a);
     await a.click('.gd-disconnect');
+    await a.waitForSelector('.gh-band-note');
+    const noneKeep = await a.evaluate(bandDialog);
+    check('Disk odhlášení s kapelou Nepřihlášeno: jedna věta bez přihlášení ke GitHubu, Nechat bez rámečku',
+      noneKeep.note === NOTE_NONE && noneKeep.lost === null && noneKeep.btn === 'Odhlásit', JSON.stringify(noneKeep));
+    await shot(a, 'd03a-odhlasit-kapela-neprihlaseno-nechat');
+    await a.click('input.gh-delete-songs');
+    await waitFor(a, `!!document.querySelector('dialog.storage-dialog .gh-lost')`);
+    const noneDel = await a.evaluate(bandDialog);
+    check('Disk odhlášení s kapelou Nepřihlášeno, Smazat písně: věta se nezmění, volba bez GitHubu, rámeček s neodeslanou změnou kapely, Odhlásit a zahodit změny',
+      noneDel.note === NOTE_NONE && noneDel.opt === ' Smazat písně i z tohoto zařízení, i knihovnu kapely Modrá louka (cizí nebo sdílený počítač)' &&
+      /^1 změna ještě není (na Google Disku ani )?v GitHubu \((Moje písně, )?Modrá louka\)\. Po odhlášení se ztratí\./.test(noneDel.lost || '') && noneDel.btn === 'Odhlásit a zahodit změny' && noneDel.focus, JSON.stringify(noneDel));
+    await shot(a, 'd03b-odhlasit-kapela-neprihlaseno-smazat');
+    await a.click('dialog.storage-dialog .gh-actions button:not(.gh-do-disconnect)');
+    await closeDialog(a);
+
+    // Neodeslané změny se počítají až po otevření dialogu: do té doby se nepotvrzuje (rychlé Smazat by je zahodilo bez rámečku).
+    await a.evaluate(`(() => { const d = LC.codec.decode; window.__gate = new Promise((r) => (window.__open = r));
+      LC.codec.decode = async (...x) => { await window.__gate; return d(...x); }; window.__undecode = () => { LC.codec.decode = d; }; })()`);
+    const songsBefore = (await titles(a)).length;
+    await openDialog(a);
+    await a.click('.gd-disconnect');
+    await a.waitForSelector('.gh-band-note');
+    await a.click('input.gh-delete-songs');
+    await a.waitForSelector('dialog.storage-dialog .gh-do-disconnect[aria-disabled="true"]');
+    await a.click('.gh-do-disconnect', { force: true });
+    await a.waitForTimeout(400);
+    const early = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { note: !!d.querySelector('.gh-band-note'), dis: d.querySelector('.gh-do-disconnect').getAttribute('aria-disabled'), auth: !!localStorage.getItem('lyricon:gd-auth') || !!localStorage.getItem('lyricon:sync') }; })()`);
+    await a.evaluate(`window.__open(); window.__undecode()`);
+    await waitFor(a, `(() => { const d = document.querySelector('dialog.storage-dialog'); return !!d.querySelector('.gh-lost') && !d.querySelector('.gh-do-disconnect').hasAttribute('aria-disabled'); })()`);
+    check('Disk odhlášení, Smazat písně dřív, než se spočítají neodeslané změny: potvrzení aria-disabled, nic se nestalo; po spočítání rámeček a potvrdit jde',
+      early.note && early.dis === 'true' && early.auth && (await syncCfg(a)) !== null && (await titles(a)).length === songsBefore, JSON.stringify(early));
+    // Změna přibyla po spočítání (jiná karta): potvrzení počet ověří znovu, nic nesmaže a rámeček ukáže nový počet.
+    // (smazání písně v Mých písních, které ještě neodešlo)
+    const GONE = 'lyricon:sync:' + 'f'.repeat(32);
+    await a.evaluate(`localStorage.setItem('${GONE}', JSON.stringify({ r: 'smoke-gone', d: 1, t: 'Smazaná' }))`);
+    await a.click('.gh-do-disconnect');
+    await waitFor(a, `/^2 změny ještě nejsou/.test((document.querySelector('dialog.storage-dialog .gh-lost') || {}).textContent || '')`);
+    const recheck = { cfg: await syncCfg(a), songs: (await titles(a)).length, focus: await a.evaluate(`!!document.activeElement && !!document.activeElement.closest('.gh-lost')`) };
+    check('Disk odhlášení se smazáním: změna přibylá po spočítání – nic se nesmazalo, rámeček „2 změny…“, fokus na něm',
+      recheck.cfg !== null && recheck.songs === songsBefore && recheck.focus, JSON.stringify(recheck));
+    await a.evaluate(`localStorage.removeItem('${GONE}')`);
+    await a.click('dialog.storage-dialog .gh-actions button:not(.gh-do-disconnect)');
+    await closeDialog(a);
+
+    // Vlastní token: knihovny kapel se s ním nesynchronizují, se smazáním písní se zapomene.
+    await a.evaluate(`localStorage.setItem('lyricon:gh-auth', JSON.stringify({ k: 'pat', at: ${JSON.stringify(BAND_PAT)} }))`);
+    await openDialog(a);
+    await a.click('.gd-disconnect');
+    await a.waitForSelector('.gh-band-note');
+    const bandKeep = await a.evaluate(`document.querySelector('.gh-band-note').textContent`);
+    check('Disk odhlášení s kapelou a vlastním tokenem: stejná věta bez přihlášení ke GitHubu', bandKeep === NOTE_NONE, bandKeep);
+    await a.click('input.gh-delete-songs');
+    await waitFor(a, `!!document.querySelector('dialog.storage-dialog .gh-lost')`);
+    const bandDel = await a.evaluate(bandDialog);
+    check('Disk odhlášení s kapelou a vlastním tokenem, Smazat písně: volba zmíní zapomenutí tokenu, rámeček, fokus zůstal na volbě',
+      bandDel.opt === ' Smazat písně i z tohoto zařízení, i knihovnu kapely Modrá louka, a zapomenout token GitHubu (cizí nebo sdílený počítač)' &&
+      bandDel.note === NOTE_NONE && !!bandDel.lost && bandDel.btn === 'Odhlásit a zahodit změny' && bandDel.focus, JSON.stringify(bandDel));
+    await shot(a, 'd03c-odhlasit-kapela-token');
+    await a.click('input[name="gh-keep"][value="keep"]');
     const ask = await a.evaluate(`(() => { const d = document.querySelector('dialog.storage-dialog'); return { title: d.querySelector('h2').textContent, text: d.textContent }; })()`);
     check('Disk odhlášení: „Odhlásit z Google Disku?“, písně na Disku zůstanou, odkaz na účet Google', ask.title === 'Odhlásit z Google Disku?' && ask.text.includes('Písně na Google Disku zůstanou.') && ask.text.includes('Aplikace a služby třetích stran'), ask.text.slice(0, 300));
     await a.click('.gh-do-disconnect');
     await waitFor(a, `document.querySelector('#toast .toast-text') && document.querySelector('#toast .toast-text').textContent === 'Odhlášeno z Google Disku.'`, 8000);
     const out = { rec: await authRec(a), cfg: await syncCfg(a), btn: await a.evaluate(`!!document.querySelector('dialog.storage-dialog[open] button.gd-login')`), songs: (await titles(a)).length };
     check('Disk odhlášení: přihlášení smazané, písně zůstaly, zase Přihlásit přes Google', out.rec === null && out.cfg === null && out.btn && out.songs >= 1, JSON.stringify(out));
+    check('Disk odhlášení bez smazání písní: přihlášení ke GitHubu kapele zůstalo', await a.evaluate(`!!localStorage.getItem('lyricon:gh-auth') && !!localStorage.getItem('lyricon:libs')`));
     await closeDialog(a);
 
     // ---------- přechod GitHub → Disk bez ztráty písní ----------

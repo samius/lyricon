@@ -48,6 +48,7 @@
    *   debounceMs?: number,
    *   onStatus?: (s: SaveStatus) => void,
    *   onConflict?: (copy: Song, originalId: string) => void,
+   *   onNew?: (id: string, from: string | null) => void,
    *   now?: () => number,
    *   setTimer?: (fn: () => void, ms: number) => any,
    *   clearTimer?: (t: any) => void,
@@ -93,14 +94,17 @@
 
     /**
      * Zapíše URL do úložiště; překročení kvóty aplikaci neshodí. Když záznam mezitím změnila jiná
-     * karta (není to URL, kterou store zná), nezapíše nic a vrátí 'conflict'.
-     * @param {Song} song @param {string} url @returns {'ok' | 'conflict' | 'fail'}
+     * karta (není to URL, kterou store zná), nezapíše nic a vrátí 'conflict'. První zápis nové písně
+     * nejdřív ohlásí onNew (aplikace zapíše knihovnu písně, src/libs.js); `from` = id písně, ze které
+     * vznikla kopie při souběhu.
+     * @param {Song} song @param {string} url @param {string | null} [from] @returns {'ok' | 'conflict' | 'fail'}
      */
-    function persist(song, url) {
+    function persist(song, url, from = null) {
       if (!storage) return 'ok';
       const key = SONG_PREFIX + song.id;
       try {
         if (known.has(song.id) && storage.getItem(key) !== known.get(song.id)) return 'conflict';
+        if (env.onNew && storage.getItem(key) === null) env.onNew(song.id, from);
         storage.setItem(key, url);
         known.set(song.id, url);
         storage.setItem(LAST_KEY, url);
@@ -142,7 +146,7 @@
       const copy = conflictCopy(song);
       const curl = LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(copy));
       renamed.set(song.id, { id: copy.id, t: copy.t });
-      const ok = persist(copy, curl) === 'ok';
+      const ok = persist(copy, curl, song.id) === 'ok';
       if (env.onConflict) env.onConflict(copy, song.id);
       return { song: copy, url: curl, ok };
     }

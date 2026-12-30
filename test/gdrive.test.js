@@ -957,6 +957,35 @@ test('Disk, dvě složky v aplikaci (ghui): průchod s přechodem skončí chybo
   assert.equal(toasts.filter((x) => x.startsWith(LC.ghui.UNIFIED_TEXT)).length, 1, 'jen jednou');
 });
 
+test('Disk odhlášení s knihovnou kapely na GitHubu: bez smazání přihlášení ke GitHubu zůstane, se smazáním písní zmizí i ono', async () => {
+  for (const [del, app] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const fake = setup();
+    const { b } = await twoFolders(fake, undefined);
+    assert.equal((await b.sync.run()).error, null);
+    if (app) LC.auth.saveApp(b.storage, { k: 'app', at: 'ghu_BANDAPPTOKEN0000000000000000000000', ae: Date.now() + 3600e3, rt: null, re: null, u: 'tomas-pise' });
+    else LC.auth.savePat(b.storage, 'github_pat_11BANDTOKEN000000000000000000');
+    assert.equal(LC.libs.add(b.storage, { name: 'Modrá louka', kind: 'github', owner: 'tomas-pise', repo: 'kapela-pisne', rid: 77, etag: null, at: 0 }).ok, true);
+    const toasts = [];
+    /** @type {boolean[]} */
+    const wiped = [];
+    const googleFetch = appFetch(fake);
+    const cloud = LC.ghui.create({
+      storage: b.storage,
+      fetch: (url, init) => (String(url).startsWith(D.API) ? fake.fetch(url, init) : googleFetch(url, init)),
+      config: { google: CONFIG }, protocol: 'https:', origin: ORIGIN,
+      online: () => true, getHref: () => HREF, locks: null, now: () => Date.now(),
+      flush: async () => {}, localIds: () => new Set(), songCount: () => 0, requestPersist: () => {},
+      toast: (x) => toasts.push(x), onSynced: () => {}, onChange: () => {}, deleteAllSongs: async (bands) => void wiped.push(bands), openDialog: () => {},
+    });
+    await cloud.disconnect(del);
+    assert.equal(LC.gauth.has(b.storage), false, 'přihlášení ke Googlu pryč');
+    assert.equal(LC.auth.has(b.storage), !del, del ? 'se smazáním písní pryč i přihlášení ke GitHubu' : 'přihlášení ke GitHubu kapele zůstane');
+    assert.deepEqual(wiped, del ? [true] : [], 'se smazáním písní i místní kopie knihoven kapel');
+    // O odhlášení z GitHubu jen u přihlášení přes GitHub App, u vlastního tokenu o tokenu.
+    assert.equal(toasts.at(-1), !del ? 'Odhlášeno z Google Disku.' : app ? 'Odhlášeno z Google Disku i z GitHubu.' : 'Odhlášeno z Google Disku, token GitHubu zapomenut.');
+  }
+});
+
 /**
  * ghui nad dvěma složkami (B v mladší) s úpravou výsledků průchodů: `tweak.fn(res)` upraví výsledek
  * skutečné synchronizace dřív, než ho ghui uvidí. Vrátí lišty (text, akce, ms), aplikaci a úklid.

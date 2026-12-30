@@ -361,3 +361,24 @@ test('history.rebase přepíše všechny stavy (kopie při souběhu), kroky Zpě
   assert.equal(h.present.id, 'novaid0001');
   assert.equal(h.present.a[v].x, 'c');
 });
+
+test('store.onNew: první zápis nové písně se ohlásí předem (knihovna kapely), kopie při souběhu nese původní id', async () => {
+  const storage = memStorage();
+  /** @type {[string, string | null, boolean][]} */
+  const calls = [];
+  const onNew = (/** @type {string} */ id, /** @type {string | null} */ from) => calls.push([id, from, storage.getItem(LC.store.SONG_PREFIX + id) !== null]);
+  const A = tab(storage, { onNew });
+  const B = tab(storage, { onNew });
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  assert.deepEqual(calls, [[song.id, null, false]], 'ohlášeno před zápisem klíče písně');
+  B.store.adopt(song.id, storage.getItem(LC.store.SONG_PREFIX + song.id));
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'A' }).song);
+  await A.store.flush();
+  assert.equal(calls.length, 1, 'další zápis už se neohlašuje');
+  B.store.schedule(run(song, { type: 'setText', variant: v, x: 'B' }).song);
+  await B.store.flush();
+  const copy = B.conflicts[0].copy;
+  assert.deepEqual(calls[1], [copy.id, song.id, false]);
+});
