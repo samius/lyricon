@@ -309,7 +309,8 @@
    */
   function summary(res, before, kind = 'github') {
     const s = split(res, before);
-    const out = [];
+    // Věty od aplikace (přesuny mezi knihovnami, které se nedokončily) první.
+    const out = [...(res.notes || [])];
     if (s.added) out.push(NAMES[kind].from.replace(/^z/, 'Z') + ' ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
     if (s.updated) out.push(verb(s.updated, 'Aktualizován') + ' ' + songs(s.updated) + '.');
     if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
@@ -341,7 +342,7 @@
    * @returns {{ text: string, show: string | null } | null}
    */
   function autoSummary(res, openId) {
-    const out = [];
+    const out = [...(res.notes || [])];
     /** @type {string | null} */
     let show = null;
     const copies = res.copies.filter((c) => c.from !== openId);
@@ -2545,20 +2546,29 @@
 
       async function refreshPending() {
         const gen = view === 'disconnect' ? disconnectGen : -1;
-        const n = syncer ? await syncer.pending() : pending;
-        const bp = view === 'disconnect' && deps.bands ? await deps.bands().pending() : [];
-        const bpChanged = JSON.stringify(bp) !== JSON.stringify(bandPending);
-        bandPending = bp;
-        // Spočítané pro toto otevření dialogu odhlášení (výpočet z pohledu Připojeno kapely nezná).
-        const ready = !pendingReady && gen === disconnectGen && view === 'disconnect';
-        if (ready) pendingReady = true;
-        if (n !== pending || bpChanged) {
-          pending = n;
-          if (sec.isConnected && (view === 'connected' || view === 'disconnect')) paint();
-        } else if (ready) {
-          // Bez změny počtů jen povolit potvrzení (překreslení by vzalo fokus).
-          const b = sec.querySelector('.gh-do-disconnect');
-          if (b) b.removeAttribute('aria-disabled');
+        let n = pending;
+        /** @type {{ name: string, n: number }[]} */
+        let bp = bandPending;
+        let counted = false;
+        try {
+          n = syncer ? await syncer.pending() : pending;
+          bp = view === 'disconnect' && deps.bands ? await deps.bands().pending() : [];
+          counted = true;
+        } finally {
+          // I když výpočet selže, potvrzení odhlášení nesmí zůstat zablokované (počty zůstanou dosavadní).
+          const bpChanged = counted && JSON.stringify(bp) !== JSON.stringify(bandPending);
+          if (counted) bandPending = bp;
+          // Spočítané pro toto otevření dialogu odhlášení (výpočet z pohledu Připojeno kapely nezná).
+          const ready = !pendingReady && gen === disconnectGen && view === 'disconnect';
+          if (ready) pendingReady = true;
+          if (counted && (n !== pending || bpChanged)) {
+            pending = n;
+            if (sec.isConnected && (view === 'connected' || view === 'disconnect')) paint();
+          } else if (ready) {
+            // Bez změny počtů jen povolit potvrzení (překreslení by vzalo fokus).
+            const b = sec.querySelector('.gh-do-disconnect');
+            if (b) b.removeAttribute('aria-disabled');
+          }
         }
       }
 
@@ -2612,7 +2622,8 @@
             title.focus();
           }
         }
-        if (view === 'connected' || view === 'disconnect') void refreshPending();
+        // Selhaný výpočet počtů nic nehlásí: potvrzení odhlášení povolí finally v refreshPending.
+        if (view === 'connected' || view === 'disconnect') refreshPending().catch(() => {});
       }
 
       paint();

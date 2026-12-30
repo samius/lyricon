@@ -57,6 +57,13 @@
   const NS_RE = /^(?:g[0-9]{1,20}|d[A-Za-z0-9_-]{1,128})$/;
   /** Záznam čekajícího přesunu: „<nové id>@<cílová knihovna>“ (Moje písně = prázdná). */
   const MOVE_RE = /^([0-9a-z]{6,32})@(.*)$/;
+  /**
+   * Přesun písně, která ve zdroji ještě nemá záznam (`lyricon:moving:<staré id>` = JSON { m, f }, f =
+   * zdrojová knihovna): její první odeslání může právě běžet. Když zápis doběhne a píseň už ve zdroji
+   * není, záznam dostane `m` odsud, takže se zdroj smaže až po odeslání cíle. Průchod zdroje značky
+   * uklidí na začátku (pod zámkem žádné odeslání neběží).
+   */
+  const MOVING_PREFIX = 'lyricon:moving:';
   const EXT = '.lyricon';
   const NAME_RE = /^([0-9a-z]{6,32})\.lyricon$/;
   /** Pojistka hromadného mazání: chybí víc než polovina dorovnaných písní a víc než tolik. */
@@ -126,7 +133,8 @@
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
    *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean, unified: boolean,
-   *   duplicate: string[], moving: string[], unmoved: { id: string, to: string }[],
+   *   duplicate: string[], moving: string[], unmoved: { id: string, to: string, lib: string }[],
+   *   notes?: string[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -147,7 +155,8 @@
    *  duplicate = id souborů, které jsou místně v jiné knihovně (nestahují se, průchod kvůli nim
    *  nezůstane nedokončený); moving = přesunuté písně, jejichž smazání ve zdroji čeká na odeslání
    *  do cíle; unmoved = přesuny, které se nedokončily a píseň zůstala i ve zdroji (cílová píseň
-   *  zmizela bez odeslání, nebo ji mezitím někdo ve zdroji upravil) – to = nové id v cíli.
+   *  zmizela bez odeslání, nebo ji mezitím někdo ve zdroji upravil) – to = nové id v cíli, lib =
+   *  cílová knihovna; notes = věty pro lištu, které po průchodu doplní aplikace (synchronizace je nepíše).
    */
 
   /** @param {string} id */
@@ -301,6 +310,48 @@
     const x = m ? MOVE_RE.exec(m) : null;
     if (!x || (x[2] && !NS_RE.test(x[2]))) return null;
     return { id: x[1], to: x[2] };
+  }
+
+  /** Značka přesunu písně bez záznamu (MOVING_PREFIX), nebo null. @param {string | null} v @returns {{ m: string, f: string } | null} */
+  function parseMoving(v) {
+    try {
+      const o = v === null ? null : JSON.parse(v);
+      if (!U.isObj(o) || typeof o.m !== 'string' || !parseMove(o.m) || typeof o.f !== 'string' || (o.f && !NS_RE.test(o.f))) return null;
+      return { m: o.m, f: o.f };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Klíče záznamů synchronizace všech knihoven (Moje písně i kapely). @param {StorageLike} storage */
+  function allRecordKeys(storage) {
+    const out = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k) continue;
+      const L = nsOfKey(k);
+      if (k.startsWith(REC_PREFIX) || (L !== null && k.startsWith(keysFor(L).rec))) out.push(k);
+    }
+    return out;
+  }
+
+  /**
+   * Čekající přesuny do knihovny ns, jejichž cílová píseň je odeslaná (sent), se změní na obyčejné
+   * smazání zdroje (záznam bez `m`). Volá se, když záznamy cíle zmizí (odpojení knihovny, jiné
+   * úložiště): bez záznamu cíle by zdroj přesun zrušil a píseň stáhl zpět, i když ji cíl už má.
+   * @param {StorageLike} storage @param {string} ns @param {(id: string) => boolean} sent
+   */
+  function settleMovesTo(storage, ns, sent) {
+    for (const k of allRecordKeys(storage)) {
+      const r = parseRecord(storage.getItem(k));
+      const mv = r && r.d && r.m ? parseMove(r.m) : null;
+      if (!r || !mv || mv.to !== ns || !sent(mv.id)) continue;
+      /** @type {SyncRecord} */
+      const next = { r: r.r, d: 1 };
+      if (r.h) next.h = r.h;
+      if (r.t) next.t = r.t;
+      storage.setItem(k, JSON.stringify(next));
+    }
   }
 
   /** @returns {SyncResult} */
@@ -535,6 +586,16 @@
       return 'wait';
     }
 
+    /** Značky přesunů písní bez záznamu z této knihovny pryč: pod zámkem teď žádné odeslání neběží. */
+    function clearMoving() {
+      for (let i = storage.length - 1; i >= 0; i--) {
+        const k = storage.key(i);
+        if (!k || !k.startsWith(MOVING_PREFIX)) continue;
+        const mv = parseMoving(storage.getItem(k));
+        if (!mv || mv.f === ns) storage.removeItem(k);
+      }
+    }
+
     /**
      * Jeden průchod. onProgress(hotovo, celkem) = průběh stahování (soubory, které se u poskytovatele
      * liší od záznamu: „Načítám písně z GitHubu… 8 z 40“, UX 3.5).
@@ -543,6 +604,9 @@
      */
     async function pass(opts) {
       const res = emptyResult();
+      // Úklid značek hned na začátku, i když průchod pak skončí offline nebo chybou (jinak by cíl
+      // přesunu zůstal „přesouvá se“). Zastavený průchod (odpojeno) je nechá – uklidí je odpojení.
+      if (!stopped && connected()) clearMoving();
       if (env.online && !env.online()) {
         res.error = new SyncError('gh-offline');
         return res;
@@ -633,9 +697,13 @@
           const { rev } = await provider.write(fileName(id), fileText(song), base, message(song));
           // Smazaná během odesílání (v této nebo jiné kartě): smazání platí, provede se příště.
           const cur = readRecord(id);
+          // Přesun během prvního odeslání (píseň ještě neměla záznam): m ze značky přesunu.
+          const moving = cur ? null : parseMoving(storage.getItem(MOVING_PREFIX + id));
+          if (!cur) storage.removeItem(MOVING_PREFIX + id);
+          const m = cur && cur.m ? cur.m : moving && moving.f === ns ? moving.m : null;
           if (storage.getItem(SONG + id) === null || (cur && cur.d)) {
             // Smazaná nebo přesunutá během odesílání: čekající přesun (m) zůstane.
-            record(id, { r: rev, h, d: 1, t: (cur && cur.t) || U.cutChars(song.t, 80), ...(cur && cur.m ? { m: cur.m } : {}) });
+            record(id, { r: rev, h, d: 1, t: (cur && cur.t) || U.cutChars(song.t, 80), ...(m ? { m } : {}) });
           } else {
             record(id, { r: rev, h });
             await derived(id, song);
@@ -938,7 +1006,7 @@
             if (st === 'gone') {
               // Cílová píseň zmizela bez odeslání: přesun se ruší, píseň se do zdroje vrátí.
               await download(id, rem, null, null);
-              res.unmoved.push({ id, to: mv ? mv.id : '' });
+              res.unmoved.push({ id, to: mv ? mv.id : '', lib: mv ? mv.to : '' });
               return;
             }
           }
@@ -974,7 +1042,7 @@
               }
               await download(id, rev, null, null);
               res.restored.push(id);
-              if (mv) res.unmoved.push({ id, to: mv.id });
+              if (mv) res.unmoved.push({ id, to: mv.id, lib: mv.to });
               return;
             }
             // Záznam pryč i po Vrátit během mazání: píseň se pak odešle jako nová, nesmaže se.
@@ -986,7 +1054,7 @@
           }
           await download(id, rem, null, null); // smazaná tady, upravená jinde → vyhrává úprava
           res.restored.push(id);
-          if (mv) res.unmoved.push({ id, to: mv.id });
+          if (mv) res.unmoved.push({ id, to: mv.id, lib: mv.to });
           return;
         }
         // Záznam bez čekajícího smazání, ale píseň místně chybí (smazaná mimo synchronizaci):
@@ -1016,6 +1084,8 @@
         alive();
         ofNow = null;
         if (storage.getItem(K.of) !== of) {
+          // Odeslané cíle přesunů sem: zdroj se smaže (jinak by bez záznamu cíle přesun zrušil).
+          settleMovesTo(storage, ns, (x) => !!readRecord(x));
           for (const k of syncKeys(storage, ns)) if (k.startsWith(REC)) storage.removeItem(k);
           storage.removeItem(K.dirty);
           storage.removeItem(K.broken);
@@ -1026,6 +1096,7 @@
           freshOf = true;
         }
         ofNow = of;
+        clearMoving();
         const fresh = freshOf || storage.getItem(K.dirty) !== null;
         setItem(K.dirty, '1');
         // Záznamy z doby před výpisem: co se zapíše až během výpisu, je novější než výpis.
@@ -1245,7 +1316,7 @@
   const api = {
     createSync, forget, fileName, idOf, fileText, fingerprintInput, contentHash, parseRecord, fnv, SyncError,
     CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
-    IN_PREFIX, NS_RE, keysFor, nsOfKey, recKey, recordedIn, parseMove,
+    IN_PREFIX, NS_RE, MOVING_PREFIX, keysFor, nsOfKey, recKey, recordedIn, parseMove, parseMoving, allRecordKeys, settleMovesTo,
   };
   LC.sync = api;
   if (typeof module === 'object' && module) module.exports = api;

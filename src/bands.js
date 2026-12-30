@@ -118,7 +118,8 @@
    * @returns {{ text: string, show: string | null } | null}
    */
   function summary(res, openId, libName, titleOf) {
-    const out = [];
+    // Věty od aplikace (přesuny mezi knihovnami, které se nedokončily) první.
+    const out = [...(res.notes || [])];
     /** @type {string | null} */
     let show = null;
     const restored = res.restored.filter((id) => id !== openId);
@@ -284,7 +285,7 @@
         const provider = L_.providerFor(storage, cur, { fetch: deps.fetch, auth: authFor(), now });
         syncer = provider ? S.createSync({
           storage, provider, getHref: deps.getHref, locks: deps.locks, online: deps.online,
-          connected: () => LC.auth.via(storage) === 'app' && !!L_.get(storage, L),
+          connected: () => L_.syncable(storage, L),
           ...L_.syncEnv(storage, L),
         }) : null;
         return syncer;

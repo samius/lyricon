@@ -45,6 +45,7 @@
    *   copy: (text: string) => Promise<boolean>,
    *   storageKind?: () => string | null,
    *   bandOf?: (id: string) => string | null,
+   *   hasBands?: () => boolean,
    * }} Env
    */
 
@@ -79,6 +80,12 @@
 
   /** Chyba „zastaralý most“ v dialogu: nadpis a text. */
   const OUTDATED = ['lyricon-mcp je zastaralý.', 'Tahle verze Lyriconu potřebuje novější lyricon-mcp. Přidej lyricon do Claude znovu, postup je v Řešení potíží.'];
+
+  /**
+   * Připojeno, ale most a aplikace mají jiné nástroje (toolsMatch false): starý most bez nových nástrojů
+   * i nekompatibilní rozdíl se dnes poznat nedají, proto jedna informace bez výzvy k aktualizaci.
+   */
+  const VERSION_NOTE = 'Verze lyricon-mcp a Lyriconu se liší. Některé úpravy přes Claude nemusí jít – tu píseň pak uprav přímo v aplikaci.';
 
   /** Systém pro pořadí návodů Claude Desktop (Linux = Desktop neexistuje). @param {string} ua @returns {'mac' | 'win' | 'linux'} */
   function platform(ua) {
@@ -617,11 +624,14 @@
         h('p', { className: 'muted', text: 'Prohlížeč se může zeptat, jestli Lyricon smí k zařízením v místní síti. Povol to – spojení vede jen do tohoto počítače.' }),
       ];
       const trust = h('p', { className: 'muted', text: 'AI uvidí celou knihovnu a může psát a upravovat písně. Smazání vždy potvrzuješ ty. Vše běží v tomto počítači, přes Lyricon nic nejde. ' + TRUST.t3 });
+      // Knihovny kapel (UX kapela-repo krok C 2.7).
+      const bands = env.hasBands && env.hasBands() ? h('p', { className: 'muted ai-bands', text: 'AI vidí i písně knihoven kapel.' }) : null;
       if (layout === 'A') {
         return [
           h('p', { className: 'ai-intro', text: 'Claude může číst a upravovat písně v této kartě. Nastavíš to jednou, příště stačí kód.' }),
           h('ol', { className: 'ai-steps ai-setup' }, [...steps12, step('Napiš Claudovi „Připoj se k Lyriconu“ a kód zadej sem', codeRow, 'ai-step-code')]),
           trust,
+          bands,
           trustDetails(),
           helpBox,
         ];
@@ -630,6 +640,7 @@
         h('p', { className: 'ai-intro', text: 'Claude (Desktop nebo Code) může číst a upravovat písně v této kartě. Napiš mu „Připoj se k Lyriconu“ a kód, který ti řekne, zadej sem.' }),
         ...codeRow,
         trust,
+        bands,
         trustDetails(),
         again,
       ];
@@ -663,9 +674,8 @@
     function connectedView(close) {
       const list = C.clients;
       const head = list.map((c) => '✦ ' + c.client + ' · připojeno od ' + hhmm(c.since) + ' · tato karta' + (c.live ? '' : ' (obnovuji spojení…)')).join('\n');
-      const warn = list.some((c) => !c.toolsMatch)
-        ? h('p', { className: 'ai-warn', text: 'Verze lyricon-mcp a aplikace se liší. Aktualizuj lyricon-mcp a obnov stránku; některé úpravy nemusí fungovat.' })
-        : null;
+      // Jiný toolsHash mostu a aplikace: jen informace (novější most nemusí existovat), bez výzvy k aktualizaci.
+      const warn = list.some((c) => !c.toolsMatch) ? h('p', { className: 'ai-version', text: VERSION_NOTE }) : null;
       /** Vrátit jen u poslední změny každé písně. */
       const seen = new Set();
       const rows = changes.map((ch) => {
@@ -783,7 +793,7 @@
     };
   }
 
-  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, OUTDATED, TRUST, PAIRED_KEY };
+  const api = { create, unsupported, customOrigin, safeOrigin, attemptsLeft, platform, commands, OUTDATED, VERSION_NOTE, TRUST, PAIRED_KEY };
   LC.aiui = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

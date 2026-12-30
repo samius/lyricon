@@ -141,7 +141,7 @@ export const TEXT = {
   noPort: 'lyricon-mcp nemohl na tomto počítači otevřít port pro spojení s Lyriconem (47815–47819 jsou obsazené). Řekni uživateli, ať zavře ostatní AI klienty, které používají lyricon-mcp, nebo restartuje Claude.',
   badResult: 'Lyricon vrátil neplatnou odpověď. Zkus to znovu; když to trvá, ať uživatel obnoví stránku Lyriconu.',
   tooBig: 'Výsledek je příliš velký na předání. Zkus menší dotaz (např. limit u lyricon_list_songs).',
-  toolsMismatch: 'Verze lyricon-mcp a otevřené aplikace Lyricon se liší. Řekni uživateli, ať aktualizuje lyricon-mcp a obnoví stránku Lyriconu; některé nástroje nemusí fungovat.',
+  toolsMismatch: 'Verze lyricon-mcp a otevřené aplikace Lyricon se liší. Některé nástroje nemusí fungovat; když úprava písně nejde, řekni uživateli, ať ji udělá přímo v aplikaci Lyricon. Nevyzývej ho k aktualizaci lyricon-mcp, novější verze zatím není.',
   /** @param {string} name */
   unknownTool: (name) => 'Neznámý nástroj ' + name + '.',
   badArgs: 'Neplatný vstup: argumenty musí být objekt. Nic se nezměnilo.',

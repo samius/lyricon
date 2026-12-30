@@ -220,17 +220,41 @@
   }
 
   /**
-   * Je píseň cílem nedokončeného přesunu? Některý záznam synchronizace má čekající smazání s `m`
-   * = „<id>@…“: průchod zdroje ještě nesmazal soubor, ze kterého se píseň přesunula.
-   * @param {StorageLike} storage @param {string} id
+   * Může knihovna kapely L synchronizovat (připojená a platné přihlášení přes GitHub App)? Bez toho
+   * (i při vypršeném přihlášení) žádný průchod neběží: neodešle nic a neuklidí ani značky přesunů.
+   * @param {StorageLike} storage @param {string} L
    */
-  function pendingTo(storage, id) {
+  function syncable(storage, L) {
+    return LC.auth.via(storage) === 'app' && !LC.auth.expired(storage) && !!get(storage, L);
+  }
+
+  /**
+   * Zdroj nedokončeného přesunu, jehož cílem je píseň `id` (řetězený přesun = pending), nebo null.
+   * Některý záznam synchronizace má čekající smazání s `m` = „<id>@…“: průchod zdroje ještě nesmazal
+   * soubor, ze kterého se píseň přesunula. Nebo značka přesunu písně bez záznamu
+   * (S.MOVING_PREFIX), kterou zdroj možná právě poprvé odesílá. from = zdrojová knihovna.
+   * Značka platí, jen dokud zdroj může synchronizovat: kapela Nepřihlášeno žádné odeslání nemá
+   * (upload po odhlášení nic nezapíše, sync.js alive) a značku by nikdo neuklidil.
+   * @param {StorageLike} storage @param {string} id @returns {{ from: string } | null}
+   */
+  function pendingFrom(storage, id) {
     for (const k of allRecordKeys(storage)) {
       const rec = S.parseRecord(storage.getItem(k));
       const mv = rec && rec.d && rec.m ? S.parseMove(rec.m) : null;
-      if (mv && mv.id === id) return true;
+      if (mv && mv.id === id) return { from: k.startsWith(S.REC_PREFIX) ? MINE : /** @type {string} */ (S.nsOfKey(k)) };
     }
-    return false;
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
+      const to = mv ? S.parseMove(mv.m) : null;
+      if (mv && to && to.id === id && (mv.f ? syncable(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return { from: mv.f };
+    }
+    return null;
+  }
+
+  /** Je píseň cílem nedokončeného přesunu (pendingFrom)? @param {StorageLike} storage @param {string} id */
+  function pendingTo(storage, id) {
+    return pendingFrom(storage, id) !== null;
   }
 
   /**
@@ -351,7 +375,9 @@
     const srcKey = S.recKey(from, id);
     const srcRec = S.parseRecord(storage.getItem(srcKey));
     const moveLast = move && lastIs(storage, url);
-    const keys = [IN_PREFIX + newId, SONG + newId, srcKey, SONG + id, IN_PREFIX + id, LAST];
+    // Bez záznamu ve zdroji, který má úložiště: první odeslání může právě běžet (sync.js upload).
+    const mark = move && !srcRec && (from ? !!source : storage.getItem(S.CONFIG_KEY) !== null);
+    const keys = [IN_PREFIX + newId, SONG + newId, srcKey, SONG + id, IN_PREFIX + id, LAST, S.MOVING_PREFIX + id];
     const ok = atomic(storage, keys, () => {
       setIn(storage, newId, to);
       storage.setItem(SONG + newId, newUrl);
@@ -361,7 +387,7 @@
           const rec = { r: srcRec.r, d: 1, t: U.cutChars(song.t, 80), m: newId + '@' + to };
           if (srcRec.h) rec.h = srcRec.h;
           storage.setItem(srcKey, JSON.stringify(rec));
-        }
+        } else if (mark) storage.setItem(S.MOVING_PREFIX + id, JSON.stringify({ m: newId + '@' + to, f: from }));
         storage.removeItem(SONG + id);
         storage.removeItem(IN_PREFIX + id);
         if (moveLast) storage.setItem(LAST, newUrl);
@@ -396,9 +422,10 @@
     const tgt = S.parseRecord(storage.getItem(tgtKey));
     const moveLast = t.move && lastIs(storage, t.newUrl);
     const srcKey = S.recKey(t.from, t.oldId);
-    const keys = [srcKey, IN_PREFIX + t.oldId, SONG + t.oldId, LAST, tgtKey, SONG + t.newId, IN_PREFIX + t.newId];
+    const keys = [srcKey, IN_PREFIX + t.oldId, SONG + t.oldId, LAST, tgtKey, SONG + t.newId, IN_PREFIX + t.newId, S.MOVING_PREFIX + t.oldId];
     const ok = atomic(storage, keys, () => {
       if (t.move && storage.getItem(SONG + t.oldId) === null) {
+        storage.removeItem(S.MOVING_PREFIX + t.oldId);
         const src = S.parseRecord(storage.getItem(srcKey));
         if (src && src.d && src.m === t.newId + '@' + t.to) {
           /** @type {{ r: string, h?: string, d?: 1, t?: string, m?: string }} */
@@ -455,6 +482,11 @@
       }
       storage.setItem(k, JSON.stringify(next));
     }
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const k = storage.key(i);
+      const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
+      if (k && mv && mv.f === L) storage.removeItem(k);
+    }
     const ids = idsIn(storage, L);
     for (const id of ids) {
       const url = storage.getItem(SONG + id);
@@ -498,6 +530,9 @@
           removed.push(id);
         }
         storage.removeItem(k);
+      } else if (k.startsWith(S.MOVING_PREFIX)) {
+        const mv = S.parseMoving(storage.getItem(k));
+        if (!mv || (mv.f && !known.has(mv.f))) storage.removeItem(k);
       } else {
         const L = S.nsOfKey(k);
         if (L !== null && !known.has(L)) gone.add(L);
@@ -540,7 +575,7 @@
   const api = {
     KEY, IN_PREFIX, MINE, NAME_MAX,
     idFor, cleanName, list, get, add, update, rename, libOf, member, syncEnv, setIn, idsIn,
-    remapSetlists, pendingTo, transfer, undo, disconnect, prune, providerFor,
+    remapSetlists, syncable, pendingFrom, pendingTo, transfer, undo, disconnect, prune, providerFor,
   };
   LC.libs = api;
   if (typeof module === 'object' && module) module.exports = api;
