@@ -303,6 +303,12 @@
       else addWarn('stress-dropped');
     }
 
+    // --- akordy v písni schované `kh` (kap. 2c): výchozí zobrazené se nezapisuje, neplatné se zahodí ---
+    if (obj.kh !== undefined && obj.kh !== 0) {
+      if (obj.kh === 1) song.kh = 1;
+      else addWarn('chords-hidden-dropped');
+    }
+
     // --- neznámá pole písně ---
     extras(obj, C.SONG_KEYS, song);
 
