@@ -206,11 +206,8 @@
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
       if (!k) continue;
-      if (k.startsWith(S.REC_PREFIX)) out.push(k);
-      else if (k.startsWith(S.CONFIG_KEY + '@')) {
-        const at = k.indexOf(':', S.CONFIG_KEY.length);
-        if (at > 0 && S.NS_RE.test(k.slice(S.CONFIG_KEY.length + 1, at))) out.push(k);
-      }
+      const L = S.nsOfKey(k);
+      if (k.startsWith(S.REC_PREFIX) || (L !== null && k.startsWith(S.keysFor(L).rec))) out.push(k);
     }
     return out;
   }
@@ -490,11 +487,9 @@
           removed.push(id);
         }
         storage.removeItem(k);
-      } else if (k.startsWith(S.CONFIG_KEY + '@')) {
-        const rest = k.slice(S.CONFIG_KEY.length + 1);
-        const at = rest.indexOf(':');
-        const L = at >= 0 ? rest.slice(0, at) : rest.replace(/-(?:of|dirty|broken)$/, '');
-        if (S.NS_RE.test(L) && !known.has(L)) gone.add(L);
+      } else {
+        const L = S.nsOfKey(k);
+        if (L !== null && !known.has(L)) gone.add(L);
       }
     }
     for (const L of gone) S.forget(storage, L);

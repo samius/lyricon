@@ -225,15 +225,28 @@
   /**
    * Klíče synchronizace jedné knihovny. `""` = Moje písně (`lyricon:sync`, `lyricon:sync:<id>`,
    * `lyricon:sync-of` …, jako dřív), knihovna kapely `lyricon:sync@<ns>`, `lyricon:sync@<ns>:<id>`,
-   * `lyricon:sync@<ns>-of` … Předpona `lyricon:sync@` nezačíná na `lyricon:sync:` ani `lyricon:sync-`,
-   * takže úklid Mých písní knihovny kapel nesmaže. Neplatné ns = výjimka (chyba programu).
+   * `lyricon:sync@<ns>/of`, `/dirty`, `/broken`. Předpona `lyricon:sync@` nezačíná na `lyricon:sync:`
+   * ani `lyricon:sync-`, takže úklid Mých písní knihovny kapel nesmaže. ns nesmí obsahovat „:“ ani „/“
+   * (NS_RE), takže z klíče jde knihovnu přečíst jednoznačně (nsOfKey) – id složky na Disku smí
+   * obsahovat „-“ i končit na „-of“. Neplatné ns = výjimka (chyba programu).
    * @param {string} [ns]
    */
   function keysFor(ns = '') {
     if (!ns) return { config: CONFIG_KEY, rec: REC_PREFIX, of: OF_KEY, dirty: DIRTY_KEY, broken: BROKEN_KEY, lock: LOCK_NAME };
     if (!NS_RE.test(ns)) throw new Error('Neplatný jmenný prostor knihovny');
     const c = CONFIG_KEY + '@' + ns;
-    return { config: c, rec: c + ':', of: c + '-of', dirty: c + '-dirty', broken: c + '-broken', lock: LOCK_NAME + '@' + ns };
+    return { config: c, rec: c + ':', of: c + '/of', dirty: c + '/dirty', broken: c + '/broken', lock: LOCK_NAME + '@' + ns };
+  }
+
+  /**
+   * Knihovna kapely, které patří klíč synchronizace `lyricon:sync@<ns>…` (keysFor), nebo null (klíč
+   * Mých písní, cizí nebo neplatný). @param {string} k @returns {string | null}
+   */
+  function nsOfKey(k) {
+    const pre = CONFIG_KEY + '@';
+    if (!k.startsWith(pre)) return null;
+    const m = /^([^:/]*)(?:$|:[^:/]+$|\/(?:of|dirty|broken)$)/.exec(k.slice(pre.length));
+    return m && NS_RE.test(m[1]) ? m[1] : null;
   }
 
   /** Klíč záznamu písně v knihovně ns. @param {string} ns @param {string} id */
@@ -241,15 +254,14 @@
     return keysFor(ns).rec + id;
   }
 
-  /** Všechny klíče synchronizace knihovny ns (nastavení, záznamy, `-of`, `-dirty`, `-broken`). @param {StorageLike} storage @param {string} [ns] */
+  /** Všechny klíče synchronizace knihovny ns (nastavení, záznamy, `of`, `dirty`, `broken`). @param {StorageLike} storage @param {string} [ns] */
   function syncKeys(storage, ns = '') {
     const K = keysFor(ns);
     const keys = [];
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
       if (!k) continue;
-      // Moje písně: vše s `lyricon:sync-` (jako dřív). Kapela jen přesně své klíče: id složky na
-      // Disku smí obsahovat „-“, takže `lyricon:sync@d1-` může začínat i klíč jiné knihovny.
+      // Moje písně: vše s `lyricon:sync-` (jako dřív). Kapela jen přesně své klíče.
       if (k === K.config || k.startsWith(K.rec) || (ns ? k === K.of || k === K.dirty || k === K.broken : k.startsWith(CONFIG_KEY + '-'))) keys.push(k);
     }
     return keys;
@@ -1198,7 +1210,7 @@
   const api = {
     createSync, forget, fileName, idOf, fileText, fingerprintInput, contentHash, parseRecord, fnv, SyncError,
     CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
-    IN_PREFIX, NS_RE, keysFor, recKey, recordedIn, parseMove,
+    IN_PREFIX, NS_RE, keysFor, nsOfKey, recKey, recordedIn, parseMove,
   };
   LC.sync = api;
   if (typeof module === 'object' && module) module.exports = api;

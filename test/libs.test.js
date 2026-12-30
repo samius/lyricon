@@ -104,7 +104,7 @@ function put(repo, s) {
 
 test('keysFor: Moje písně = dnešní klíče, kapela lyricon:sync@L…, neplatný jmenný prostor = výjimka', () => {
   assert.deepEqual(S.keysFor(''), { config: 'lyricon:sync', rec: 'lyricon:sync:', of: 'lyricon:sync-of', dirty: 'lyricon:sync-dirty', broken: 'lyricon:sync-broken', lock: 'lyricon-sync' });
-  assert.deepEqual(S.keysFor(BAND), { config: 'lyricon:sync@g4242', rec: 'lyricon:sync@g4242:', of: 'lyricon:sync@g4242-of', dirty: 'lyricon:sync@g4242-dirty', broken: 'lyricon:sync@g4242-broken', lock: 'lyricon-sync@g4242' });
+  assert.deepEqual(S.keysFor(BAND), { config: 'lyricon:sync@g4242', rec: 'lyricon:sync@g4242:', of: 'lyricon:sync@g4242/of', dirty: 'lyricon:sync@g4242/dirty', broken: 'lyricon:sync@g4242/broken', lock: 'lyricon-sync@g4242' });
   assert.equal(S.recKey(BAND2, 'aaaaaaaaaa'), 'lyricon:sync@dAbC-12_x:aaaaaaaaaa');
   for (const bad of ['x1', 'g', 'gabc', 'd', 'd a', 'g1:2', '@']) assert.throws(() => S.keysFor(bad), bad);
 });
@@ -113,16 +113,39 @@ test('forget Mých písní nesmaže klíče kapel a forget kapely nesmaže Moje 
   const st = memStorage();
   const keys = [
     'lyricon:sync', 'lyricon:sync:aaaaaaaaaa', 'lyricon:sync-of', 'lyricon:sync-dirty', 'lyricon:sync-broken',
-    'lyricon:sync@g4242:aaaaaaaaaa', 'lyricon:sync@g4242-of', 'lyricon:sync@g4242-dirty',
-    'lyricon:sync@dAbC:bbbbbbbbbb', 'lyricon:sync@dAbC-of', 'lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x-of',
+    'lyricon:sync@g4242:aaaaaaaaaa', 'lyricon:sync@g4242/of', 'lyricon:sync@g4242/dirty',
+    'lyricon:sync@dAbC:bbbbbbbbbb', 'lyricon:sync@dAbC/of', 'lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x/of',
   ];
   for (const k of keys) st.setItem(k, '{"r":"x"}');
   S.forget(st, 'dAbC');
-  assert.deepEqual([...st.map.keys()], keys.filter((k) => !k.startsWith('lyricon:sync@dAbC:') && k !== 'lyricon:sync@dAbC-of'));
+  assert.deepEqual([...st.map.keys()], keys.filter((k) => !k.startsWith('lyricon:sync@dAbC:') && k !== 'lyricon:sync@dAbC/of'));
   S.forget(st);
-  assert.deepEqual([...st.map.keys()], ['lyricon:sync@g4242:aaaaaaaaaa', 'lyricon:sync@g4242-of', 'lyricon:sync@g4242-dirty', 'lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x-of']);
+  assert.deepEqual([...st.map.keys()], ['lyricon:sync@g4242:aaaaaaaaaa', 'lyricon:sync@g4242/of', 'lyricon:sync@g4242/dirty', 'lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x/of']);
   S.forget(st, BAND);
-  assert.deepEqual([...st.map.keys()], ['lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x-of']);
+  assert.deepEqual([...st.map.keys()], ['lyricon:sync@dAbC-12_x:cccccccccc', 'lyricon:sync@dAbC-12_x/of']);
+});
+
+test('klíče kapely jsou jednoznačné i pro složku Disku končící na „-of“: nsOfKey, forget a úklid', async () => {
+  const X = 'dSlozka', XOF = 'dSlozka-of';
+  assert.equal(S.keysFor(XOF).config, 'lyricon:sync@dSlozka-of');
+  assert.equal(S.keysFor(X).of, 'lyricon:sync@dSlozka/of');
+  assert.notEqual(S.keysFor(XOF).config, S.keysFor(X).of);
+  const cases = {
+    'lyricon:sync@dSlozka-of': XOF, 'lyricon:sync@dSlozka/of': X, 'lyricon:sync@dSlozka-of/of': XOF,
+    'lyricon:sync@dSlozka-of:aaaaaaaaaa': XOF, 'lyricon:sync@dSlozka/dirty': X, 'lyricon:sync@g1/broken': 'g1',
+    'lyricon:sync': null, 'lyricon:sync:aaaaaaaaaa': null, 'lyricon:sync-of': null, 'lyricon:sync@x1': null,
+    'lyricon:sync@g1/jine': null, 'lyricon:sync@g1:a/b': null, 'lyricon:sync@g1:a:b': null, 'lyricon:sync@': null,
+  };
+  for (const [k, ns] of Object.entries(cases)) assert.equal(S.nsOfKey(k), ns, k);
+  // Úklid: připojená je jen složka „…-of“, klíče neznámé „dSlozka“ pryč, klíče „dSlozka-of“ zůstanou.
+  const st = memStorage();
+  assert.ok(B.add(st, { kind: 'gdrive', fid: 'Slozka-of', name: 'Kapela' }).ok);
+  const keep = [S.keysFor(XOF).config, S.keysFor(XOF).of, S.recKey(XOF, 'aaaaaaaaaa')];
+  for (const k of [...keep, S.keysFor(X).config, S.keysFor(X).of, S.keysFor(X).dirty, S.recKey(X, 'bbbbbbbbbb')]) st.setItem(k, '{"r":"1"}');
+  B.prune(st);
+  assert.deepEqual([...st.map.keys()].filter((k) => k.startsWith('lyricon:sync')).sort(), keep.sort());
+  S.forget(st, XOF);
+  assert.deepEqual([...st.map.keys()].filter((k) => k.startsWith('lyricon:sync')), []);
 });
 
 test('recordedIn a parseMove', () => {
@@ -156,7 +179,7 @@ test('dvě knihovny: každá synchronizuje jen své písně do svého úložišt
   assert.ok(a.rec('', 'aaaaaaaaaa') && !a.rec(BAND, 'aaaaaaaaaa'));
   assert.ok(a.rec(BAND, 'bbbbbbbbbb') && !a.rec('', 'bbbbbbbbbb'));
   assert.equal(a.storage.getItem('lyricon:sync-of'), 'fake:repo-1');
-  assert.equal(a.storage.getItem('lyricon:sync@g4242-of'), 'fake:repo-1');
+  assert.equal(a.storage.getItem('lyricon:sync@g4242/of'), 'fake:repo-1');
   assert.equal(await a.syncs[''].pending(), 0);
   assert.equal(await a.syncs[BAND].pending(), 0);
   // Úprava v kapele = čekající jen v kapele.
@@ -198,7 +221,7 @@ test('soubor, jehož id je místně v jiné knihovně: nestahuje se, hlásí se 
   assert.deepEqual(r[BAND].downloaded, []);
   assert.equal(B.libOf(a.storage, 'aaaaaaaaaa'), '');
   assert.equal((await a.get('aaaaaaaaaa')).n, undefined, 'místní píseň beze změny');
-  assert.equal(a.storage.getItem('lyricon:sync@g4242-dirty'), null);
+  assert.equal(a.storage.getItem('lyricon:sync@g4242/dirty'), null);
   assert.ok(!a.rec(BAND, 'aaaaaaaaaa'));
   // Píseň zmizí místně (smazaná mimo synchronizaci), záznam Mých písní zůstal: pořád duplicate.
   a.storage.removeItem(SONG + 'aaaaaaaaaa');
@@ -630,9 +653,9 @@ test('úklid při startu: písně a klíče neznámé knihovny pryč, známé a 
   a.storage.setItem('lyricon:in:dddddddddd', 'g777');
   a.storage.setItem('lyricon:in:eeeeeeeeee', '');
   a.storage.setItem('lyricon:sync@g777:cccccccccc', '{"r":"1"}');
-  a.storage.setItem('lyricon:sync@g777-of', 'x');
-  a.storage.setItem('lyricon:sync@dAbC-12_x-of', 'x');
-  a.storage.setItem('lyricon:sync@g4242-of', 'x');
+  a.storage.setItem('lyricon:sync@g777/of', 'x');
+  a.storage.setItem('lyricon:sync@dAbC-12_x/of', 'x');
+  a.storage.setItem('lyricon:sync@g4242/of', 'x');
   const raw = a.storage.getItem(B.KEY);
   a.storage.setItem(B.KEY, '{poškozené');
   assert.deepEqual(B.prune(a.storage), []);
@@ -642,7 +665,7 @@ test('úklid při startu: písně a klíče neznámé knihovny pryč, známé a 
   assert.equal(await a.get('cccccccccc'), null);
   assert.ok(await a.get('aaaaaaaaaa'));
   assert.ok(await a.get('bbbbbbbbbb'));
-  assert.deepEqual([...a.storage.map.keys()].filter((k) => /lyricon:(in|sync)/.test(k)).sort(), ['lyricon:in:bbbbbbbbbb', 'lyricon:sync@g4242-of']);
+  assert.deepEqual([...a.storage.map.keys()].filter((k) => /lyricon:(in|sync)/.test(k)).sort(), ['lyricon:in:bbbbbbbbbb', 'lyricon:sync@g4242/of']);
 });
 
 test('jedna vadná nebo duplicitní položka lyricon:libs = poškozený seznam: úklid nic nesmaže, přidání odmítne', async () => {
