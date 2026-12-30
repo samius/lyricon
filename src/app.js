@@ -268,7 +268,7 @@
     songCount: () => library.length,
     requestPersist: () => void persist.request().then(persistResult),
     toast: (text, actions, ms) => toast.show(text, actions || [], ms ? { ms } : {}),
-    onSynced: (res) => synced(res),
+    onSynced: (res) => synced(res, ''),
     openSong: (id) => void switchTo(id),
     openId: () => (dirty ? song().id : null),
     txt: (s) => T.toTxt(s),
@@ -319,7 +319,7 @@
     },
     localIds: () => new Set(library.map((x) => x.id)),
     toast: (text, actions, ms) => toast.show(text, actions || [], ms ? { ms } : {}),
-    onSynced: (res) => synced(res),
+    onSynced: (res, x) => synced(res, x.L),
     onChange: () => {
       renderLibrary();
       paintStatus(store.status);
@@ -389,6 +389,181 @@
     const L = libOfId(id);
     if (L && bands) bands.edited(L);
     else if (cloud) cloud.edited();
+  }
+
+  // ---------- přesun a kopie mezi knihovnami (UX kapela-repo 7, krok C; src/moveui.js) ----------
+
+  /** Přesuny a kopie z této karty (nové id → Transfer): Vrátit přesun v dialogu řetězeného přesunu (UX C 2.4). @type {Map<string, any>} */
+  const transfers = new Map();
+
+  /** Knihovny pro dialog a AI: Moje písně první, pak knihovny kapel. @returns {Parameters<typeof LC.moveui.service>[0][]} */
+  function libInfos() {
+    /** @type {any} */
+    let cfg = null;
+    try {
+      cfg = cloudStorage ? JSON.parse(cloudStorage.getItem(LC.sync.CONFIG_KEY) || 'null') : null;
+    } catch {
+      cfg = null;
+    }
+    const kind = cloud && cloud.connected() ? cloud.kind() : null;
+    /** @type {Parameters<typeof LC.moveui.service>[0]} */
+    const mine = { L: '', name: 'Moje písně', kind: kind === 'github' || kind === 'gdrive' ? kind : 'browser', off: '' };
+    if (mine.kind === 'github' && cfg && typeof cfg.owner === 'string') {
+      mine.owner = cfg.owner;
+      mine.repo = cfg.repo;
+    }
+    const out = [mine];
+    for (const l of bands ? bands.list() : []) {
+      const st = bands ? bands.state(l.L) : null;
+      out.push({
+        L: l.L, name: l.name, kind: 'github', owner: l.owner, repo: l.repo,
+        off: !l.writable || (st && st.kind === 'readonly') ? 'jen ke čtení' : st && st.code === 'gh-not-found' ? 'bez přístupu k repu' : '',
+      });
+    }
+    return out;
+  }
+
+  /** Smí se píseň z knihovny L přesunout (zdroj jen pro čtení = jen kopie, tech 3)? @param {string} L */
+  function movable(L) {
+    if (!LC.moveui.MOVE) return false;
+    const l = L && bands ? bands.get(L) : null;
+    return !L || (!!l && l.writable);
+  }
+
+  /** Položky Přesunout do… / Kopírovat do… (menu ⋯ i čip). @param {string} id @param {() => HTMLElement | null} back */
+  function moveItems(id, back) {
+    if (!hasBands()) return [];
+    return [
+      ...(movable(libOfId(id)) ? [{ label: 'Přesunout do…', run: () => openMove(id, true, back) }] : []),
+      { label: 'Kopírovat do…', run: () => openMove(id, false, back) },
+    ];
+  }
+
+  /** Název písně pro texty (otevřená z editoru). @param {string} id */
+  function songTitleOf(id) {
+    if (song().id === id) return T.songTitle(song());
+    const x = library.find((e) => e.id === id);
+    return (x && x.t.trim()) || 'Bez názvu';
+  }
+
+  const moveDialog = LC.moveui.create({
+    libraries: () => libInfos(),
+    online: () => navigator.onLine !== false,
+    syncAll: async () => {
+      await Promise.all([cloud && cloud.connected() ? cloud.syncNow({ quiet: true }) : null, bands ? bands.syncAll({ quiet: true }) : null]);
+    },
+    pendingFrom: (id) => (cloudStorage ? LC.libs.pendingFrom(/** @type {any} */ (cloudStorage), id) : null),
+    undoFor: (id) => transfers.get(id) || null,
+    transfer: (id, to, move) => transferSong(id, to, move),
+    undo: (t) => undoTransfer(t),
+    confirmMs: LC.aiconnect.CONFIRM_MS,
+  });
+
+  /** @param {string} id @param {boolean} move @param {() => HTMLElement | null} back */
+  function openMove(id, move, back) {
+    void moveDialog.open({ id, title: songTitleOf(id), L: libOfId(id) }, move, back);
+  }
+
+  /** Fokus po Vrátit (UX C 2.5): ⋯ písně v knihovně, čip, jinak název písně. @param {string} id */
+  function focusAfterUndo(id) {
+    const lib = /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape('menu:' + id) + '"]'));
+    const el = lib && lib.offsetParent !== null ? lib : song().id === id ? /** @type {HTMLElement | null} */ (document.querySelector('#editor .lib-chip')) : null;
+    const target = el || /** @type {HTMLElement | null} */ ($('title'));
+    if (target) target.focus();
+  }
+
+  /**
+   * Přesun / kopie písně do knihovny `to` (LC.libs.transfer): otevřená píseň se přepne na nové id
+   * (přesun) nebo se otevře kopie; lišta s Vrátit. `ai` = od AI (bez lišty a přepnutí, kontrola
+   * `expect` jako u smazání).
+   * @param {string} id @param {string} to @param {boolean} move
+   * @param {{ ai?: boolean, expect?: { url: string | null, song: Song } }} [opts]
+   * @returns {Promise<{ ok: true, id: string } | { ok: false, code: string }>}
+   */
+  async function transferSong(id, to, move, opts = {}) {
+    if (!cloudStorage) return { ok: false, code: 'quota' };
+    const isCur = song().id === id;
+    const ex = opts.expect;
+    if (ex && !(ex.url === null ? isCur && song() === ex.song : store.urlOf(id) === ex.url && !(isCur && dirty))) return { ok: false, code: 'stale' };
+    if (isCur) await store.flush();
+    const from = libOfId(id);
+    const title = songTitleOf(id);
+    const toName = libName(to);
+    // Nová píseň, která ještě není uložená: jen jiná knihovna pro první uložení.
+    if (isCur && store.urlOf(id) === null) {
+      if (to) newLibs.set(id, to);
+      else newLibs.delete(id);
+      if (to && bands) bands.setCollapsed(to, false);
+      paintChip();
+      renderLibrary();
+      if (!opts.ai) toast.show(LC.moveui.doneText(move, title, toName));
+      return { ok: true, id };
+    }
+    const res = await LC.libs.transfer(/** @type {any} */ (cloudStorage), { id, to, move, getHref: () => location.href });
+    if (!res.ok) {
+      if (!opts.ai) {
+        if (res.code === 'pending') openMove(id, true, () => null);
+        else toast.show(LC.moveui.failText(move, res.code, toName), [], { ms: LC.moveui.DONE_MS });
+      }
+      return res;
+    }
+    transfers.set(res.id, res.undo);
+    // Otevřená píseň má po přesunu nové id: nic se už nesmí uložit pod staré.
+    if (move && isCur) store.drop();
+    edited(res.id);
+    if (move) {
+      if (from && bands) bands.edited(from);
+      else if (!from && cloud) cloud.edited();
+    }
+    if (to && bands) bands.setCollapsed(to, false);
+    await refreshLibrary();
+    if (move ? isCur : !opts.ai) await switchTo(res.id, { replace: move });
+    if (!opts.ai) {
+      const t = res.undo;
+      toast.show(LC.moveui.doneText(move, title, toName), [
+        { label: 'Vrátit', run: () => void undoTransfer(t) },
+        ...(move ? [] : [{ label: 'Otevřít původní', run: () => void switchTo(t.oldId) }]),
+      ], { ms: LC.moveui.DONE_MS });
+    }
+    return { ok: true, id: res.id };
+  }
+
+  /**
+   * Vrátit přesun nebo kopii (lišta, dialog řetězeného přesunu). Změna jen pohledu (otevřená nová
+   * píseň si uloží pohled) se za změnu nepočítá. Chyba = lišta s důvodem (UX C 2.5).
+   * @param {any} t Transfer z LC.libs.transfer
+   */
+  async function undoTransfer(t) {
+    if (!cloudStorage) return;
+    const storage = /** @type {any} */ (cloudStorage);
+    await store.flush();
+    let tt = t;
+    const cur = storage.getItem(LC.store.SONG_PREFIX + t.newId);
+    if (cur !== null && cur !== t.newUrl) {
+      try {
+        const [a, b] = await Promise.all([LC.codec.decode(cur), LC.codec.decode(t.newUrl)]);
+        if (LC.sync.fingerprintInput(a.song) === LC.sync.fingerprintInput(b.song) && storage.getItem(LC.store.SONG_PREFIX + t.newId) === cur) tt = { ...t, newUrl: cur };
+      } catch {
+        /* nečitelný záznam: undo ho odmítne */
+      }
+    }
+    const isNew = song().id === t.newId;
+    const title = songTitleOf(t.newId);
+    if (isNew && t.move) store.drop();
+    if (!LC.libs.undo(storage, tt)) {
+      const why = LC.moveui.undoReason(storage, tt, (L) => (bands ? bands.get(L) : null));
+      toast.show(LC.moveui.undoFailText(t.move, why, libName(t.from), libName(t.to)), [], { ms: LC.moveui.DONE_MS });
+      focusAfterUndo(t.newId);
+      return;
+    }
+    transfers.delete(t.newId);
+    edited(t.oldId);
+    if (t.to && bands) bands.edited(t.to);
+    else if (!t.to && cloud) cloud.edited();
+    await refreshLibrary();
+    if (isNew) await switchTo(t.oldId, { replace: true });
+    toast.show(LC.moveui.undoOkText(t.move, title, libName(t.from)), [], { ms: LC.moveui.DONE_MS });
+    focusAfterUndo(t.oldId);
   }
 
   /**
@@ -5419,20 +5594,24 @@
   function chipSig() {
     if (!hasBands()) return '';
     const L = libOfId(song().id);
-    return L + ':' + libName(L);
+    return L + ':' + libName(L) + ':' + movable(L);
   }
 
   /**
-   * Čip knihovny první v řádku štítků (UX kapela-repo 6.2, v kroku B jen popisek): kam se píseň
-   * ukládá. Jen s aspoň jednou knihovnou kapely.
+   * Čip knihovny první v řádku štítků (UX kapela-repo 6.2): kam se píseň ukládá, menu Přesunout
+   * do… / Kopírovat do…. Jen s aspoň jednou knihovnou kapely.
    */
   function libChip() {
     if (!hasBands()) return null;
-    const L = libOfId(song().id);
+    const id = song().id;
+    const L = libOfId(id);
     const name = libName(L);
-    return h('span', { className: 'lib-chip', title: name }, [
+    const what = movable(L) ? 'Přesunout nebo kopírovat do jiné knihovny' : 'Kopírovat do jiné knihovny';
+    return h('button', {
+      type: 'button', className: 'lib-chip', title: name, 'aria-label': 'Knihovna ' + name + '. ' + what, 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { focus: 'lib-chip' },
+      onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), moveItems(id, () => /** @type {HTMLElement | null} */ (document.querySelector('#editor .lib-chip'))), 'Knihovna ' + name),
+    }, [
       LC.dom.icon(L ? 'people' : 'book', 'lib-chip-icon'),
-      h('span', { className: 'sr-only', text: 'Knihovna ' }),
       h('span', { className: 'lib-chip-name', text: name }),
     ]);
   }
@@ -5695,7 +5874,8 @@
         visible.length ? h('ul', { className: 'songs' }, visible.map(songItem))
           : !empty ? null
             : g.L ? h('div', { className: 'lsec-empty' }, [
-              h('p', { className: 'muted', text: 'Zatím tu nejsou žádné písně.' }),
+              // Druhá věta jen se zapnutým přesunem (UX kapela-repo 5.1, krok C 2.1).
+              h('p', { className: 'muted', text: 'Zatím tu nejsou žádné písně.' + (LC.moveui.MOVE ? ' Svoji píseň sem přesuneš v menu ⋯ → Přesunout do….' : '') }),
               h('button', { type: 'button', className: 'lsec-empty-new', text: 'Nová píseň sem', dataset: { lfocus: 'secempty:' + g.key }, onclick: () => void newSong(undefined, { lib: g.L }) }),
             ])
             : loadingLib ? h('div', { className: 'lib-empty lib-loading' }, [h('p', { className: 'muted', text: loadingLib })])
@@ -5767,6 +5947,8 @@
           onclick: (/** @type {Event} */ e) => LC.dom.openMenu(/** @type {HTMLElement} */ (e.currentTarget), [
             { label: 'Přejmenovat', icon: 'rename', run: () => startRename(x.id) },
             { label: 'Duplikovat', icon: 'copy', run: () => void duplicateSong(x.id) },
+            // Přesunout do… / Kopírovat do… jen s aspoň jednou knihovnou kapely (UX kapela-repo 7).
+            ...moveItems(x.id, () => /** @type {HTMLElement | null} */ ($('library').querySelector('[data-lfocus="' + CSS.escape('menu:' + x.id) + '"]'))),
             // Smazat v knihovně kapely jen se zapnutým LC.bands.DELETE (UX kroku B 1.5).
             ...(x.L && !LC.bands.DELETE ? [] : [null, { label: 'Smazat', danger: true, run: () => void deleteSong(x.id) }]),
           ], 'Píseň ' + t),
@@ -8393,15 +8575,23 @@
 
   /**
    * Po synchronizaci: knihovna znovu a otevřená píseň, kterou synchronizace změnila (krok 3; lišty
-   * kopií a „změněno na jiném zařízení“ přijdou v kroku 4). @param {Awaited<ReturnType<ReturnType<typeof LC.sync.createSync>['run']>>} res
+   * kopií a „změněno na jiném zařízení“ přijdou v kroku 4). L = knihovna, která synchronizovala.
+   * Přesuny, které se ve zdroji nedokončily (UX kapela-repo C 2.6), dají věty do res.notes (lištu
+   * po průchodu skládá src/ghui.js / src/bands.js) a z res.restored zmizí.
+   * @param {Awaited<ReturnType<ReturnType<typeof LC.sync.createSync>['run']>>} res @param {string} [L]
    */
-  async function synced(res) {
+  async function synced(res, L = '') {
     openRec = readRec(song().id);
     // Píseň s fokusem v knihovně (nebo s otevřenou nabídkou ⋯), kterou synchronizace smazala: fokus
     // přeskočí na sousední, čtečka se jednou dozví proč. Otevřenou píseň hlásí lišta.
     const fk = focusedLibSong();
     const goneT = fk && fk !== song().id && res.deletedLocal.includes(fk) ? (library.find((x) => x.id === fk) || { t: '' }).t.trim() || 'Bez názvu' : null;
     await refreshLibrary();
+    if (res.unmoved && res.unmoved.length) {
+      const notes = LC.moveui.syncNotes(res, libName(L), (x) => (!x ? 'Moje písně' : bands && bands.get(x) ? libName(x) : null), songTitleOf);
+      res.notes = notes.lines;
+      res.restored = res.restored.filter((id) => !notes.ids.includes(id));
+    }
     if (goneT !== null) announce('Píseň „' + goneT + '“ smazaná synchronizací.');
     if (!dirty) return;
     const id = song().id;

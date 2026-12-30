@@ -118,7 +118,8 @@
    * @returns {{ text: string, show: string | null } | null}
    */
   function summary(res, openId, libName, titleOf) {
-    const out = [];
+    // Věty od aplikace (přesuny mezi knihovnami, které se nedokončily) první.
+    const out = [...(res.notes || [])];
     /** @type {string | null} */
     let show = null;
     const restored = res.restored.filter((id) => id !== openId);

@@ -134,6 +134,7 @@
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
    *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean, unified: boolean,
    *   duplicate: string[], moving: string[], unmoved: { id: string, to: string, lib: string }[],
+   *   notes?: string[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -154,7 +155,8 @@
    *  duplicate = id souborů, které jsou místně v jiné knihovně (nestahují se, průchod kvůli nim
    *  nezůstane nedokončený); moving = přesunuté písně, jejichž smazání ve zdroji čeká na odeslání
    *  do cíle; unmoved = přesuny, které se nedokončily a píseň zůstala i ve zdroji (cílová píseň
-   *  zmizela bez odeslání, nebo ji mezitím někdo ve zdroji upravil) – to = nové id v cíli.
+   *  zmizela bez odeslání, nebo ji mezitím někdo ve zdroji upravil) – to = nové id v cíli, lib =
+   *  cílová knihovna; notes = věty pro lištu, které po průchodu doplní aplikace (synchronizace je nepíše).
    */
 
   /** @param {string} id */

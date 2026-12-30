@@ -198,8 +198,8 @@ module.exports = async function smokeBand(t) {
     // Nová píseň + v sekci kapely: čip ukazuje knihovnu, uloží se do repa kapely.
     await a.click(`.lsec[data-lib="${L}"] .lsec-new`);
     await waitFor(a, `!!document.querySelector('.lib-chip') && document.querySelector('.lib-chip').textContent.includes('Modrá louka')`);
-    check('kapela: čip knihovny první v řádku štítků, čtečka „Knihovna Modrá louka“',
-      await a.evaluate(`(() => { const c = document.querySelector('.tags-row').firstElementChild; return c.classList.contains('lib-chip') && c.textContent === 'Knihovna Modrá louka' && c.tagName === 'SPAN'; })()`));
+    check('kapela: čip knihovny první v řádku štítků = tlačítko s menu, čtečka „Knihovna Modrá louka. … do jiné knihovny“',
+      await a.evaluate(`(() => { const c = document.querySelector('.tags-row').firstElementChild; return c.classList.contains('lib-chip') && c.textContent === 'Modrá louka' && c.tagName === 'BUTTON' && c.getAttribute('aria-haspopup') === 'menu' && /^Knihovna Modrá louka\\. (Přesunout nebo kopírovat|Kopírovat) do jiné knihovny$/.test(c.getAttribute('aria-label')); })()`));
     await a.evaluate(`lyriconDebug.act({ type: 'setTitle', t: 'Píseň o louce' })`);
     await a.evaluate(`(() => { const s = lyriconDebug.song(); lyriconDebug.act({ type: 'insertLine', part: s.p[0].i, index: 1, text: 'Za vodou louka' }); })()`);
     const songId = await a.evaluate('lyriconDebug.song().id');

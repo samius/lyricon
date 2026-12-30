@@ -309,7 +309,8 @@
    */
   function summary(res, before, kind = 'github') {
     const s = split(res, before);
-    const out = [];
+    // Věty od aplikace (přesuny mezi knihovnami, které se nedokončily) první.
+    const out = [...(res.notes || [])];
     if (s.added) out.push(NAMES[kind].from.replace(/^z/, 'Z') + ' ' + verb(s.added, 'přidán') + ' ' + songs(s.added) + '.');
     if (s.updated) out.push(verb(s.updated, 'Aktualizován') + ' ' + songs(s.updated) + '.');
     if (joinedOf(res).length) out.push(joinedText(joinedOf(res).length));
@@ -341,7 +342,7 @@
    * @returns {{ text: string, show: string | null } | null}
    */
   function autoSummary(res, openId) {
-    const out = [];
+    const out = [...(res.notes || [])];
     /** @type {string | null} */
     let show = null;
     const copies = res.copies.filter((c) => c.from !== openId);
