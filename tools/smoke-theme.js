@@ -106,6 +106,16 @@ module.exports = async function smokeTheme(t) {
       iTheme > place.kids.indexOf('lib-storage') && place.kids.indexOf('lib-storage') >= 0 && iTheme < place.kids.indexOf('lib-help'), JSON.stringify(place.kids));
     check('42 radio skupina s popiskem Vzhled: Podle systému · Světlý · Tmavý',
       place.lab === 'Vzhled' && place.radios.join('|') === 'Podle systému=system|Světlý=light|Tmavý=dark' && place.names === 1, JSON.stringify(place));
+    // Na počítači (patička ~255 px, segmenty odsazené 36 px) se segmenty při výchozím písmu vejdou do jednoho řádku.
+    const segRows = () => p.evaluate(`(() => { const opts = [...document.querySelectorAll('.lib-theme .seg-opt')];
+      return { rows: new Set(opts.map((o) => Math.round(o.getBoundingClientRect().top))).size, cut: opts.filter((o) => o.scrollWidth > o.clientWidth + 1).length,
+        w: opts.map((o) => Math.round(o.getBoundingClientRect().width)), foot: Math.round(document.querySelector('#library .lib-foot').getBoundingClientRect().width) }; })()`);
+    for (const w of [1280, 1100]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      const r = await segRows();
+      check(`42 ${w} px: segmenty Vzhledu v jednom řádku, nic neuseknuté`, r.rows === 1 && r.cut === 0, JSON.stringify(r));
+    }
+    await p.setViewportSize({ width: 1280, height: 900 });
     const named = await p.getByRole('radiogroup', { name: 'Vzhled' }).count();
     check('42 přístupné jméno skupiny „Vzhled“', named === 1, String(named));
     let m = await marks(p);
