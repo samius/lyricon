@@ -16,7 +16,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const html = read('index.html');
 /** Místní odkazy z index.html (src= a href=), bez „./“. */
 const htmlRefs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1].replace(/^\.\//, ''));
-const scripts = [...html.matchAll(/<script defer src="\.\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+const scripts = [...html.matchAll(/<script (?:defer )?src="\.\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('všechny soubory pro web existují a jsou to soubory', () => {
   for (const f of webFiles()) assert.ok(fs.statSync(path.join(root, f)).isFile(), f);
@@ -28,6 +28,15 @@ test('index.html odkazuje jen na soubory pro web a načítá každý skript ze s
   assert.equal(scripts[0], 'config.js', 'config.js se načítá před ostatními skripty (tech 7)');
   const srcJs = webFiles().filter((f) => f.startsWith('src/') || f === 'config.js');
   assert.deepEqual([...srcJs].sort(), [...scripts].sort(), 'každý src/*.js má být v index.html (a nic navíc)');
+});
+
+test('vzhled: src/theme.js je jediný synchronní skript, v <head> za meta theme-color (první snímek ve zvoleném režimu)', () => {
+  const sync = [...html.matchAll(/<script src="\.\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+  assert.deepEqual(sync, ['src/theme.js']);
+  const at = html.indexOf('<script src="./src/theme.js">');
+  assert.ok(at > html.lastIndexOf('<meta name="theme-color"'), 'theme.js až za meta theme-color');
+  assert.ok(at < html.indexOf('</head>'), 'theme.js v <head>');
+  assert.ok(precacheFiles().includes('src/theme.js'), 'theme.js v přednačtení service workeru');
 });
 
 test('test/load.js načítá moduly ve stejném pořadí jako index.html', () => {
