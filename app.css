@@ -544,6 +544,7 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .lib-foot button.lib-sync:hover { background: var(--fill-hover); }
 .lib-foot button.lib-sync[aria-disabled="true"] { cursor: progress; }
 .lib-foot button.lib-sync[aria-disabled="true"]:hover { background: var(--fill); }
+button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 .lib-storage-sub { grid-column: 2; color: var(--text-muted); font: var(--text-footnote); }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--danger); font-weight: 600; }
 .lib-foot button.lib-storage.error .lib-storage-icon { color: var(--danger); }

@@ -397,8 +397,8 @@ module.exports = async function smokeBand(t) {
     await openStorage(a);
     await a.click('.gh-disconnect, button:has-text("Odhlásit")');
     await a.waitForSelector('.gh-band-note');
-    check('kapela: odhlášení – věta „Knihovny kapel Modrá louka zůstanou v tomto prohlížeči…“', await a.evaluate(`document.querySelector('.gh-band-note').textContent === 'Knihovny kapel Modrá louka zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.'`));
-    check('kapela: volba smazání zmíní knihovny kapel', await a.evaluate(`/Smazat písně i z tohoto zařízení, i knihoven kapel Modrá louka/.test(document.querySelector('.storage-dialog').textContent)`));
+    check('kapela: odhlášení – věta „Knihovna kapely Modrá louka zůstane v tomto prohlížeči…“ (jedna kapela = jednotné číslo)', await a.evaluate(`document.querySelector('.gh-band-note').textContent === 'Knihovna kapely Modrá louka zůstane v tomto prohlížeči, ukládat začne, až se znovu přihlásíš.'`));
+    check('kapela: volba smazání zmíní knihovnu kapely', await a.evaluate(`/Smazat písně i z tohoto zařízení, i knihovnu kapely Modrá louka \\(/.test(document.querySelector('.storage-dialog').textContent)`));
     await snap(a, 'odhlasit-1280');
     const delA = deletes().length;
     await a.click('.gh-do-disconnect');

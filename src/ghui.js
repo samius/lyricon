@@ -893,10 +893,25 @@
 
     /**
      * Odpojit a zapomenout token (UX v1.0 6.1), u GitHub App Odhlásit z GitHubu (UX v2.0 7.1).
-     * @param {boolean} deleteSongs @param {{ quiet?: boolean }} [opts] quiet = bez lišty (Není to tvůj účet?)
+     * @param {boolean} deleteSongs
+     * @param {{ quiet?: boolean, seen?: number, start?: () => void }} [opts] quiet = bez lišty (Není to tvůj účet?);
+     *   seen = kolik neodeslaných změn dialog ukázal: se smazáním písní se počet ověří ještě jednou a když je
+     *   jich víc, nic se nestane (vrací false, dialog je ukáže); start = volá se, až se odhlášení opravdu spustí
+     * @returns {Promise<boolean>}
      */
     async function disconnect(deleteSongs, opts = {}) {
-      if (leaving) return;
+      if (leaving) return false;
+      if (deleteSongs && typeof opts.seen === 'number') {
+        leaving = true;
+        let n = 0;
+        try {
+          n = await unsentCount();
+        } finally {
+          leaving = false;
+        }
+        if (n > opts.seen) return false;
+      }
+      if (opts.start) opts.start();
       leaving = true;
       const old = syncer;
       const wasApp = LC.auth.via(storage) === 'app';
@@ -942,7 +957,16 @@
         leaving = false;
       }
       changed();
-      if (!opts.quiet) deps.toast(wasDrive ? (ghBands && deleteSongs && wasApp ? 'Odhlášeno z Google Disku i z GitHubu.' : ghBands && deleteSongs && wasPat ? 'Odhlášeno z Google Disku, token GitHubu zapomenut.' : 'Odhlášeno z Google Disku.') : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
+      if (opts.quiet) return true;
+      deps.toast(wasDrive ? (ghBands && deleteSongs && wasApp ? 'Odhlášeno z Google Disku i z GitHubu.' : ghBands && deleteSongs && wasPat ? 'Odhlášeno z Google Disku, token GitHubu zapomenut.' : 'Odhlášeno z Google Disku.') : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
+      return true;
+    }
+
+    /** Neodeslané změny Mých písní i knihoven kapel (se smazáním písní se ztratí). */
+    async function unsentCount() {
+      const n = syncer ? await syncer.pending() : 0;
+      const bp = deps.bands ? await deps.bands().pending() : [];
+      return Math.max(n, 0) + bp.reduce((k, b) => k + b.n, 0);
     }
 
     /**
@@ -1678,6 +1702,10 @@
       let pending = -1;
       /** Neodeslané změny knihoven kapel (dialog odhlášení, UX kapela-repo 8). @type {{ name: string, n: number }[]} */
       let bandPending = [];
+      /** Dialog odhlášení: neodeslané změny už jsou spočítané (do té doby se nepotvrzuje). */
+      let pendingReady = false;
+      /** Otevření dialogu odhlášení (výpočet z dřívějšího otevření ho neoznačí za spočítaný). */
+      let disconnectGen = 0;
 
       const watch = () => {
         if (!sec.isConnected) {
@@ -1740,6 +1768,10 @@
       /** @param {string} v @param {string} [m] */
       function go(v, m) {
         if (v !== 'disconnect') delSongs = false;
+        else if (view !== 'disconnect') {
+          pendingReady = false;
+          disconnectGen++;
+        }
         view = v;
         if (m) mode = m;
         formErr = null;
@@ -2405,6 +2437,7 @@
         // U Disku jde o knihovny kapel na GitHubu: přihlášení k němu zůstane, se smazáním písní ne.
         const bandNames = deps.bands ? deps.bands().names : [];
         const listNames = (/** @type {string[]} */ xs) => xs.join(', ');
+        const one = bandNames.length === 1;
         // Přihlášení ke GitHubu jen u GitHub App; vlastní token se se smazáním písní zapomene, bez přihlášení nic.
         const ghVia = drive ? LC.auth.via(storage) : null;
         const ghApp = ghVia === 'app';
@@ -2414,14 +2447,22 @@
         const lostLoc = drive && bandLost ? (pending > 0 ? 'na Google Disku ani v GitHubu' : 'v GitHubu') : nm().loc;
         const lostWhere = [...(pending > 0 ? ['Moje písně'] : []), ...bandPending.filter((b) => b.n > 0).map((b) => b.name)];
         const label = (/** @type {boolean} */ del) => (del ? (bandNames.length && lostN > 0 ? verb + ' a zahodit změny' : verb + ' a smazat') : verb);
+        // Dokud se neodeslané změny nespočítají, nepotvrzuje se: rychlé Smazat by je zahodilo bez rámečku.
         const btn = h('button', {
           type: 'button', className: 'primary gh-do-disconnect' + (delSongs ? ' danger' : ''), text: label(delSongs),
-          disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '',
-          onclick: () => {
-            if (syncVisible) return;
+          disabled: syncVisible, title: syncVisible ? 'Počkej, až synchronizace doběhne' : '', 'aria-disabled': pendingReady ? null : 'true',
+          onclick: async () => {
+            if (syncVisible || !pendingReady || leaving) return;
             const del = delSongs;
-            go('start');
-            void disconnect(del);
+            // Se smazáním písní disconnect počet ověří znovu; přibyly-li mezitím změny, dialog zůstane a ukáže je.
+            const done = await disconnect(del, { seen: lostN, start: () => go('start') });
+            if (done || view !== 'disconnect' || !sec.isConnected) return;
+            await refreshPending();
+            const b = /** @type {HTMLElement | null} */ (sec.querySelector('.gh-lost p, .gh-problem p'));
+            if (b) {
+              b.tabIndex = -1;
+              b.focus();
+            }
           },
         });
         /** @param {boolean} v */
@@ -2438,13 +2479,17 @@
         };
         return [
           h('p', { text: drive ? 'Přihlášení se z tohoto prohlížeče smaže. Písně na Google Disku zůstanou.' : app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
-          bandNames.length ? h('p', { className: 'gh-band-note', text: drive
-            ? 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu. Když písně v zařízení necháš, zůstanou tu ' + (ghApp ? 'i s přihlášením ke GitHubu' : 'i ony') + '. Písně v repu kapely zůstanou vždy.'
-            : 'Knihovny kapel ' + listNames(bandNames) + ' zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.' }) : null,
+          bandNames.length ? h('p', { className: 'gh-band-note', text: one
+            ? (drive
+              ? 'Knihovna kapely ' + bandNames[0] + ' je na GitHubu. Když písně v zařízení necháš, zůstane tu ' + (ghApp ? 'i s přihlášením ke GitHubu' : 'i ona') + '. Písně v repu kapely zůstanou vždy.'
+              : 'Knihovna kapely ' + bandNames[0] + ' zůstane v tomto prohlížeči, ukládat začne, až se znovu přihlásíš.')
+            : drive
+              ? 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu. Když písně v zařízení necháš, zůstanou tu ' + (ghApp ? 'i s přihlášením ke GitHubu' : 'i ony') + '. Písně v repu kapely zůstanou vždy.'
+              : 'Knihovny kapel ' + listNames(bandNames) + ' zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.' }) : null,
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
-            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? ', i knihoven kapel ' + listNames(bandNames) + (drive ? ghOut : '') : '') + ' (cizí nebo sdílený počítač)')]),
+            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? (one ? ', i knihovnu kapely ' + bandNames[0] : ', i knihoven kapel ' + listNames(bandNames)) + (drive ? ghOut : '') : '') + ' (cizí nebo sdílený počítač)')]),
           ]),
           bandNames.length && delSongs && lostN > 0 ? h('div', { className: 'gh-problem gh-lost' }, [
             h('p', { text: count(lostN, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + lostLoc + ' (' + listNames(lostWhere) + '). Po odhlášení se ztratí.' }),
@@ -2499,14 +2544,21 @@
       }
 
       async function refreshPending() {
-        if (!syncer) return;
-        const n = await syncer.pending();
+        const gen = view === 'disconnect' ? disconnectGen : -1;
+        const n = syncer ? await syncer.pending() : pending;
         const bp = view === 'disconnect' && deps.bands ? await deps.bands().pending() : [];
         const bpChanged = JSON.stringify(bp) !== JSON.stringify(bandPending);
         bandPending = bp;
+        // Spočítané pro toto otevření dialogu odhlášení (výpočet z pohledu Připojeno kapely nezná).
+        const ready = !pendingReady && gen === disconnectGen && view === 'disconnect';
+        if (ready) pendingReady = true;
         if (n !== pending || bpChanged) {
           pending = n;
           if (sec.isConnected && (view === 'connected' || view === 'disconnect')) paint();
+        } else if (ready) {
+          // Bez změny počtů jen povolit potvrzení (překreslení by vzalo fokus).
+          const b = sec.querySelector('.gh-do-disconnect');
+          if (b) b.removeAttribute('aria-disabled');
         }
       }
 
