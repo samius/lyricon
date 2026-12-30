@@ -70,7 +70,7 @@
    */
   const VARIANT_NOTES = [
     { at: [2, 1], n: 'Tady bych zopakoval první verš', b: 'FŠ' },
-    { at: [3, 0], n: 'Asi by mohly šumět i jinde, ale na "skalinám" není žádnej jinej rým', b: 'JKT' },
+    { at: [3, 0], n: 'Asi by mohla hučet i jinde, ale na "skalinám" není žádnej jinej rým', b: 'JKT' },
     { at: [5, 2], n: 'tohle mi k těm skalinám moc nesedí, dávám to do sekce Byrokratická', b: 'FŠ' },
     { at: [9, 0], n: 'To opakování tomů dá grády', b: 'FŠ' },
   ];
