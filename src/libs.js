@@ -222,6 +222,27 @@
   }
 
   /**
+   * Přesměrování čekajících přesunů: záznamy s čekajícím smazáním a `m` = fromM dostanou `m` = toM.
+   * Řetězený přesun (A → N1 v K, N1 dál → N2, než průchod zdroje A smazal): smazání A pak čeká na N2,
+   * jinak by průchod viděl N1 pryč (neodeslanou, nebo už smazanou po přesunu dál) a A by stáhl
+   * zpět – z přesunu by byla kopie. Vrací původní
+   * hodnoty změněných klíčů (pro vrácení při plném úložišti).
+   * @param {StorageLike} storage @param {string} fromM @param {string} toM @returns {[string, string][]}
+   */
+  function retarget(storage, fromM, toM) {
+    /** @type {[string, string][]} */
+    const done = [];
+    for (const k of allRecordKeys(storage)) {
+      const raw = storage.getItem(k);
+      const rec = S.parseRecord(raw);
+      if (!rec || !rec.d || rec.m !== fromM || raw === null) continue;
+      storage.setItem(k, JSON.stringify({ ...rec, m: toM }));
+      done.push([k, raw]);
+    }
+    return done;
+  }
+
+  /**
    * Přemapování id v pořadí písní štítků (`lyricon:setlists`) po přesunu (staré id → nové). Pořadí
    * patří zařízení, ostatní zařízení přesunutou píseň zařadí jako novou. Čas použití (u) se nemění.
    * @param {StorageLike} storage @param {Record<string, string>} map
@@ -275,7 +296,8 @@
   /**
    * Kopírovat / Přesunout do knihovny `to` (tech 3). Nová píseň s novým id a `lyricon:in`, u přesunu
    * ve zdroji smazání: má-li píseň ve zdroji záznam synchronizace, dostane `d:1` a `m` = „<nové id>@to“
-   * (soubor ve zdroji se smaže až po zápisu do cíle), jinak (jen v prohlížeči) se jen smaže. Přesun
+   * (soubor ve zdroji se smaže až po zápisu do cíle), jinak (jen v prohlížeči) se jen smaže. Byla-li
+   * přesouvaná píseň cílem čekajícího přesunu, ten se přesměruje na nové id (retarget). Přesun
    * posune `lyricon:last` a pořadí štítků na nové id. Vše synchronně po jednom await, s kontrolou, že
    * je v úložišti pořád URL, ze které se vyšlo.
    * Chyby: missing = píseň není; same = už je v cíli; unknown = cílová knihovna není; read_only =
@@ -311,10 +333,13 @@
     const srcRaw = storage.getItem(srcKey);
     const srcRec = S.parseRecord(srcRaw);
     const moveLast = move && lastIs(storage, url);
+    /** @type {[string, string][]} */
+    let chained = [];
     try {
       setIn(storage, newId, to);
       storage.setItem(SONG + newId, newUrl);
       if (move) {
+        chained = retarget(storage, id + '@' + from, newId + '@' + to);
         if (srcRec) {
           /** @type {{ r: string, h?: string, d?: 1, t?: string, m?: string }} */
           const rec = { r: srcRec.r, d: 1, t: U.cutChars(song.t, 80), m: newId + '@' + to };
@@ -330,6 +355,7 @@
       storage.removeItem(SONG + newId);
       storage.removeItem(IN_PREFIX + newId);
       if (move) {
+        for (const [k, raw] of chained) storage.setItem(k, raw);
         if (srcRaw !== null) storage.setItem(srcKey, srcRaw);
         if (storage.getItem(SONG + id) === null) storage.setItem(SONG + id, url);
         setIn(storage, id, from);
@@ -350,7 +376,8 @@
   /**
    * Vrátit kopii nebo přesun (lišta Vrátit). Nová píseň zmizí z cíle (byla-li už odeslaná, smaže se
    * tam příští synchronizací), u přesunu se píseň vrátí do zdroje pod původním id: čekající smazání
-   * se zruší, a když už soubor ve zdroji smazaný je, odešle se znovu. false = novou píseň mezitím
+   * se zruší, a když už soubor ve zdroji smazaný je, odešle se znovu; čekající přesun přesměrovaný
+   * na novou píseň se vrátí na původní id. false = novou píseň mezitím
    * někdo upravil (nic se nezmění), nebo plné úložiště.
    * @param {StorageLike} storage @param {Transfer} t
    */
@@ -369,6 +396,7 @@
           if (src.h) rec.h = src.h;
           storage.setItem(srcKey, JSON.stringify(rec));
         }
+        retarget(storage, t.newId + '@' + t.to, t.oldId + '@' + t.from);
         setIn(storage, t.oldId, t.from);
         storage.setItem(SONG + t.oldId, t.oldUrl);
         if (moveLast) storage.setItem(LAST, t.oldUrl);

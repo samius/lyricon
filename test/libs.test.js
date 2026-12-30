@@ -418,6 +418,84 @@ test('přesun mezi kapelami: kapela → kapela, zdroj se v kapele smaže až po 
   assert.deepEqual(remoteIds(b2), [t.id]);
 });
 
+test('řetězený přesun před odesláním: Moje → kapela → druhá kapela i zpět do Mých písní = přesun, ne kopie', async () => {
+  for (const back of [false, true]) {
+    const mine = new FakeRepo();
+    const b1 = new FakeRepo();
+    const b2 = new FakeRepo();
+    const a = browser({ mine, bands: { [BAND]: b1, [BAND2]: b2 } });
+    a.put(song('aaaaaaaaaa'));
+    await a.runAll();
+    const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
+    assert.ok(t1.ok);
+    // Nová píseň v kapele ještě není odeslaná a jde dál.
+    const to = back ? '' : BAND2;
+    const t2 = await a.transfer(t1.id, to, true);
+    assert.ok(t2.ok);
+    assert.equal(a.rec('', 'aaaaaaaaaa').m, t2.id + '@' + to, 'čekající přesun míří na novou píseň');
+    assert.equal(a.rec(BAND, t1.id), null);
+    await a.runAll();
+    await a.runAll();
+    assert.deepEqual(remoteIds(b1), []);
+    assert.deepEqual(remoteIds(mine), back ? [t2.id] : []);
+    assert.deepEqual(remoteIds(b2), back ? [] : [t2.id]);
+    assert.equal(await a.get('aaaaaaaaaa'), null, 'zdroj se nestáhl zpět');
+    assert.equal(a.rec('', 'aaaaaaaaaa'), null);
+  }
+});
+
+test('řetězený přesun přes už odeslanou píseň: zdroj čeká na poslední cíl, nestáhne se zpět', async () => {
+  const mine = new FakeRepo();
+  const band = new FakeRepo();
+  const a = browser({ mine, bands: { [BAND]: band } });
+  a.put(song('aaaaaaaaaa'));
+  await a.runAll();
+  const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
+  await a.syncs[BAND].run();
+  assert.deepEqual(remoteIds(band), [t1.id]);
+  // Nová píseň je odeslaná, ale smazání ve zdroji ještě neproběhlo (výpadek) a píseň jde zpět.
+  const t2 = await a.transfer(t1.id, '', true);
+  assert.equal(a.rec('', 'aaaaaaaaaa').m, t2.id + '@');
+  assert.equal(a.rec(BAND, t1.id).m, t2.id + '@');
+  mine.before('remove', () => {
+    throw new S.SyncError('gh-offline');
+  });
+  // Podle pořadí id průchod buď smazání ve zdroji zkusí (výpadek), nebo ho nechá čekat na novou píseň.
+  const r = await a.syncs[''].run();
+  assert.ok(!r.error || r.error.code === 'gh-offline');
+  mine.hooks.clear();
+  await a.syncs[BAND].run();
+  await a.runAll();
+  await a.runAll();
+  assert.deepEqual(remoteIds(band), []);
+  assert.deepEqual(remoteIds(mine), [t2.id]);
+  assert.equal(await a.get('aaaaaaaaaa'), null);
+});
+
+test('řetězený přesun vrácený: čekající přesun se vrátí na první novou píseň', async () => {
+  const mine = new FakeRepo();
+  const b1 = new FakeRepo();
+  const b2 = new FakeRepo();
+  const a = browser({ mine, bands: { [BAND]: b1, [BAND2]: b2 } });
+  a.put(song('aaaaaaaaaa'));
+  await a.runAll();
+  const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
+  const t2 = await a.transfer(t1.id, BAND2, true);
+  assert.ok(B.undo(a.storage, t2.undo));
+  assert.equal(a.rec('', 'aaaaaaaaaa').m, t1.id + '@' + BAND);
+  assert.equal(B.libOf(a.storage, t1.id), BAND);
+  await a.runAll();
+  await a.runAll();
+  assert.deepEqual(remoteIds(mine), []);
+  assert.deepEqual(remoteIds(b1), [t1.id]);
+  assert.deepEqual(remoteIds(b2), []);
+  // A teď i první přesun zpět: píseň je zase jen v Mých písních pod původním id.
+  assert.ok(B.undo(a.storage, t1.undo));
+  await a.runAll();
+  assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);
+  assert.deepEqual(remoteIds(b1), []);
+});
+
 test('přesun: chyby a jen pro čtení', async () => {
   const a = browser({ bands: { [BAND]: new FakeRepo() } });
   a.put(song('aaaaaaaaaa'));
