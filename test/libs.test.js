@@ -769,6 +769,32 @@ test('značka přesunu z kapely Nepřihlášeno cíl nedrží; odhlášení běh
   assert.deepEqual([...a.storage.map.keys()].filter((k) => k.startsWith(S.MOVING_PREFIX)), []);
 });
 
+test('vypršené přihlášení: kapela nesynchronizuje a značka přesunu z ní cíl nedrží', async () => {
+  const mine = new FakeRepo();
+  const band = new FakeRepo();
+  const a = browser({ mine, bands: { [BAND]: band } });
+  assert.equal(B.syncable(a.storage, BAND), true);
+  a.put(song('aaaaaaaaaa'), BAND);
+  // Přesun během prvního odeslání v kapele; mezitím přihlášení vyprší (obnova odmítnuta):
+  // druh přihlášení zůstane GitHub App, token ne.
+  let t;
+  band.before('write', async () => {
+    t = await a.transfer('aaaaaaaaaa', '', true);
+    a.storage.setItem(LC.auth.KEY, JSON.stringify({ k: 'app', x: 1, u: 'tomas' }));
+  });
+  const r = await a.syncs[BAND].run();
+  assert.ok(t.ok);
+  assert.equal(LC.auth.via(a.storage), 'app');
+  assert.equal(LC.auth.expired(a.storage), true);
+  assert.equal(B.syncable(a.storage, BAND), false, 'vypršené přihlášení = nesynchronizuje');
+  assert.equal(r.error && r.error.code, 'stopped', 'po vypršení průchod nic nezapíše');
+  assert.notEqual(a.storage.getItem(S.MOVING_PREFIX + 'aaaaaaaaaa'), null);
+  assert.equal(B.pendingTo(a.storage, t.id), false, 'značka cíl nedrží (nikdo ji neuklidí)');
+  LC.auth.saveApp(a.storage, APP_LOGIN);
+  assert.equal(B.syncable(a.storage, BAND), true, 'po novém přihlášení zase ano');
+  assert.equal(B.pendingTo(a.storage, t.id), true);
+});
+
 test('značka přesunu se uklidí i průchodem zdroje, který skončí offline', async () => {
   const mine = new FakeRepo();
   const band = new FakeRepo();

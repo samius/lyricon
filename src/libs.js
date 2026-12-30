@@ -220,11 +220,12 @@
   }
 
   /**
-   * Může knihovna kapely L synchronizovat (připojená a přihlášení přes GitHub App)? Bez toho žádný
-   * průchod neběží: neodešle nic a neuklidí ani značky přesunů. @param {StorageLike} storage @param {string} L
+   * Může knihovna kapely L synchronizovat (připojená a platné přihlášení přes GitHub App)? Bez toho
+   * (i při vypršeném přihlášení) žádný průchod neběží: neodešle nic a neuklidí ani značky přesunů.
+   * @param {StorageLike} storage @param {string} L
    */
   function syncable(storage, L) {
-    return LC.auth.via(storage) === 'app' && !!get(storage, L);
+    return LC.auth.via(storage) === 'app' && !LC.auth.expired(storage) && !!get(storage, L);
   }
 
   /**
