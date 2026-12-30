@@ -1992,6 +1992,27 @@ button.lsec-empty-new { min-height: var(--control-h-s); padding: 0 var(--space-3
 .lib-chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: min(100%, 24ch); height: 32px; padding: 0 var(--space-4) 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-full); color: var(--text); font: var(--text-footnote); font-weight: 500; line-height: 1; }
 .lib-chip-icon { flex: none; width: 16px; height: 16px; color: var(--text-muted); }
 .lib-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Čip jako tlačítko s menu Přesunout do… / Kopírovat do… (UX kapela-repo 6.2, krok C). */
+button.lib-chip { min-height: 32px; justify-content: flex-start; background: transparent; font: var(--text-footnote); font-weight: 500; }
+button.lib-chip:hover { background: var(--hover); }
+/* Dialog Přesunout / Kopírovat (UX 7, C 2.3, 2.4). */
+.move-dialog .move-from, .move-dialog .move-src { font: var(--text-footnote); }
+.move-dialog .move-from { margin: 0 0 var(--space-2); }
+.move-pick { margin: var(--space-2) 0 var(--space-3); }
+.move-pick .move-opt { align-items: flex-start; min-height: 44px; cursor: pointer; }
+.move-pick .move-opt input { margin-top: 3px; }
+.move-opt-text { display: flex; flex-direction: column; min-width: 0; }
+.move-opt-name { overflow-wrap: anywhere; }
+.move-opt-d { color: var(--text-muted); font: var(--text-footnote); overflow-wrap: anywhere; }
+.move-pick .move-opt.off { color: var(--text-muted); cursor: default; }
+.move-dialog .move-vis { margin: var(--space-3) 0 var(--space-2); }
+.move-dialog .move-src { margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
+.move-dialog .move-warn p { margin: 0; }
+.move-dialog .move-copy-hint { margin: 0 0 var(--space-3); }
+.move-info { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; }
+.move-ico { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--text-muted); }
+.move-dialog .move-status:empty { display: none; }
+.move-actions { flex-wrap: wrap; }
 @media (forced-colors: active) { .lib-chip { border-color: CanvasText; } }
 
 /* Dialog Úložiště a záloha: nadpis Moje písně a sekce Knihovny kapel s kartami. */
