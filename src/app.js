@@ -80,7 +80,7 @@
   let undoable = null;
   /** Knihovna: id → přehled (dekódováno z URL v localStorage). */
   /** L = knihovna kapely ("" = Moje písně, src/libs.js). */
-  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string, g: string[], L: string }[]} */
+  /** @type {{ id: string, t: string, u: number, f: boolean, o?: string, g: string[], kh: boolean, L: string }[]} */
   let library = [];
   /** Otevřené pole „+ Štítek“ (UX štítků 2.1): rozepsaný text a zvýrazněný návrh (-1 = žádný). */
   /** @type {{ text: string, active: number } | null} */
@@ -2177,7 +2177,8 @@
   const chordModeCache = new WeakMap();
 
   /**
-   * Akordy písně v zobrazení: má píseň akordy, jsou zobrazené, transpozice a capo, volby zobrazení.
+   * Akordy písně v zobrazení: má píseň akordy, jsou zobrazené (v písni – pole `kh` – i na zařízení,
+   * ve zpěvníku podle `mode`), transpozice a capo, volby zobrazení.
    * Píseň je neměnná, takže se počítá jednou na verzi písně a nastavení. `mode` = zobrazení zpěvníku.
    * @param {Song} s @param {ChordMode} [mode]
    * @returns {{ ver: number, has: boolean, on: boolean, key: { t: number, c: number }, opts: ReturnType<typeof LC.chordui.viewOpts> | null }}
@@ -2191,7 +2192,7 @@
       if (!c) {
         const has = LC.chordui.hasChords(s);
         const key = mode.plain ? { t: 0, c: 0 } : chordPrefs.key(s.id);
-        c = { ver: chordVer, has, on: has && mode.show, key, opts: has ? LC.chordui.viewOpts(s, { ...key, names: chordPrefs.names(), acc: chordPrefs.acc() }) : null };
+        c = { ver: chordVer, has, on: has && mode.show && !s.kh, key, opts: has ? LC.chordui.viewOpts(s, { ...key, names: chordPrefs.names(), acc: chordPrefs.acc() }) : null };
         m.set(sig, c);
       }
       return c;
@@ -2201,7 +2202,7 @@
       const has = LC.chordui.hasChords(s);
       const key = chordPrefs.key(s.id);
       c = {
-        ver: chordVer, has, on: has && chordPrefs.show(), key,
+        ver: chordVer, has, on: has && !s.kh && chordPrefs.show(), key,
         opts: has ? LC.chordui.viewOpts(s, { ...key, names: chordPrefs.names(), acc: chordPrefs.acc() }) : null,
       };
       chordCache.set(s, c);
@@ -2458,7 +2459,8 @@
     const s = song();
     const btn = $('song-btn');
     const cv = chordView(s);
-    const key = cv.has ? cv.key : { t: 0, c: 0 };
+    // Ve schované písni transpozice nic neznamená: bez odznaku a bez zmínky v popisku.
+    const key = cv.has && !s.kh ? cv.key : { t: 0, c: 0 };
     const b = LC.chordui.badge(key);
     const open = songShown();
     btn.classList.toggle('hidden', view() !== 'e');
@@ -2487,7 +2489,22 @@
     chordPrefs.setShow(!chordPrefs.show());
     chordVer++;
     render();
+    if (song().kh) {
+      // V otevřené písni se nic nezmění: říct proč a kde se akordy zapnou.
+      toast.show(HIDDEN_HERE);
+      announce(HIDDEN_HERE);
+      return;
+    }
     announce(chordPrefs.show() ? 'Akordy se zobrazují.' : 'Akordy jsou skryté.');
+  }
+
+  const HIDDEN_HERE = 'Akordy v této písni jsou schované. Zapneš je v Píseň → Akordy v této písni.';
+
+  /** Přepínač Akordy v této písni (pole písně `kh`, krok Zpět); fokus zůstává na přepínači. @param {boolean} hide */
+  function setChordsHidden(hide) {
+    if (!!song().kh === hide) return;
+    act({ type: 'setChordsHidden', on: hide });
+    announce(hide ? 'Akordy v této písni jsou schované.' : 'Akordy v této písni se zobrazují.');
   }
 
   /** Transpozice a capo otevřené písně (jen zobrazení, toto zařízení). @param {{ t?: number, c?: number }} v */
@@ -2563,7 +2580,11 @@
     ]);
   }
 
-  /** Sekce AKORDY panelu Píseň: Zapsat akord a nastavení zobrazení akordů (toto zařízení). @param {Song} s */
+  /**
+   * Sekce AKORDY panelu Píseň: Zapsat akord, Akordy v této písni (pole písně) a pod ním, jen když jsou
+   * v písni zapnuté, nastavení zobrazení akordů (toto zařízení).
+   * @param {Song} s
+   */
   function songChords(s) {
     const cv = chordView(s);
     const shown = chordPrefs.show();
@@ -2588,6 +2609,12 @@
       out.push(h('p', { className: 'sp-empty', text: 'V písni zatím nejsou akordy. Píšou se nad slova.' }));
       return songSec('chords', 'Akordy', 'chords', out);
     }
+    out.push(songSwitch('Akordy v této písni', !s.kh, 'cp:song', '', (on) => setChordsHidden(!on)));
+    if (s.kh) {
+      // Nastavení zobrazení by nic neudělalo: zůstane jen Zapsat akord (zápis akordy v písni zapne).
+      out.push(h('p', { className: 'hint sp-hidden', text: 'Akordy jsou schované, nic se nesmazalo. Uvidí to každý, s kým píseň sdílíš.' }));
+      return songSec('chords', 'Akordy', 'chords', out);
+    }
     const from = LC.chordui.keyName(s, 0, { names, acc });
     const to = LC.chordui.keyName(s, t, { names, acc });
     const play = LC.chordui.keyName(s, t - c, { names, acc });
@@ -2607,6 +2634,7 @@
     ]);
     out.push(
       songSwitch('Zobrazit akordy', shown, 'cp:show', 'Alt+Shift+K', () => toggleChordView()),
+      h('p', { className: 'hint cp-show-hint', text: 'Všechny písně na tomto zařízení.' }),
       h('div', { className: 'cp-row' }, [
         h('span', { className: 'cp-lab' }, [
           document.createTextNode('Transpozice'),
@@ -2832,12 +2860,33 @@
     return true;
   }
 
-  /** Zápis akordu zapne Zobrazit akordy, když bylo vypnuté (UX akordů 3.1 bod 2). */
-  function ensureChordsShown() {
-    if (chordPrefs.show()) return;
+  /**
+   * Zápis akordu zapne Zobrazit akordy, když bylo vypnuté. Vrátí true, když ho zapnul; `quiet` = bez
+   * ohlášení (ve schované písni ohlásí obojí jedna věta po zápisu, viz unhideNote).
+   * @param {boolean} [quiet]
+   */
+  function ensureChordsShown(quiet = false) {
+    if (chordPrefs.show()) return false;
     chordPrefs.setShow(true);
     chordVer++;
-    announce('Akordy se zobrazují.');
+    if (!quiet) announce('Akordy se zobrazují.');
+    return true;
+  }
+
+  /**
+   * Zápis akordu ve schované písni akordy v písni zase zapnul (`dev` = i Zobrazit akordy na zařízení).
+   * Ohlásí se jednou: z bubliny až po jejím zavření, jinak hned. @type {{ dev: boolean } | null}
+   */
+  let unhidePending = null;
+
+  /** Toast a ohlášení, že se akordy po zápisu zase zobrazují (jednou za otevření bubliny). */
+  function unhideNote() {
+    const p = unhidePending;
+    if (!p) return;
+    unhidePending = null;
+    const text = p.dev ? 'Akordy se zase zobrazují (v této písni i na tomto zařízení).' : 'Akordy v této písni se zase zobrazují.';
+    toast.show(text);
+    announce(text);
   }
 
   /** Místo akordu v zápisu varianty (značka důrazu a písmeno za ní = jedno místo). @param {Song} s @param {string} vid @param {number} at */
@@ -2889,9 +2938,14 @@
       return false;
     }
     if (res.song === song()) return true;
-    ensureChordsShown();
+    const wasHidden = !!song().kh;
+    const dev = ensureChordsShown(wasHidden);
     const ok = !!act(() => res.song, { ...(merge ? { merge, hold: true } : {}), render: opts.render !== false });
     if (ok && chords.length) chordTipDone();
+    if (ok && wasHidden && !song().kh) {
+      unhidePending = { dev: dev || (!!unhidePending && unhidePending.dev) };
+      if (!chordEd) unhideNote();
+    }
     return ok;
   }
 
@@ -2933,7 +2987,8 @@
     if (chordEd) closeChordEd(true, false);
     if (chordEd || chordWriteBlocked()) return;
     LC.dom.closeMenu();
-    ensureChordsShown();
+    // Ve schované písni se zařízení zapne až s prvním uloženým akordem (ohlásí ho unhideNote).
+    if (!song().kh) ensureChordsShown();
     const s = song();
     const len = LC.chords.cpLength(s.a[vid].x);
     const el = h('div', { className: 'chord-ed', role: 'dialog', 'aria-label': 'Zápis akordu', tabindex: '-1' });
@@ -3117,6 +3172,7 @@
     window.removeEventListener('resize', placeChordEd);
     const back = refocus || ed.el.contains(document.activeElement);
     ed.el.remove();
+    unhideNote();
     if (later) {
       const ta = document.querySelector('[data-focus="' + CSS.escape(ed.card ? 'variant:' + ed.vid : 'line:' + ed.lid) + '"]');
       if (ta instanceof HTMLTextAreaElement) paintLayer(ta);
@@ -3132,6 +3188,7 @@
     if (!chordEd) return;
     const ed = chordEd;
     chordEd = null;
+    unhidePending = null;
     document.removeEventListener('scroll', placeChordEd, true);
     window.removeEventListener('resize', placeChordEd);
     ed.el.remove();
@@ -4165,7 +4222,7 @@
   /** Písně knihovny včetně neuložených změn otevřené písně (název, štítky). */
   function libSongs() {
     const cur = song();
-    const me = { id: cur.id, t: cur.t, u: cur.u, g: LC.tags.of(cur) };
+    const me = { id: cur.id, t: cur.t, u: cur.u, g: LC.tags.of(cur), kh: !!cur.kh };
     const list = library.map((x) => (x.id === cur.id ? me : x));
     if (!library.some((x) => x.id === cur.id) && me.g.length) list.push(me);
     return list;
@@ -4266,7 +4323,8 @@
       const lib = libTags();
       const saved = setlists.get(key);
       const heading = saved.t || (lib.has(key) ? LC.tagui.display(key, lib) : '');
-      const txt = SB.copyText(heading, items(), (id) => chordPrefs.key(id).c);
+      const hidden = new Set(items().filter((it) => it.song.kh).map((it) => it.song.id));
+      const txt = SB.copyText(heading, items(), (id) => (hidden.has(id) ? 0 : chordPrefs.key(id).c));
       try {
         await writeClipboard(txt);
         note('Pořadí je ve schránce.');
@@ -4367,7 +4425,8 @@
     const row = (it, i, total) => {
       const id = it.song.id;
       const name = LC.songbook.title(it.song);
-      const badge = LC.chordui.badge(chordPrefs.key(id));
+      // Transpozice a capo jen u písní s akordy zapnutými.
+      const badge = it.song.kh ? '' : LC.chordui.badge(chordPrefs.key(id));
       const box = /** @type {HTMLInputElement} */ (h('input', {
         type: 'checkbox', checked: it.on, dataset: { k: 'on:' + id },
         onchange: () => {
@@ -4512,7 +4571,11 @@
     return LC.songbook.options(prefGet(LC.songbook.OPTIONS_KEY));
   }
 
-  /** Akordy zpěvníku: S akordy / Bez (výchozí podle Zobrazit akordy), transpozice a capo ano / ne. @param {ReturnType<typeof LC.songbook.options>} o @returns {ChordMode} */
+  /**
+   * Akordy zpěvníku: S akordy (= podle písní, písně se schovanými akordy jsou bez nich) / Bez (výchozí
+   * podle Zobrazit akordy), transpozice a capo ano / ne.
+   * @param {ReturnType<typeof LC.songbook.options>} o @returns {ChordMode}
+   */
   function bookChordMode(o) {
     return { show: o.chords === null ? chordPrefs.show() : o.chords, plain: !o.key };
   }
@@ -4644,6 +4707,11 @@
     let src = defaultBookSource(lib);
     let o = bookOptions();
     const saveOpts = () => prefSet(SB.OPTIONS_KEY, JSON.stringify(o));
+    // Jen píseň se schovanými akordy začíná Bez akordů, dokud uživatel volbu Akordy nezmění sám;
+    // odvozená volba se neukládá (neovlivní další zpěvníky).
+    let chosen = false;
+    /** @returns {ChordMode} */
+    const chordMode = () => ({ show: SB.chordsShown(o.chords, chordPrefs.show(), { hiddenOne: src === 'one' && !!cur.kh, picked: chosen }), plain: !o.key });
     const canPrint = typeof window.print === 'function';
     const platform = SB.platformOf(navigator);
     const hintText = canPrint ? SB.pdfHint(platform) : 'Tento prohlížeč neumí tisknout. Otevři Lyricon v Safari, Chromu nebo Edge.';
@@ -4715,7 +4783,8 @@
       saveOpts();
       assemble();
     });
-    const chordSeg = seg('Akordy', [['on', 'S akordy'], ['off', 'Bez akordů']], () => (bookChordMode(o).show ? 'on' : 'off'), (v) => {
+    const chordSeg = seg('Akordy', [['on', 'S akordy'], ['off', 'Bez akordů']], () => (chordMode().show ? 'on' : 'off'), (v) => {
+      chosen = true;
       o = { ...o, chords: v === 'on' };
       saveOpts();
       schedule(0);
@@ -4738,7 +4807,8 @@
       assemble();
       fixChordLabels(doc, docScale());
     });
-    const chordGroup = h('div', { className: 'sb-group' }, [h('h3', { text: 'Akordy' }), chordSeg.el, keyChk.el, keyHint]);
+    const hiddenHint = h('p', { className: 'hint sb-hidden-hint hidden' });
+    const chordGroup = h('div', { className: 'sb-group' }, [h('h3', { text: 'Akordy' }), chordSeg.el, hiddenHint, keyChk.el, keyHint]);
     const titleGroup = h('div', { className: 'sb-name-row' }, [h('label', { for: nameIn.id, text: 'Název' }), nameIn]);
     const contentHead = h('h3', { text: 'Obsah zpěvníku' });
     const done = h('button', { type: 'button', className: 'primary sb-done', onclick: () => closeSheet() }, [h('span', { text: 'Hotovo' })]);
@@ -4848,9 +4918,13 @@
       for (const el of [contentHead, titleGroup, coverChk.el, numChk.el]) el.classList.toggle('hidden', one);
       const withChords = shown.filter((x) => LC.chordui.hasChords(x.song));
       chordGroup.classList.toggle('hidden', !withChords.length);
-      keyChk.el.classList.toggle('hidden', !bookChordMode(o).show);
-      keyHint.classList.toggle('hidden', !bookChordMode(o).show);
-      const keys = withChords.map((x) => ({ title: x.title, ...chordPrefs.key(x.id) }));
+      const show = chordMode().show;
+      keyChk.el.classList.toggle('hidden', !show);
+      keyHint.classList.toggle('hidden', !show);
+      const hiddenText = show ? SB.hiddenNote(withChords.filter((x) => x.song.kh).length, one) : '';
+      hiddenHint.textContent = hiddenText;
+      hiddenHint.classList.toggle('hidden', !hiddenText);
+      const keys = withChords.filter((x) => !x.song.kh).map((x) => ({ title: x.title, ...chordPrefs.key(x.id) }));
       keyHint.textContent = SB.keyNote(keys);
       const none = !keys.some((k) => k.t || k.c);
       keyChk.box.disabled = none;
@@ -4862,7 +4936,7 @@
     async function rebuild() {
       const my = ++gen;
       const list = picked();
-      const mode = bookChordMode(o);
+      const mode = chordMode();
       const sig = (mode.show ? 's' : '-') + (mode.plain ? 'p' : 'k') + chordVer;
       busy = true;
       paintState();
@@ -4964,6 +5038,7 @@
       const k = listKey();
       if (k !== null) editor.setTag(k);
       paintName();
+      chordSeg.paint();
       // Nový výběr písní se ukáže od začátku (u ostatních možností náhled zůstane na místě).
       preview.scrollTop = 0;
       if (preview.parentElement) preview.parentElement.scrollTop = 0;
@@ -6153,7 +6228,7 @@
     ['Alt+P', 'přepnout důraz na slabice (píseň s důraznými slabikami)'],
     ['Alt+Shift+P', 'ukázat / schovat důraz (Píseň → Zobrazit důraz)'],
     ['Alt+K', 'akord u kurzoru'],
-    ['Alt+Shift+K', 'zobrazit / skrýt akordy, píseň s akordy (Píseň → Zobrazit akordy)'],
+    ['Alt+Shift+K', 'zobrazit / skrýt akordy ve všech písních na tomto zařízení (Píseň → Zobrazit akordy)'],
     ['Alt+N', 'nápověda k důrazu a slabikám'],
     ['Shift+Alt+↑ / ↓', 'označit řádky pro kombinaci'],
     ['Ctrl+K', 'uložit kombinaci z označených řádků'],
@@ -6193,7 +6268,7 @@
    * v opačném pořadí: uplatní se jen nejnovější, starší výsledek se zahodí.
    */
   const refreshLibrary = LC.util.latestOnly(() => store.library(), (lib) => {
-    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), L: libOf(s.id) }));
+    library = lib.songs.map(({ song: s }) => ({ id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), kh: !!s.kh, L: libOf(s.id) }));
     renderLibrary();
     if (setlistDlg) setlistDlg.paint();
     if (bookScreen) bookScreen.paint();
@@ -6203,7 +6278,7 @@
   function noteSaved() {
     const s = song();
     if (!dirty) return;
-    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), L: libOfId(s.id) };
+    const entry = { id: s.id, t: s.t, u: s.u, f: !!s.f, o: s.o, g: LC.tags.of(s), kh: !!s.kh, L: libOfId(s.id) };
     const i = library.findIndex((x) => x.id === s.id);
     if (i >= 0) library[i] = entry;
     else library.push(entry);

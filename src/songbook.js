@@ -21,7 +21,7 @@
   const ALL = '';
 
   /**
-   * @typedef {{ id: string, t: string, u: number, g?: unknown }} SongRef
+   * @typedef {{ id: string, t: string, u: number, g?: unknown, kh?: boolean }} SongRef
    * @typedef {{ o: string[], x: string[], t?: string, u?: number }} Setlist
    * @typedef {{ song: SongRef, on: boolean, n: number }} Item
    */
