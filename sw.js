@@ -5,7 +5,7 @@
 // stará se při aktivaci smaže.
 'use strict';
 // --- generováno: npm run sw (tools/webfiles.js), ručně neupravovat ---
-const VERSION = '1d2c498e8aa5';
+const VERSION = '571eb5edcf19';
 const FILES = [
   './',
   'app.css',
@@ -60,6 +60,7 @@ const FILES = [
   'src/tags.js',
   'src/tagui.js',
   'src/text.js',
+  'src/theme.js',
   'src/util.js',
   'src/validate.js',
   'src/webmcp.js',

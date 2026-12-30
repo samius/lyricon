@@ -45,6 +45,7 @@ interface LCNamespace {
   ghui: typeof import('./ghui.js');
   aiui: typeof import('./aiui.js');
   webmcp: typeof import('./webmcp.js');
+  theme: typeof import('./theme.js');
 }
 
 declare var LC: LCNamespace;

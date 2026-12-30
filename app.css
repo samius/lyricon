@@ -1,5 +1,6 @@
 /* lyricon – vzhled podle redesignu (Apple HIG, barvy z loga). Tokeny = DESIGN.md / tokens.css 1:1.
-   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim „modrá noc“ jen podle systému (bez přepínače). */
+   Modrá = používám / vybráno, zlatá = líbí se mi. Tmavý režim „modrá noc“: volba Vzhled v patičce knihovny (Systém / Světlý / Tmavý),
+   výsledný režim nastaví src/theme.js do <html data-theme> ještě před prvním vykreslením. */
 :root {
   color-scheme: light dark;
 
@@ -107,47 +108,50 @@
   /* výška hlavičky včetně safe area (sticky sloupce, scroll-padding) */
   --head: calc(var(--top-h) + var(--safe-t));
 }
-/* ---------- barvy: tmavý režim „modrá noc“ (jen podle systému, přepínač v aplikaci není) ---------- */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0e1430;
-    --surface: #161d40;
-    --surface-2: #121936;
-    --surface-raised: #1f2852;
-    --hover: rgba(236, 238, 248, 0.07);
-    --fill: rgba(236, 238, 248, 0.10);
-    --fill-hover: rgba(236, 238, 248, 0.16);
-    --pressed: rgba(236, 238, 248, 0.12);
-    --text: #eceef8;
-    --text-muted: #a6add0;
-    --placeholder: #a6add0;
-    --separator: #2a3466;
-    --border: #6d76a3;
-    --primary: #a3b3ff;
-    --primary-hover: #b8c4ff;
-    --on-primary: #0e1430;
-    --primary-tint: #26306a;
-    --primary-tint-hover: #303b7d;
-    --accent: #e0c070;
-    --accent-fill: #e0c070;
-    --accent-tint: #3a3420;
-    --focus: #e0c070;
-    --danger: #ff8a80;
-    --on-danger: #0e1430;
-    --danger-tint: #3a1f33;
-    --success: #7fd3a0;
-    --success-tint: #173a35;
-    --warning-ink: #f0d68f;
-    --warning-tint: #3a3420;
-    --inverse: #eceef8;
-    --on-inverse: #0e1430;
-    --scrim: rgba(4, 6, 18, 0.6);
-    --bar-solid: #0e1430;
-    --shadow-1: none;
-    --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
-    --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55);
-  }
+/* ---------- barvy: tmavý režim „modrá noc“ (data-theme z src/theme.js: Tmavý, nebo Systém v tmavém systému) ---------- */
+:root[data-theme="dark"] {
+  --bg: #0e1430;
+  --surface: #161d40;
+  --surface-2: #121936;
+  --surface-raised: #1f2852;
+  --hover: rgba(236, 238, 248, 0.07);
+  --fill: rgba(236, 238, 248, 0.10);
+  --fill-hover: rgba(236, 238, 248, 0.16);
+  --pressed: rgba(236, 238, 248, 0.12);
+  --text: #eceef8;
+  --text-muted: #a6add0;
+  --placeholder: #a6add0;
+  --separator: #2a3466;
+  --border: #6d76a3;
+  --primary: #a3b3ff;
+  --primary-hover: #b8c4ff;
+  --on-primary: #0e1430;
+  --primary-tint: #26306a;
+  --primary-tint-hover: #303b7d;
+  --accent: #e0c070;
+  --accent-fill: #e0c070;
+  --accent-tint: #3a3420;
+  --focus: #e0c070;
+  --danger: #ff8a80;
+  --on-danger: #0e1430;
+  --danger-tint: #3a1f33;
+  --success: #7fd3a0;
+  --success-tint: #173a35;
+  --warning-ink: #f0d68f;
+  --warning-tint: #3a3420;
+  --inverse: #eceef8;
+  --on-inverse: #0e1430;
+  --scrim: rgba(4, 6, 18, 0.6);
+  --bar-solid: #0e1430;
+  --shadow-1: none;
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
+/* Nativní prvky (radio, checkbox, select, posuvníky, výběr): Systém „light dark“, pevná volba jen ten režim. */
+:root[data-theme-fixed] { color-scheme: light; }
+:root[data-theme-fixed][data-theme="dark"] { color-scheme: dark; }
+/* Přepnutí vzhledu za běhu bez přechodů barev (src/theme.js přidá třídu jen na dobu přepnutí). */
+.theme-switch, .theme-switch *, .theme-switch *::before, .theme-switch *::after { transition: none !important; }
 /* Dotyk a úzké okno: cíle ≥ 44 px (DESIGN.md Velikosti komponent). */
 @media (max-width: 759px), (pointer: coarse) {
   :root { --control-h: 44px; --control-h-s: 44px; }
@@ -545,6 +549,14 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .lib-foot button.lib-sync[aria-disabled="true"] { cursor: progress; }
 .lib-foot button.lib-sync[aria-disabled="true"]:hover { background: var(--fill); }
 button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
+/* Vzhled (Systém / Světlý / Tmavý): popisek na vlastním řádku v ose textu tlačítek patičky, segmenty pod ním
+   odsazené jako Synchronizovat teď. Segmenty se neusekávají: co se nevejde (320 px, velké písmo), zalomí se na další řádek. */
+.lib-theme { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0 var(--space-3) 36px; }
+.lib-theme-lab { font: var(--text-callout); color: var(--text); }
+.lib-theme .seg { display: flex; flex-wrap: wrap; max-width: 100%; background: var(--fill); }
+/* Vodorovný padding zůstává výchozí 8 px (.seg-opt): na počítači (patička ~255 px, odsazení 36 px) se tři krátké segmenty vejdou
+   do jednoho řádku i v širokém písmu (DejaVu Sans). Jediný segment širší než patička (320 px a 200 % písma) zalomí text uvnitř sebe. */
+.lib-theme .seg-opt { text-align: center; overflow-wrap: anywhere; }
 .lib-storage-sub { grid-column: 2; color: var(--text-muted); font: var(--text-footnote); }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--danger); font-weight: 600; }
 .lib-foot button.lib-storage.error .lib-storage-icon { color: var(--danger); }
@@ -618,15 +630,15 @@ button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 .dialog h3, .storage-dialog h3 { margin: var(--space-6) 0 var(--space-3); font: var(--text-section); letter-spacing: var(--tracking-section); text-transform: uppercase; color: var(--text-muted); }
 .storage-dialog p { margin: 0 0 var(--space-3); }
 /* Loga služeb úložiště (UX ikon úložišť kap. 3, 4): 20 px v tlačítkách, 16 px v nadpisech a patičce.
-   GitHub mark jen černý, v tmavém režimu bílý (ne --text, ten není černý); G a Disk jsou obrázky v barvách značky. */
+   GitHub mark jen černý, v tmavém režimu (zvoleném vzhledu) bílý (ne --text, ten není černý); G a Disk jsou obrázky v barvách značky. */
 .svc-ico { flex: none; pointer-events: none; }
 .svc-g { border-radius: 4px; }
 .svc-gh { fill: #000; }
-@media (prefers-color-scheme: dark) { .svc-gh { fill: #fff; } }
+:where(:root[data-theme="dark"]) .svc-gh { fill: #fff; }
 @media (forced-colors: active) { .svc-gh { fill: currentColor; } }
 /* Na hlavním (modrém) tlačítku má černý / bílý mark kontrast ~2:1 → obráceně. */
 button.primary .svc-gh { fill: #fff; }
-@media (prefers-color-scheme: dark) { button.primary .svc-gh { fill: #000; } }
+:where(:root[data-theme="dark"]) button.primary .svc-gh { fill: #000; }
 @media (forced-colors: active) { button.primary .svc-gh { fill: currentColor; } }
 .svc-head { display: flex; align-items: center; gap: var(--space-3); }
 .lib-storage-title .svc-ico { vertical-align: -3px; margin-right: calc(var(--space-2) + var(--space-1)); }
@@ -1297,7 +1309,7 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
 .merge-conflict legend { padding: 0 var(--space-2); font: var(--text-caption); font-weight: 600; color: var(--text-muted); max-width: 100%; overflow-wrap: anywhere; }
 .merge-item, .merge-choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 44px; padding: var(--space-2) 0; cursor: pointer; }
 .merge-item.disabled { cursor: default; color: var(--text-muted); }
-.merge-dialog input[type="checkbox"], .merge-dialog input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); color-scheme: light dark; }
+.merge-dialog input[type="checkbox"], .merge-dialog input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); }
 .merge-item-body, .merge-choice-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .merge-label, .merge-text, .merge-plain, .merge-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merge-text { font: var(--text-lyric-s); color: var(--text); }
@@ -1465,14 +1477,13 @@ button.setlist-mv[aria-disabled="true"]:hover { background: transparent; color: 
   .filter-chips { max-height: 300px; gap: var(--space-3); }
 }
 /* ---------- tmavý režim: komponenty, které se nedají vyjádřit jen tokenem (DESIGN.md, mock.css) ---------- */
-@media (prefers-color-scheme: dark) {
-  /* shadow-1 je v tmavém none: vybraný segment odliší 1px --separator uvnitř */
-  .views button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
-  /* dialog je na --surface-raised, skupiny v něm na --surface: světlejší plocha místo tmavší --surface-2 */
-  .gh-state, .gh-problem.calm, .ai-code pre { background: var(--surface); }
-  .gh-state button { background: var(--fill); }
-  .gh-state button:hover { background: var(--fill-hover); }
-}
+/* :where() drží specifičnost jako dřív v @media (prefers-color-scheme: dark). */
+/* shadow-1 je v tmavém none: vybraný segment odliší 1px --separator uvnitř */
+:where(:root[data-theme="dark"]) .views button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
+/* dialog je na --surface-raised, skupiny v něm na --surface: světlejší plocha místo tmavší --surface-2 */
+:where(:root[data-theme="dark"]) .gh-state, :where(:root[data-theme="dark"]) .gh-problem.calm, :where(:root[data-theme="dark"]) .ai-code pre { background: var(--surface); }
+:where(:root[data-theme="dark"]) .gh-state button { background: var(--fill); }
+:where(:root[data-theme="dark"]) .gh-state button:hover { background: var(--fill-hover); }
 
 /* ---------- důraz a slabiky (UX přízvuků kap. 4, 7, 11; UX nápovědy kap. 3) ---------- */
 /* Vrstva nad polem řádku / karty varianty: pole má průhledný text a viditelný kurzor, vrstva kreslí stejné
@@ -1657,9 +1668,7 @@ button.decide .ico { width: 16px; height: 16px; }
   .fav-vote > .fav-used:empty { display: none; }
   .favs-head .fav-sort { order: 2; }
 }
-@media (prefers-color-scheme: dark) {
-  .fav-sort button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
-}
+:where(:root[data-theme="dark"]) .fav-sort button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--separator); }
 
 /* ---------- akordy: zobrazení (UX akordů kap. 4, 6, 10, 11) ---------- */
 /* Pole s akordy: vizuální řádek 60 px (karta varianty 52 px, v rem kvůli zvětšenému písmu); vrstva má
@@ -1943,7 +1952,8 @@ button.cband-more { display: block; min-height: 36px; margin: var(--space-1) 0 0
 
 @media print {
   @page { margin: 15mm 15mm 18mm; @bottom-center { content: counter(page); font: 9pt/1 sans-serif; color: #000; } }
-  :root { color-scheme: light; }
+  /* I při zvoleném Tmavém vzhledu: výtisk černý na bílém. */
+  :root, :root[data-theme-fixed][data-theme] { color-scheme: light; }
   html, body { background: #fff !important; }
   /* Tiskne se jen výtisk zpěvníku: rozhraní aplikace (i obrazovka Zpěvník) nikdy. */
   body > :not(.sb-print) { display: none !important; }

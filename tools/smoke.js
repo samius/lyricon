@@ -108,6 +108,9 @@
 //  41. Knihovny kapel (tools/smoke-band.js): dva členové na jednom repu (falešný GitHub, přihlašovací služba
 //     v procesu), přidání knihovny, sekce a čip, souběžné přídavky, stav po sekcích, Smazat v kapele (jen se
 //     zapnutým LC.bands.DELETE), jen ke čtení, Odpojit bez zásahu do repa, prázdný výběr, odhlášení. SMOKE_ONLY=41.
+//  42. Vzhled (tools/smoke-theme.js): Systém / Světlý / Tmavý v patičce knihovny, volba proti opačnému
+//     systému, obnovení bez probliknutí (první snímek i theme-color), návrat na Systém a živé sledování,
+//     GitHub mark, bez přechodů, klávesnice, druhá karta, CSP, telefon 390, 320 px s písmem 200 %. SMOKE_ONLY=42.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -366,7 +369,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2895,6 +2898,8 @@ async function main() {
     await require('./smoke-blank-line.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 41. knihovny kapel (dva členové na jednom repu) ----------
     await require('./smoke-band.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 42. vzhled: Systém / Světlý / Tmavý ----------
+    await require('./smoke-theme.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
