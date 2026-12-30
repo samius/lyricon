@@ -1,9 +1,10 @@
 // Nápovědy v aplikaci mají každá jediný zdroj textu v docs/:
 // - „Důraz a slabiky“ docs/duraz-a-slabiky.md → src/help-stress.js (LC.helpStress) a blok v README.md mezi
 //   značkami <!-- napoveda:duraz --> a <!-- /napoveda:duraz --> (nadpisy o dvě úrovně níž),
-// - „Akordy“ docs/akordy.md → src/help-chords.js (LC.helpChords); README má vlastní oddíl Akordy.
+// - „Akordy“ docs/akordy.md → src/help-chords.js (LC.helpChords); README má vlastní oddíl Akordy,
+// - „Knihovna kapely“ docs/knihovna-kapely.md → src/help-band.js (LC.helpBand).
 //   node tools/build-help.js     přepíše vygenerované soubory (npm run help)
-// test/help-stress.test.js a test/help-chords.test.js hlídají, že odpovídají zdrojům.
+// test/help-stress.test.js, test/help-chords.test.js a test/help-band.test.js hlídají, že odpovídají zdrojům.
 //
 // Povolená syntaxe zdroje: # nadpis (v aplikaci se neukazuje – je v hlavičce panelu), ## nadpis, odstavce,
 // odrážky „- “, tabulky o 2 nebo 3 sloupcích (všechny řádky stejně), **tučně**, *kurzíva*, <ins>podtržení</ins>, escape \X.
@@ -16,6 +17,8 @@ const SOURCE = path.join(root, 'docs', 'duraz-a-slabiky.md');
 const JS = path.join(root, 'src', 'help-stress.js');
 const CHORDS_SOURCE = path.join(root, 'docs', 'akordy.md');
 const CHORDS_JS = path.join(root, 'src', 'help-chords.js');
+const BAND_SOURCE = path.join(root, 'docs', 'knihovna-kapely.md');
+const BAND_JS = path.join(root, 'src', 'help-band.js');
 const README = path.join(root, 'README.md');
 const BEGIN = '<!-- napoveda:duraz -->';
 const END = '<!-- /napoveda:duraz -->';
@@ -135,6 +138,7 @@ ${body}
 
 const STRESS = { src: 'docs/duraz-a-slabiky.md', out: 'src/help-stress.js', name: 'helpStress', title: 'Důraz a slabiky' };
 const CHORDS = { src: 'docs/akordy.md', out: 'src/help-chords.js', name: 'helpChords', title: 'Akordy' };
+const BAND = { src: 'docs/knihovna-kapely.md', out: 'src/help-band.js', name: 'helpBand', title: 'Knihovna kapely' };
 
 /** Blok pro README: zdroj s nadpisy o dvě úrovně níž (README má vlastní # a ##). @param {string} md */
 function readmeBlock(md) {
@@ -157,6 +161,7 @@ function generate() {
     js: jsFile(md, STRESS),
     readme: withReadme(fs.readFileSync(README, 'utf8'), md),
     chords: jsFile(fs.readFileSync(CHORDS_SOURCE, 'utf8'), CHORDS),
+    band: jsFile(fs.readFileSync(BAND_SOURCE, 'utf8'), BAND),
   };
 }
 
@@ -165,7 +170,8 @@ if (require.main === module) {
   fs.writeFileSync(JS, out.js);
   fs.writeFileSync(README, out.readme);
   fs.writeFileSync(CHORDS_JS, out.chords);
-  console.log('src/help-stress.js a blok nápovědy v README.md vygenerovány z docs/duraz-a-slabiky.md, src/help-chords.js z docs/akordy.md');
+  fs.writeFileSync(BAND_JS, out.band);
+  console.log('src/help-stress.js a blok nápovědy v README.md vygenerovány z docs/duraz-a-slabiky.md, src/help-chords.js z docs/akordy.md, src/help-band.js z docs/knihovna-kapely.md');
 }
 
-module.exports = { parse, inline, generate, SOURCE, JS, README, CHORDS_SOURCE, CHORDS_JS };
+module.exports = { parse, inline, generate, SOURCE, JS, README, CHORDS_SOURCE, CHORDS_JS, BAND_SOURCE, BAND_JS };

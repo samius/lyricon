@@ -9,6 +9,7 @@ interface LCNamespace {
   stress: typeof import('./stress.js');
   helpStress: typeof import('./help-stress.js');
   helpChords: typeof import('./help-chords.js');
+  helpBand: typeof import('./help-band.js');
   chords: typeof import('./chords.js');
   chordui: typeof import('./chordui.js');
   tags: typeof import('./tags.js');
