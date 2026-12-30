@@ -806,3 +806,29 @@ test('nový most + stará aplikace 0.1.0: setDecided → invalid (neznámá op),
   assert.equal(r.error.code, 'invalid');
   assert.match(r.error.message, /unknown operation "setDecided"/);
 });
+
+test('knihovny (krok A datový model): s ctx.libraries nesou status, seznam i píseň knihovnu, bez nich nic', async () => {
+  const plain = setup([song('aaaaaaaaaa')]);
+  const st0 = await ok(plain.call('lyricon_status', {}));
+  assert.equal('libraries' in st0, false);
+  const l0 = await ok(plain.call('lyricon_list_songs', {}));
+  assert.equal('library' in l0.songs[0], false);
+  assert.equal('library' in (await ok(plain.call('lyricon_get_song', { id: 'aaaaaaaaaa' }))), false);
+
+  const libs = [
+    { id: '', name: 'Moje písně', storage: 'github', where: 'tomas/moje', writable: true, pending: 0 },
+    { id: 'g4242', name: 'Modrá louka', storage: 'github', where: 'kapela/louka', writable: true, pending: 1 },
+  ];
+  const t = setup([song('aaaaaaaaaa'), song('bbbbbbbbbb', 'Kapelní')], {
+    libraries: () => libs,
+    libraryOf: (id) => (id === 'bbbbbbbbbb' ? 'g4242' : ''),
+  });
+  const st = await ok(t.call('lyricon_status', {}));
+  assert.deepEqual(st.libraries, libs);
+  const l = await ok(t.call('lyricon_list_songs', {}));
+  const by = Object.fromEntries(l.songs.map((s) => [s.id, [s.library, s.libraryName]]));
+  assert.deepEqual(by, { aaaaaaaaaa: ['', 'Moje písně'], bbbbbbbbbb: ['g4242', 'Modrá louka'] });
+  const g = await ok(t.call('lyricon_get_song', { id: 'bbbbbbbbbb' }));
+  assert.equal(g.library, 'g4242');
+  assert.equal(g.libraryName, 'Modrá louka');
+});

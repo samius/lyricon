@@ -39,8 +39,16 @@
    *   hash?: (song: Song) => Promise<string>,
    *   now?: () => number,
    *   sign?: () => string,
+   *   libraries?: () => LibraryInfo[],
+   *   libraryOf?: (id: string) => string,
    * }} ActionCtx
    *   `sign` = iniciály uživatele z prohlížeče (lyricon:sign): srdíčko od AI je hlas za něj (UX hlasování kap. 7).
+   *   `libraries` = knihovny (Moje písně s id "" a knihovny kapel, src/libs.js), `libraryOf` = knihovna
+   *   písně podle id (tech kapela-repo kap. 5). Bez nich (jediná knihovna) se knihovna nikde neuvádí.
+   *
+   * @typedef {{ id: string, name: string, storage: string, where?: string, writable: boolean, pending?: number }} LibraryInfo
+   *   id "" = Moje písně, `g…`/`d…` = knihovna kapely; storage = "browser" | "github" | "gdrive";
+   *   where = owner/repo nebo jméno složky
    *
    * @typedef {{ type?: string | string[], [k: string]: any }} Schema
    */
@@ -425,9 +433,20 @@
     };
   }
 
+  /**
+   * Knihovna písně pro odpovědi AI ({ library, libraryName }), nebo {} bez knihoven (jediná knihovna).
+   * @param {ActionCtx} ctx @param {string} id @returns {{ library?: string, libraryName?: string }}
+   */
+  function libraryFields(ctx, id) {
+    if (!ctx.libraries || !ctx.libraryOf) return {};
+    const L = ctx.libraryOf(id);
+    const lib = ctx.libraries().find((l) => l.id === L);
+    return { library: L, libraryName: lib ? lib.name : '' };
+  }
+
   /** Souhrn písně do seznamu. @param {ActionCtx} ctx @param {Song} song */
   async function summary(ctx, song) {
-    return { id: song.id, title: song.t, updated: iso(song.u), tags: G.of(song), parts: song.p.length, lines: lineCount(song), hash: await hashOf(ctx, song) };
+    return { id: song.id, title: song.t, ...libraryFields(ctx, song.id), updated: iso(song.u), tags: G.of(song), parts: song.p.length, lines: lineCount(song), hash: await hashOf(ctx, song) };
   }
 
   /** Hledání bez diakritiky v názvu, štítcích a textu všech variant. @param {Song} song @param {string} q */
@@ -518,6 +537,7 @@
         const open = oid ? all.find((s) => s.id === oid) : undefined;
         return {
           ...(ctx.status ? ctx.status() : {}),
+          ...(ctx.libraries ? { libraries: ctx.libraries() } : {}),
           songs: all.length,
           openSong: open ? { id: open.id, title: open.t } : null,
         };
@@ -567,7 +587,7 @@
       async run(ctx, input) {
         const { song } = await read(ctx, input.id);
         /** @type {Record<string, unknown>} */
-        const out = { id: song.id, title: song.t, updated: iso(song.u), tags: G.of(song), hash: await hashOf(ctx, song) };
+        const out = { id: song.id, title: song.t, ...libraryFields(ctx, song.id), updated: iso(song.u), tags: G.of(song), hash: await hashOf(ctx, song) };
         if (song.n) out.note = song.n;
         if (input.format === 'structure') Object.assign(out, structure(song));
         else out.text = readable(song);
@@ -799,7 +819,7 @@
     }));
   }
 
-  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, CREATE_MAX, ActionError, call, get, validate, toolList, readable, songFromParts, renameSong };
+  const api = { ACTIONS, OPS: Object.keys(OPS), KEYWORDS, MSG, CREATE_MAX, ActionError, call, get, validate, toolList, readable, songFromParts, renameSong, libraryFields };
   LC.actions = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
