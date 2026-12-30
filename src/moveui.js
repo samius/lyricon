@@ -12,7 +12,7 @@
    * Přesun mezi knihovnami (skutečné smazání ve zdroji). Jediná podmínka, která ho zapíná: menu ⋯,
    * čip i přesun od AI. Kopie jde vždy.
    */
-  const MOVE = false;
+  const MOVE = true;
   /** Lišta po přesunu / kopii s Vrátit (UX 7). */
   const DONE_MS = 8000;
 

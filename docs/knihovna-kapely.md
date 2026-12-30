@@ -17,9 +17,9 @@ Knihovna kapely je jedno repo na GitHubu, do kterého píšou všichni členové
 
 Do knihovny písně, kterou máš otevřenou. Knihovnu vidíš na čipu nad textem písně. Do konkrétní knihovny přidáš píseň tlačítkem + u jejího názvu.
 
-## Smazání
+## Přesunout a kopírovat
 
-Když píseň smažeš z knihovny kapely, zmizí všem členům kapely. Na GitHubu zůstane v historii repa.
+Menu ⋯ u písně → Přesunout do… nebo Kopírovat do…. Když píseň přesuneš nebo smažeš z knihovny kapely, zmizí všem členům kapely. Na GitHubu zůstane v historii repa.
 
 ## Když upravujete totéž najednou
 
