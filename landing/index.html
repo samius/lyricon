@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Lyricon – psaní textů písní</title>
-<meta name="description" content="Bezplatná aplikace na psaní textů písní s variantami řádků. U nás se písně neukládají, jsou v tvém prohlížeči a ve tvém GitHubu.">
+<meta name="description" content="Bezplatná aplikace na psaní textů písní: varianty řádků, akordy, hlasování kapely a zpěvník do PDF. U nás se písně neukládají, jsou v tvém prohlížeči a, když chceš, na tvém Google Disku nebo ve tvém GitHubu.">
 <meta name="theme-color" content="#141b3d">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
@@ -15,7 +15,7 @@
 <meta property="og:locale" content="cs_CZ">
 <meta property="og:url" content="https://lyricon.cz/">
 <meta property="og:title" content="Lyricon – psaní textů písní">
-<meta property="og:description" content="Piš texty písní po svém. Více verzí každého řádku, vyber tu nejlepší až nakonec.">
+<meta property="og:description" content="Piš texty písní po svém: víc znění každého řádku, akordy nad slovy, hlasování kapely a zpěvník do PDF.">
 <meta property="og:image" content="https://lyricon.cz/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -166,7 +166,7 @@
   <div class="wrap">
     <picture><source srcset="img/logo-svisle-400.webp" type="image/webp"><img class="logo" src="img/logo-svisle-400.png" alt="Lyricon – songwriting app" width="400" height="489"></picture>
     <h1>Piš texty písní po svém</h1>
-    <p class="claim">Každý řádek může mít víc znění. Zkoušej je vedle sebe a to nejlepší vyber až nakonec.</p>
+    <p class="claim">Každý řádek může mít víc znění. Nad slova napíšeš akordy a hotové písně vytiskneš jako zpěvník.</p>
     <a class="cta" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
     <p class="sub">Zdarma · bez účtu · funguje offline</p>
     <figure class="shot">
@@ -206,8 +206,78 @@
   </div>
 </section>
 
-<section class="trust" aria-labelledby="h-soukromi">
+<section aria-labelledby="h-akordy">
   <div class="wrap row flip">
+    <div>
+      <p class="kicker">Akordy a rytmus</p>
+      <h2 id="h-akordy">Akordy drží u slov, i když text přepíšeš</h2>
+      <p class="lead">Akord napíšeš nad slabiku, do mezery mezi slovy, před řádek i za něj. Když řádek upravíš, akordy se posunou s textem.</p>
+      <dl class="facts">
+        <div><dt>Víc akordů a lomené akordy</dt><dd>Na jedno místo napíšeš i několik akordů za sebou. Lomený akord zapíšeš s lomítkem, třeba D/F#.</dd></div>
+        <div><dt>Transpozice a capo</dt><dd>Mění jen to, co vidíš na svém zařízení. V písni zůstanou akordy tak, jak jsou zapsané. Natrvalo je převedeš tlačítkem Přepsat akordy v písni.</dd></div>
+        <div><dt>Důrazné slabiky</dt><dd>Vyznačíš slabiky, na které padá doba, a Lyricon je podtrhne. Zapíná se to u každé písně zvlášť.</dd></div>
+        <div><dt>Počet slabik</dt><dd>Na konci řádku vidíš, kolik má slabik. Kde se Lyricon splete, opravíš číslo ručně. I tohle si zapneš jen u písní, kde to chceš.</dd></div>
+      </dl>
+    </div>
+    <figure class="shot-s">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/pisen-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/pisen-light.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, přepínač Zobrazit akordy, transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1380">
+      </picture>
+      <figcaption>Akordy, důraz i slabiky jsou pod tlačítkem Píseň.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-sdileni">
+  <div class="wrap row">
+    <div>
+      <p class="kicker">Spolupráce</p>
+      <h2 id="h-sdileni">Celá píseň v jednom odkazu</h2>
+      <p class="lead">Spoluautor nepotřebuje účet ani instalaci. Stačí mu odkaz.</p>
+      <ol class="steps">
+        <li><p><b>Pošli odkaz</b>Je v něm celá píseň se všemi zněními, kombinacemi a poznámkami.</p></li>
+        <li><p><b>Spoluautor doplní</b>Přidá své znění, srdíčko nebo poznámku s iniciálami a pošle ti nový odkaz.</p></li>
+        <li><p><b>Sloučíš do své verze</b>Lyricon ukáže, co přibylo, a ty vybereš, co si vezmeš.</p></li>
+      </ol>
+      <dl class="facts">
+        <div><dt>Hlasování kapely</dt><dd>U srdíčka jsou iniciály, takže je vidět, kdo je pro které znění. Hlasy putují s písní odkazem i synchronizací.</dd></div>
+        <div><dt>Rozhodnuto</dt><dd>Až se shodnete, označíš řádek jako Rozhodnuto, ať je vidět, které znění platí.</dd></div>
+      </dl>
+      <p class="warn"><b>Odkaz není šifrovaný.</b> Kdo ho má, uvidí celou píseň, i nepoužitá znění a poznámky. Posílej ho jen lidem, kterým text ukázat chceš.</p>
+    </div>
+    <figure class="shot-m">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/sdilet-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/sdilet-light.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-zpevnik">
+  <div class="wrap row flip">
+    <div>
+      <p class="kicker">Zpěvník</p>
+      <h2 id="h-zpevnik">Vytiskni si zpěvník, nebo ho ulož jako PDF</h2>
+      <p class="lead">Do zpěvníku dáš jednu píseň, nebo všechny se stejným štítkem. Lyricon je připraví na A4. PDF vznikne v okně tisku tvého prohlížeče volbou Uložit jako PDF.</p>
+      <dl class="facts">
+        <div><dt>S akordy i bez</dt><dd>Stejné písně vytiskneš s akordy, nebo jen s textem. Písmo má tři velikosti.</dd></div>
+        <div><dt>Pořadí a obsah</dt><dd>Pořadí písní si určíš sám. Zpěvník ze štítku může začínat titulní stranou s obsahem.</dd></div>
+      </dl>
+    </div>
+    <figure class="shot-m">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/zpevnik-dark.webp" type="image/webp">
+        <img loading="lazy" src="img/zpevnik-light.webp" alt="Náhled zpěvníku v aplikaci: horní část stránky A4 s písní Marešův Blues, nadpisem Sloka 1 a akordy nad řádky textu." width="760" height="687">
+      </picture>
+      <figcaption>Náhled stránky zpěvníku před tiskem.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="trust" aria-labelledby="h-soukromi">
+  <div class="wrap row">
     <div>
       <p class="kicker">Soukromí</p>
       <h2 id="h-soukromi">U nás se písně neukládají</h2>
@@ -226,31 +296,9 @@
     <figure class="shot-m">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="img/uloziste-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/uloziste-light.webp" alt="Dialog Úložiště a záloha v aplikaci s tlačítkem Přihlásit přes GitHub, odkazem Vytvořit repo a zálohou do souboru." width="760" height="722">
+        <img loading="lazy" src="img/uloziste-light.webp" alt="Dialog Úložiště a záloha v aplikaci: sekce Uložit na Google Disk s tlačítkem Přihlásit přes Google a sekce Uložit do GitHubu s tlačítkem Přihlásit přes GitHub a odkazem Vytvořit repo." width="760" height="875">
       </picture>
       <figcaption>Dialog Úložiště a záloha v aplikaci.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section aria-labelledby="h-sdileni">
-  <div class="wrap row">
-    <div>
-      <p class="kicker">Spolupráce</p>
-      <h2 id="h-sdileni">Celá píseň v jednom odkazu</h2>
-      <p class="lead">Spoluautor nepotřebuje účet ani instalaci. Stačí mu odkaz.</p>
-      <ol class="steps">
-        <li><p><b>Pošli odkaz</b>Je v něm celá píseň se všemi zněními, kombinacemi a poznámkami.</p></li>
-        <li><p><b>Spoluautor doplní</b>Přidá své znění nebo poznámku s iniciálami a pošle ti nový odkaz.</p></li>
-        <li><p><b>Sloučíš do své verze</b>Lyricon ukáže, co přibylo, a ty vybereš, co si vezmeš.</p></li>
-      </ol>
-      <p class="warn"><b>Odkaz není šifrovaný.</b> Kdo ho má, uvidí celou píseň, i nepoužitá znění a poznámky. Posílej ho jen lidem, kterým text ukázat chceš.</p>
-    </div>
-    <figure class="shot-m">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/sdilet-dark.webp" type="image/webp">
-        <img loading="lazy" src="img/sdilet-light.webp" alt="Dialog Sdílet píseň s upozorněním, že odkaz není šifrovaný, s odkazem, tlačítkem Kopírovat odkaz a možností stáhnout píseň jako soubor nebo TXT." width="840" height="501">
-      </picture>
     </figure>
   </div>
 </section>
@@ -287,7 +335,7 @@
       <h2 id="h-kod">Zdarma a pod licencí MIT</h2>
       <p class="lead">Celý Lyricon je na GitHubu. Můžeš si přečíst, co dělá, nebo si ho spustit u sebe: jsou to statické soubory, které stačí otevřít v prohlížeči.</p>
       <p class="more"><a href="https://github.com/samius/lyricon" rel="noopener">Zdrojový kód na GitHubu</a></p>
-      <p class="soon">Připravujeme: počet slabik a důrazné slabiky u řádků, hlasování kapely srdíčky, akordy a společné repo kapely.</p>
+      <p class="soon">Připravujeme: společné knihovny písní pro kapely.</p>
     </div>
   </div>
 </section>
