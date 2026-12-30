@@ -70,7 +70,7 @@
 //     Firefoxu/Chromiu, štítek „ze zálohy“ (aria-label, 320/390), Uložit zálohu knihovny… přes systémové Sdílet
 //     (AbortError, jiné selhání → stažení, počítač, prázdná knihovna). Jen sekce 28: SMOKE_ONLY=28.
 //  29. Důraz a počet slabik, krok C (tools/smoke-stress.js): Zobrazit důraz (klik, Alt+Shift+P), podtržení mimo
-//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (ukázka Marešův Blues), ruční oprava,
+//     editaci, tučné při psaní, Alt+P a pás slabik, počet slabik u řádku a variant (pevný text), ruční oprava,
 //     nápověda z editoru i telefonu, Esc, tip jen jednou, TXT, Čtení; 1280/390 světlý i tmavý. SMOKE_ONLY=29.
 //  30. Google Disk (tools/smoke-drive.js): přihlášení přes Google proti falešnému Google API a skutečné
 //     službě /auth/google/*, prázdný Disk, nové zařízení, obnova tokenu, offline + souběh = kopie, koš,

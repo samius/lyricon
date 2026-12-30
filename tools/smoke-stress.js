@@ -18,7 +18,6 @@ const CONTRAST = `((fg, bg) => {
 /** Pozadí prvku: první neprůhledné pozadí směrem k předkům. */
 const BG = `((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\\(.*, 0\\)$/.test(c) && c !== 'transparent') return c; } return getComputedStyle(document.body).backgroundColor; })`;
 
-/** @param {any} t pomocníci ze smoke.js */
 /**
  * Pevný text pro kontroly důrazu a počtu slabik (dřívější ukázka, volné dílo): řádek = [první znění, ...varianty],
  * verzálky jádra = důraz. Používané znění řádků 1–8 je první varianta.
@@ -45,6 +44,7 @@ const STRESS_COMBOS = [
   { 1: 1, 2: 4, 5: 3, 6: 4 },
 ];
 
+/** @param {any} t pomocníci ze smoke.js */
 module.exports = async function smokeStress(t) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
   const lines = (p) => p.evaluate('LC.model.lineOrder(lyriconDebug.song())');
