@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://lyricon.cz/theme.js https://www.lyricon.cz/theme.js; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Lyricon – psaní textů písní</title>
 <meta name="description" content="Bezplatná aplikace na psaní textů písní: varianty řádků, akordy, hlasování kapely, společná knihovna kapely a zpěvník do PDF. U nás se písně neukládají, jsou v tvém prohlížeči a, když chceš, na tvém Google Disku nebo ve tvém GitHubu.">
 <meta name="theme-color" content="#141b3d">
@@ -21,11 +21,9 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Logo Lyricon: zlaté pero s notou na tmavě modrém pozadí, pod ním Texty písní s variantami řádků">
 <meta name="twitter:card" content="summary_large_image">
-<script src="theme.js"></script>
 <style>
   /* Tokeny z app.css (stejné názvy). CSP dovoluje jen inline styl, proto jsou tady.
-     Rozměry v px odpovídají škále 4/8 (space-2 … space-12) a rádiusům 6/10/14. Bez cizích zdrojů; jediný skript
-     je theme.js (pamatuje si volbu vzhledu), stránka funguje celá i bez něj.
+     Rozměry v px odpovídají škále 4/8 (space-2 … space-12) a rádiusům 6/10/14. Bez JavaScriptu, bez cizích zdrojů.
      Screenshoty aplikace v img/ vyrábí npm run landing:shots (tools/landing/shots-app.js). */
   :root {
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -67,10 +65,9 @@
       --shadow-2: 0 4px 16px rgba(0,0,0,.45);
     }
   }
-  /* Přepínač vzhledu: tři nativní přepínače (radio) a :has(), funguje i bez JavaScriptu. Výchozí je Podle systému.
-     theme.js si volbu pamatuje (localStorage) a uloženou zapíše na <html data-theme> ještě před vykreslením,
-     proto má každé pravidlo i variantu s [data-theme]. Tmavé tokeny jsou stejné jako v @media výše. */
-  :root:has(#theme-light:checked), :root[data-theme="light"] {
+  /* Přepínač vzhledu: tři nativní přepínače (radio) a :has(), bez JavaScriptu. Výchozí je Podle systému,
+     volba se nikam neukládá. Tmavé tokeny jsou stejné jako v @media výše. */
+  :root:has(#theme-light:checked) {
     --bg: #f5f6fa;
     --surface: #ffffff;
     --surface-2: #eceef6;
@@ -86,7 +83,7 @@
     --shadow-2: 0 4px 12px rgba(20,27,61,.12), 0 1px 3px rgba(20,27,61,.08);
     color-scheme: light;
   }
-  :root:has(#theme-dark:checked), :root[data-theme="dark"] {
+  :root:has(#theme-dark:checked) {
     --bg: #0e1430;
     --surface: #161d40;
     --surface-2: #121936;
@@ -142,15 +139,14 @@
   .theme input:checked:focus-visible + span { outline-color: #141b3d; }
 
   /* Snímky aplikace mají světlou a tmavou variantu. Vybírá je CSS, aby šly přepnout: oba obrázky jsou v HTML,
-     skrytý má loading="lazy", a ten prohlížeč nestahuje. Platí to i pro snímek v hero: s uloženou volbou proti
-     systému by se jinak stáhly obě varianty. */
+     skrytý má loading="lazy", a ten prohlížeč nestahuje. */
   .on-dark { display: none; }
   @media (prefers-color-scheme: dark) {
     .on-light { display: none; }
     .on-dark { display: block; }
   }
-  :root:has(#theme-light:checked) .on-light, :root:has(#theme-dark:checked) .on-dark, :root[data-theme="light"] .on-light, :root[data-theme="dark"] .on-dark { display: block; }
-  :root:has(#theme-light:checked) .on-dark, :root:has(#theme-dark:checked) .on-light, :root[data-theme="light"] .on-dark, :root[data-theme="dark"] .on-light { display: none; }
+  :root:has(#theme-light:checked) .on-light, :root:has(#theme-dark:checked) .on-dark { display: block; }
+  :root:has(#theme-light:checked) .on-dark, :root:has(#theme-dark:checked) .on-light { display: none; }
   @media (max-width: 759px) { .hero .shot { max-width: 300px; } }
 
   section { padding: 64px 0; }
@@ -453,7 +449,7 @@
       <li><a href="mailto:samius05@gmail.com">Kontakt: samius05@gmail.com</a></li>
     </ul>
     <p>Provozovatel: Milan Krupa, IČO 76362736.</p>
-    <p>Lyricon je open source pod licencí MIT. Tahle stránka má jediný vlastní skript: pamatuje si v tvém prohlížeči vzhled, který si zvolíš. Nenačítá cizí fonty a skript, který do ní vkládá Cloudflare, blokuje.</p>
+    <p>Lyricon je open source pod licencí MIT. Tahle stránka nenačítá cizí fonty a skript, který do ní vkládá Cloudflare, blokuje.</p>
   </div>
 </footer>
 </body>

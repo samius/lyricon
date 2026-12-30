@@ -1,28 +1,23 @@
 // Kontrola stránek lyricon.cz (landing/index.html a soukromi.html) v headless Chromiu (playwright-core), ručně, není součástí npm test:
 //   npm run landing:check [-- <složka pro screenshoty>]
 // Soubory ze složky landing/ se podávají lokálně pod adresou https://lyricon.cz (route v Playwrightu, nic nejde do
-// sítě) s hlavičkami z landing/_headers, tedy tak, jak je uvidí návštěvník: CSP stránek povoluje jediný skript
-// právě na téhle adrese (script-src https://lyricon.cz/theme.js, i s www), z file:// by se nespustil.
+// sítě) s hlavičkami z landing/_headers, tedy tak, jak je uvidí návštěvník.
 // Šířky 360 / 768 / 1024 / 1440, světlý i tmavý režim:
 //   - žádný požadavek mimo vlastní soubory, žádná chyba ani varování v konzoli, žádný nenačtený obrázek,
 //   - nic nepřetéká do strany, samostatné odkazy aspoň 44 × 44 px,
 //   - kontrast (WCAG 2.x, AA) každého viditelného textu proti jeho pozadí: 4,5 : 1, velký text 3 : 1;
 //     u přechodu (hero) se počítá s jeho nejhorší barvou,
-//   - jediný <script> je theme.js v <head> (žádný inline kód ani obsluha událostí v atributech), CSP v <meta> ho
-//     povoluje přesnou adresou, theme.js nesahá na síť ani na nic jiného než svůj klíč v localStorage,
+//   - žádný <script> ani obsluha událostí v atributech, CSP v <meta> skripty nepovoluje,
 //   - zakázané formulace o soukromí nikde v textu ani v alt,
-//   - velikost jednoho načtení (HTML + theme.js + obrázky zobrazené v daném režimu a šířce); nic se nestáhne zbytečně,
+//   - velikost jednoho načtení (HTML + obrázky zobrazené v daném režimu a šířce); nic se nestáhne zbytečně,
 //   - přepínač vzhledu (Podle systému / Světlý / Tmavý): v každé šířce a v obou systémových režimech se klávesnicí
 //     přepne na opačný vzhled a znovu se zkontroluje totéž (kontrast, přetečení, cíle, obrázky). Navíc: barvy
 //     stránky i všechny snímky aplikace odpovídají zvolenému vzhledu, snímků je vidět stejně jako před přepnutím,
 //     fokus na přepínači je vidět, a přepnutím se stáhnou jen varianty, které jsou teď vidět. Limit velikosti
 //     platí pro to, co je po přepnutí zobrazené (jako nové načtení v tom vzhledu); kolik se stáhlo od otevření
 //     stránky celkem, se vypíše zvlášť.
-//   - paměť volby vzhledu (theme.js, klíč lyricon:theme): uložení, obnovení stránky (vzhled platí dřív, než vznikne
-//     <body>, a stáhnou se jen snímky zvoleného vzhledu), přechod na Zásady, návrat na Podle systému (klíč zmizí)
-//     a zpět na úvodní stránku; neplatná hodnota klíče = podle systému,
-//   - bez JavaScriptu a s nedostupným úložištěm přepínač dál přepíná (jen si volbu nepamatuje) a nic nehlásí chybu,
-//   - skripty, které do stránky vkládá Cloudflare (inline i z /cdn-cgi/), CSP zablokuje a theme.js přitom běží.
+//   - s JavaScriptem i bez něj přepínač přepíná a po obnovení platí zase systém (volba se nikam neukládá),
+//   - skripty, které do stránky vkládá Cloudflare (inline i z /cdn-cgi/), CSP zablokuje.
 // Se složkou uloží celou stránku jako <šířka>-<režim>.png (Zásady jako soukromi-<šířka>-<režim>.png), po přepnutí
 // jako <šířka>-<režim systému>-na-<vzhled>.png. Při nálezu skončí s kódem 1.
 'use strict';
@@ -37,17 +32,11 @@ const FORBIDDEN = [/nic\s+neprochází\s+našimi\s+servery/i, /nevidíme\s+vůbe
 const MAX_BYTES = 300 * 1024;
 
 const PAGES = [['index.html', ''], ['soukromi.html', 'soukromi-']];
-/** Adresa, pod kterou se landing podává (stejná jako v CSP). */
+/** Adresa, pod kterou se landing podává. */
 const ORIGIN = 'https://lyricon.cz';
-/** Jediný povolený skript a klíč, do kterého si pamatuje volbu vzhledu. */
-const SCRIPT = 'theme.js';
-const KEY = 'lyricon:theme';
-const CSP = `default-src 'none'; script-src ${ORIGIN}/${SCRIPT} https://www.lyricon.cz/${SCRIPT}; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'`;
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 /** @type {Record<string, string>} */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon' };
-/** Co theme.js nesmí obsahovat: síť, cookies, vkládání HTML, vyhodnocování textu, cizí adresy. */
-const SCRIPT_RULES = [/\bfetch\s*\(/, /XMLHttpRequest/, /sendBeacon/, /WebSocket/, /EventSource/, /\bimport\b/, /\beval\s*\(/, /new\s+Function/, /\.cookie\b/, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, /sessionStorage|indexedDB/, /\bconsole\s*\./, /https?:\/\/(?!lyricon\.cz\/theme\.js)/];
-
 /** Hlavičky pro všechny soubory z landing/_headers (blok „/*“). @returns {Record<string, string>} */
 function siteHeaders() {
   /** @type {Record<string, string>} */
@@ -77,11 +66,7 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
   const problems = [];
   for (const [file] of PAGES) {
     const html = fs.readFileSync(path.join(dir, file), 'utf8');
-    // Jediný skript: theme.js v <head>, bez inline kódu, bez defer/async (vzhled musí platit před vykreslením).
-    const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
-    if (scripts.length !== 1 || scripts[0] !== `<script src="${SCRIPT}"></script>`) problems.push(file + ': jediný povolený skript je <script src="' + SCRIPT + '"></script>, stránka má: ' + (scripts.join(' ') || 'žádný'));
-    if ((html.match(/<script\b/gi) || []).length !== scripts.length) problems.push(file + ': neuzavřený nebo další <script>');
-    if (html.indexOf('<script') > html.indexOf('</head>') || html.indexOf('<script') < html.indexOf('Content-Security-Policy')) problems.push(file + ': theme.js patří do <head> za CSP');
+    if (/<script\b/i.test(html)) problems.push(file + ': stránka obsahuje <script>');
     if (/<[^>]+\son[a-z]+\s*=/i.test(html) || /javascript:/i.test(html)) problems.push(file + ': obsluha událostí v atributu nebo adresa javascript:');
     const csp = (/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html) || ['', ''])[1];
     if (csp !== CSP) problems.push(file + ': CSP v <meta> má být přesně: ' + CSP);
@@ -95,15 +80,7 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     const sup = css.indexOf('@supports selector(:has(*))');
     if (sup < 0 || !shown.length || shown[0].v !== 'none' || shown.some((x) => x.v !== 'none' && x.at < sup)) problems.push(file + ': přepínač vzhledu musí být skrytý a ukázat se jen v @supports selector(:has(*))');
   }
-  const js = fs.readFileSync(path.join(dir, SCRIPT), 'utf8');
-  const code = js.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const re of SCRIPT_RULES) if (re.test(code)) problems.push(SCRIPT + ': zakázaná konstrukce ' + re);
-  const keys = [...code.matchAll(/['"]lyricon:[^'"]*['"]/g)].map((m) => m[0].slice(1, -1));
-  if (keys.length !== 1 || keys[0] !== KEY) problems.push(SCRIPT + ': jediný klíč úložiště má být ' + KEY + ', v kódu: ' + keys.join(', '));
-  // Hlavička CSP z _headers nesmí skript zakázat (platí průnik s <meta>) ani povolit víc než <meta>.
   const headers = siteHeaders();
-  const hcsp = headers['Content-Security-Policy'] || '';
-  if (/(^|;)\s*(default-src|script-src)\b/.test(hcsp) && !hcsp.includes(`script-src ${ORIGIN}/${SCRIPT}`)) problems.push('_headers: CSP v hlavičce musí skript povolit stejně jako <meta>: script-src ' + ORIGIN + '/' + SCRIPT);
   // Nálezy ze zdrojového textu vypsat hned (kontroly v prohlížeči níž se vypisují po řádcích samy).
   for (const x of problems) console.log(x);
   if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -125,8 +102,6 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     const body = opts.edit && type.startsWith('text/html') ? Buffer.from(opts.edit(fs.readFileSync(f, 'utf8'))) : fs.readFileSync(f);
     return route.fulfill({ status: 200, headers: { ...headers, 'content-type': type }, body });
   });
-  /** Stav vzhledu stránky. @param {import('playwright-core').Page} p @returns {Promise<{ bg: string, picked: string, attr: string | null, stored: string | null, imgs: string[] }>} */
-  const themeState = (p) => p.evaluate(`(() => { let stored = null; try { stored = localStorage.getItem(${JSON.stringify(KEY)}); } catch (e) { stored = 'nedostupné'; } return { bg: getComputedStyle(document.body).backgroundColor, picked: (document.querySelector('.theme input:checked') || {}).id || '', attr: document.documentElement.getAttribute('data-theme'), stored, imgs: [...document.images].filter((i) => i.getClientRects().length).map((i) => (i.currentSrc || i.src).split('/').pop()) }; })()`);
   /** Klávesnicí zvolí vzhled (auto / light / dark): fokus na vybranou volbu a šipkami na cílovou. @param {import('playwright-core').Page} p @param {string} to */
   const pick = async (p, to) => {
     const order = ['auto', 'light', 'dark'];
@@ -232,17 +207,15 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
         return info;
       };
       const page = path.join(dir, file);
-      const script = path.join(dir, SCRIPT);
       /** Cesty v adrese → soubory (jako loaded). @param {string[]} srcs */
       const files = (srcs) => srcs.map((x) => fileFor(x) || x);
       await p.goto(ORIGIN + (file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, '')));
       const info = await measure(scheme);
       info.srcs = files(info.srcs);
-      if (!loaded.has(script)) issues.push(SCRIPT + ' se nenačetl');
       if (info.picked !== 'theme-auto') issues.push('výchozí volba přepínače je ' + info.picked);
       const first = new Set(loaded.keys());
       const bytes = sum(loaded.values());
-      for (const f of first) if (f !== page && f !== script && !info.srcs.includes(f)) issues.push('staženo zbytečně: ' + path.basename(f));
+      for (const f of first) if (f !== page && !info.srcs.includes(f)) issues.push('staženo zbytečně: ' + path.basename(f));
       if (bytes > MAX_BYTES) issues.push('načtení ' + Math.round(bytes / 1024) + ' kB > ' + MAX_BYTES / 1024 + ' kB');
       if (shots) await p.screenshot({ path: path.join(shots, `${prefix}${w}-${scheme}.png`), fullPage: true });
       console.log(`${file} ${w} ${scheme}: výška ${info.height} px, načteno ${kb(bytes)}` + (issues.length ? '\n  ' + issues.join('\n  ') : ', ok'));
@@ -265,11 +238,9 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       if (!focus.ring || focus.ringColor === focus.back) issues.push('fokus na přepínači není vidět');
       const sw = await measure(to);
       sw.srcs = files(sw.srcs);
-      const kept = await themeState(p);
-      if (kept.stored !== to) issues.push('volba se neuložila: ' + KEY + ' = ' + kept.stored);
       if (sw.srcs.length !== info.srcs.length) issues.push('po přepnutí je vidět ' + sw.srcs.length + ' obrázků, před ním ' + info.srcs.length);
       // Co je teď zobrazené (jako nové načtení v tomhle vzhledu) a co se stáhlo od otevření stránky celkem.
-      const view = fs.statSync(page).size + fs.statSync(script).size + sum([...new Set(sw.srcs)].map((f) => loaded.get(f) || 0));
+      const view = fs.statSync(page).size + sum([...new Set(sw.srcs)].map((f) => loaded.get(f) || 0));
       const total = sum(loaded.values());
       for (const f of loaded.keys()) if (!first.has(f) && !sw.srcs.includes(f)) issues.push('přepnutí stáhlo obrázek, který není vidět: ' + path.basename(f));
       if (view > MAX_BYTES) issues.push('zobrazeno ' + Math.round(view / 1024) + ' kB > ' + MAX_BYTES / 1024 + ' kB');
@@ -294,78 +265,13 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     p.on('request', (r) => { if (!r.url().startsWith(ORIGIN + '/') && !r.url().startsWith('data:')) issues.push('požadavek mimo stránku: ' + r.url()); });
   };
 
-  // ---------- paměť volby vzhledu: uložení, obnovení, Zásady, návrat na Podle systému ----------
-  for (const scheme of ['light', 'dark']) for (const [w, h] of [WIDTHS[0], WIDTHS[3]]) {
-    const to = scheme === 'light' ? 'dark' : 'light';
-    /** @type {string[]} */
-    const issues = [];
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: /** @type {'light' | 'dark'} */ (scheme), hasTouch: w < 760, isMobile: w < 760 });
-    await serve(ctx);
-    // Vzhled ve chvíli, kdy vznikne <body>: uložená volba musí platit dřív, než je co vykreslit.
-    await ctx.addInitScript(() => {
-      const seen = new MutationObserver(() => {
-        if (!document.body) return;
-        seen.disconnect();
-        /** @type {any} */ (window).__atBody = document.documentElement.getAttribute('data-theme');
-      });
-      seen.observe(document, { childList: true, subtree: true });
-    });
-    const p = await ctx.newPage();
-    watch(p, issues);
-    /** Obrázky stažené od posledního vynulování. @type {string[]} */
-    let got = [];
-    p.on('request', (r) => { if (/\.(webp|png)$/.test(r.url())) got.push(r.url().split('/').pop() || ''); });
-    /** @param {string} what @param {string} theme vzhled, který má být vidět @param {string} picked @param {string | null} stored */
-    const expect = async (what, theme, picked, stored) => {
-      const st = await themeState(p);
-      if (st.bg !== BG[theme]) issues.push(what + ': pozadí ' + st.bg + ' není ' + theme);
-      if (st.picked !== 'theme-' + picked) issues.push(what + ': vybraná volba ' + st.picked + ', čekám theme-' + picked);
-      if (st.stored !== stored) issues.push(what + ': ' + KEY + ' = ' + st.stored + ', čekám ' + stored);
-      if (st.attr !== stored) issues.push(what + ': data-theme = ' + st.attr + ', čekám ' + stored);
-      const other = theme === 'light' ? 'dark' : 'light';
-      for (const x of st.imgs) if (x.endsWith('-' + other + '.webp')) issues.push(what + ': snímek druhého vzhledu ' + x);
-      return st;
-    };
-    const scrollAll = () => p.evaluate(`(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)); } scrollTo(0, 0); await new Promise((r) => setTimeout(r, 200)); })()`);
-    await p.goto(ORIGIN + '/');
-    await expect('první otevření', scheme, 'auto', null);
-    await pick(p, to);
-    await expect('po přepnutí', to, to, to);
-    // Obnovení: volba platí před vznikem <body>, stáhnou se jen snímky zvoleného vzhledu a vejdou se do limitu.
-    got = [];
-    await p.reload();
-    await scrollAll();
-    await expect('po obnovení', to, to, to);
-    if ((await p.evaluate(`window.__atBody`)) !== to) issues.push('po obnovení: při vzniku <body> je data-theme ' + (await p.evaluate(`String(window.__atBody)`)) + ', čekám ' + to);
-    for (const x of got) if (x.endsWith('-' + scheme + '.webp')) issues.push('po obnovení se stáhl snímek systémového vzhledu: ' + x);
-    const bytes = fs.statSync(path.join(dir, 'index.html')).size + fs.statSync(path.join(dir, SCRIPT)).size + [...new Set(got)].reduce((a, x) => a + fs.statSync(fileFor('/img/' + x) || fileFor('/' + x) || '').size, 0);
-    if (bytes > MAX_BYTES) issues.push('po obnovení načteno ' + Math.round(bytes / 1024) + ' kB > ' + MAX_BYTES / 1024 + ' kB');
-    // Přechod na Zásady odkazem v patičce: stejná volba.
-    await Promise.all([p.waitForURL(ORIGIN + '/soukromi'), p.click('footer a[href="/soukromi"]')]);
-    await expect('Zásady', to, to, to);
-    if ((await p.evaluate(`window.__atBody`)) !== to) issues.push('Zásady: při vzniku <body> je data-theme ' + (await p.evaluate(`String(window.__atBody)`)));
-    // Zpět na Podle systému: klíč zmizí, stránka podle systému; platí i po návratu na úvodní stránku.
-    await pick(p, 'auto');
-    await expect('Zásady → Podle systému', scheme, 'auto', null);
-    await Promise.all([p.waitForURL(ORIGIN + '/'), p.click('a.back')]);
-    await expect('návrat na úvodní stránku', scheme, 'auto', null);
-    // Neplatná hodnota klíče (ruční zásah, starší verze): podle systému, nic se nerozbije.
-    await p.evaluate(`localStorage.setItem(${JSON.stringify(KEY)}, 'cosi')`);
-    await p.reload();
-    const bad = await themeState(p);
-    if (bad.bg !== BG[scheme] || bad.picked !== 'theme-auto' || bad.attr !== null) issues.push('neplatná hodnota klíče: pozadí ' + bad.bg + ', volba ' + bad.picked + ', data-theme ' + bad.attr);
-    report(`paměť vzhledu ${w} ${scheme} → ${to}: po obnovení ${(bytes / 1024).toFixed(0)} kB`, issues);
-    await ctx.close();
-  }
-
-  // ---------- bez JavaScriptu a bez úložiště: přepínač přepíná, jen si volbu nepamatuje ----------
-  for (const [name, opts, init] of /** @type {[string, object, boolean][]} */ ([['bez JavaScriptu', { javaScriptEnabled: false }, false], ['úložiště nedostupné', {}, true]])) {
+  // ---------- s JavaScriptem i bez něj: přepínač přepíná, po obnovení platí systém ----------
+  for (const [name, opts] of /** @type {[string, object][]} */ ([['přepínač s JavaScriptem', {}], ['přepínač bez JavaScriptu', { javaScriptEnabled: false }]])) {
     for (const file of ['/', '/soukromi']) {
       /** @type {string[]} */
       const issues = [];
       const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, colorScheme: 'light', ...opts });
       await serve(ctx);
-      if (init) await ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Access is denied', 'SecurityError'); } }));
       const p = await ctx.newPage();
       watch(p, issues);
       await p.goto(ORIGIN + file);
@@ -382,13 +288,13 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       if ((await bg()) !== BG.light) issues.push('po volbě Podle systému je pozadí ' + (await bg()));
       await p.click('label:has(#theme-dark)');
       await p.reload();
-      if ((await bg()) !== BG.light) issues.push('po obnovení si stránka volbu pamatuje, i když nemá kam: pozadí ' + (await bg()));
+      if ((await bg()) !== BG.light) issues.push('po obnovení neplatí systém: pozadí ' + (await bg()));
       report(`${name} ${file}`, issues);
       await ctx.close();
     }
   }
 
-  // ---------- skripty vložené Cloudflarem (inline i /cdn-cgi/) zůstávají blokované, theme.js běží ----------
+  // ---------- skripty vložené Cloudflarem (inline i /cdn-cgi/) zůstávají blokované ----------
   for (const file of ['/', '/soukromi']) {
     /** @type {string[]} */
     const issues = [];
@@ -400,7 +306,6 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
       edit: (html) => html.replace('</body>', `<script>window.__cfInline = 1;</script><script src="${cf}"></script><img src="apple-touch-icon.png" alt="" onerror="window.__cfAttr = 1" onload="window.__cfAttr = 1"></body>`),
       extra: { [cf]: 'window.__cfFile = 1;' },
     });
-    await ctx.addInitScript((key) => localStorage.setItem(key, 'dark'), KEY);
     const p = await ctx.newPage();
     p.on('console', (m) => { if (/Content Security Policy/.test(m.text())) blocked.push(m.text()); else if (m.type() === 'error' || m.type() === 'warning') issues.push('konzole: ' + m.text()); });
     p.on('pageerror', (e) => issues.push('chyba stránky: ' + e.message));
@@ -411,8 +316,6 @@ const BG = { light: 'rgb(245, 246, 250)', dark: 'rgb(14, 20, 48)' };
     if (ran[1]) issues.push('skript z /cdn-cgi/ se spustil');
     if (ran[2]) issues.push('obsluha události v atributu se spustila');
     if (blocked.length < 3) issues.push('CSP ohlásila jen ' + blocked.length + ' zablokování ze 3');
-    const st = await themeState(p);
-    if (st.attr !== 'dark' || st.bg !== BG.dark) issues.push('theme.js neběžel: data-theme ' + st.attr + ', pozadí ' + st.bg);
     report(`vložené skripty blokované ${file}: CSP zablokovala ${blocked.length}`, issues);
     await ctx.close();
   }
