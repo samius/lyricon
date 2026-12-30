@@ -382,10 +382,15 @@
    * Vrátit kopii nebo přesun (lišta Vrátit). Nová píseň zmizí z cíle (byla-li už odeslaná, smaže se
    * tam příští synchronizací), u přesunu se píseň vrátí do zdroje pod původním id: čekající smazání
    * se zruší, a když už soubor ve zdroji smazaný je, odešle se znovu. false = novou píseň mezitím
-   * někdo upravil, nebo plné úložiště (v obou případech se nic nezmění).
+   * někdo upravil, zdrojová knihovna přesunu je mezitím odpojená nebo jen pro čtení, nebo plné
+   * úložiště (ve všech případech se nic nezmění).
    * @param {StorageLike} storage @param {Transfer} t
    */
   function undo(storage, t) {
+    if (t.move && t.from) {
+      const src = get(storage, t.from);
+      if (!src || !src.writable) return false;
+    }
     if (storage.getItem(SONG + t.newId) !== t.newUrl) return false;
     const tgtKey = S.recKey(t.to, t.newId);
     const tgt = S.parseRecord(storage.getItem(tgtKey));

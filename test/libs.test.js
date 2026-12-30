@@ -397,6 +397,31 @@ test('přesun vrácený po dokončení: píseň zpět do zdroje (odešle se znov
   assert.deepEqual(remoteIds(band), []);
 });
 
+for (const [what, change] of /** @type {[string, (st: any) => void][]} */ ([
+  ['odpojená', (st) => B.disconnect(st, BAND)],
+  ['jen pro čtení', (st) => B.update(st, BAND, { writable: false })],
+])) {
+  test('Vrátit přesun z kapely odmítne, když je kapela ' + what + ' (nic se nezmění, píseň zůstane v Mých písních)', async () => {
+    const mine = new FakeRepo();
+    const band = new FakeRepo();
+    const a = browser({ mine, bands: { [BAND]: band } });
+    a.put(song('aaaaaaaaaa'), BAND);
+    await a.runAll();
+    const t = await a.transfer('aaaaaaaaaa', '', true);
+    assert.ok(t.ok);
+    await a.runAll();
+    assert.deepEqual(remoteIds(band), []);
+    await a.syncs[BAND].stop();
+    await a.syncs[BAND].idle();
+    change(a.storage);
+    const before = new Map(a.storage.map);
+    assert.equal(B.undo(a.storage, t.undo), false);
+    assert.deepEqual(new Map(a.storage.map), before);
+    assert.ok(await a.get(t.id));
+    assert.equal(B.libOf(a.storage, t.id), '');
+  });
+}
+
 test('Vrátit odmítne, když novou píseň mezitím někdo upravil', async () => {
   const a = browser({ bands: { [BAND]: new FakeRepo() } });
   a.put(song('aaaaaaaaaa'));
@@ -960,7 +985,20 @@ async function fuzzOne(seed) {
         if (rec && rec.d) more(titleOf.get(k.slice(S.keysFor(L).rec.length)), 1);
       }
       B.disconnect(storage, L);
-      for (let i = undos.length - 1; i >= 0; i--) if (undos[i].from === L || undos[i].to === L) undos.splice(i, 1);
+      // Vrátit přesun/kopii z odpojené kapely i do ní se odmítne a nic nezapíše (píseň nezmizí).
+      for (let i = undos.length - 1; i >= 0; i--) {
+        const u = undos[i];
+        if (u.from !== L && u.to !== L) continue;
+        undos.splice(i, 1);
+        if (u.from === L && !u.move) {
+          // Kopie z kapely: Vrátit jen smaže kopii, originál zůstává v úložišti kapely.
+          if (B.undo(storage, u)) more(titleOf.get(u.newId), -1);
+          continue;
+        }
+        const before = new Map(storage.map);
+        assert.equal(B.undo(storage, u), false, 'Vrátit po odpojení ' + u.newId + '\n' + log.join('\n'));
+        assert.deepEqual(new Map(storage.map), before, 'Vrátit po odpojení nic nezapíše\n' + log.join('\n'));
+      }
       connect(L);
       makeSync(L);
       log.push('disconnect ' + L);
