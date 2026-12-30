@@ -230,6 +230,13 @@
       const mv = rec && rec.d && rec.m ? S.parseMove(rec.m) : null;
       if (mv && mv.id === id) return true;
     }
+    // Přesun písně bez záznamu: zdroj ji možná právě poprvé odesílá (S.MOVING_PREFIX).
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
+      const to = mv ? S.parseMove(mv.m) : null;
+      if (mv && to && to.id === id && (mv.f ? !!get(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return true;
+    }
     return false;
   }
 
@@ -351,7 +358,9 @@
     const srcKey = S.recKey(from, id);
     const srcRec = S.parseRecord(storage.getItem(srcKey));
     const moveLast = move && lastIs(storage, url);
-    const keys = [IN_PREFIX + newId, SONG + newId, srcKey, SONG + id, IN_PREFIX + id, LAST];
+    // Bez záznamu ve zdroji, který má úložiště: první odeslání může právě běžet (sync.js upload).
+    const mark = move && !srcRec && (from ? !!source : storage.getItem(S.CONFIG_KEY) !== null);
+    const keys = [IN_PREFIX + newId, SONG + newId, srcKey, SONG + id, IN_PREFIX + id, LAST, S.MOVING_PREFIX + id];
     const ok = atomic(storage, keys, () => {
       setIn(storage, newId, to);
       storage.setItem(SONG + newId, newUrl);
@@ -361,7 +370,7 @@
           const rec = { r: srcRec.r, d: 1, t: U.cutChars(song.t, 80), m: newId + '@' + to };
           if (srcRec.h) rec.h = srcRec.h;
           storage.setItem(srcKey, JSON.stringify(rec));
-        }
+        } else if (mark) storage.setItem(S.MOVING_PREFIX + id, JSON.stringify({ m: newId + '@' + to, f: from }));
         storage.removeItem(SONG + id);
         storage.removeItem(IN_PREFIX + id);
         if (moveLast) storage.setItem(LAST, newUrl);
@@ -396,9 +405,10 @@
     const tgt = S.parseRecord(storage.getItem(tgtKey));
     const moveLast = t.move && lastIs(storage, t.newUrl);
     const srcKey = S.recKey(t.from, t.oldId);
-    const keys = [srcKey, IN_PREFIX + t.oldId, SONG + t.oldId, LAST, tgtKey, SONG + t.newId, IN_PREFIX + t.newId];
+    const keys = [srcKey, IN_PREFIX + t.oldId, SONG + t.oldId, LAST, tgtKey, SONG + t.newId, IN_PREFIX + t.newId, S.MOVING_PREFIX + t.oldId];
     const ok = atomic(storage, keys, () => {
       if (t.move && storage.getItem(SONG + t.oldId) === null) {
+        storage.removeItem(S.MOVING_PREFIX + t.oldId);
         const src = S.parseRecord(storage.getItem(srcKey));
         if (src && src.d && src.m === t.newId + '@' + t.to) {
           /** @type {{ r: string, h?: string, d?: 1, t?: string, m?: string }} */
@@ -455,6 +465,11 @@
       }
       storage.setItem(k, JSON.stringify(next));
     }
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const k = storage.key(i);
+      const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
+      if (k && mv && mv.f === L) storage.removeItem(k);
+    }
     const ids = idsIn(storage, L);
     for (const id of ids) {
       const url = storage.getItem(SONG + id);
@@ -498,6 +513,9 @@
           removed.push(id);
         }
         storage.removeItem(k);
+      } else if (k.startsWith(S.MOVING_PREFIX)) {
+        const mv = S.parseMoving(storage.getItem(k));
+        if (!mv || (mv.f && !known.has(mv.f))) storage.removeItem(k);
       } else {
         const L = S.nsOfKey(k);
         if (L !== null && !known.has(L)) gone.add(L);
