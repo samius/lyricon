@@ -2,8 +2,8 @@
 // Počítač 1280×800 (myš i klávesnice): Backspace na začátku prázdného řádku pod řádkem s variantami, vložené
 // neviditelné znaky (NBSP, nulová šířka, \r) se smažou a nepřilepí k předchozímu řádku, samotné + a * jsou vidět,
 // prázdný řádek nad textem, skrytý obsah (další varianta, poznámka, akordy, hlasy, rozhodnutý řádek) → lišta
-// „Smazat i tak“ (role status, fokus z klávesnice, Esc, Enter, Vrátit), Smazat řádek v panelu Řádek (i v kombinaci),
-// jediný řádek písně, jediný prázdný řádek první části, první řádek další části (spojení částí).
+// „Smazat i tak“ (role status, fokus z klávesnice, Esc, Enter, Vrátit), Smazat řádek v panelu Řádek (i v kombinaci,
+// na jediném řádku části = „Část smazána.“), jediný řádek písně, jediný prázdný řádek první části, první řádek další části (spojení částí).
 // Telefon 390×844 (dotyk): podvržený beforeinput deleteContentBackward bez keydown, keydown + beforeinput jen
 // jednou, skrytý obsah bez přesunu fokusu, Smazat řádek ve spodním panelu (≥ 44 px).
 // Jen sekce 40: SMOKE_ONLY=40.
@@ -234,6 +234,16 @@ module.exports = async function smokeBlankLine(t) {
     check('40: 1280: jediný prázdný řádek první části → část smazána, lišta „Část smazána.“ [Vrátit], kurzor na začátku další',
       JSON.stringify(await parts(p)) === '[2]' && (await toastText(p)) === 'Část smazána.' && (await toastButtons(p)) === 'Vrátit' && f.focus === 'line:' + ls[1] && f.pos === 0,
       JSON.stringify({ p: await parts(p), tt: await toastText(p), f }));
+    // 10b. Smazat řádek v panelu na jediném řádku části (s textem): smaže celou část, lišta „Část smazána.“ [Vrátit].
+    ls = await fresh(p, 'x\n\nSloka dvě\nkonec');
+    await p.click(`${sel(ls[0])} .text`);
+    await p.waitForSelector('#panel .del-line');
+    await p.click('#panel .del-line');
+    const solo = { p: await parts(p), tt: await toastText(p), b: await toastButtons(p) };
+    await p.click('#toast button');
+    check('40: 1280: Smazat řádek v panelu na jediném řádku části → část smazána, lišta „Část smazána.“ [Vrátit], Vrátit ji vrátí',
+      JSON.stringify(solo.p) === '[2]' && solo.tt === 'Část smazána.' && solo.b === 'Vrátit' && JSON.stringify(await parts(p)) === '[1,2]',
+      JSON.stringify({ solo, after: await parts(p) }));
     // 11. první prázdný řádek další části: spojení částí jako dřív; pak další Backspace řádek smaže.
     ls = await fresh(p, 'raz\ndva\n\nx\nčtyři');
     await p.evaluate(actJs({ type: 'setText', variant: await mainOf(p, ls[2]), x: '' }));

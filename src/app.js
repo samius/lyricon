@@ -7000,7 +7000,7 @@
   /**
    * Smaže řádek (Backspace na prázdném řádku, Smazat řádek v panelu). Jediný řádek části smaže i část.
    * Kurzor na konec předchozího řádku části, jinak na začátek dalšího řádku písně.
-   * @param {string} lid @param {boolean} announce lišta „Řádek smazán.“ s Vrátit i bez kombinací
+   * @param {string} lid @param {boolean} announce lišta „Řádek smazán.“ s Vrátit i bez kombinací (jediný řádek části: „Část smazána.“ vždy)
    */
   function removeLine(lid, announce) {
     const s = song();
@@ -7019,8 +7019,8 @@
       setUi({ s: target });
       render();
       focusLine(target, atEnd ? M.mainText(song(), target).length : 0);
-      // Backspace na jediném prázdném řádku první části smaže část i s názvem (jako Smazat část).
-      if (op.type === 'deletePart' && !announce) undoToast('Část smazána' + changedCombos(aff.length) + '.');
+      // Jediný řádek části smaže část i s názvem (jako Smazat část) – Backspace i Smazat řádek v panelu.
+      if (op.type === 'deletePart') undoToast('Část smazána' + changedCombos(aff.length) + '.');
       else if (announce || aff.length) undoToast('Řádek smazán' + changedCombos(aff.length) + '.');
     });
   }
