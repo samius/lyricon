@@ -220,10 +220,20 @@
   }
 
   /**
+   * Může knihovna kapely L synchronizovat (připojená a přihlášení přes GitHub App)? Bez toho žádný
+   * průchod neběží: neodešle nic a neuklidí ani značky přesunů. @param {StorageLike} storage @param {string} L
+   */
+  function syncable(storage, L) {
+    return LC.auth.via(storage) === 'app' && !!get(storage, L);
+  }
+
+  /**
    * Zdroj nedokončeného přesunu, jehož cílem je píseň `id` (řetězený přesun = pending), nebo null.
    * Některý záznam synchronizace má čekající smazání s `m` = „<id>@…“: průchod zdroje ještě nesmazal
    * soubor, ze kterého se píseň přesunula. Nebo značka přesunu písně bez záznamu
    * (S.MOVING_PREFIX), kterou zdroj možná právě poprvé odesílá. from = zdrojová knihovna.
+   * Značka platí, jen dokud zdroj může synchronizovat: kapela Nepřihlášeno žádné odeslání nemá
+   * (upload po odhlášení nic nezapíše, sync.js alive) a značku by nikdo neuklidil.
    * @param {StorageLike} storage @param {string} id @returns {{ from: string } | null}
    */
   function pendingFrom(storage, id) {
@@ -236,7 +246,7 @@
       const k = storage.key(i);
       const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
       const to = mv ? S.parseMove(mv.m) : null;
-      if (mv && to && to.id === id && (mv.f ? !!get(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return { from: mv.f };
+      if (mv && to && to.id === id && (mv.f ? syncable(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return { from: mv.f };
     }
     return null;
   }
@@ -564,7 +574,7 @@
   const api = {
     KEY, IN_PREFIX, MINE, NAME_MAX,
     idFor, cleanName, list, get, add, update, rename, libOf, member, syncEnv, setIn, idsIn,
-    remapSetlists, pendingFrom, pendingTo, transfer, undo, disconnect, prune, providerFor,
+    remapSetlists, syncable, pendingFrom, pendingTo, transfer, undo, disconnect, prune, providerFor,
   };
   LC.libs = api;
   if (typeof module === 'object' && module) module.exports = api;

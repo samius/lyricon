@@ -586,6 +586,16 @@
       return 'wait';
     }
 
+    /** Značky přesunů písní bez záznamu z této knihovny pryč: pod zámkem teď žádné odeslání neběží. */
+    function clearMoving() {
+      for (let i = storage.length - 1; i >= 0; i--) {
+        const k = storage.key(i);
+        if (!k || !k.startsWith(MOVING_PREFIX)) continue;
+        const mv = parseMoving(storage.getItem(k));
+        if (!mv || mv.f === ns) storage.removeItem(k);
+      }
+    }
+
     /**
      * Jeden průchod. onProgress(hotovo, celkem) = průběh stahování (soubory, které se u poskytovatele
      * liší od záznamu: „Načítám písně z GitHubu… 8 z 40“, UX 3.5).
@@ -594,6 +604,9 @@
      */
     async function pass(opts) {
       const res = emptyResult();
+      // Úklid značek hned na začátku, i když průchod pak skončí offline nebo chybou (jinak by cíl
+      // přesunu zůstal „přesouvá se“). Zastavený průchod (odpojeno) je nechá – uklidí je odpojení.
+      if (!stopped && connected()) clearMoving();
       if (env.online && !env.online()) {
         res.error = new SyncError('gh-offline');
         return res;
@@ -1083,13 +1096,7 @@
           freshOf = true;
         }
         ofNow = of;
-        // Značky přesunů písní bez záznamu z této knihovny: pod zámkem teď žádné odeslání neběží.
-        for (let i = storage.length - 1; i >= 0; i--) {
-          const k = storage.key(i);
-          if (!k || !k.startsWith(MOVING_PREFIX)) continue;
-          const mv = parseMoving(storage.getItem(k));
-          if (!mv || mv.f === ns) storage.removeItem(k);
-        }
+        clearMoving();
         const fresh = freshOf || storage.getItem(K.dirty) !== null;
         setItem(K.dirty, '1');
         // Záznamy z doby před výpisem: co se zapíše až během výpisu, je novější než výpis.

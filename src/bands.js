@@ -285,7 +285,7 @@
         const provider = L_.providerFor(storage, cur, { fetch: deps.fetch, auth: authFor(), now });
         syncer = provider ? S.createSync({
           storage, provider, getHref: deps.getHref, locks: deps.locks, online: deps.online,
-          connected: () => LC.auth.via(storage) === 'app' && !!L_.get(storage, L),
+          connected: () => L_.syncable(storage, L),
           ...L_.syncEnv(storage, L),
         }) : null;
         return syncer;
