@@ -733,7 +733,9 @@ button.gd-login:disabled { opacity: 0.75; cursor: progress; }
   .gd-row a, .gd-row button { flex: 1 1 100%; justify-content: center; }
   .storage-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; flex-direction: column; padding-top: calc(var(--space-5) + var(--safe-t)); }
   .storage-dialog[open] { display: flex; }
-  .storage-dialog .dialog-buttons { margin-top: auto; padding-top: var(--space-5); }
+  .storage-dialog .dialog-buttons { margin-top: auto; padding-top: var(--space-5); flex-wrap: nowrap; }
+  /* Tlačítka jsou ve sloupci (column-reverse): se zalomením by každé tlačítko se základem 100 % dostalo vlastní sloupec vedle. */
+  .storage-dialog > .gh-back { align-self: flex-start; }
   .storage-dialog .dialog-buttons button, .backup-row button { flex: 1 1 100%; min-height: 44px; }
 }
 
