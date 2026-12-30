@@ -4,7 +4,8 @@
 // i po připsání slova, lomený akord D/H a sled D/H,G při transpozici +2, Backspace na mezeře s akordem
 // + Ctrl+Z, TXT, klik myší na akord uvnitř sledu. Telefon 390 tmavý s dotykem: segmenty začátek/konec
 // (44 px), čip na začátek, + Další akord na stejné místo, ◀ do mezery před slovem, bez vodorovného
-// posuvu. Snímky 1280 světlý, 390 tmavý, forced-colors 1280.
+// posuvu. Akord za koncem řádku ve Čtení a ve zpěvníku ve stejné výšce jako akord na písmenu (1280 i 390).
+// Snímky 1280 světlý, 390 tmavý, forced-colors 1280.
 'use strict';
 const fs = require('node:fs');
 
@@ -120,6 +121,58 @@ const gapsIn = (page, sel) => page.evaluate((sel) => {
   }
   return { between: between.map((x) => Math.round(x * 10) / 10), inner: Math.round(inner * 10) / 10 };
 }, sel);
+
+/**
+ * Svislá poloha akordů ve Čtení (nebo náhledu zpěvníku) v řádku s textem `text`: top a účaří štítku (.c)
+ * u akordu na písmenu a u akordu za koncem řádku (sloupec bez textu). Účaří = horní hrana prázdného
+ * inline-block vloženého na chvíli do štítku.
+ * @param {any} page @param {string} root @param {string} text
+ */
+const endHeight = (page, root, text) => page.evaluate(({ root, text }) => {
+  const line = [...document.querySelectorAll(root + ' .ch-line')].find((e) => (e.textContent || '').includes(text));
+  if (!line) return null;
+  const m = (/** @type {Element} */ cs) => {
+    const c = /** @type {HTMLElement} */ (cs.querySelector('.c'));
+    const probe = document.createElement('span');
+    probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    c.append(probe);
+    const base = probe.getBoundingClientRect().top;
+    probe.remove();
+    return { chord: (c.textContent || '').trim(), top: Math.round(c.getBoundingClientRect().top * 10) / 10, base: Math.round(base * 10) / 10 };
+  };
+  const cols = [...line.querySelectorAll('.cs')];
+  const end = cols.find((cs) => (cs.querySelector('.t')?.textContent || '') === '');
+  const letter = cols.find((cs) => (cs.querySelector('.t')?.textContent || '').trim() !== '');
+  return end && letter ? { letter: m(letter), end: m(end) } : null;
+}, { root, text });
+
+/**
+ * Akord za koncem řádku ve Čtení a ve zpěvníku ve stejné výšce jako akord na písmenu (top i účaří štítku).
+ * Řádek `lid` dostane akordy G na „domů“ a E7 za koncem; na konci se vrátí Psaní.
+ * @param {any} page @param {string} lid @param {any} t @param {string} w
+ */
+async function endChordSameHeight(page, lid, t, w) {
+  const { check, waitFor } = t;
+  await page.evaluate((lid) => {
+    const D = /** @type {any} */ (globalThis).lyriconDebug;
+    const v = D.song().r[lid].m;
+    D.act({ type: 'setChords', variant: v, k: [[0, 'G'], [D.song().a[v].x.length, 'E7']] });
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, lid);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.top button[data-view="r"], button[data-view="r"]')).click());
+  await waitFor(page, `!document.getElementById('reader').classList.contains('hidden')`);
+  const same = (/** @type {any} */ r) => !!r && r.end.chord === 'E7' && Math.abs(r.end.top - r.letter.top) < 0.5 && Math.abs(r.end.base - r.letter.base) < 0.5;
+  const rd = await endHeight(page, '#reader', 'domů přes most');
+  check(`39: Čtení ${w}: akord za koncem řádku ve stejné výšce jako akord na písmenu (top i účaří)`, same(rd), JSON.stringify(rd));
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#reader [data-focus="reader-book"]')).click());
+  await waitFor(page, `(() => { const d = document.querySelector('.sb-screen[open] .sb-doc'); return !!d && d.querySelectorAll('.sb-song').length > 0 && document.querySelector('.sb-progress').textContent === ''; })()`);
+  const sb = await endHeight(page, '.sb-screen .sb-doc', 'domů přes most');
+  check(`39: zpěvník ${w}: akord za koncem řádku ve stejné výšce jako akord na písmenu (top i účaří)`, same(sb), JSON.stringify(sb));
+  await page.keyboard.press('Escape');
+  await waitFor(page, `!document.querySelector('.sb-screen[open]')`);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.top button[data-view="e"], button[data-view="e"]')).click());
+  await waitFor(page, `!document.getElementById('editor').classList.contains('hidden')`);
+}
 
 module.exports = async function smokeChordPos(t) {
   const { browser, fileUrl, check, open, shot, waitFor } = t;
@@ -333,6 +386,7 @@ module.exports = async function smokeChordPos(t) {
     check('39: forced-colors: stopka akordu mezi slovy je vidět', !!fc && !/rgba\(0, 0, 0, 0\)|transparent/.test(fc), String(fc));
     await shot(p, 'cp03-forced-1280');
     await p.emulateMedia({ forcedColors: 'none' });
+    await endChordSameHeight(p, l2, t, '1280');
     check('39: počítač bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -341,7 +395,7 @@ module.exports = async function smokeChordPos(t) {
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     const { page: p, errors } = await open(ctx, fileUrl);
-    const [l1] = await setup(p);
+    const [l1, l2] = await setup(p);
     const tap = async (/** @type {string} */ sel) => {
       await p.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
       const b = await p.$(sel);
@@ -447,6 +501,7 @@ module.exports = async function smokeChordPos(t) {
     check('39: 390: mezera mezi místy aspoň 12 px a aspoň 2× mezera uvnitř sledu',
       g2.inner > 0 && g2.between.length >= 1 && g2.between.every((x) => x >= 11.5 && x >= 2 * g2.inner), JSON.stringify(g2));
     await shot(p, 'cp05-psani-390');
+    await endChordSameHeight(p, l2, t, '390');
     check('39: telefon: bez chyb v konzoli', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
