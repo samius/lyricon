@@ -298,6 +298,8 @@ module.exports = async function smokeBand(t) {
       check('kapela: ⋯ písně kapely: Přejmenovat · Duplikovat · Smazat', items.includes('Smazat'), JSON.stringify(items));
       const before = deletes().length;
       await a.click('.menu button:has-text("Smazat")');
+      // Lišta přijde až po smazání a překreslení knihovny: počkat na ni, ne číst tu předchozí.
+      await waitFor(a, `(() => { const t = document.querySelector('#toast'); return !!t && !t.classList.contains('hidden') && /smazána z knihovny/.test(t.textContent); })()`);
       const tt = await toastText(a);
       check('kapela: lišta „… smazána z knihovny Modrá louka – zmizí všem členům kapely.“ s Vrátit', /^Píseň „Píseň o louce“ smazána z knihovny Modrá louka – zmizí všem členům kapely\./.test(tt), tt);
       await a.click('#toast button:has-text("Vrátit")');
