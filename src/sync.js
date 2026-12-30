@@ -30,6 +30,15 @@
 //    zápis k poskytovateli hlídá rev a stejný obsah není konflikt.
 //  - stop() (odpojení): běžící průchod od té chvíle nic nezapíše do localStorage (každý zápis vyhodí
 //    SyncError('stopped')) a skončí; idle() počká, až doběhne.
+//  - Víc knihoven (Moje písně + knihovny kapel, src/libs.js): každá synchronizuje zvlášť ve svém
+//    jmenném prostoru klíčů `ns` (keysFor). `ns = ""` = Moje písně s klíči přesně jako dřív,
+//    knihovna kapely `lyricon:sync@<ns>…` a zámek `lyricon-sync@<ns>`. Průchod bere jen místní písně,
+//    pro které platí env.member(id); stažená nová píseň kapely dostane `lyricon:in:<id>` = ns ještě
+//    před klíčem písně. Soubor, jehož id je místně v jiné knihovně, se nestahuje (`duplicate`).
+//  - Přesun mezi knihovnami (src/libs.js transfer): zdroj má záznam s čekajícím smazáním a `m` =
+//    „<nové id>@<cílová knihovna>“. Soubor ve zdroji se smaže, až má cílová píseň záznam (je
+//    odeslaná); do té doby smazání čeká (`moving`). Když cílová píseň zmizela bez odeslání
+//    (vrácený přesun, odpojená knihovna), smazání se zruší a píseň se do zdroje vrátí (`unmoved`).
 // Čistá logika bez DOM a bez sítě, testuje se v Node s falešným poskytovatelem (test/fake-provider.js).
 (function (LC) {
   'use strict';
@@ -42,6 +51,12 @@
   const DIRTY_KEY = 'lyricon:sync-dirty';
   const BROKEN_KEY = 'lyricon:sync-broken';
   const LOCK_NAME = 'lyricon-sync';
+  /** Příslušnost písně ke knihovně kapely (`lyricon:in:<id>` = ns; chybí = Moje písně). */
+  const IN_PREFIX = 'lyricon:in:';
+  /** Jmenný prostor knihovny kapely: `g<id repa>` (GitHub) nebo `d<id složky>` (Google Disk). */
+  const NS_RE = /^(?:g[0-9]{1,20}|d[A-Za-z0-9_-]{1,128})$/;
+  /** Záznam čekajícího přesunu: „<nové id>@<cílová knihovna>“ (Moje písně = prázdná). */
+  const MOVE_RE = /^([0-9a-z]{6,32})@(.*)$/;
   const EXT = '.lyricon';
   const NAME_RE = /^([0-9a-z]{6,32})\.lyricon$/;
   /** Pojistka hromadného mazání: chybí víc než polovina dorovnaných písní a víc než tolik. */
@@ -98,7 +113,8 @@
    *   prepare?(): Promise<{ recreated: boolean, unified?: boolean }>,
    * }} Provider
    *
-   * @typedef {{ r: string, h?: string, d?: 1, t?: string }} SyncRecord
+   * @typedef {{ r: string, h?: string, d?: 1, t?: string, m?: string }} SyncRecord
+   *  m = čekající přesun (jen s d): „<nové id>@<cílová knihovna>“
    *
    * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void,
    *   removeItem(k: string): void, key(i: number): string | null, readonly length: number }} StorageLike
@@ -110,6 +126,7 @@
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
    *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean, unified: boolean,
+   *   duplicate: string[], moving: string[], unmoved: { id: string, to: string }[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -126,7 +143,11 @@
    *  (LC.merge.forSync) místo kopie – místní píseň je sloučená verze (a je i v uploaded, pokud se
    *  odesílala); recreated = poskytovatel úložiště na začátku průchodu založil znovu (Google Disk: složka
    *  chyběla nebo byla v koši), písně z tohoto zařízení se do něj nahrály; unified = poskytovatel na
-   *  začátku průchodu přešel na starší z dvou složek knihovny (Google Disk) a průchod do ní sloučil.
+   *  začátku průchodu přešel na starší z dvou složek knihovny (Google Disk) a průchod do ní sloučil;
+   *  duplicate = id souborů, které jsou místně v jiné knihovně (nestahují se, průchod kvůli nim
+   *  nezůstane nedokončený); moving = přesunuté písně, jejichž smazání ve zdroji čeká na odeslání
+   *  do cíle; unmoved = přesuny, které se nedokončily a píseň zůstala i ve zdroji (cílová píseň
+   *  zmizela bez odeslání, nebo ji mezitím někdo ve zdroji upravil) – to = nové id v cíli.
    */
 
   /** @param {string} id */
@@ -194,29 +215,92 @@
       if (typeof o.h === 'string') rec.h = o.h;
       if (o.d === 1) rec.d = 1;
       if (typeof o.t === 'string') rec.t = o.t;
+      if (rec.d && typeof o.m === 'string' && MOVE_RE.test(o.m)) rec.m = o.m;
       return rec;
     } catch {
       return null;
     }
   }
 
-  /** Všechny klíče synchronizace (`lyricon:sync`, `lyricon:sync:*`, `lyricon:sync-*`). @param {StorageLike} storage */
-  function syncKeys(storage) {
+  /**
+   * Klíče synchronizace jedné knihovny. `""` = Moje písně (`lyricon:sync`, `lyricon:sync:<id>`,
+   * `lyricon:sync-of` …, jako dřív), knihovna kapely `lyricon:sync@<ns>`, `lyricon:sync@<ns>:<id>`,
+   * `lyricon:sync@<ns>/of`, `/dirty`, `/broken`. Předpona `lyricon:sync@` nezačíná na `lyricon:sync:`
+   * ani `lyricon:sync-`, takže úklid Mých písní knihovny kapel nesmaže. ns nesmí obsahovat „:“ ani „/“
+   * (NS_RE), takže z klíče jde knihovnu přečíst jednoznačně (nsOfKey) – id složky na Disku smí
+   * obsahovat „-“ i končit na „-of“. Neplatné ns = výjimka (chyba programu).
+   * @param {string} [ns]
+   */
+  function keysFor(ns = '') {
+    if (!ns) return { config: CONFIG_KEY, rec: REC_PREFIX, of: OF_KEY, dirty: DIRTY_KEY, broken: BROKEN_KEY, lock: LOCK_NAME };
+    if (!NS_RE.test(ns)) throw new Error('Neplatný jmenný prostor knihovny');
+    const c = CONFIG_KEY + '@' + ns;
+    return { config: c, rec: c + ':', of: c + '/of', dirty: c + '/dirty', broken: c + '/broken', lock: LOCK_NAME + '@' + ns };
+  }
+
+  /**
+   * Knihovna kapely, které patří klíč synchronizace `lyricon:sync@<ns>…` (keysFor), nebo null (klíč
+   * Mých písní, cizí nebo neplatný). @param {string} k @returns {string | null}
+   */
+  function nsOfKey(k) {
+    const pre = CONFIG_KEY + '@';
+    if (!k.startsWith(pre)) return null;
+    const m = /^([^:/]*)(?:$|:[^:/]+$|\/(?:of|dirty|broken)$)/.exec(k.slice(pre.length));
+    return m && NS_RE.test(m[1]) ? m[1] : null;
+  }
+
+  /** Klíč záznamu písně v knihovně ns. @param {string} ns @param {string} id */
+  function recKey(ns, id) {
+    return keysFor(ns).rec + id;
+  }
+
+  /** Všechny klíče synchronizace knihovny ns (nastavení, záznamy, `of`, `dirty`, `broken`). @param {StorageLike} storage @param {string} [ns] */
+  function syncKeys(storage, ns = '') {
+    const K = keysFor(ns);
     const keys = [];
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
-      if (k && (k === CONFIG_KEY || k.startsWith(REC_PREFIX) || k.startsWith(CONFIG_KEY + '-'))) keys.push(k);
+      if (!k) continue;
+      // Moje písně: vše s `lyricon:sync-` (jako dřív). Kapela jen přesně své klíče.
+      if (k === K.config || k.startsWith(K.rec) || (ns ? k === K.of || k === K.dirty || k === K.broken : k.startsWith(CONFIG_KEY + '-'))) keys.push(k);
     }
     return keys;
   }
 
   /**
-   * Odpojení: smaže nastavení i všechny záznamy synchronizace (písně v prohlížeči zůstanou).
-   * Token je věc kódu nastavení (gh.js), ten ho maže sám.
-   * @param {StorageLike} storage
+   * Odpojení: smaže nastavení i všechny záznamy synchronizace knihovny ns (písně v prohlížeči
+   * zůstanou). Bez ns Moje písně – knihovny kapel zůstanou. Token je věc kódu nastavení (gh.js),
+   * ten ho maže sám.
+   * @param {StorageLike} storage @param {string} [ns]
    */
-  function forget(storage) {
-    for (const k of syncKeys(storage)) storage.removeItem(k);
+  function forget(storage, ns = '') {
+    for (const k of syncKeys(storage, ns)) storage.removeItem(k);
+  }
+
+  /**
+   * Jmenné prostory, ve kterých má píseň záznam synchronizace (volné id, rozpoznání souboru, který
+   * je místně v jiné knihovně). @param {StorageLike} storage @param {string} id @returns {string[]}
+   */
+  function recordedIn(storage, id) {
+    const out = [];
+    const tail = ':' + id;
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k || !k.endsWith(tail)) continue;
+      if (k === REC_PREFIX + id) out.push('');
+      else if (k.startsWith(CONFIG_KEY + '@')) {
+        const x = k.slice(CONFIG_KEY.length + 1, k.length - tail.length);
+        if (NS_RE.test(x)) out.push(x);
+      }
+    }
+    return out;
+  }
+
+  /** Rozbor `m` čekajícího přesunu, nebo null. @param {string | undefined} m @returns {{ id: string, to: string } | null} */
+  function parseMove(m) {
+    const x = m ? MOVE_RE.exec(m) : null;
+    if (!x || (x[2] && !NS_RE.test(x[2]))) return null;
+    return { id: x[1], to: x[2] };
   }
 
   /** @returns {SyncResult} */
@@ -226,6 +310,7 @@
       downloaded: [], uploaded: [], adopted: [], copies: [],
       deletedLocal: [], deletedRemote: [], kept: [], restored: [],
       broken: [], skipped: [], held: [], massDelete: 0, demo: 0, merged: [], badLocal: [], joined: [], recreated: false, unified: false,
+      duplicate: [], moving: [], unmoved: [],
     };
   }
 
@@ -262,12 +347,19 @@
    *   online?: () => boolean,
    *   connected?: () => boolean,
    *   txt?: (song: Song | null) => string | null,
-   * }} env txt = text odvozeného čitelného TXT vedle písně, null = vypnuto (tech kap. 2; při
+   *   ns?: string,
+   *   member?: (id: string) => boolean,
+   * }} env ns = jmenný prostor knihovny (keysFor, výchozí "" = Moje písně); member = patří místní
+   *   píseň do této knihovny (výchozí všechny – jen jedna knihovna); txt = text odvozeného čitelného TXT vedle písně, null = vypnuto (tech kap. 2; při
    *   smazání se volá s null a stačí nenull);
    *   connected = je připojení pořád uložené (u GitHubu token); čte se synchronně před
    *   každým zápisem, protože odpojení v jiné kartě ohlásí událost storage až později
    */
   function createSync(env) {
+    const ns = env.ns || '';
+    const K = keysFor(ns);
+    const REC = K.rec;
+    const member = env.member || (() => true);
     /** Zastavený průchod (odpojení, jiné nastavení v jiné kartě) už nic nezapíše. */
     let stopped = false;
     /** Úložiště poskytovatele (`lyricon:sync-of`), pro které průchod píše; null = zatím žádný průchod. @type {string | null} */
@@ -276,7 +368,7 @@
      * Platí připojení i podle úložiště? Odpojení v jiné kartě smaže token a `lyricon:sync-of` hned,
      * ale událost storage dorazí až po chvíli – do té doby by tato karta ještě zapsala píseň a záznam.
      */
-    const connected = () => (ofNow === null || env.storage.getItem(OF_KEY) === ofNow) && (!env.connected || env.connected());
+    const connected = () => (ofNow === null || env.storage.getItem(K.of) === ofNow) && (!env.connected || env.connected());
     const alive = () => {
       if (!stopped && !connected()) stopped = true;
       if (stopped) throw new SyncError('stopped');
@@ -324,13 +416,13 @@
 
     /** @param {string} id */
     function readRecord(id) {
-      return parseRecord(storage.getItem(REC_PREFIX + id));
+      return parseRecord(storage.getItem(REC + id));
     }
 
     /** @param {string} id @param {SyncRecord | null} rec */
     function writeRecord(id, rec) {
-      if (rec) setItem(REC_PREFIX + id, JSON.stringify(rec));
-      else storage.removeItem(REC_PREFIX + id);
+      if (rec) setItem(REC + id, JSON.stringify(rec));
+      else storage.removeItem(REC + id);
     }
 
     /** setItem; plné úložiště ukončí průchod. @param {string} k @param {string} v */
@@ -395,7 +487,51 @@
 
     /** Volné id pro kopii (ani v úložišti, ani v záznamech). */
     function freeId() {
-      return U.newSongId((x) => storage.getItem(SONG + x) !== null || storage.getItem(REC_PREFIX + x) !== null, env.rng);
+      return U.newSongId(
+        (x) => storage.getItem(SONG + x) !== null || storage.getItem(IN_PREFIX + x) !== null || recordedIn(storage, x).length > 0,
+        env.rng,
+      );
+    }
+
+    /**
+     * Píseň knihovny kapely: příslušnost `lyricon:in:<id>` se zapíše před klíčem písně (jiná karta
+     * ji tak ani na chvíli neuvidí v Mých písních). V Mých písních nic.
+     * @param {string} id
+     */
+    function claim(id) {
+      if (ns && storage.getItem(IN_PREFIX + id) !== ns) setItem(IN_PREFIX + id, ns);
+    }
+
+    /** Úklid příslušnosti, když píseň místně není (smazaná). @param {string} id */
+    function release(id) {
+      if (ns && storage.getItem(SONG + id) === null && storage.getItem(IN_PREFIX + id) === ns) storage.removeItem(IN_PREFIX + id);
+    }
+
+    /**
+     * Soubor tohoto úložiště, jehož id je místně v jiné knihovně (ruční kopie souborů mezi úložišti):
+     * píseň, která sem nepatří, příslušnost k jiné knihovně, nebo záznam jiné knihovny.
+     * @param {string} id
+     */
+    function elsewhere(id) {
+      if (storage.getItem(SONG + id) !== null) return !member(id);
+      const owner = storage.getItem(IN_PREFIX + id);
+      if (owner !== null && owner !== ns) return true;
+      return recordedIn(storage, id).some((x) => x !== ns);
+    }
+
+    /**
+     * Smí se už smazat zdroj přesunu? ready = cílová píseň má záznam (je odeslaná), nebo je cílem
+     * Moje písně bez úložiště; wait = cílová píseň čeká na odeslání; gone = cílová píseň zmizela bez
+     * odeslání (vrácený přesun, odpojená knihovna) nebo `m` nedává smysl → přesun zrušit.
+     * @param {string} m @returns {'ready' | 'wait' | 'gone'}
+     */
+    function moveState(m) {
+      const mv = parseMove(m);
+      if (!mv) return 'gone';
+      if (parseRecord(storage.getItem(recKey(mv.to, mv.id)))) return 'ready';
+      if (storage.getItem(SONG + mv.id) === null) return 'gone';
+      if (!mv.to && storage.getItem(CONFIG_KEY) === null) return 'ready';
+      return 'wait';
     }
 
     /**
@@ -410,7 +546,7 @@
         res.error = new SyncError('gh-offline');
         return res;
       }
-      /** Průchod byl úplný (smí se smazat DIRTY_KEY). */
+      /** Průchod byl úplný (smí se smazat K.dirty). */
       let clean = true;
       let freshOf = false;
       /**
@@ -422,7 +558,7 @@
       /** Velikosti souborů z výpisu (id → bajty). @type {Map<string, number>} */
       const sizes = new Map();
       /** Poškozené soubory z minulého úplného výpisu a z tohoto průchodu (jméno → rev). */
-      const prevBroken = parseBroken(storage.getItem(BROKEN_KEY));
+      const prevBroken = parseBroken(storage.getItem(K.broken));
       /** @type {Record<string, string>} */
       const brokenNow = {};
       /** Odložené kopie „(z odkazu)“ (settleCopy). @type {{ id: string, url: string, song: Song, h: string }[]} */
@@ -434,13 +570,13 @@
        */
       function expect(id, url) {
         if (storage.getItem(SONG + id) !== url) throw new Skip();
-        if (storage.getItem(REC_PREFIX + id) !== (seen.get(id) ?? null)) throw new Skip();
+        if (storage.getItem(REC + id) !== (seen.get(id) ?? null)) throw new Skip();
       }
 
       /** Zápis záznamu tímto průchodem. @param {string} id @param {SyncRecord | null} rec */
       function record(id, rec) {
         writeRecord(id, rec);
-        seen.set(id, storage.getItem(REC_PREFIX + id));
+        seen.set(id, storage.getItem(REC + id));
       }
 
       /** Aktuální rev souboru (po konfliktu při zápisu), nebo null, když chybí. @param {string} id */
@@ -463,7 +599,8 @@
           // Smazaná během odesílání (v této nebo jiné kartě): smazání platí, provede se příště.
           const cur = readRecord(id);
           if (storage.getItem(SONG + id) === null || (cur && cur.d)) {
-            record(id, { r: rev, h, d: 1, t: (cur && cur.t) || U.cutChars(song.t, 80) });
+            // Smazaná nebo přesunutá během odesílání: čekající přesun (m) zůstane.
+            record(id, { r: rev, h, d: 1, t: (cur && cur.t) || U.cutChars(song.t, 80), ...(cur && cur.m ? { m: cur.m } : {}) });
           } else {
             record(id, { r: rev, h });
             await derived(id, song);
@@ -529,7 +666,13 @@
         const h = await fingerprint(remote);
         const next = await urlFor(withLocalState(remote, local));
         expect(id, url);
-        replaceSong(id, url, next);
+        if (url === null) claim(id);
+        try {
+          replaceSong(id, url, next);
+        } catch (e) {
+          release(id);
+          throw e;
+        }
         record(id, { r: rev, h });
         res.downloaded.push(id);
       }
@@ -612,12 +755,15 @@
         const hc = await fingerprint(copy);
         expect(id, url);
         if (storage.getItem(SONG + copyId) !== null) throw new Skip();
-        // Synchronně: kopie, pak verze poskytovatele pod původním id (při chybě kopii vrátit).
-        setItem(SONG + copyId, copyUrl);
+        // Synchronně: kopie (ve stejné knihovně), pak verze poskytovatele pod původním id (při chybě
+        // kopii vrátit).
+        claim(copyId);
         try {
+          setItem(SONG + copyId, copyUrl);
           replaceSong(id, url, next);
         } catch (e) {
           storage.removeItem(SONG + copyId);
+          release(copyId);
           throw e;
         }
         record(id, { r: rev, h: hr });
@@ -660,6 +806,7 @@
         expect(id, url);
         if (lastIs(url)) storage.removeItem(LAST);
         storage.removeItem(SONG + id);
+        release(id);
         record(id, null);
         res.deletedLocal.push(id);
       }
@@ -672,10 +819,16 @@
        */
       async function handle(id, remote, held) {
         const url = storage.getItem(SONG + id);
-        if (storage.getItem(REC_PREFIX + id) !== (seen.get(id) ?? null)) throw new Skip();
+        if (storage.getItem(REC + id) !== (seen.get(id) ?? null)) throw new Skip();
         const rec = readRecord(id);
         // Beze změny od minula: u poskytovatele je to, co říkají záznamy.
         const rem = remote ? (remote.has(id) ? /** @type {string} */ (remote.get(id)) : null) : rec ? rec.r : null;
+
+        // Píseň (nebo její id) je místně v jiné knihovně: sem nepatří, nic se nestahuje ani nemaže.
+        if (url !== null ? !member(id) : !rec && rem !== null && elsewhere(id)) {
+          res.duplicate.push(id);
+          return;
+        }
 
         if (url !== null) {
           let song;
@@ -688,7 +841,8 @@
           const h = await fingerprint(song);
           if (!rec) {
             if (rem === null) {
-              if (isUntouchedDemo(song)) {
+              // Ukázka a slučování kopií „(z odkazu)“ jen v Mých písních.
+              if (!ns && isUntouchedDemo(song)) {
                 res.demo++;
                 return;
               }
@@ -696,7 +850,7 @@
               // dorovnání originálu (stejná = žádný duplikát v úložišti, tech 4.4). Jen kopie
               // s příznakem f (vznikla z odkazu nebo souboru); duplikát ani kopie ze souběhu ho
               // nemají, takže nikdy nesplynou, ani když mají stejný název a obsah.
-              if (song.f && song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
+              if (!ns && song.f && song.o && song.o !== id && (remote ? remote.has(song.o) : !!parseRecord(seen.get(song.o) ?? null))) {
                 later.push({ id, url, song, h });
                 return;
               }
@@ -734,7 +888,25 @@
           return;
         }
         if (rec.d) {
-          if (rem === null) return record(id, null);
+          const mv = rec.m ? parseMove(rec.m) : null;
+          if (rem === null) {
+            record(id, null);
+            return release(id);
+          }
+          if (rem === rec.r && rec.m) {
+            // Přesun: zdroj se smaže až po zápisu do cíle.
+            const st = moveState(rec.m);
+            if (st === 'wait') {
+              res.moving.push(id);
+              return;
+            }
+            if (st === 'gone') {
+              // Cílová píseň zmizela bez odeslání: přesun se ruší, píseň se do zdroje vrátí.
+              await download(id, rem, null, null);
+              res.unmoved.push({ id, to: mv ? mv.id : '' });
+              return;
+            }
+          }
           if (rem === rec.r) {
             try {
               await provider.remove(fileName(id), rec.r, 'lyricon: smazáno – ' + (rec.t || id));
@@ -754,32 +926,42 @@
                 }
                 if (rev === null) {
                   record(id, null);
+                  release(id);
                   res.deletedRemote.push(id);
                   await derived(id, null);
                   return;
                 }
               }
               expect(id, null);
-              if (rev === null) return record(id, null);
+              if (rev === null) {
+                record(id, null);
+                return release(id);
+              }
               await download(id, rev, null, null);
               res.restored.push(id);
+              if (mv) res.unmoved.push({ id, to: mv.id });
               return;
             }
             // Záznam pryč i po Vrátit během mazání: píseň se pak odešle jako nová, nesmaže se.
             record(id, null);
+            release(id);
             res.deletedRemote.push(id);
             await derived(id, null);
             return;
           }
           await download(id, rem, null, null); // smazaná tady, upravená jinde → vyhrává úprava
           res.restored.push(id);
+          if (mv) res.unmoved.push({ id, to: mv.id });
           return;
         }
         // Záznam bez čekajícího smazání, ale píseň místně chybí (smazaná mimo synchronizaci):
         // nic se neztratí, stáhne se zpět; chybí-li i u poskytovatele, záznam pryč.
         if (rem === null) {
           if (held.has(id)) res.held.push(id);
-          else record(id, null);
+          else {
+            record(id, null);
+            release(id);
+          }
           return;
         }
         await download(id, rem, null, null);
@@ -798,23 +980,23 @@
         // Odpojení v jiné kartě od minulého průchodu (sync-of pryč nebo jiný) = zastaveno.
         alive();
         ofNow = null;
-        if (storage.getItem(OF_KEY) !== of) {
-          for (const k of syncKeys(storage)) if (k.startsWith(REC_PREFIX)) storage.removeItem(k);
-          storage.removeItem(DIRTY_KEY);
-          storage.removeItem(BROKEN_KEY);
+        if (storage.getItem(K.of) !== of) {
+          for (const k of syncKeys(storage, ns)) if (k.startsWith(REC)) storage.removeItem(k);
+          storage.removeItem(K.dirty);
+          storage.removeItem(K.broken);
           for (const k of Object.keys(prevBroken)) delete prevBroken[k];
-          setItem(OF_KEY, of);
+          setItem(K.of, of);
           // Nové úložiště (i po odpojení a novém připojení): úplný výpis, ETag ze starého
           // připojení by vrátil „beze změny“ a zařízení by zůstalo prázdné.
           freshOf = true;
         }
         ofNow = of;
-        const fresh = freshOf || storage.getItem(DIRTY_KEY) !== null;
-        setItem(DIRTY_KEY, '1');
+        const fresh = freshOf || storage.getItem(K.dirty) !== null;
+        setItem(K.dirty, '1');
         // Záznamy z doby před výpisem: co se zapíše až během výpisu, je novější než výpis.
         for (let i = 0; i < storage.length; i++) {
           const k = storage.key(i);
-          if (k && k.startsWith(REC_PREFIX)) seen.set(k.slice(REC_PREFIX.length), storage.getItem(k));
+          if (k && k.startsWith(REC)) seen.set(k.slice(REC.length), storage.getItem(k));
         }
         const listing = await provider.list({ fresh });
 
@@ -837,7 +1019,8 @@
         const synced = [];
         for (let i = 0; i < storage.length; i++) {
           const k = storage.key(i);
-          if (k && k.startsWith(SONG)) ids.add(k.slice(SONG.length));
+          // Písně jiných knihoven průchod nebere (bez záznamu tady o nich nerozhoduje).
+          if (k && k.startsWith(SONG) && member(k.slice(SONG.length))) ids.add(k.slice(SONG.length));
         }
         for (const [id, raw] of seen) {
           ids.add(id);
@@ -893,13 +1076,13 @@
         for (const c of later) await guarded(c.id, () => settleCopy(c));
         if (remote) {
           // Úplný výpis: seznam poškozených = co je poškozené teď (opravený soubor z něj zmizí).
-          if (Object.keys(brokenNow).length) setItem(BROKEN_KEY, JSON.stringify(brokenNow));
-          else storage.removeItem(BROKEN_KEY);
+          if (Object.keys(brokenNow).length) setItem(K.broken, JSON.stringify(brokenNow));
+          else storage.removeItem(K.broken);
         } else {
           // Beze změny: poškozené soubory jsou pořád tam (UI je ukazuje trvale).
           for (const name of Object.keys(prevBroken)) if (!res.broken.includes(name)) res.broken.push(name);
         }
-        if (clean) storage.removeItem(DIRTY_KEY);
+        if (clean) storage.removeItem(K.dirty);
       } catch (e) {
         if (e instanceof SyncError) res.error = e;
         else {
@@ -931,7 +1114,7 @@
         if (running) return opts.confirmMassDelete ? running.then(() => self.run(opts)) : running;
         const go = () => pass(opts);
         const p = env.locks
-          ? env.locks.request(LOCK_NAME, { ifAvailable: true }, async (lock) => {
+          ? env.locks.request(K.lock, { ifAvailable: true }, async (lock) => {
             if (lock) return go();
             const r = emptyResult();
             r.busy = true;
@@ -952,13 +1135,14 @@
         for (let i = 0; i < storage.length; i++) {
           const k = storage.key(i);
           if (!k) continue;
-          if (k.startsWith(REC_PREFIX)) {
+          if (k.startsWith(REC)) {
             const rec = parseRecord(storage.getItem(k));
-            if (rec && rec.d && storage.getItem(SONG + k.slice(REC_PREFIX.length)) === null) n++;
+            if (rec && rec.d && storage.getItem(SONG + k.slice(REC.length)) === null) n++;
             continue;
           }
           if (!k.startsWith(SONG)) continue;
           const id = k.slice(SONG.length);
+          if (!member(id)) continue;
           let song;
           try {
             song = (await LC.codec.decode(storage.getItem(k) || '')).song;
@@ -967,7 +1151,7 @@
           }
           const rec = readRecord(id);
           if (!rec) {
-            if (!isUntouchedDemo(song)) n++;
+            if (ns || !isUntouchedDemo(song)) n++;
           } else if (rec.h !== (await fingerprint(song))) n++;
         }
         return n;
@@ -1026,6 +1210,7 @@
   const api = {
     createSync, forget, fileName, idOf, fileText, fingerprintInput, contentHash, parseRecord, fnv, SyncError,
     CONFIG_KEY, REC_PREFIX, OF_KEY, DIRTY_KEY, BROKEN_KEY, LOCK_NAME, MASS_MIN,
+    IN_PREFIX, NS_RE, keysFor, nsOfKey, recKey, recordedIn, parseMove,
   };
   LC.sync = api;
   if (typeof module === 'object' && module) module.exports = api;

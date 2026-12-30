@@ -36,6 +36,7 @@ interface LCNamespace {
   gh: typeof import('./gh.js');
   gauth: typeof import('./gauth.js');
   gdrive: typeof import('./gdrive.js');
+  libs: typeof import('./libs.js');
   actions: typeof import('./actions.js');
   aiconnect: typeof import('./aiconnect.js');
   ghui: typeof import('./ghui.js');
