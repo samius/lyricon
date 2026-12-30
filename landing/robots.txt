@@ -1,0 +1,14 @@
+# Roboti SEO nástrojů: návštěvníky nepřivedou, jen zkreslují počty návštěv.
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: MJ12bot
+User-agent: DotBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+Disallow: /
+
+# Vyhledávače a náhledy odkazů jsou vítané.
+User-agent: *
+Allow: /
+
+Sitemap: https://lyricon.cz/sitemap.xml

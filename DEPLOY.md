@@ -22,6 +22,7 @@ Přesně tyhle soubory (seznam dává `node tools/webfiles.js`, stejný seznam m
 - `index.html`
 - `manifest.webmanifest`
 - `og-image.png`
+- `robots.txt`
 - `src/actions.js`
 - `src/aiconnect.js`
 - `src/aiui.js`
