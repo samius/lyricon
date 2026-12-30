@@ -385,7 +385,7 @@
    *   toast: (text: string, actions?: { label: string, run: () => void }[], ms?: number) => void,
    *   onSynced: (res: SyncResult, info: { auto: boolean, before: Set<string> }) => Promise<void> | void,
    *   onChange: () => void,
-   *   deleteAllSongs: (kind: Kind) => Promise<void>,
+   *   deleteAllSongs: (bands: boolean) => Promise<void>,
    *   bands?: () => { names: string[], pending: () => Promise<{ name: string, n: number }[]> },
    *   onBandLogin?: () => void,
    *   bandSync?: () => Promise<void>,
@@ -908,7 +908,10 @@
       resetG();
       // Knihovny kapel na GitHubu (UX kapela-repo 8): odhlášení z Google Disku jim přihlášení ke GitHubu
       // nechá; odhlášení z GitHubu je nechá s místní kopií ve stavu Nepřihlášeno.
-      const keepGh = wasDrive && LC.libs.list(storage).some((l) => l.kind === 'github');
+      // Se smazáním písní (cizí nebo sdílený počítač) odhlášení z Disku smaže i jejich místní kopie a
+      // přihlášení ke GitHubu, jinak by v prohlížeči zůstal přístup k zápisu do repa kapely.
+      const ghBands = wasDrive && LC.libs.list(storage).some((l) => l.kind === 'github');
+      const keepGh = ghBands && !deleteSongs;
       const forgetLogins = () => {
         if (!keepGh) LC.auth.forget(storage);
         LC.gauth.forget(storage);
@@ -929,7 +932,7 @@
         changed();
         // Počkat, až průchod doběhne (požadavek s tokenem už mohl odejít), pak teprve mazat.
         if (old) await old.idle();
-        if (deleteSongs) await deps.deleteAllSongs(wasDrive ? 'gdrive' : 'github');
+        if (deleteSongs) await deps.deleteAllSongs(!wasDrive || ghBands);
         // Pojistka: cokoli synchronizace i přihlášení, co by se mezitím objevilo (obnova tokenu, která
         // čekala na službu), pryč.
         LC.sync.forget(storage);
@@ -938,7 +941,7 @@
         leaving = false;
       }
       changed();
-      if (!opts.quiet) deps.toast(wasDrive ? 'Odhlášeno z Google Disku.' : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
+      if (!opts.quiet) deps.toast(wasDrive ? (ghBands && deleteSongs ? 'Odhlášeno z Google Disku i z GitHubu.' : 'Odhlášeno z Google Disku.') : wasApp ? 'Odhlášeno z GitHubu.' : 'GitHub odpojen, token zapomenut.');
     }
 
     /**
@@ -2398,9 +2401,12 @@
         const verb = app ? 'Odhlásit' : 'Odpojit';
         // Knihovny kapel na GitHubu (UX kapela-repo 8): zůstanou s místní kopií; se smazáním písní
         // zmizí i jejich místní kopie a neodeslané změny se ztratí.
-        const bandNames = !drive && deps.bands ? deps.bands().names : [];
+        // U Disku jde o knihovny kapel na GitHubu: přihlášení k němu zůstane, se smazáním písní ne.
+        const bandNames = deps.bands ? deps.bands().names : [];
         const listNames = (/** @type {string[]} */ xs) => xs.join(', ');
         const lostN = (pending > 0 ? pending : 0) + bandPending.reduce((k, b) => k + b.n, 0);
+        const bandLost = bandPending.some((b) => b.n > 0);
+        const lostLoc = drive && bandLost ? (pending > 0 ? 'na Google Disku ani v GitHubu' : 'v GitHubu') : nm().loc;
         const lostWhere = [...(pending > 0 ? ['Moje písně'] : []), ...bandPending.filter((b) => b.n > 0).map((b) => b.name)];
         const label = (/** @type {boolean} */ del) => (del ? (bandNames.length && lostN > 0 ? verb + ' a zahodit změny' : verb + ' a smazat') : verb);
         const btn = h('button', {
@@ -2427,14 +2433,17 @@
         };
         return [
           h('p', { text: drive ? 'Přihlášení se z tohoto prohlížeče smaže. Písně na Google Disku zůstanou.' : app ? 'Přihlášení se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' : 'Token se z tohoto prohlížeče smaže. Písně v GitHubu zůstanou.' }),
-          bandNames.length ? h('p', { className: 'gh-band-note', text: 'Knihovny kapel ' + listNames(bandNames) + ' zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.' }) : null,
+          bandNames.length ? h('p', { className: 'gh-band-note', text: drive
+            ? (delSongs ? 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu: z tohoto prohlížeče se smažou i s přihlášením ke GitHubu. V repu kapely písně zůstanou.'
+              : 'Knihovny kapel ' + listNames(bandNames) + ' jsou na GitHubu: zůstanou v tomto prohlížeči i s přihlášením ke GitHubu.')
+            : 'Knihovny kapel ' + listNames(bandNames) + ' zůstanou v tomto prohlížeči, ukládat začnou, až se znovu přihlásíš.' }) : null,
           h('fieldset', { className: 'gh-choice' }, [
             h('legend', { className: 'sr-only', text: 'Písně v tomto zařízení' }),
             h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'keep', checked: !delSongs, onchange: () => pick(false) }), document.createTextNode(' Nechat písně v tomto zařízení')]),
-            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? ', i knihoven kapel ' + listNames(bandNames) : '') + ' (cizí nebo sdílený počítač)')]),
+            h('label', {}, [h('input', { type: 'radio', name: 'gh-keep', value: 'delete', className: 'gh-delete-songs', checked: delSongs, onchange: () => pick(true) }), document.createTextNode(' Smazat písně i z tohoto zařízení' + (bandNames.length ? ', i knihoven kapel ' + listNames(bandNames) + (drive ? ', a odhlásit i z GitHubu' : '') : '') + ' (cizí nebo sdílený počítač)')]),
           ]),
           bandNames.length && delSongs && lostN > 0 ? h('div', { className: 'gh-problem gh-lost' }, [
-            h('p', { text: count(lostN, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + nm().loc + ' (' + listNames(lostWhere) + '). Po odhlášení se ztratí.' }),
+            h('p', { text: count(lostN, ['změna ještě není', 'změny ještě nejsou', 'změn ještě není']) + ' ' + lostLoc + ' (' + listNames(lostWhere) + '). Po odhlášení se ztratí.' }),
             deps.online() && !authBroken() && LC.auth.has(storage) ? h('button', { type: 'button', className: 'gh-sync-first', text: 'Nejdřív synchronizovat', disabled: syncVisible, onclick: async () => {
               await syncNow();
               if (deps.bandSync) await deps.bandSync();
@@ -2488,7 +2497,7 @@
       async function refreshPending() {
         if (!syncer) return;
         const n = await syncer.pending();
-        const bp = view === 'disconnect' && !dcfg && deps.bands ? await deps.bands().pending() : [];
+        const bp = view === 'disconnect' && deps.bands ? await deps.bands().pending() : [];
         const bpChanged = JSON.stringify(bp) !== JSON.stringify(bandPending);
         bandPending = bp;
         if (n !== pending || bpChanged) {

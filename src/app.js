@@ -284,7 +284,7 @@
         if (bands) bands.relogin();
       }
     },
-    deleteAllSongs: (kind) => deleteAllSongs(kind),
+    deleteAllSongs: (withBands) => deleteAllSongs(withBands),
     bands: () => ({ names: bands ? bands.list().filter((l) => l.kind === 'github').map((l) => l.name) : [], pending: () => (bands ? bands.pendingAll() : Promise.resolve([])) }),
     onBandLogin: () => {
       if (!bands) return;
@@ -8459,13 +8459,14 @@
 
   /**
    * Odpojit a smazat písně i z tohoto zařízení (UX v1.0 6.1): cizí nebo sdílený počítač. Odhlášení
-   * z GitHubu smaže i místní kopie knihoven kapel (zůstanou připojené, nic se nesmaže v repu – UX
-   * kapela-repo 8); odhlášení z Google Disku jen Moje písně.
-   * @param {'github' | 'gdrive'} [kind]
+   * z GitHubu (a z Google Disku, když jsou připojené knihovny kapel na GitHubu – jejich přihlášení se
+   * smaže taky) smaže i místní kopie knihoven kapel (zůstanou připojené, nic se nesmaže v repu – UX
+   * kapela-repo 8).
+   * @param {boolean} withBands
    */
-  async function deleteAllSongs(kind = 'github') {
+  async function deleteAllSongs(withBands) {
     await store.flush();
-    if (kind === 'github' && bands) await bands.wipeAll();
+    if (withBands && bands) await bands.wipeAll();
     const lib = await store.library();
     // Písně kapel se při odhlášení z Disku nemažou: jejich smazání by se jinak odeslalo do repa.
     const mine = (/** @type {string} */ id) => !libOf(id);
