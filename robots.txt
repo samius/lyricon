@@ -1,0 +1,12 @@
+# Roboti SEO nástrojů: návštěvníky nepřivedou, jen zkreslují počty návštěv.
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: MJ12bot
+User-agent: DotBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+Disallow: /
+
+# Ostatní (i náhledy sdílených odkazů) smí všude kromě přihlašovací služby.
+User-agent: *
+Disallow: /auth/

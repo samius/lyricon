@@ -11,10 +11,14 @@ const root = path.join(__dirname, '..');
 
 /** Náhled pro sdílení (og:image): stahují ho jen crawlery, proto je na webu, ale ne v cache service workeru. */
 const OG_IMAGE = 'og-image.png';
+/** Pravidla pro roboty: na webu ano, v cache service workeru ne. */
+const ROBOTS = 'robots.txt';
+/** Soubory na webu, které service worker neukládá. */
+const NOT_CACHED = ['sw.js', OG_IMAGE, ROBOTS];
 
 /** Soubory aplikace pro web (relativní cesty s „/“), seřazené. */
 function webFiles() {
-  const out = ['index.html', 'app.css', 'config.js', 'manifest.webmanifest', 'sw.js', 'favicon.ico', OG_IMAGE];
+  const out = ['index.html', 'app.css', 'config.js', 'manifest.webmanifest', 'sw.js', 'favicon.ico', OG_IMAGE, ROBOTS];
   for (const f of fs.readdirSync(path.join(root, 'src'))) if (f.endsWith('.js')) out.push('src/' + f);
   // Ikony a logo (exporty z tools/icons.js), i v podsložkách (icons/brand/).
   for (const f of fs.readdirSync(path.join(root, 'icons'), { recursive: true, encoding: 'utf8' })) {
@@ -23,16 +27,16 @@ function webFiles() {
   return out.sort();
 }
 
-/** Soubory, které service worker uloží do cache: „./“ (= index.html) a vše kromě sw.js a og:image. */
+/** Soubory, které service worker uloží do cache: „./“ (= index.html) a vše kromě NOT_CACHED. */
 function precacheFiles() {
-  return ['./', ...webFiles().filter((f) => f !== 'sw.js' && f !== OG_IMAGE)];
+  return ['./', ...webFiles().filter((f) => !NOT_CACHED.includes(f))];
 }
 
 /** Verze cache = otisk obsahu všech cachovaných souborů: změna kteréhokoli = nová cache. */
 function version() {
   const hash = crypto.createHash('sha256');
   for (const f of webFiles()) {
-    if (f === 'sw.js' || f === OG_IMAGE) continue;
+    if (NOT_CACHED.includes(f)) continue;
     hash.update(f + '\0');
     hash.update(fs.readFileSync(path.join(root, f)));
     hash.update('\0');
