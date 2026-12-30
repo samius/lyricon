@@ -549,6 +549,13 @@ body[data-mode="r"]:not(.lib-open) .layout, body[data-mode="f"]:not(.lib-open) .
 .lib-foot button.lib-sync[aria-disabled="true"] { cursor: progress; }
 .lib-foot button.lib-sync[aria-disabled="true"]:hover { background: var(--fill); }
 button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
+/* Vzhled (Podle systému / Světlý / Tmavý): popisek na vlastním řádku v ose textu tlačítek patičky, segmenty pod ním
+   odsazené jako Synchronizovat teď. Segmenty se neusekávají: co se nevejde (320 px, velké písmo), zalomí se na další řádek. */
+.lib-theme { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0 var(--space-3) 36px; }
+.lib-theme-lab { font: var(--text-callout); color: var(--text); }
+.lib-theme .seg { display: flex; flex-wrap: wrap; max-width: 100%; background: var(--fill); }
+/* Jediný segment širší než patička (320 px a 200 % písma) zalomí text uvnitř sebe, nic se neusekne. */
+.lib-theme .seg-opt { text-align: center; overflow-wrap: anywhere; }
 .lib-storage-sub { grid-column: 2; color: var(--text-muted); font: var(--text-footnote); }
 .lib-foot button.lib-storage.error .lib-storage-sub { color: var(--danger); font-weight: 600; }
 .lib-foot button.lib-storage.error .lib-storage-icon { color: var(--danger); }

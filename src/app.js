@@ -5908,7 +5908,7 @@
     const loadingLib = cloud ? cloud.loading() : null;
     const secSig = sectioned && bands ? [libs.map((l) => [l.L, l.name, bands.state(l.L)]), mineState(), [...bands.collapsed()], newLibs.get(cur.id) || ''] : null;
     const anySync = !!(cloud && cloud.syncing) || !!(bands && bands.syncing);
-    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, anySync, ai.sig(), [...aiSongs], secSig]);
+    const sig = JSON.stringify([cur.id, cur.t, Math.floor(cur.u / 60000), LC.tags.of(cur), library, tagFilter, foot, loadingLib, anySync, ai.sig(), [...aiSongs], secSig, LC.theme.current && LC.theme.current.choice()]);
     if (sig === librarySig && $('library').firstChild) return;
     librarySig = sig;
     // Fokus v knihovně přežije překreslení (uložení, synchronizace, AI): každé tlačítko má stálý klíč data-lfocus.
@@ -6013,6 +6013,7 @@
             if (sectioned && bands) void bands.syncAll();
           },
         }) : null,
+        themeRow(),
         // Telefon pod 360 px: vzkaz k písni rovnou k psaní (tlačítko Píseň je tam jen ikona).
         h('button', { type: 'button', className: 'lib-song-note', dataset: { lfocus: 'lib-song-note' }, onclick: () => {
           closeLibraryIfOverlay();
@@ -6038,6 +6039,26 @@
       const el = [want, ...alt].map(byKey).find((x) => x && !x.disabled);
       if (el) el.focus();
     }
+  }
+
+  /** Volby vzhledu v patičce knihovny. @type {['system' | 'light' | 'dark', string][]} */
+  const THEME_OPTS = [['system', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']];
+
+  /**
+   * Vzhled v patičce knihovny: segmentový přepínač (radio skupina), volba pro zařízení, platí hned.
+   * Fokus po překreslení knihovny zůstane na zaškrtnutém segmentu (data-lfocus theme:<volba>).
+   */
+  function themeRow() {
+    const t = LC.theme.current;
+    if (!t) return null;
+    const cur = t.choice();
+    return h('div', { className: 'lib-theme' }, [
+      h('span', { className: 'lib-theme-lab', id: 'lib-theme-lab', text: 'Vzhled' }),
+      h('div', { className: 'seg', role: 'radiogroup', 'aria-labelledby': 'lib-theme-lab' }, THEME_OPTS.map(([v, text]) => h('label', { className: 'seg-opt' + (v === cur ? ' on' : '') }, [
+        h('input', { type: 'radio', name: 'lib-theme', value: v, checked: v === cur, dataset: { lfocus: 'theme:' + v }, onchange: () => t.set(v) }),
+        h('span', { text }),
+      ]))),
+    ]);
   }
 
   /** Id písně, na jejímž tlačítku v knihovně je fokus nebo otevřená nabídka (jinak null). */
@@ -9063,6 +9084,8 @@
     // Prohlížeč umí aplikaci nainstalovat (Chromium); výchozí nabídku prohlížeče nerušíme.
     addEventListener('beforeinstallprompt', () => (installable = true));
     matchMedia(WIDE).addEventListener('change', (e) => setLibrary(e.matches));
+    // Vzhled změněný tady, v jiné kartě nebo systémem (Podle systému): překreslit volbu v patičce.
+    if (LC.theme.current) LC.theme.current.onChange(() => renderLibrary());
     // Jiná šířka = jiné zalomení dlouhých řádků.
     let resizing = false;
     addEventListener('resize', () => {
