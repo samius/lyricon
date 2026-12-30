@@ -133,7 +133,7 @@
    *   deletedLocal: string[], deletedRemote: string[], kept: string[], restored: string[],
    *   broken: string[], skipped: string[], held: string[], massDelete: number, demo: number,
    *   merged: { id: string, into: string }[], badLocal: string[], joined: string[], recreated: boolean, unified: boolean,
-   *   duplicate: string[], moving: string[], unmoved: { id: string, to: string }[],
+   *   duplicate: string[], moving: string[], unmoved: { id: string, to: string, lib: string }[],
    * }} SyncResult
    *  busy = jiná karta právě synchronizuje (nic se nedělalo); unchanged = poskytovatel hlásil „beze
    *  změny“; downloaded/uploaded = id stažených/odeslaných písní; adopted = stejný obsah na obou
@@ -991,7 +991,7 @@
             if (st === 'gone') {
               // Cílová píseň zmizela bez odeslání: přesun se ruší, píseň se do zdroje vrátí.
               await download(id, rem, null, null);
-              res.unmoved.push({ id, to: mv ? mv.id : '' });
+              res.unmoved.push({ id, to: mv ? mv.id : '', lib: mv ? mv.to : '' });
               return;
             }
           }
@@ -1027,7 +1027,7 @@
               }
               await download(id, rev, null, null);
               res.restored.push(id);
-              if (mv) res.unmoved.push({ id, to: mv.id });
+              if (mv) res.unmoved.push({ id, to: mv.id, lib: mv.to });
               return;
             }
             // Záznam pryč i po Vrátit během mazání: píseň se pak odešle jako nová, nesmaže se.
@@ -1039,7 +1039,7 @@
           }
           await download(id, rem, null, null); // smazaná tady, upravená jinde → vyhrává úprava
           res.restored.push(id);
-          if (mv) res.unmoved.push({ id, to: mv.id });
+          if (mv) res.unmoved.push({ id, to: mv.id, lib: mv.to });
           return;
         }
         // Záznam bez čekajícího smazání, ale píseň místně chybí (smazaná mimo synchronizaci):

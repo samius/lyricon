@@ -439,11 +439,13 @@ test('přesun: smazání ve zdroji dostane konflikt (upraveno jinde) → píseň
   a.put(s);
   await a.runAll();
   const t = await a.transfer('aaaaaaaaaa', BAND, true);
+  assert.deepEqual(B.pendingFrom(a.storage, t.id), { from: '' });
+  assert.equal(B.pendingFrom(a.storage, 'aaaaaaaaaa'), null);
   await a.syncs[BAND].run();
   put(mine, edit(s, 'jinde'));
   const r = await a.syncs[''].run();
   assert.deepEqual(r.restored, ['aaaaaaaaaa']);
-  assert.deepEqual(r.unmoved, [{ id: 'aaaaaaaaaa', to: t.id }]);
+  assert.deepEqual(r.unmoved, [{ id: 'aaaaaaaaaa', to: t.id, lib: BAND }]);
   assert.equal((await a.get('aaaaaaaaaa')).n, 'jinde');
   assert.equal(B.libOf(a.storage, 'aaaaaaaaaa'), '');
   assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);
@@ -459,6 +461,7 @@ test('přesun mezi kapelami: kapela → kapela, zdroj se v kapele smaže až po 
   const t = await a.transfer('aaaaaaaaaa', BAND2, true);
   assert.ok(t.ok);
   assert.equal(B.libOf(a.storage, t.id), BAND2);
+  assert.deepEqual(B.pendingFrom(a.storage, t.id), { from: BAND });
   assert.deepEqual((await a.syncs[BAND].run()).moving, ['aaaaaaaaaa']);
   await a.syncs[BAND2].run();
   assert.deepEqual((await a.syncs[BAND].run()).deletedRemote, ['aaaaaaaaaa']);
@@ -757,6 +760,7 @@ test('přesun neodeslané písně bez probíhajícího zápisu: značka se při 
   assert.ok(t.ok);
   // Do průchodu zdroje může zápis běžet (v jiné kartě): pending.
   assert.equal(B.pendingTo(a.storage, t.id), true);
+  assert.deepEqual(B.pendingFrom(a.storage, t.id), { from: '' });
   assert.equal((await a.transfer(t.id, BAND2, true)).code, 'pending');
   await a.syncs[''].run();
   assert.equal(B.pendingTo(a.storage, t.id), false);
@@ -865,7 +869,7 @@ test('cílová píseň zmizela bez odeslání (pád při odpojení): přesun se 
   const t = await a.transfer('aaaaaaaaaa', BAND, true);
   a.storage.removeItem(SONG + t.id);
   const r = await a.syncs[''].run();
-  assert.deepEqual(r.unmoved, [{ id: 'aaaaaaaaaa', to: t.id }]);
+  assert.deepEqual(r.unmoved, [{ id: 'aaaaaaaaaa', to: t.id, lib: BAND }]);
   assert.deepEqual(r.downloaded, ['aaaaaaaaaa']);
   assert.ok(await a.get('aaaaaaaaaa'));
   assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);

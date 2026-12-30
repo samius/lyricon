@@ -220,24 +220,30 @@
   }
 
   /**
-   * Je píseň cílem nedokončeného přesunu? Některý záznam synchronizace má čekající smazání s `m`
-   * = „<id>@…“: průchod zdroje ještě nesmazal soubor, ze kterého se píseň přesunula.
-   * @param {StorageLike} storage @param {string} id
+   * Zdroj nedokončeného přesunu, jehož cílem je píseň `id` (řetězený přesun = pending), nebo null.
+   * Některý záznam synchronizace má čekající smazání s `m` = „<id>@…“: průchod zdroje ještě nesmazal
+   * soubor, ze kterého se píseň přesunula. Nebo značka přesunu písně bez záznamu
+   * (S.MOVING_PREFIX), kterou zdroj možná právě poprvé odesílá. from = zdrojová knihovna.
+   * @param {StorageLike} storage @param {string} id @returns {{ from: string } | null}
    */
-  function pendingTo(storage, id) {
+  function pendingFrom(storage, id) {
     for (const k of allRecordKeys(storage)) {
       const rec = S.parseRecord(storage.getItem(k));
       const mv = rec && rec.d && rec.m ? S.parseMove(rec.m) : null;
-      if (mv && mv.id === id) return true;
+      if (mv && mv.id === id) return { from: k.startsWith(S.REC_PREFIX) ? MINE : /** @type {string} */ (S.nsOfKey(k)) };
     }
-    // Přesun písně bez záznamu: zdroj ji možná právě poprvé odesílá (S.MOVING_PREFIX).
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
       const mv = k && k.startsWith(S.MOVING_PREFIX) ? S.parseMoving(storage.getItem(k)) : null;
       const to = mv ? S.parseMove(mv.m) : null;
-      if (mv && to && to.id === id && (mv.f ? !!get(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return true;
+      if (mv && to && to.id === id && (mv.f ? !!get(storage, mv.f) : storage.getItem(S.CONFIG_KEY) !== null)) return { from: mv.f };
     }
-    return false;
+    return null;
+  }
+
+  /** Je píseň cílem nedokončeného přesunu (pendingFrom)? @param {StorageLike} storage @param {string} id */
+  function pendingTo(storage, id) {
+    return pendingFrom(storage, id) !== null;
   }
 
   /**
@@ -558,7 +564,7 @@
   const api = {
     KEY, IN_PREFIX, MINE, NAME_MAX,
     idFor, cleanName, list, get, add, update, rename, libOf, member, syncEnv, setIn, idsIn,
-    remapSetlists, pendingTo, transfer, undo, disconnect, prune, providerFor,
+    remapSetlists, pendingFrom, pendingTo, transfer, undo, disconnect, prune, providerFor,
   };
   LC.libs = api;
   if (typeof module === 'object' && module) module.exports = api;
