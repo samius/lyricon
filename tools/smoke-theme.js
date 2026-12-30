@@ -107,7 +107,7 @@ module.exports = async function smokeTheme(t) {
     check('42 radio skupina s popiskem Vzhled: Systém · Světlý · Tmavý',
       place.lab === 'Vzhled' && place.radios.join('|') === 'Systém=system|Světlý=light|Tmavý=dark' && place.names === 1, JSON.stringify(place));
     // Na počítači (patička ~255 px, segmenty odsazené 36 px) se segmenty při výchozím písmu vejdou do jednoho řádku.
-    // S DejaVu Sans na atlasu ~191 px z 215 px; na stroji s užším písmem rezerva roste.
+    // S DejaVu Sans na atlasu ~191 px (padding 8 px) z 219 px; na stroji s užším písmem rezerva roste.
     const segRows = () => p.evaluate(`(() => { const opts = [...document.querySelectorAll('.lib-theme .seg-opt')];
       return { rows: new Set(opts.map((o) => Math.round(o.getBoundingClientRect().top))).size, cut: opts.filter((o) => o.scrollWidth > o.clientWidth + 1).length,
         w: opts.map((o) => Math.round(o.getBoundingClientRect().width)), foot: Math.round(document.querySelector('#library .lib-foot').getBoundingClientRect().width) }; })()`);
