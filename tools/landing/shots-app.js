@@ -5,7 +5,7 @@
 //   npm run landing:shots [-- <výstupní složka>]     výchozí složka landing/img
 // Výstupy (světlý i tmavý režim, -light / -dark):
 //   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s akordy a variantami
-//   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), horní část končící celým řádkem
+//   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), od nadpisu sloky po 4. řádek s akordy
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
 //   uloziste-*.webp       760×722   dialog Úložiště a záloha (sbalené „Co Lyricon na GitHubu smí?“) po tlačítka
@@ -89,7 +89,13 @@ async function waitFor(p, expr, ms = 5000) {
       const sfx = '-' + scheme + '.webp';
       if (mobile) {
         await blur();
+        // Stránka posunutá tak, aby výřez končil pod 4. řádkem (Bory šumí): hlavička i nadpis sloky zůstanou,
+        // místo prázdného místa nad slokou jsou vidět řádky s akordy.
+        await p.evaluate(`window.scrollBy(0, Math.max(0, document.querySelectorAll('#editor .line')[3].getBoundingClientRect().bottom - 520))`);
+        await p.waitForTimeout(300);
         await save(await p.screenshot({ clip: { x: 0, y: 0, width: 390, height: 520 } }), 600, 800, 'psani-telefon' + sfx);
+        await p.evaluate(`window.scrollTo(0, 0)`);
+        await p.waitForTimeout(300);
         await p.locator('#editor .line.multi .count').first().tap();
         await waitFor(p, `!!document.querySelector('#panel .variant')`);
         await p.waitForTimeout(700);
@@ -98,6 +104,9 @@ async function waitFor(p, expr, ms = 5000) {
         // Řádek 3 ukázky (Voda hučí) má akordy, víc znění a poznámku: panel Řádek ukáže znění s akordy.
         await p.locator('#editor .line.multi textarea.text').nth(2).click();
         await waitFor(p, `document.querySelectorAll('#panel .variant').length >= 2`);
+        // Bez kurzoru v poli: řádek zůstane vybraný a panel Řádek otevřený, důraz se kreslí podtržením jako
+        // u ostatních řádků (s kurzorem by byl zápis velkými písmeny a rámeček fokusu).
+        await blur();
         await p.waitForTimeout(400);
         // Vyšší okno jen pro tenhle snímek; dialogy níž se fotí v původní výšce okna.
         await p.setViewportSize({ width: 980, height: 665 });
