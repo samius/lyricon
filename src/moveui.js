@@ -297,7 +297,7 @@
               t.sync && !online ? h('p', { className: 'muted move-offline', text: OFFLINE_TEXT }) : null,
               h('p', { className: 'muted move-status', role: 'status', text: syncing ? 'Synchronizuji…' : '' }),
               h('div', { className: 'gh-row move-actions' }, [
-                // Během synchronizace aria-disabled, ne disabled: fokus zůstane na tlačítku (UX C kontrola D1).
+                // Během synchronizace aria-disabled, ne disabled: fokus zůstane na tlačítku (UX kapela-repo krok C).
                 t.sync ? h('button', { type: 'button', className: 'move-sync', text: 'Synchronizovat teď', disabled: !online, 'aria-disabled': syncing ? 'true' : null, onclick: () => {
                   if (!syncing && deps.online()) void syncNow();
                 } }) : null,

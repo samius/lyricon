@@ -525,7 +525,7 @@
         { label: 'Vrátit', run: () => void undoTransfer(t) },
         ...(move ? [] : [{ label: 'Otevřít původní', run: () => void switchTo(t.oldId) }]),
       ], { ms: LC.moveui.DONE_MS });
-      // Přesun neotevřené písně (⋯ v knihovně): fokus na přesunutou píseň, ne na souseda (UX C kontrola D4).
+      // Přesun neotevřené písně (⋯ v knihovně): fokus na přesunutou píseň, ne na souseda (UX kapela-repo krok C).
       if (move && !isCur) focusAfterUndo(res.id);
     }
     return { ok: true, id: res.id };
