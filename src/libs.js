@@ -12,6 +12,7 @@
 //    prostor klíčů a výběr členů.
 //  - Přesun Z → K (transfer): v jednom synchronním kroku nová píseň v K, ve zdroji smazání se záznamem
 //    `m` = „<nové id>@K“. Synchronizace Z soubor smaže až po zápisu do K (sync.js moveState).
+//    Novou píseň jde dál přesunout až po smazání ve zdroji (řetězený přesun = pending).
 //    undo() přesun nebo kopii vrátí, disconnect() odpojí knihovnu kapely (smaže jen místní kopii).
 (function (LC) {
   'use strict';
@@ -219,24 +220,43 @@
   }
 
   /**
-   * Přesměrování čekajících přesunů: záznamy s čekajícím smazáním a `m` = fromM dostanou `m` = toM.
-   * Řetězený přesun (A → N1 v K, N1 dál → N2, než průchod zdroje A smazal): smazání A pak čeká na N2,
-   * jinak by průchod viděl N1 pryč (neodeslanou, nebo už smazanou po přesunu dál) a A by stáhl
-   * zpět – z přesunu by byla kopie. Vrací původní
-   * hodnoty změněných klíčů (pro vrácení při plném úložišti).
-   * @param {StorageLike} storage @param {string} fromM @param {string} toM @returns {[string, string][]}
+   * Je píseň cílem nedokončeného přesunu? Některý záznam synchronizace má čekající smazání s `m`
+   * = „<id>@…“: průchod zdroje ještě nesmazal soubor, ze kterého se píseň přesunula.
+   * @param {StorageLike} storage @param {string} id
    */
-  function retarget(storage, fromM, toM) {
-    /** @type {[string, string][]} */
-    const done = [];
+  function pendingTo(storage, id) {
     for (const k of allRecordKeys(storage)) {
-      const raw = storage.getItem(k);
-      const rec = S.parseRecord(raw);
-      if (!rec || !rec.d || rec.m !== fromM || raw === null) continue;
-      storage.setItem(k, JSON.stringify({ ...rec, m: toM }));
-      done.push([k, raw]);
+      const rec = S.parseRecord(storage.getItem(k));
+      const mv = rec && rec.d && rec.m ? S.parseMove(rec.m) : null;
+      if (mv && mv.id === id) return true;
     }
-    return done;
+    return false;
+  }
+
+  /**
+   * Zápis všech klíčů najednou: fn zapisuje jen do `keys`; když selže (plné úložiště), vrátí se
+   * všechny na původní hodnoty (napřed smazání, pak zápisy – vrácení se vejde, nová data pryč).
+   * @param {StorageLike} storage @param {string[]} keys @param {() => void} fn @returns {boolean}
+   */
+  function atomic(storage, keys, fn) {
+    /** @type {Map<string, string | null>} */
+    const orig = new Map();
+    for (const k of keys) if (!orig.has(k)) orig.set(k, storage.getItem(k));
+    try {
+      fn();
+      return true;
+    } catch {
+      for (const [k, v] of orig) if (v === null) storage.removeItem(k);
+      for (const [k, v] of orig) {
+        if (v === null || storage.getItem(k) === v) continue;
+        try {
+          storage.setItem(k, v);
+        } catch {
+          /* nevejde se ani původní hodnota: nic víc udělat nejde */
+        }
+      }
+      return false;
+    }
   }
 
   /**
@@ -293,16 +313,17 @@
   /**
    * Kopírovat / Přesunout do knihovny `to` (tech 3). Nová píseň s novým id a `lyricon:in`, u přesunu
    * ve zdroji smazání: má-li píseň ve zdroji záznam synchronizace, dostane `d:1` a `m` = „<nové id>@to“
-   * (soubor ve zdroji se smaže až po zápisu do cíle), jinak (jen v prohlížeči) se jen smaže. Byla-li
-   * přesouvaná píseň cílem čekajícího přesunu, ten se přesměruje na nové id (retarget). Přesun
+   * (soubor ve zdroji se smaže až po zápisu do cíle), jinak (jen v prohlížeči) se jen smaže. Přesun
    * posune `lyricon:last` a pořadí štítků na nové id. Vše synchronně po jednom await, s kontrolou, že
    * je v úložišti pořád URL, ze které se vyšlo.
    * Chyby: missing = píseň není; same = už je v cíli; unknown = cílová knihovna není; read_only =
-   * do cíle (nebo u přesunu ze zdroje) nejde zapisovat; stale = píseň se mezitím změnila; quota =
-   * plné úložiště (nic se nezměnilo).
+   * do cíle (nebo u přesunu ze zdroje) nejde zapisovat; pending = přesouvaná píseň je cílem
+   * nedokončeného přesunu (řetězený přesun se nedělá: smazání prvního zdroje by čekalo na píseň,
+   * která už jde dál; počkat na synchronizaci, nebo první přesun vrátit); stale = píseň se mezitím
+   * změnila; quota = plné úložiště (nic se nezměnilo).
    * @param {StorageLike} storage
    * @param {{ id: string, to: string, move: boolean, getHref: () => string, rng?: () => number }} opts
-   * @returns {Promise<{ ok: true, id: string, url: string, undo: Transfer } | { ok: false, code: 'missing' | 'same' | 'unknown' | 'read_only' | 'stale' | 'quota' | 'bad' }>}
+   * @returns {Promise<{ ok: true, id: string, url: string, undo: Transfer } | { ok: false, code: 'missing' | 'same' | 'unknown' | 'read_only' | 'pending' | 'stale' | 'quota' | 'bad' }>}
    */
   async function transfer(storage, opts) {
     const { id, to, move } = opts;
@@ -315,6 +336,7 @@
     if (target && !target.writable) return { ok: false, code: 'read_only' };
     const source = from ? get(storage, from) : null;
     if (move && source && !source.writable) return { ok: false, code: 'read_only' };
+    if (move && pendingTo(storage, id)) return { ok: false, code: 'pending' };
     let song;
     try {
       song = (await LC.codec.decode(url)).song;
@@ -327,16 +349,13 @@
     const newUrl = LC.codec.withFragment(opts.getHref(), await LC.codec.encode(moved(song, newId, move)));
     if (storage.getItem(SONG + id) !== url || taken(newId)) return { ok: false, code: 'stale' };
     const srcKey = S.recKey(from, id);
-    const srcRaw = storage.getItem(srcKey);
-    const srcRec = S.parseRecord(srcRaw);
+    const srcRec = S.parseRecord(storage.getItem(srcKey));
     const moveLast = move && lastIs(storage, url);
-    /** @type {[string, string][]} */
-    let chained = [];
-    try {
+    const keys = [IN_PREFIX + newId, SONG + newId, srcKey, SONG + id, IN_PREFIX + id, LAST];
+    const ok = atomic(storage, keys, () => {
       setIn(storage, newId, to);
       storage.setItem(SONG + newId, newUrl);
       if (move) {
-        chained = retarget(storage, id + '@' + from, newId + '@' + to);
         if (srcRec) {
           /** @type {{ r: string, h?: string, d?: 1, t?: string, m?: string }} */
           const rec = { r: srcRec.r, d: 1, t: U.cutChars(song.t, 80), m: newId + '@' + to };
@@ -347,19 +366,8 @@
         storage.removeItem(IN_PREFIX + id);
         if (moveLast) storage.setItem(LAST, newUrl);
       }
-    } catch {
-      // Plné úložiště: vrátit, co se stihlo (zápis menších hodnot projde).
-      storage.removeItem(SONG + newId);
-      storage.removeItem(IN_PREFIX + newId);
-      if (move) {
-        for (const [k, raw] of chained) storage.setItem(k, raw);
-        if (srcRaw !== null) storage.setItem(srcKey, srcRaw);
-        if (storage.getItem(SONG + id) === null) storage.setItem(SONG + id, url);
-        setIn(storage, id, from);
-        if (moveLast) storage.setItem(LAST, url);
-      }
-      return { ok: false, code: 'quota' };
-    }
+    });
+    if (!ok) return { ok: false, code: 'quota' };
     if (move) {
       try {
         remapSetlists(storage, { [id]: newId });
@@ -373,9 +381,8 @@
   /**
    * Vrátit kopii nebo přesun (lišta Vrátit). Nová píseň zmizí z cíle (byla-li už odeslaná, smaže se
    * tam příští synchronizací), u přesunu se píseň vrátí do zdroje pod původním id: čekající smazání
-   * se zruší, a když už soubor ve zdroji smazaný je, odešle se znovu; čekající přesun přesměrovaný
-   * na novou píseň se vrátí na původní id. false = novou píseň mezitím
-   * někdo upravil (nic se nezmění), nebo plné úložiště.
+   * se zruší, a když už soubor ve zdroji smazaný je, odešle se znovu. false = novou píseň mezitím
+   * někdo upravil, nebo plné úložiště (v obou případech se nic nezmění).
    * @param {StorageLike} storage @param {Transfer} t
    */
   function undo(storage, t) {
@@ -383,9 +390,10 @@
     const tgtKey = S.recKey(t.to, t.newId);
     const tgt = S.parseRecord(storage.getItem(tgtKey));
     const moveLast = t.move && lastIs(storage, t.newUrl);
-    try {
+    const srcKey = S.recKey(t.from, t.oldId);
+    const keys = [srcKey, IN_PREFIX + t.oldId, SONG + t.oldId, LAST, tgtKey, SONG + t.newId, IN_PREFIX + t.newId];
+    const ok = atomic(storage, keys, () => {
       if (t.move && storage.getItem(SONG + t.oldId) === null) {
-        const srcKey = S.recKey(t.from, t.oldId);
         const src = S.parseRecord(storage.getItem(srcKey));
         if (src && src.d && src.m === t.newId + '@' + t.to) {
           /** @type {{ r: string, h?: string, d?: 1, t?: string, m?: string }} */
@@ -393,7 +401,6 @@
           if (src.h) rec.h = src.h;
           storage.setItem(srcKey, JSON.stringify(rec));
         }
-        retarget(storage, t.newId + '@' + t.to, t.oldId + '@' + t.from);
         setIn(storage, t.oldId, t.from);
         storage.setItem(SONG + t.oldId, t.oldUrl);
         if (moveLast) storage.setItem(LAST, t.oldUrl);
@@ -408,9 +415,8 @@
       if (!t.move && lastIs(storage, t.newUrl)) storage.removeItem(LAST);
       storage.removeItem(SONG + t.newId);
       storage.removeItem(IN_PREFIX + t.newId);
-    } catch {
-      return false;
-    }
+    });
+    if (!ok) return false;
     if (t.move) {
       try {
         remapSetlists(storage, { [t.newId]: t.oldId });
@@ -529,7 +535,7 @@
   const api = {
     KEY, IN_PREFIX, MINE, NAME_MAX,
     idFor, cleanName, list, get, add, update, rename, libOf, member, syncEnv, setIn, idsIn,
-    remapSetlists, transfer, undo, disconnect, prune, providerFor,
+    remapSetlists, pendingTo, transfer, undo, disconnect, prune, providerFor,
   };
   LC.libs = api;
   if (typeof module === 'object' && module) module.exports = api;

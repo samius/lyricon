@@ -441,61 +441,22 @@ test('přesun mezi kapelami: kapela → kapela, zdroj se v kapele smaže až po 
   assert.deepEqual(remoteIds(b2), [t.id]);
 });
 
-test('řetězený přesun před odesláním: Moje → kapela → druhá kapela i zpět do Mých písní = přesun, ne kopie', async () => {
-  for (const back of [false, true]) {
-    const mine = new FakeRepo();
-    const b1 = new FakeRepo();
-    const b2 = new FakeRepo();
-    const a = browser({ mine, bands: { [BAND]: b1, [BAND2]: b2 } });
-    a.put(song('aaaaaaaaaa'));
-    await a.runAll();
-    const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
-    assert.ok(t1.ok);
-    // Nová píseň v kapele ještě není odeslaná a jde dál.
-    const to = back ? '' : BAND2;
-    const t2 = await a.transfer(t1.id, to, true);
-    assert.ok(t2.ok);
-    assert.equal(a.rec('', 'aaaaaaaaaa').m, t2.id + '@' + to, 'čekající přesun míří na novou píseň');
-    assert.equal(a.rec(BAND, t1.id), null);
-    await a.runAll();
-    await a.runAll();
-    assert.deepEqual(remoteIds(b1), []);
-    assert.deepEqual(remoteIds(mine), back ? [t2.id] : []);
-    assert.deepEqual(remoteIds(b2), back ? [] : [t2.id]);
-    assert.equal(await a.get('aaaaaaaaaa'), null, 'zdroj se nestáhl zpět');
-    assert.equal(a.rec('', 'aaaaaaaaaa'), null);
-  }
-});
+/** Úložiště, jehož n-tý zápis (setItem) selže jako plné úložiště; vrací funkci, která to vypne. */
+function failAt(storage, n) {
+  const orig = storage.setItem;
+  let i = 0;
+  storage.setItem = (k, v) => {
+    if (++i === n) throw new Error('QuotaExceededError');
+    orig(k, v);
+  };
+  return () => {
+    storage.setItem = orig;
+    return i;
+  };
+}
 
-test('řetězený přesun přes už odeslanou píseň: zdroj čeká na poslední cíl, nestáhne se zpět', async () => {
-  const mine = new FakeRepo();
-  const band = new FakeRepo();
-  const a = browser({ mine, bands: { [BAND]: band } });
-  a.put(song('aaaaaaaaaa'));
-  await a.runAll();
-  const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
-  await a.syncs[BAND].run();
-  assert.deepEqual(remoteIds(band), [t1.id]);
-  // Nová píseň je odeslaná, ale smazání ve zdroji ještě neproběhlo (výpadek) a píseň jde zpět.
-  const t2 = await a.transfer(t1.id, '', true);
-  assert.equal(a.rec('', 'aaaaaaaaaa').m, t2.id + '@');
-  assert.equal(a.rec(BAND, t1.id).m, t2.id + '@');
-  mine.before('remove', () => {
-    throw new S.SyncError('gh-offline');
-  });
-  // Podle pořadí id průchod buď smazání ve zdroji zkusí (výpadek), nebo ho nechá čekat na novou píseň.
-  const r = await a.syncs[''].run();
-  assert.ok(!r.error || r.error.code === 'gh-offline');
-  mine.hooks.clear();
-  await a.syncs[BAND].run();
-  await a.runAll();
-  await a.runAll();
-  assert.deepEqual(remoteIds(band), []);
-  assert.deepEqual(remoteIds(mine), [t2.id]);
-  assert.equal(await a.get('aaaaaaaaaa'), null);
-});
-
-test('řetězený přesun vrácený: čekající přesun se vrátí na první novou píseň', async () => {
+/** Prohlížeč po prvním přesunu A → N1 v kapele (Moje písně i kapela A už znaly, N1 je odeslaná, smazání A čeká). */
+async function afterFirstMove() {
   const mine = new FakeRepo();
   const b1 = new FakeRepo();
   const b2 = new FakeRepo();
@@ -503,20 +464,155 @@ test('řetězený přesun vrácený: čekající přesun se vrátí na první no
   a.put(song('aaaaaaaaaa'));
   await a.runAll();
   const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
-  const t2 = await a.transfer(t1.id, BAND2, true);
-  assert.ok(B.undo(a.storage, t2.undo));
+  assert.ok(t1.ok);
+  await a.syncs[BAND].run();
+  assert.deepEqual(remoteIds(b1), [t1.id]);
   assert.equal(a.rec('', 'aaaaaaaaaa').m, t1.id + '@' + BAND);
-  assert.equal(B.libOf(a.storage, t1.id), BAND);
+  return { a, mine, b1, b2, t1 };
+}
+
+/** Jedna píseň v jedné knihovně: A pryč, N1 jen v kapele (místně i v úložišti). */
+async function onlyN1(a, mine, b1, b2, id) {
   await a.runAll();
   await a.runAll();
   assert.deepEqual(remoteIds(mine), []);
-  assert.deepEqual(remoteIds(b1), [t1.id]);
+  assert.deepEqual(remoteIds(b1), [id]);
   assert.deepEqual(remoteIds(b2), []);
-  // A teď i první přesun zpět: píseň je zase jen v Mých písních pod původním id.
-  assert.ok(B.undo(a.storage, t1.undo));
-  await a.runAll();
-  assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);
-  assert.deepEqual(remoteIds(b1), []);
+  assert.equal(await a.get('aaaaaaaaaa'), null);
+  assert.ok(await a.get(id));
+  assert.equal(a.rec('', 'aaaaaaaaaa'), null);
+}
+
+test('řetězený přesun se nedělá: cíl nedokončeného přesunu jde dál až po smazání ve zdroji (pending, nic se nezmění)', async () => {
+  for (const sent of [false, true]) {
+    for (const to of [BAND2, '']) {
+      const mine = new FakeRepo();
+      const b1 = new FakeRepo();
+      const b2 = new FakeRepo();
+      const a = browser({ mine, bands: { [BAND]: b1, [BAND2]: b2 } });
+      a.put(song('aaaaaaaaaa'));
+      await a.runAll();
+      const t1 = await a.transfer('aaaaaaaaaa', BAND, true);
+      if (sent) await a.syncs[BAND].run();
+      assert.ok(B.pendingTo(a.storage, t1.id));
+      const before = new Map(a.storage.map);
+      assert.deepEqual(await a.transfer(t1.id, to, true), { ok: false, code: 'pending' });
+      assert.deepEqual(new Map(a.storage.map), before, 'odmítnutí nic nezapíše');
+      // Kopie jde i tak (čekající přesun se jí netýká).
+      const c = await a.transfer(t1.id, BAND2, false);
+      assert.ok(c.ok);
+      assert.ok(B.undo(a.storage, c.undo));
+      // Po synchronizaci (smazání A) jde N1 přesunout dál: přesun, ne kopie.
+      await a.runAll();
+      await a.runAll();
+      assert.equal(B.pendingTo(a.storage, t1.id), false);
+      const t2 = await a.transfer(t1.id, to, true);
+      assert.ok(t2.ok, JSON.stringify(t2));
+      await a.runAll();
+      await a.runAll();
+      assert.deepEqual(remoteIds(b1), []);
+      assert.deepEqual(remoteIds(mine), to ? [] : [t2.id]);
+      assert.deepEqual(remoteIds(b2), to ? [t2.id] : []);
+      assert.equal(await a.get('aaaaaaaaaa'), null);
+    }
+  }
+});
+
+test('řetězený přesun odmítnutý, pak odpojení druhé kapely: píseň jen jednou (B3a)', async () => {
+  const { a, mine, b1, b2, t1 } = await afterFirstMove();
+  assert.deepEqual(await a.transfer(t1.id, BAND2, true), { ok: false, code: 'pending' });
+  a.syncs[BAND2].stop();
+  await a.syncs[BAND2].idle();
+  B.disconnect(a.storage, BAND2);
+  delete a.syncs[BAND2];
+  await onlyN1(a, mine, b1, b2, t1.id);
+});
+
+test('řetězený přesun odmítnutý, neodeslaná kopie smazaná: píseň jen jednou (B3b)', async () => {
+  const { a, mine, b1, b2, t1 } = await afterFirstMove();
+  assert.deepEqual(await a.transfer(t1.id, BAND2, true), { ok: false, code: 'pending' });
+  const c = await a.transfer(t1.id, BAND2, false);
+  assert.ok(c.ok);
+  // Smazání neodeslané písně: jen místní klíče, záznam synchronizace nemá.
+  assert.equal(a.rec(BAND2, c.id), null);
+  a.storage.removeItem(SONG + c.id);
+  a.storage.removeItem('lyricon:in:' + c.id);
+  await onlyN1(a, mine, b1, b2, t1.id);
+});
+
+test('řetězený přesun odmítnutý, cizí úprava N1 a Vrátit prvního přesunu: píseň jen jednou (B3c)', async () => {
+  const { a, mine, b1, b2, t1 } = await afterFirstMove();
+  assert.deepEqual(await a.transfer(t1.id, BAND2, true), { ok: false, code: 'pending' });
+  put(b1, edit(await a.get(t1.id), 'jinde'));
+  const r = await a.syncs[BAND].run();
+  assert.deepEqual(r.downloaded, [t1.id]);
+  assert.equal(B.undo(a.storage, t1.undo), false, 'N1 se mezitím změnila: Vrátit nic neudělá');
+  await onlyN1(a, mine, b1, b2, t1.id);
+  assert.equal((await a.get(t1.id)).n, 'jinde');
+});
+
+test('přesun: plné úložiště v kterémkoli zápisu → nic se nezmění; pak řetězený přesun = pending (B4)', async () => {
+  for (let n = 1; ; n++) {
+    const mine = new FakeRepo();
+    const band = new FakeRepo();
+    const a = browser({ mine, bands: { [BAND]: band, [BAND2]: new FakeRepo() } });
+    a.put(song('aaaaaaaaaa'));
+    await a.runAll();
+    a.storage.setItem(LC.store.LAST_KEY, a.storage.getItem(SONG + 'aaaaaaaaaa'));
+    const before = new Map(a.storage.map);
+    const off = failAt(a.storage, n);
+    const t = await a.transfer('aaaaaaaaaa', BAND, true);
+    const writes = off();
+    if (t.ok) {
+      assert.ok(writes < n, 'zápis ' + n + ' neproběhl');
+      // Druhý přesun z cíle nedokončeného přesunu: odmítnutý dřív, než se cokoli zapíše.
+      const mid = new Map(a.storage.map);
+      const off2 = failAt(a.storage, 1);
+      assert.deepEqual(await a.transfer(t.id, BAND2, true), { ok: false, code: 'pending' });
+      assert.equal(off2(), 0);
+      assert.deepEqual(new Map(a.storage.map), mid);
+      break;
+    }
+    assert.deepEqual(t, { ok: false, code: 'quota' }, 'zápis ' + n);
+    assert.deepEqual(new Map(a.storage.map), before, 'zápis ' + n);
+    await a.runAll();
+    assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);
+    assert.deepEqual(remoteIds(band), []);
+  }
+});
+
+test('Vrátit: plné úložiště v kterémkoli zápisu → nic se nezmění, píseň se neztratí ani nezdvojí (B5)', async () => {
+  for (const sent of [false, true]) {
+    for (let n = 1; ; n++) {
+      const mine = new FakeRepo();
+      const band = new FakeRepo();
+      const a = browser({ mine, bands: { [BAND]: band } });
+      a.put(song('aaaaaaaaaa'));
+      await a.runAll();
+      a.storage.setItem(LC.store.LAST_KEY, a.storage.getItem(SONG + 'aaaaaaaaaa'));
+      const t = await a.transfer('aaaaaaaaaa', BAND, true);
+      if (sent) await a.syncs[BAND].run();
+      const before = new Map(a.storage.map);
+      const off = failAt(a.storage, n);
+      const ok = B.undo(a.storage, t.undo);
+      const writes = off();
+      if (ok) {
+        assert.ok(writes < n);
+        await a.runAll();
+        await a.runAll();
+        assert.deepEqual(remoteIds(mine), ['aaaaaaaaaa']);
+        assert.deepEqual(remoteIds(band), []);
+        break;
+      }
+      assert.deepEqual(new Map(a.storage.map), before, 'zápis ' + n);
+      // Vrátit se nepovedlo: přesun doběhne, píseň je jen v kapele.
+      await a.runAll();
+      await a.runAll();
+      assert.deepEqual(remoteIds(mine), [], 'zápis ' + n);
+      assert.deepEqual(remoteIds(band), [t.id], 'zápis ' + n);
+      assert.equal(await a.get('aaaaaaaaaa'), null);
+    }
+  }
 });
 
 test('přesun: chyby a jen pro čtení', async () => {
@@ -741,7 +837,7 @@ test('providerFor: GitHub = repo kapely s ETagem v lyricon:libs, Disk zatím nul
   assert.equal(B.providerFor(st, d, { auth: { token: async () => '', refresh: async () => false } }), null);
 });
 
-// --- fuzz: dvě knihovny, úpravy, cizí zařízení, přesuny, vrácení a výpadky --------------
+// --- fuzz: tři knihovny, úpravy, cizí zařízení, přesuny, vrácení a výpadky --------------
 
 /** Deterministická náhoda podle seedu (mulberry32). */
 function rngOf(seed) {
@@ -763,12 +859,14 @@ function marker(t) {
 async function fuzzOne(seed) {
   const rnd = rngOf(seed);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-  const repos = { '': new FakeRepo(), [BAND]: new FakeRepo() };
+  const repos = { '': new FakeRepo(), [BAND]: new FakeRepo(), [BAND2]: new FakeRepo() };
+  const bands = [BAND, BAND2];
   const storage = memStorage();
   storage.setItem(S.CONFIG_KEY, MINE_CFG);
-  B.add(storage, { kind: 'github', owner: 'kapela', repo: 'louka', rid: 4242, name: '' });
+  const connect = (L) =>
+    assert.ok((L === BAND ? B.add(storage, { kind: 'github', owner: 'kapela', repo: 'louka', rid: 4242, name: '' }) : B.add(storage, { kind: 'gdrive', fid: BAND2.slice(1), name: '' })).ok);
   const syncs = {};
-  for (const L of Object.keys(repos)) {
+  const makeSync = (L) => {
     const provider = repos[L].provider();
     const remove = provider.remove;
     // Pořadí přesunu: soubor ve zdroji se smaže, jen když je cílová píseň už v cílovém úložišti.
@@ -779,10 +877,12 @@ async function fuzzOne(seed) {
       return remove(name, rev, msg);
     };
     syncs[L] = S.createSync({ storage, provider, getHref: () => HREF + '#x', now: () => NOW, rng: rnd, ...B.syncEnv(storage, L) });
-  }
+  };
+  for (const L of bands) connect(L);
+  for (const L of Object.keys(repos)) makeSync(L);
   const libsOf = Object.keys(repos);
   let n = 0;
-  /** Názvy, které nikdy nesmí zmizet (nic se v fuzzu nemaže). */
+  /** Názvy, které nesmí zmizet (kromě smazaných neodeslaných písní a ztracených při odpojení). */
   const alive = new Set();
   /** Název podle id (kopie i přesun ho nesou dál) a kolik souborů se stejným názvem smí být navíc. */
   const titleOf = new Map();
@@ -817,10 +917,16 @@ async function fuzzOne(seed) {
     } else if (r < 0.6) {
       const id = pick(localIds());
       if (!id) continue;
-      const to = libsOf.find((L) => L !== B.libOf(storage, id));
+      const to = pick(libsOf.filter((L) => L !== B.libOf(storage, id)));
       const move = rnd() < 0.7;
+      const pending = B.pendingTo(storage, id);
       const t = await B.transfer(storage, { id, to, move, getHref: () => HREF + '#x', rng: rnd });
-      assert.ok(t.ok, JSON.stringify(t));
+      if (!t.ok) {
+        // Řetězený přesun se nedělá: cíl nedokončeného přesunu čeká na synchronizaci zdroje.
+        assert.deepEqual([t.code, move, pending], ['pending', true, true], JSON.stringify(t));
+        log.push('move ' + id + ' pending');
+        continue;
+      }
       titleOf.set(t.id, titleOf.get(id));
       if (!move) more(titleOf.get(id), 1);
       undos.push(t.undo);
@@ -831,6 +937,33 @@ async function fuzzOne(seed) {
       const ok = B.undo(storage, u);
       if (ok && !u.move) more(titleOf.get(u.newId), -1);
       log.push('undo ' + u.newId + ' ' + ok);
+    } else if (r < 0.71) {
+      // Smazání neodeslané písně (bez záznamu synchronizace): jen místní klíče.
+      const id = pick(localIds().filter((x) => !S.parseRecord(storage.getItem(S.recKey(B.libOf(storage, x), x)))));
+      if (!id) continue;
+      // Byla-li cílem nedokončeného přesunu, přesun se zruší a zdroj se vrátí (název zůstane).
+      if (!B.pendingTo(storage, id)) alive.delete(titleOf.get(id));
+      storage.removeItem(SONG + id);
+      storage.removeItem('lyricon:in:' + id);
+      log.push('delete ' + id);
+    } else if (r < 0.74) {
+      // Odpojení kapely a hned zase připojení (nová synchronizace stáhne úložiště kapely).
+      const L = pick(bands);
+      syncs[L].stop();
+      await syncs[L].idle();
+      for (const id of B.idsIn(storage, L)) {
+        if (!S.parseRecord(storage.getItem(S.recKey(L, id))) && !B.pendingTo(storage, id)) alive.delete(titleOf.get(id));
+      }
+      // Čekající smazání v kapele (přesun ven, vrácená kopie) se ztratí: soubor se po připojení stáhne znovu.
+      for (const [k, v] of storage.map) {
+        const rec = k.startsWith(S.keysFor(L).rec) ? S.parseRecord(v) : null;
+        if (rec && rec.d) more(titleOf.get(k.slice(S.keysFor(L).rec.length)), 1);
+      }
+      B.disconnect(storage, L);
+      for (let i = undos.length - 1; i >= 0; i--) if (undos[i].from === L || undos[i].to === L) undos.splice(i, 1);
+      connect(L);
+      makeSync(L);
+      log.push('disconnect ' + L);
     } else {
       const L = pick(libsOf);
       if (rnd() < 0.25) {
@@ -874,8 +1007,8 @@ async function fuzzOne(seed) {
   }
   const keys = [...storage.map.keys()];
   for (const k of keys) {
-    if (k.startsWith('lyricon:in:')) assert.ok(storage.getItem(SONG + k.slice(11)) !== null && storage.getItem(k) === BAND, 'in bez písně ' + k + '\n' + ctx);
-    if (/^lyricon:sync(@g4242)?:/.test(k)) assert.ok(!S.parseRecord(storage.getItem(k)).d, 'čekající smazání ' + k + '\n' + ctx);
+    if (k.startsWith('lyricon:in:')) assert.ok(storage.getItem(SONG + k.slice(11)) !== null && bands.includes(storage.getItem(k)), 'in bez písně ' + k + '\n' + ctx);
+    if (libsOf.some((L) => k.startsWith(S.keysFor(L).rec))) assert.ok(!S.parseRecord(storage.getItem(k)).d, 'čekající smazání ' + k + '\n' + ctx);
   }
   const titles = new Set();
   for (const L of libsOf) for (const name of repos[L].files.keys()) titles.add(marker(LC.codec.decodeFile(repos[L].text(name)).song.t));
@@ -892,7 +1025,7 @@ async function fuzzOne(seed) {
   for (const t of alive) assert.ok((count.get(t) || 0) <= 1 + (extra.get(t) || 0), 'duplikát ' + t + ' ×' + count.get(t) + '\n' + ctx);
 }
 
-test('fuzz: dvě knihovny s přesuny, kopiemi, vrácením, cizími úpravami a výpadky – nic se neztratí, knihovna = její úložiště', async () => {
+test('fuzz: tři knihovny s přesuny, kopiemi, vrácením, mazáním, odpojením, cizími úpravami a výpadky – nic se neztratí, knihovna = její úložiště', async () => {
   // Víc případů: LIBS_FUZZ_SEEDS=1-2000 npm test (výchozí 1-80).
   const [from, to] = (process.env.LIBS_FUZZ_SEEDS || '1-80').split('-').map(Number);
   for (let seed = from; seed <= to; seed++) await fuzzOne(seed);
