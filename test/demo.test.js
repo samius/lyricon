@@ -35,7 +35,7 @@ test('ukázka: Sloka 1, 9 řádků, bez štítků, vzkaz k písni od FŠ', () =>
     'Zemský ráj to na pohled', 'A to je ta krásná země', 'Země česká, domov můj', 'Země česká, domov můj',
   ]);
   assert.equal(s.g, undefined);
-  assert.equal(s.n, 'To není špatné... to nasdílej celému národu');
+  assert.equal(s.n, 'To není špatné... to nasdílej celému národu\n\nJAS: Ještě druhou sloku a bude z toho virál');
   assert.equal(s.nb, 'FŠ');
 });
 
