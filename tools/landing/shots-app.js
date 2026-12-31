@@ -6,14 +6,15 @@
 // Ruční nástroj (headless Chromium z playwright-core), není součástí npm test:
 //   npm run landing:shots [-- <výstupní složka>]     výchozí složka landing/img
 // Výstupy (světlý i tmavý režim, -light / -dark):
-//   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s akordy a variantami
-//   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), od nadpisu sloky po 4. řádek s akordy
+//   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s variantami, akordy schované
+//   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), od nadpisu sloky, akordy schované
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
 //   sdilet-*.webp         840×501   dialog Sdílet
 //   uloziste-*.webp       760×…     dialog Úložiště a záloha od nadpisu po sekci Knihovny kapel: obě přihlášení
 //                                   (Přihlásit přes Google, Přihlásit přes GitHub) a Přidat knihovnu kapely
 //   pisen-*.webp          600×1500  panel Píseň (tlačítko Píseň v liště): sekce Akordy (Zapsat akord, přepínače
 //                                   Akordy v této písni a Zobrazit akordy, transpozice, capo, zápis), Důraz a Slabiky
+//   vzkaz-*.webp          640×…     panel Píseň, sekce Vzkaz k písni s komentáři dvou lidí
 //   zpevnik-*.webp        760×687   zpěvník (Čtení → Zpěvník): levý horní roh stránky A4 v náhledu 1 : 1, píseň s akordy
 //   kapela-*.webp         560×…     přehled písní (panel Knihovna) se sekcemi Moje písně a knihovna kapely, dole celá
 //                                   patička s volbou Vzhled (Systém / Světlý / Tmavý). GitHub je
@@ -216,6 +217,14 @@ async function waitFor(p, expr, ms = 5000) {
       await waitFor(p, `document.querySelectorAll('#editor .line').length >= 6`);
       await p.waitForTimeout(400);
       const sfx = '-' + scheme + '.webp';
+        // Úvodní snímky ukazují psaní textu: akordy jsou na tomhle zařízení schované (Zobrazit akordy, Alt+Shift+K).
+      const chords = async (/** @type {boolean} */ on) => {
+        await blur();
+        await p.keyboard.press('Alt+Shift+K');
+        await waitFor(p, `localStorage.getItem('lyricon:chord-view') ${on ? '!==' : '==='} '0'`);
+        await p.waitForTimeout(300);
+      };
+      await chords(false);
       if (mobile) {
         await blur();
         // Stránka posunutá tak, aby výřez končil pod 4. řádkem (Bory šumí): hlavička i nadpis sloky zůstanou,
@@ -241,6 +250,7 @@ async function waitFor(p, expr, ms = 5000) {
         await p.setViewportSize({ width: 980, height: 665 });
         await p.waitForTimeout(300);
         await save(await p.screenshot(), 1400, 950, 'psani' + sfx);
+        await chords(true);
         // Panel Píseň: okno tak vysoké, aby se sekce Akordy, Důraz a Slabiky vešly bez posouvání. Výřez je panel
         // od horního okraje po mezeru za sekcí Slabiky (další sekce začíná linkou).
         await p.setViewportSize({ width: w, height: 1000 });
@@ -252,6 +262,12 @@ async function waitFor(p, expr, ms = 5000) {
         const panel = await box('#panel');
         const secs = await box('#panel .sp-sec:nth-of-type(3)');
         await cut({ x: panel.x, y: panel.y, width: panel.width, height: Math.round(secs.bottom - panel.y) + 12 }, 600, 'pisen' + sfx);
+        // Vzkaz k písni se dvěma lidmi (FŠ a JAS): jen sekce Vzkaz k písni z panelu Píseň.
+        await p.evaluate(`document.querySelector('#panel .sp-sec:nth-of-type(4)').scrollIntoView({ block: 'end' })`);
+        await p.waitForTimeout(300);
+        if (!(await p.evaluate(`/FŠ[\\s\\S]*JAS:/.test(document.querySelector('#panel .sp-sec:nth-of-type(4)').innerText)`))) throw new Error('vzkaz k písni nemá oba komentáře');
+        const msg = await box('#panel .sp-sec:nth-of-type(4)');
+        await cut({ x: panel.x + 1, y: msg.y + 2, width: panel.width - 1, height: msg.height - 2 }, 640, 'vzkaz' + sfx);
         await p.click('#song-btn');
         await waitFor(p, `!document.querySelector('#panel .sp-sec')`);
         await p.setViewportSize({ width: w, height: h });

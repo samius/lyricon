@@ -8,8 +8,11 @@
 
   const TITLE = 'Marešův Blues';
   const PART = 'Sloka 1';
-  /** Vzkaz k písni s iniciálami autora vzkazu. */
-  const NOTE = { n: 'To není špatné... to nasdílej celému národu', b: 'FŠ' };
+  /**
+   * Vzkaz k písni s iniciálami autora. Druhý odstavec je od dalšího člověka (JAS), ve tvaru, v jakém vzkazy
+   * spojuje sloučení (merge.js mergeNote).
+   */
+  const NOTE = { n: 'To není špatné... to nasdílej celému národu\n\nJAS: Ještě druhou sloku a bude z toho virál', b: 'FŠ' };
 
   // Celý text na jednom místě: řádek = [hlavní znění, ...varianty]. Píseň má zapnuté důrazné slabiky
   // (`st`) a počet slabik u řádků (`sy`); verzálky jádra a „+“ = důraz (HUčí, +Kde). Akordy, kombinace,
