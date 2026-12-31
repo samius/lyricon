@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Lyricon – psaní textů písní</title>
-<meta name="description" content="Bezplatná aplikace na psaní textů písní: varianty řádků, akordy, hlasování kapely, společná knihovna kapely a zpěvník do PDF. U nás se písně neukládají, jsou v tvém prohlížeči a, když chceš, na tvém Google Disku nebo ve tvém GitHubu.">
+<meta name="description" content="Lyricon je místo na psaní textů písní. Ke každému řádku si necháš víc znění, píseň pošleš spoluautorovi odkazem. Je zdarma a písně zůstávají u tebe: v prohlížeči, a když chceš, i na tvém Google Disku nebo GitHubu.">
 <meta name="theme-color" content="#141b3d">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
@@ -15,7 +15,7 @@
 <meta property="og:locale" content="cs_CZ">
 <meta property="og:url" content="https://lyricon.cz/">
 <meta property="og:title" content="Lyricon – psaní textů písní">
-<meta property="og:description" content="Piš texty písní po svém: víc znění každého řádku, akordy nad slovy, hlasování kapely a zpěvník do PDF.">
+<meta property="og:description" content="Piš texty písní po svém. Ke každému řádku si necháš víc znění a píseň pošleš spoluautorovi odkazem.">
 <meta property="og:image" content="https://lyricon.cz/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -238,7 +238,7 @@
     </div>
     <picture><source srcset="img/logo-svisle-400.webp" type="image/webp"><img class="logo" src="img/logo-svisle-400.png" alt="Lyricon – songwriting app" width="400" height="489"></picture>
     <h1>Piš texty písní po svém</h1>
-    <p class="claim">Každý řádek může mít víc znění. Nad slova napíšeš akordy a hotové písně vytiskneš jako zpěvník.</p>
+    <p class="claim">Ke každému řádku si necháš víc znění vedle sebe a nic nemusíš mazat. Rozhodneš se, až budeš vědět.</p>
     <a class="cta" href="https://app.lyricon.cz/">Otevřít aplikaci</a>
     <p class="sub">Zdarma · bez účtu · funguje offline</p>
     <figure class="shot">
@@ -278,33 +278,8 @@
   </div>
 </section>
 
-<section aria-labelledby="h-akordy">
-  <div class="wrap row flip">
-    <div>
-      <p class="kicker">Akordy a rytmus</p>
-      <h2 id="h-akordy">Akordy drží u slov, i když text přepíšeš</h2>
-      <p class="lead">Akord napíšeš nad slabiku, do mezery mezi slovy, před řádek i za něj. Když řádek upravíš, akordy se posunou s textem.</p>
-      <p class="lead">Co nechceš, nepřekáží. Akordy jsou jen tam, kde je napíšeš, takže píseň bez nich zůstane čistý text. Kde je zapsané máš, ale vidět je nechceš, třeba u recitace nebo písně bez doprovodu, schováš je jen v té jedné písni. Důrazné slabiky a počet slabik si zapneš jen u písní, kde je potřebuješ.</p>
-      <dl class="facts">
-        <div><dt>Víc akordů a lomené akordy</dt><dd>Na jedno místo napíšeš i několik akordů za sebou. Lomený akord zapíšeš s lomítkem, třeba D/F#.</dd></div>
-        <div><dt>Transpozice a capo</dt><dd>Mění jen to, co vidíš na svém zařízení. V písni zůstanou akordy tak, jak jsou zapsané. Natrvalo je převedeš tlačítkem Přepsat akordy v písni.</dd></div>
-        <div><dt>Důrazné slabiky</dt><dd>Vyznačíš slabiky, na které padá doba, a Lyricon je podtrhne.</dd></div>
-        <div><dt>Počet slabik</dt><dd>Na konci řádku vidíš, kolik má slabik. Kde se Lyricon splete, opravíš číslo ručně.</dd></div>
-        <div><dt>Přepínače u písně</dt><dd>Důrazné slabiky a počet slabik mají v každé písni každé svůj přepínač a jedno jde zapnout bez druhého. V nové písni jsou oba vypnuté. Akordy jsou naopak zapnuté. Přepínač Akordy v této písni se ukáže, jakmile v písni nějaký akord je. Všechna tři nastavení putují s písní.</dd></div>
-        <div><dt>Skrýt akordy v jedné písni</dt><dd>Přepínač Akordy v této písni schová akordy jen v té písni: v Psaní, Čtení, Oblíbených, v TXT i ve zpěvníku. Nic se nesmaže a jde to vrátit přes Zpět. Nastavení putuje s písní odkazem, souborem i synchronizací, takže platí i pro ty, se kterými ji sdílíš. Když do písně zapíšeš nový akord, akordy se v ní zase zapnou. Schovává se celá píseň, ne jednotlivé části.</dd></div>
-        <div><dt>Skrýt akordy všude</dt><dd>Přepínač Zobrazit akordy schová akordy ve všech písních na tomto zařízení najednou. V písních zůstanou zapsané a ostatním se nic nezmění. Akordy vidíš, jen když jsou zapnuté oba přepínače.</dd></div>
-      </dl>
-    </div>
-    <figure class="shot-s">
-      <img class="on-light" loading="lazy" src="img/pisen-light.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, zapnuté přepínače Akordy v této písni a Zobrazit akordy (všechny písně na tomto zařízení), transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1500">
-      <img class="on-dark" loading="lazy" src="img/pisen-dark.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, zapnuté přepínače Akordy v této písni a Zobrazit akordy (všechny písně na tomto zařízení), transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1500">
-      <figcaption>Akordy, důraz i slabiky jsou pod tlačítkem Píseň. Akordy mají dva přepínače: pro tuhle píseň a pro celé zařízení.</figcaption>
-    </figure>
-  </div>
-</section>
-
 <section aria-labelledby="h-sdileni">
-  <div class="wrap row">
+  <div class="wrap row flip">
     <div>
       <p class="kicker">Spolupráce</p>
       <h2 id="h-sdileni">Celá píseň v jednom odkazu</h2>
@@ -328,7 +303,7 @@
 </section>
 
 <section aria-labelledby="h-kapela">
-  <div class="wrap row flip">
+  <div class="wrap row">
     <div>
       <p class="kicker">Knihovny kapel</p>
       <h2 id="h-kapela">Kapela píše do jedné knihovny</h2>
@@ -350,6 +325,31 @@
       <img class="on-light" loading="lazy" src="img/kapela-light.webp" alt="Přehled písní v aplikaci se dvěma sekcemi. Moje písně mají dvě písně a stav Uloženo včera. Pod nimi je knihovna Naše kapela se třemi písněmi a stavem Uloženo dnes 10:12. Dole v patičce je Úložiště a záloha se stavem Vše uloženo, volba Vzhled s možnostmi Systém, Světlý a Tmavý a tlačítko Připojit AI." width="560" height="1548">
       <img class="on-dark" loading="lazy" src="img/kapela-dark.webp" alt="Přehled písní v aplikaci se dvěma sekcemi. Moje písně mají dvě písně a stav Uloženo včera. Pod nimi je knihovna Naše kapela se třemi písněmi a stavem Uloženo dnes 10:12. Dole v patičce je Úložiště a záloha se stavem Vše uloženo, volba Vzhled s možnostmi Systém, Světlý a Tmavý a tlačítko Připojit AI." width="560" height="1548">
       <figcaption>Přehled písní: Moje písně a pod nimi knihovna kapely. Dole v patičce je volba vzhledu.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-akordy">
+  <div class="wrap row flip">
+    <div>
+      <p class="kicker">Akordy a rytmus</p>
+      <h2 id="h-akordy">Akordy drží u slov, i když text přepíšeš</h2>
+      <p class="lead">Akord napíšeš nad slabiku, do mezery mezi slovy, před řádek i za něj. Když řádek upravíš, akordy se posunou s textem.</p>
+      <p class="lead">Co nechceš, nepřekáží. Akordy jsou jen tam, kde je napíšeš, takže píseň bez nich zůstane čistý text. Kde je zapsané máš, ale vidět je nechceš, třeba u recitace nebo písně bez doprovodu, schováš je jen v té jedné písni. Důrazné slabiky a počet slabik si zapneš jen u písní, kde je potřebuješ.</p>
+      <dl class="facts">
+        <div><dt>Víc akordů a lomené akordy</dt><dd>Na jedno místo napíšeš i několik akordů za sebou. Lomený akord zapíšeš s lomítkem, třeba D/F#.</dd></div>
+        <div><dt>Transpozice a capo</dt><dd>Mění jen to, co vidíš na svém zařízení. V písni zůstanou akordy tak, jak jsou zapsané. Natrvalo je převedeš tlačítkem Přepsat akordy v písni.</dd></div>
+        <div><dt>Důrazné slabiky</dt><dd>Vyznačíš slabiky, na které padá doba, a Lyricon je podtrhne.</dd></div>
+        <div><dt>Počet slabik</dt><dd>Na konci řádku vidíš, kolik má slabik. Kde se Lyricon splete, opravíš číslo ručně.</dd></div>
+        <div><dt>Přepínače u písně</dt><dd>Důrazné slabiky a počet slabik mají v každé písni každé svůj přepínač a jedno jde zapnout bez druhého. V nové písni jsou oba vypnuté. Akordy jsou naopak zapnuté. Přepínač Akordy v této písni se ukáže, jakmile v písni nějaký akord je. Všechna tři nastavení putují s písní.</dd></div>
+        <div><dt>Skrýt akordy v jedné písni</dt><dd>Přepínač Akordy v této písni schová akordy jen v té písni: v Psaní, Čtení, Oblíbených, v TXT i ve zpěvníku. Nic se nesmaže a jde to vrátit přes Zpět. Nastavení putuje s písní odkazem, souborem i synchronizací, takže platí i pro ty, se kterými ji sdílíš. Když do písně zapíšeš nový akord, akordy se v ní zase zapnou. Schovává se celá píseň, ne jednotlivé části.</dd></div>
+        <div><dt>Skrýt akordy všude</dt><dd>Přepínač Zobrazit akordy schová akordy ve všech písních na tomto zařízení najednou. V písních zůstanou zapsané a ostatním se nic nezmění. Akordy vidíš, jen když jsou zapnuté oba přepínače.</dd></div>
+      </dl>
+    </div>
+    <figure class="shot-s">
+      <img class="on-light" loading="lazy" src="img/pisen-light.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, zapnuté přepínače Akordy v této písni a Zobrazit akordy (všechny písně na tomto zařízení), transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1500">
+      <img class="on-dark" loading="lazy" src="img/pisen-dark.webp" alt="Panel Píseň v aplikaci. Sekce Akordy: tlačítko Zapsat akord, zapnuté přepínače Akordy v této písni a Zobrazit akordy (všechny písně na tomto zařízení), transpozice, capo, posuvky a zápis H, B. Sekce Důraz a Slabiky s přepínači Důrazné slabiky v této písni a Počet slabik u řádků." width="600" height="1500">
+      <figcaption>Akordy, důraz i slabiky jsou pod tlačítkem Píseň. Akordy mají dva přepínače: pro tuhle píseň a pro celé zařízení.</figcaption>
     </figure>
   </div>
 </section>
