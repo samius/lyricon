@@ -265,7 +265,8 @@ async function waitFor(p, expr, ms = 5000) {
         // Vzkaz k písni se dvěma lidmi (FŠ a JAS): jen sekce Vzkaz k písni z panelu Píseň.
         await p.evaluate(`document.querySelector('#panel .sp-sec:nth-of-type(4)').scrollIntoView({ block: 'end' })`);
         await p.waitForTimeout(300);
-        if (!(await p.evaluate(`/FŠ[\\s\\S]*JAS:/.test(document.querySelector('#panel .sp-sec:nth-of-type(4)').innerText)`))) throw new Error('vzkaz k písni nemá oba komentáře');
+        const tags = await p.evaluate(`[...document.querySelectorAll('#panel .sp-sec:nth-of-type(4) .sign-tag')].map((x) => x.textContent).join(' ')`);
+        if (tags !== 'FŠ JAS') throw new Error('vzkaz k písni nemá štítky obou autorů: ' + tags);
         const msg = await box('#panel .sp-sec:nth-of-type(4)');
         await cut({ x: panel.x + 1, y: msg.y + 2, width: panel.width - 1, height: msg.height - 2 }, 640, 'vzkaz' + sfx);
         await p.click('#song-btn');

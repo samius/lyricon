@@ -5121,7 +5121,8 @@
   }
 
   /**
-   * Poznámka k zobrazení: 💬, štítek s iniciálami před textem (bez podpisu jen text), čtečka
+   * Poznámka k zobrazení: 💬, štítek s iniciálami před textem (bez podpisu jen text; komentáře víc lidí
+   * pod sebou, každý se svým štítkem), čtečka
    * „Poznámka od TK: …“. Jako tlačítko otevře editor.
    * @param {{ n?: string, nb?: string }} o @param {false | (() => void)} open @param {string} [key]
    */
@@ -5130,8 +5131,10 @@
     const who = o.nb ? 'Poznámka od ' + o.nb : 'Poznámka';
     const kids = [
       h('span', { className: 'note-icon', 'aria-hidden': 'true' }, [LC.dom.icon('note')]),
-      o.nb ? h('span', { className: 'sign-tag', text: o.nb, 'aria-hidden': 'true' }) : null,
-      h('span', { className: 'note-text', text: n }),
+      h('span', { className: 'note-list' }, LC.merge.noteParts(n, o.nb).map((c) => h('span', { className: 'note-item' }, [
+        c.by ? h('span', { className: 'sign-tag', text: c.by, 'aria-hidden': 'true' }) : null,
+        h('span', { className: 'note-text', text: c.text }),
+      ]))),
       h('span', { className: 'sr-only', text: open ? ' – upravit' : '' }),
     ];
     if (!open) return h('p', { className: 'note', 'aria-label': who + ': ' + n }, kids);

@@ -86,6 +86,25 @@
   }
 
   /**
+   * Poznámka rozdělená podle autorů pro zobrazení: odstavec „TK: …“ začíná komentář od TK, odstavec bez
+   * iniciál patří k předchozímu komentáři. První komentář bez iniciál je od autora poznámky (`nb`).
+   * Poznámka bez podepsaných odstavců = jeden komentář s nezměněným textem.
+   * @param {string} n @param {string | undefined} nb @returns {{ by: string | undefined, text: string }[]}
+   */
+  function noteParts(n, nb) {
+    const ps = paragraphs(n).map(splitSign);
+    if (!ps.some((p) => p.by && p.raw)) return [{ by: nb, text: n }];
+    /** @type {{ by: string | undefined, text: string }[]} */
+    const out = [];
+    for (const { by, raw } of ps) {
+      const last = out[out.length - 1];
+      if (last && (!by || by === last.by)) last.text += '\n\n' + raw;
+      else out.push({ by: by || nb, text: raw });
+    }
+    return out;
+  }
+
+  /**
    * Výsledek sloučení dvou poznámek (UX 4.8), nebo null, když není co přidat.
    * Moje prázdná → jejich i s iniciálami. Jinak se po odstavcích připojí jen to, co u mě ještě není
    * (porovnává se text bez úvodních iniciál, takže poznámky poslané tam a zpět se nezdvojují):
@@ -1205,7 +1224,7 @@
     return { song, reason: '' };
   }
 
-  const api = { plan, apply, changes, effective, mergeNote, short, forSync, grows, SHORT };
+  const api = { plan, apply, changes, effective, mergeNote, noteParts, short, forSync, grows, SHORT };
   LC.merge = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
