@@ -756,8 +756,10 @@ button.gd-login:disabled { opacity: 0.75; cursor: progress; }
 .note { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-s); background: transparent; text-align: left; justify-content: flex-start; font: var(--text-subhead); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 0; }
 button.note:hover { background: var(--hover); }
 button.note:hover .note-text { text-decoration: underline; text-underline-offset: 2px; }
-.note-icon { flex: none; display: inline-flex; align-self: center; color: var(--text-muted); }
+.note-icon { flex: none; display: inline-flex; align-items: center; align-self: flex-start; height: 20px; color: var(--text-muted); }
 .note-icon .ico { width: 16px; height: 16px; }
+.note-list { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.note-item { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .note-text { flex: 1 1 auto; min-width: 0; }
 .sign-tag { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-full); font: var(--text-caption); font-weight: 700; color: var(--text); background: var(--surface); line-height: 1; white-space: nowrap; align-self: flex-start; }
 .note-new { margin: var(--space-2) 0 var(--space-3); }

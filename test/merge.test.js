@@ -948,3 +948,15 @@ test('forSync: přidané hlasy a nové Rozhodnuto se sloučí, odebraný hlas ne
   assert.ok(!Mg.grows(decided, run(decided, { type: 'setDecided', line: lines[0], d: false }).song), 'zrušené Rozhodnuto');
   assert.equal(Mg.forSync(b, run(b, { type: 'setVote', variant: v0, by: 'JN', on: false }).song, theirs).reason, 'changed');
 });
+
+test('noteParts: každý podepsaný odstavec je komentář se svým autorem, text bez podpisů se nemění', () => {
+  const parts = LC.merge.noteParts;
+  assert.deepEqual(parts('To není špatné\n\nJAS: Ještě druhou sloku', 'FŠ'), [{ by: 'FŠ', text: 'To není špatné' }, { by: 'JAS', text: 'Ještě druhou sloku' }]);
+  assert.deepEqual(parts('jedna\n\nTK: dva\n\ntři\n\nTK: čtyři', undefined), [{ by: undefined, text: 'jedna' }, { by: 'TK', text: 'dva\n\ntři\n\nčtyři' }]);
+  assert.deepEqual(parts(' a\n\n\nb ', 'TK'), [{ by: 'TK', text: ' a\n\n\nb ' }]);
+  assert.deepEqual(parts('Refrén: zopakovat\n\nPozn: capo', 'TK'), [{ by: 'TK', text: 'Refrén: zopakovat\n\nPozn: capo' }]);
+  // Poznámka složená sloučením se rozdělí zpátky na oba autory.
+  const m = LC.merge.mergeNote('moje', 'TK', 'jejich', 'JN');
+  assert.ok(m);
+  assert.deepEqual(parts(m.n, m.nb), [{ by: 'TK', text: 'moje' }, { by: 'JN', text: 'jejich' }]);
+});
