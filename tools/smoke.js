@@ -116,7 +116,7 @@
 //     schované písni, zápis akordu akordy zapne (jeden toast, jedno Zpět), zpěvník; 1280 i 390. SMOKE_ONLY=43.
 //  44. Rozepsaný text nezmizí (tools/smoke-unsaved.js): jiná karta smaže píseň, do které se píše → kopie
 //     „(souběžná úprava)“ a Otevřít v liště, bez rozepsané změny bez kopie; plné úložiště (podvržený setItem):
-//     změna z jiné karty text nepřepíše, po uvolnění místa kopie. SMOKE_ONLY=44.
+//     změna z jiné karty text nepřepíše, po uvolnění místa kopie; plné úložiště + nová nezapsaná píseň + Odpojit a smazat → žádná píseň v úložišti. SMOKE_ONLY=44.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).

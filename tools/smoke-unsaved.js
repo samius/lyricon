@@ -5,8 +5,15 @@
 // zápisem. Bez rozepsané změny se kopie nedělá.
 // Plné úložiště (setItem písně hází QuotaExceededError): lišta o plném úložišti, změna z jiné karty
 // rozepsaný text nepřepíše (žádné Načíst změny), po uvolnění místa se další úprava uloží jako kopie.
+// Plné úložiště + nová píseň, kterou se nepodařilo zapsat, + GitHub Odpojit a smazat (falešný GitHub):
+// v úložišti nezůstane žádná píseň (smazání ostatních místo uvolní, nová píseň se nesmí zapsat).
 // Jen sekce 44: SMOKE_ONLY=44.
 'use strict';
+const { FakeGitHub } = require('../test/fake-github.js');
+
+const REPO = 'tomas-pise/lyricon-texty';
+const TOKEN = 'github_pat_11TOMASUNSAVED0000000000000000';
+const NET_NOISE = /Failed to load resource: the server responded with a status of (304|401|403|404|409|422|502)/;
 
 /** @param {any} t pomocníci ze smoke.js */
 module.exports = async function smokeUnsaved(t) {
@@ -132,6 +139,78 @@ module.exports = async function smokeUnsaved(t) {
       !!copy && copy.text === 'uložený řádek a neuložený text!' && songs[id] && songs[id].text === 'verze z jiné karty', JSON.stringify(songs));
     await shot(a, 'u4-po-uvolneni-mista');
     check('plné úložiště: bez chyb konzole', errA.length === 0 && errB.length === 0, [...errA, ...errB].join(' | '));
+    await ctx.close();
+  }
+
+  // ---------- plné úložiště: Odpojit a smazat nezapíše novou píseň, kterou úložiště nevzalo ----------
+  {
+    const fake = new FakeGitHub();
+    fake.addRepo(REPO);
+    fake.addToken(TOKEN, [REPO]);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const outside = [];
+    await ctx.route(() => true, async (route) => {
+      const req = route.request();
+      const u = req.url();
+      if (u.startsWith('https://api.github.com/')) {
+        const out = fake.handle({ method: req.method(), url: u, headers: req.headers(), body: req.postData() });
+        return route.fulfill({ status: out.status, headers: out.headers, body: out.body });
+      }
+      if (/^http:\/\/127\.0\.0\.1:\d+\//.test(u) || u.startsWith('file:') || u.startsWith('data:')) return route.continue();
+      outside.push(u);
+      return route.abort();
+    });
+    // Zápis písně s __full hází jako plné úložiště; smazání písně místo uvolní.
+    await ctx.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      const remove = Storage.prototype.removeItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (/** @type {any} */ (window).__full && String(k).startsWith('lyricon:song:')) throw new DOMException('plné úložiště', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+      Storage.prototype.removeItem = function (k) {
+        if (String(k).startsWith('lyricon:song:')) /** @type {any} */ (window).__full = false;
+        return remove.call(this, k);
+      };
+    });
+    const { page: a, errors } = await open(ctx, fileUrl);
+    const old = await fresh(a, 'Uložená dřív', 'uložený řádek');
+    await a.click('#library .lib-storage');
+    await a.waitForSelector('dialog.storage-dialog[open]');
+    await a.click('.gh-start');
+    await a.waitForSelector('#gh-repo');
+    await a.fill('#gh-repo', REPO);
+    await a.fill('#gh-token', TOKEN);
+    await a.click('.gh-submit');
+    await a.waitForSelector('.gh-done', { timeout: 15000 });
+    await a.click('.gh-done');
+    await waitFor(a, `!document.querySelector('dialog[open]') && document.querySelector('#cloud').dataset.kind === 'ok' && !lyriconDebug.cloud().syncing`, 15000);
+    // Nová píseň při plném úložišti: zápis se nepovede, v úložišti není.
+    await a.evaluate('window.__full = true');
+    await a.click('.new-song');
+    await a.click('.menu button:has-text("Prázdná")');
+    await waitFor(a, `(() => { const s = lyriconDebug.song(); const e = document.activeElement;
+      return s.id !== ${JSON.stringify(old)} && !!e && e.matches('#editor .line .text'); })()`);
+    const neu = await a.evaluate('lyriconDebug.song().id');
+    await a.keyboard.type('nezapsaná nová píseň');
+    await a.evaluate('lyriconDebug.flush()');
+    await waitFor(a, `document.querySelector('#notice').dataset.kind === 'quota'`, 5000);
+    check('Odpojit a smazat při plném úložišti: nová píseň se nezapsala (lišta o plném úložišti)',
+      !(await a.evaluate(`localStorage.getItem(${JSON.stringify(P + neu)})`)), await noticeText(a));
+    await a.click('#library .lib-storage');
+    await a.waitForSelector('dialog.storage-dialog[open]');
+    await a.click('.gh-disconnect');
+    await a.check('.gh-delete-songs');
+    await a.click('.gh-do-disconnect');
+    await waitFor(a, `/GitHub odpojen/.test(document.querySelector('#toast').textContent)`, 10000);
+    await a.evaluate('lyriconDebug.flush()');
+    await a.waitForTimeout(600);
+    const left = await a.evaluate(`({ songs: Object.keys(localStorage).filter((k) => k.startsWith(${JSON.stringify(P)})), last: localStorage.getItem('lyricon:last'), id: lyriconDebug.song().id })`);
+    check('Odpojit a smazat při plném úložišti: v úložišti nezůstala žádná píseň ani lyricon:last, otevřená je nová prázdná píseň',
+      left.songs.length === 0 && !left.last && left.id !== neu && left.id !== old && (await a.evaluate(`document.querySelectorAll('#library .song').length`)) === 0, JSON.stringify(left));
+    await shot(a, 'u5-odpojit-a-smazat-plne-uloziste');
+    const errs = errors.filter((e) => !NET_NOISE.test(e));
+    check('Odpojit a smazat při plném úložišti: bez chyb konzole a požadavků mimo', errs.length === 0 && outside.length === 0, [...errs, ...outside].join(' | '));
     await ctx.close();
   }
 };
