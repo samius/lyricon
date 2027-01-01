@@ -383,6 +383,9 @@
         }
         storage.removeItem(SONG_PREFIX + id);
         known.set(id, null);
+        // Smazaná otevřená píseň: nezapsaný stav (např. po plném úložišti) se zahodí, aby ho další
+        // flush/detach nezapsal zpět pod původním id.
+        if (latest && (latest.id === id || fix(latest).id === id)) this.drop();
         return out;
       },
       /** Vrátí smazanou píseň. @param {{ id: string, url: string | null, last: string | null }} removed */
