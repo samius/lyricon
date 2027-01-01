@@ -550,3 +550,28 @@ test('smazání jiné než otevřené písně nezapsanou změnu otevřené písn
   assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + song.id))).song.a[v].x, 'rozepsaný text');
   assert.equal(A.store.idle, true);
 });
+
+test('remove původní písně po souběhu nezahodí nezapsanou kopii (stav patří kopii)', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const B = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  B.store.adopt(song.id);
+  await B.store.save(run(song, { type: 'setText', variant: v, x: 'z jiné karty' }).song);
+  // A zapíše souběžnou změnu → kopie; její další úprava se kvůli plnému úložišti nezapíše.
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'první' }).song);
+  await A.store.flush();
+  assert.equal(A.conflicts.length, 1);
+  const copy = A.conflicts[0].copy;
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaná kopie' }).song);
+  await A.store.flush();
+  assert.equal(A.store.contentPending, true);
+  storage.full = false;
+  A.store.remove(song.id);
+  assert.equal(A.store.contentPending, true, 'nezapsaná kopie dál čeká');
+  A.store.detach();
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song.a[v].x, 'rozepsaná kopie');
+});
