@@ -69,9 +69,11 @@
     let chain = Promise.resolve();
     /** @type {string | null} */
     let lastUrl = null;
-    /** Pořadí naplánovaných stavů: poslední naplánovaný a poslední zapsaný. */
+    /** Pořadí naplánovaných stavů: poslední naplánovaný a poslední, jehož zápis se zkusil. */
     let seq = 0;
     let writtenSeq = 0;
+    /** Pořadí posledního stavu, který je opravdu v úložišti (zápis při plném úložišti ho neposune). */
+    let savedSeq = 0;
     /** Pořadové číslo posledního stavu se změnou obsahu (ne jen pohledu nebo výběru). */
     let contentSeq = 0;
     /** @type {Song | null} poslední naplánovaný stav (i když už se zapisuje async) */
@@ -165,6 +167,8 @@
     function commit(song, frag, n) {
       writtenSeq = n;
       const res = persistCas(song, LC.codec.withFragment(env.getHref(), frag));
+      // Nepovedený zápis (plné úložiště): stav dál čeká, další flush/flushSync/detach ho zkusí znovu.
+      if (res.ok) savedSeq = n;
       lastUrl = res.url;
       env.replaceUrl(res.url);
       rememberTab(res.song.id);
@@ -175,8 +179,9 @@
     async function write(song, n) {
       song = fix(song);
       const frag = await LC.codec.encode(song);
-      // Mezitím už zapsal novější stav (flushSync) → tento výsledek zahodit.
-      if (n <= writtenSeq) return lastUrl;
+      // Mezitím už zapsal novější stav (flushSync), nebo je tento už uložený → výsledek zahodit.
+      // Stejný stav, jehož zápis se nepovedl (plné úložiště), se zkusí znovu.
+      if (n < writtenSeq || n <= savedSeq) return lastUrl;
       // Píseň, od které se mezitím odešlo (detach ji už uložil synchronně): zahodit.
       if (n <= detachedSeq) return null;
       return commit(song, frag, n);
@@ -208,6 +213,7 @@
       },
       /**
        * Uloží nejnovější stav hned a vrátí jeho URL (nebo URL posledního zápisu, když nic nečeká).
+       * Nepovedený dřívější zápis (plné úložiště) zkusí znovu.
        * @returns {Promise<string | null>}
        */
       flush() {
@@ -215,7 +221,8 @@
           clearTimer(timer);
           timer = null;
         }
-        const song = pending;
+        // Bez čekajícího stavu zkusí znovu nejnovější stav, jehož zápis se nepovedl (plné úložiště).
+        const song = pending || (latest && seq > savedSeq ? latest : null);
         const n = seq;
         pending = null;
         /** @type {Promise<string | null>} */
@@ -242,7 +249,10 @@
        * Odchod od otevřené písně, když adresa už ukazuje jinam (popstate, hashchange): ještě
        * nezapsaný stav se hned synchronně uloží jen do úložiště (lc1.j, do adresy nikdy) a už
        * běžící async zápis se zahodí, takže pozdě nepřepíše `lyricon:last` ani adresu nové písně.
-       * Synchronní: po návratu je stará píseň v úložišti.
+       * Synchronní: po návratu je stará píseň v úložišti. Zkusí zapsat i stav, jehož dřívější zápis
+       * se nepovedl (plné úložiště). Vrací výsledek zápisu (`song` = kopie při souběhu), nebo null,
+       * když nebylo co zapsat.
+       * @returns {{ song: Song, url: string, ok: boolean } | null}
        */
       detach() {
         if (timer !== null) {
@@ -253,10 +263,12 @@
         const song = latest ? fix(latest) : null;
         latest = null;
         detachedSeq = seq;
-        if (song && seq > writtenSeq) {
-          writtenSeq = seq;
-          persistCas(song, LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(song)));
-        }
+        const unsaved = song && seq > savedSeq;
+        // Od písně se odchází: další stavy patří jiné písni, tato už nečeká (ani při nepovedeném zápisu).
+        writtenSeq = seq;
+        savedSeq = seq;
+        if (!song || !unsaved) return null;
+        return persistCas(song, LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(song)));
       },
       /**
        * Otevřenou píseň smazala jiná karta: ještě nezapsaný stav se zahodí (nic se nezapíše, ani
@@ -271,10 +283,11 @@
         latest = null;
         detachedSeq = seq;
         writtenSeq = seq;
+        savedSeq = seq;
       },
       /**
        * Synchronní zápis při odchodu ze stránky: když nejnovější stav ještě není zapsaný
-       * (čeká na debounce nebo na async gzip), zapíše ho hned jako lc1.j.
+       * (čeká na debounce nebo na async gzip, nebo se jeho zápis nepovedl), zapíše ho hned jako lc1.j.
        * @returns {string | null} URL zápisu, nebo null, když nebylo co zapsat
        */
       flushSync() {
@@ -283,7 +296,7 @@
           timer = null;
         }
         pending = null;
-        if (!latest || seq <= writtenSeq) return null;
+        if (!latest || seq <= savedSeq) return null;
         const song = fix(latest);
         return commit(song, LC.codec.encodeSync(song), seq);
       },
@@ -404,14 +417,14 @@
       },
       /** Nic nečeká na zápis (žádná neuložená změna v této kartě). */
       get idle() {
-        return timer === null && pending === null && seq <= writtenSeq;
+        return timer === null && pending === null && seq <= savedSeq;
       },
       /**
        * Čeká na zápis změna obsahu (úprava uživatele nebo AI), ne jen změna pohledu či výběru? Tu
        * nejde zahodit, když synchronizace přinese novější verzi z jiného zařízení.
        */
       get contentPending() {
-        return contentSeq > writtenSeq;
+        return contentSeq > savedSeq;
       },
       /**
        * Podpis u poznámek (UX 8.1) zapamatovaný v tomto prohlížeči. `set` = už ho někdo zadal nebo

@@ -382,3 +382,130 @@ test('store.onNew: první zápis nové písně se ohlásí předem (knihovna kap
   const copy = B.conflicts[0].copy;
   assert.deepEqual(calls[1], [copy.id, song.id, false]);
 });
+
+/** Úložiště, do kterého se dočasně nedá zapsat (plné: setItem hází jako QuotaExceededError). */
+function fullableStorage() {
+  const s = memStorage();
+  const set = s.setItem;
+  s.full = false;
+  s.setItem = (k, v) => {
+    if (s.full) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+    set(k, v);
+  };
+  return s;
+}
+
+test('plné úložiště: nezapsaná změna dál čeká (idle, contentPending), flushSync ji zkusí znovu a po uvolnění místa uloží', async () => {
+  const storage = fullableStorage();
+  const statuses = [];
+  const A = tab(storage, { onStatus: (s) => statuses.push(s) });
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  const key = LC.store.SONG_PREFIX + song.id;
+  const saved = storage.getItem(key);
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song);
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  assert.equal(storage.getItem(key), saved, 'v úložišti zůstala starší verze');
+  assert.equal(A.store.idle, false, 'nezapsaná změna čeká');
+  assert.equal(A.store.contentPending, true);
+  // Pořád plno: flushSync to zkusí, ale nic nepředstírá.
+  A.store.flushSync();
+  assert.equal(A.store.idle, false);
+  assert.equal(A.store.contentPending, true);
+  // Místo se uvolnilo: flushSync (odchod ze stránky) změnu zapíše.
+  storage.full = false;
+  assert.ok(A.store.flushSync());
+  assert.equal((await LC.codec.decode(storage.getItem(key))).song.a[v].x, 'rozepsaný text');
+  assert.equal(A.store.idle, true);
+  assert.equal(A.store.contentPending, false);
+  assert.equal(A.store.status, 'saved');
+  assert.equal(A.conflicts.length, 0);
+});
+
+test('plné úložiště: detach (odchod od písně) nezapsanou změnu zkusí zapsat znovu', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song);
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  storage.full = false;
+  A.store.detach();
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + song.id))).song.a[v].x, 'rozepsaný text');
+  assert.equal(A.store.idle, true);
+  assert.equal(A.conflicts.length, 0);
+});
+
+test('plné úložiště: pozdě doběhlý starší zápis nepřepíše adresu ani stav novější nezapsané změny', async () => {
+  const storage = fullableStorage();
+  const urls = [];
+  const A = tab(storage, { replaceUrl: (u) => urls.push(u) });
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'starší' }).song);
+  const older = A.store.flush();
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'novější' }).song);
+  A.store.flushSync();
+  storage.full = false;
+  await older;
+  assert.equal((await LC.codec.decode(urls[urls.length - 1])).song.a[v].x, 'novější', 'adresa drží novější stav');
+  assert.equal(A.store.contentPending, true, 'novější změna pořád čeká');
+  A.store.flushSync();
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + song.id))).song.a[v].x, 'novější');
+  assert.equal(A.store.idle, true);
+});
+
+test('otevřenou píseň smazala jiná karta během psaní: detach uloží rozepsaný text jako kopii, drop nic', async () => {
+  for (const how of ['detach', 'drop']) {
+    const storage = memStorage();
+    const A = tab(storage);
+    const B = tab(storage);
+    const { song, lines } = fromText('a');
+    const v = song.r[lines[0]].m;
+    await A.store.save(song, { adopt: true });
+    B.store.adopt(song.id);
+    A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song);
+    B.store.remove(song.id);
+    assert.equal(A.store.contentPending, true, how);
+    A.store[how]();
+    assert.equal(storage.getItem(LC.store.SONG_PREFIX + song.id), null, how + ': smazaná píseň se nevrátí');
+    assert.equal(A.store.idle, true, how);
+    if (how === 'drop') {
+      assert.equal(A.conflicts.length, 0);
+      continue;
+    }
+    assert.equal(A.conflicts.length, 1);
+    const copy = A.conflicts[0].copy;
+    assert.notEqual(copy.id, song.id);
+    assert.equal(copy.o, song.id);
+    assert.match(copy.t, /^Zkouška \(souběžná úprava \d+\. \d+\.\)$/);
+    assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song.a[v].x, 'rozepsaný text');
+  }
+});
+
+test('plné úložiště: flush bez nové úpravy nepovedený zápis zopakuje', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song);
+  await A.store.flush();
+  await A.store.flush();
+  assert.equal(A.store.idle, false);
+  storage.full = false;
+  await A.store.flush();
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + song.id))).song.a[v].x, 'rozepsaný text');
+  assert.equal(A.store.idle, true);
+  assert.equal(A.store.status, 'saved');
+  assert.equal(A.conflicts.length, 0);
+});
