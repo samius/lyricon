@@ -1,8 +1,8 @@
 // Smoke 44 – rozepsaný text nezmizí.
 // Dvě karty nad stejnou knihovnou (1280×800): karta A píše do písně a zápis ještě neproběhl, karta B
-// píseň smaže → A se zavře s lištou „…byla smazána v jiné kartě…“, rozepsaný text je v kopii
-// „(souběžná úprava D. M.)“, lišta ji otevře (Otevřít), smazaná píseň se nevrátí ani pozdě doběhlým
-// zápisem. Bez rozepsané změny se kopie nedělá.
+// píseň smaže → A se zavře s lištou „…byla smazána v jiné kartě… Tvoje poslední úpravy jsou uložené
+// v kopii.“, rozepsaný text je v kopii „(souběžná úprava D. M.)“, lišta ji otevře (Otevřít), smazaná
+// píseň se nevrátí ani pozdě doběhlým zápisem. Bez rozepsané změny se kopie nedělá a lišta o ní mlčí.
 // Plné úložiště (setItem písně hází QuotaExceededError): lišta o plném úložišti, změna z jiné karty
 // rozepsaný text nepřepíše (žádné Načíst změny), po uvolnění místa se další úprava uloží jako kopie.
 // Plné úložiště + nová píseň, kterou se nepodařilo zapsat, + GitHub Odpojit a smazat (falešný GitHub):
@@ -62,8 +62,8 @@ module.exports = async function smokeUnsaved(t) {
     await a.keyboard.type(' a rozepsaný text');
     await b.evaluate(`localStorage.removeItem(${JSON.stringify(P + id)})`);
     await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent) && lyriconDebug.song().id !== ${JSON.stringify(id)}`, 5000);
-    check('dvě karty: lišta „Píseň „Rozepsaná“ byla smazána v jiné kartě, proto se tady zavřela.“ s Otevřít',
-      (await noticeText(a)) === 'Píseň „Rozepsaná“ byla smazána v jiné kartě, proto se tady zavřela.' && (await noticeButtons(a)) === 'Otevřít',
+    check('dvě karty: lišta „Píseň „Rozepsaná“ byla smazána v jiné kartě, proto se tady zavřela. Tvoje poslední úpravy jsou uložené v kopii.“ s Otevřít',
+      (await noticeText(a)) === 'Píseň „Rozepsaná“ byla smazána v jiné kartě, proto se tady zavřela. Tvoje poslední úpravy jsou uložené v kopii.' && (await noticeButtons(a)) === 'Otevřít',
       (await noticeText(a)) + ' / ' + (await noticeButtons(a)));
     await shot(a, 'u1-smazano-v-jine-karte-s-kopii');
     let songs = await stored(a);
@@ -88,8 +88,10 @@ module.exports = async function smokeUnsaved(t) {
     await b.evaluate(`localStorage.removeItem(${JSON.stringify(P + id2)})`);
     await waitFor(a, `/smazána v jiné kartě/.test(document.querySelector('#notice').textContent) && lyriconDebug.song().id !== ${JSON.stringify(id2)}`, 5000);
     songs = await stored(a);
-    check('dvě karty: bez rozepsané změny se kopie nedělá a lišta nemá Otevřít',
-      !songs[id2] && !Object.values(songs).some((s) => COPY('Uložená').test(s.t)) && (await noticeButtons(a)) === '', JSON.stringify(songs) + ' / ' + (await noticeButtons(a)));
+    check('dvě karty: bez rozepsané změny se kopie nedělá a lišta nemá Otevřít ani větu o kopii',
+      !songs[id2] && !Object.values(songs).some((s) => COPY('Uložená').test(s.t)) && (await noticeButtons(a)) === ''
+        && (await noticeText(a)) === 'Píseň „Uložená“ byla smazána v jiné kartě, proto se tady zavřela.',
+      JSON.stringify(songs) + ' / ' + (await noticeText(a)) + ' / ' + (await noticeButtons(a)));
     check('dvě karty: bez chyb konzole', errA.length === 0 && errB.length === 0, [...errA, ...errB].join(' | '));
     await ctx.close();
   }

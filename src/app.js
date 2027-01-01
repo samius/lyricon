@@ -858,8 +858,10 @@
       });
       return;
     }
-    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. ' + goneWhere(), { kind: 'gone', ...open });
-    const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone', ...open });
+    // Kopie rozepsaných úprav: lišta o ní musí říct, jinak Otevřít vypadá jako otevření smazané písně.
+    const keptNote = kept ? ' Tvoje poslední úpravy jsou uložené v kopii.' : '';
+    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. ' + goneWhere() + keptNote, { kind: 'gone', ...open });
+    const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.' + keptNote, { kind: 'gone', ...open });
     // Bez platného záznamu (nepřipojeno, Odpojit a smazat maže záznamy dřív než písně) = jiná karta.
     if (seen === null || isDeletedRec(seen)) return tab();
     // Píseň mizí dřív než záznam, a to v obou případech: synchronizace záznam smaže (jiné zařízení),
