@@ -8824,16 +8824,14 @@
    * @param {boolean} withBands
    */
   async function deleteAllSongs(withBands) {
-    await store.flush();
-    if (withBands && bands) await bands.wipeAll();
-    const lib = await store.library();
-    // Písně kapel se při odhlášení z Disku nemažou: jejich smazání by se jinak odeslalo do repa.
-    const mine = (/** @type {string} */ id) => !libOf(id);
-    for (const x of lib.songs) if (mine(x.song.id)) store.remove(x.song.id);
-    for (const b of lib.broken) {
-      const id = b.key.slice(LC.store.SONG_PREFIX.length);
-      if (mine(id)) store.remove(id);
-    }
+    await LC.store.wipeSongs(store, {
+      withBands,
+      openId: song().id,
+      isBand: (id) => !!libOf(id),
+      wipeBands: async () => {
+        if (bands) await bands.wipeAll();
+      },
+    });
     library = [];
     await newSong(undefined, { replace: true });
     await refreshLibrary();

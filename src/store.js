@@ -613,7 +613,30 @@
     }
   }
 
-  const api = { createStore, browserStorage, browserSession, resumeFor, navigationType, conflictTitle, SONG_PREFIX, LAST_KEY, TAB_KEY, SIGN_KEY };
+  /**
+   * Odpojit a smazat písně i z tohoto zařízení (UX v1.0 6.1). Písně kapel zůstanou, když se nemažou
+   * i knihovny kapel (`withBands` false): jejich smazání by se jinak odeslalo do repa. Otevřená
+   * píseň, která se smaže, zahodí i nezapsaný stav: nová píseň, kterou plné úložiště nikdy nezapsalo
+   * (v knihovně není, remove ji nemine), i píseň kapely smazaná s knihovnami kapel (ty se mažou
+   * přímo v úložišti). Jinak by ji další flush/detach zapsal zpět, případně jako kopii při souběhu.
+   * @param {ReturnType<typeof createStore>} store
+   * @param {{ withBands: boolean, openId: string, isBand: (id: string) => boolean, wipeBands: () => Promise<void> }} o
+   */
+  async function wipeSongs(store, o) {
+    const dropOpen = o.withBands || !o.isBand(o.openId);
+    await store.flush();
+    if (o.withBands) await o.wipeBands();
+    const lib = await store.library();
+    const mine = (/** @type {string} */ id) => !o.isBand(id);
+    for (const x of lib.songs) if (mine(x.song.id)) store.remove(x.song.id);
+    for (const b of lib.broken) {
+      const id = b.key.slice(SONG_PREFIX.length);
+      if (mine(id)) store.remove(id);
+    }
+    if (dropOpen) store.drop();
+  }
+
+  const api = { createStore, wipeSongs, browserStorage, browserSession, resumeFor, navigationType, conflictTitle, SONG_PREFIX, LAST_KEY, TAB_KEY, SIGN_KEY };
   LC.store = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));

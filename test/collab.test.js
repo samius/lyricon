@@ -551,6 +551,95 @@ test('smazání jiné než otevřené písně nezapsanou změnu otevřené písn
   assert.equal(A.store.idle, true);
 });
 
+// Odpojit a smazat písně (LC.store.wipeSongs) při plném úložišti: smazání ostatních písní místo
+// uvolní a newSong (flush + detach) by otevřenou píseň zapsal zpět.
+
+/** Plné úložiště, které se uvolní prvním smazáním (removeItem). */
+function fullUntilRemove() {
+  const s = fullableStorage();
+  const remove = s.removeItem;
+  s.removeItem = (k) => {
+    s.full = false;
+    return remove(k);
+  };
+  return s;
+}
+
+/** Jako newSong v aplikaci: odchod od otevřené písně. @param {any} store */
+async function leave(store) {
+  await store.flush();
+  store.detach();
+}
+
+/** Píseň z textu s vlastním id (fromText dává vždy stejné). */
+function own(text) {
+  const r = fromText(text);
+  return { song: { ...r.song, id: U.newSongId() }, lines: r.lines };
+}
+
+const songKeys = (storage) => [...storage.map.keys()].filter((k) => k.startsWith(LC.store.SONG_PREFIX));
+
+test('wipeSongs: otevřená nová píseň, kterou plné úložiště nezapsalo, po smazání nezůstane (ani v lyricon:last)', async () => {
+  const storage = fullUntilRemove();
+  const A = tab(storage);
+  const old = own('a').song;
+  await A.store.save(old, { adopt: true });
+  A.store.detach();
+  const { song, lines } = own('b');
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: song.r[lines[0]].m, x: 'nezapsaná nová' }).song);
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  assert.equal(storage.getItem(LC.store.SONG_PREFIX + song.id), null, 'nová píseň v úložišti není');
+  await LC.store.wipeSongs(A.store, { withBands: false, openId: song.id, isBand: () => false, wipeBands: async () => {} });
+  await leave(A.store);
+  assert.deepEqual(songKeys(storage), [], 'v úložišti nezůstala žádná píseň');
+  assert.equal(storage.getItem(LC.store.LAST_KEY), null);
+  assert.equal(A.conflicts.length, 0);
+});
+
+/** Píseň kapely otevřená s nezapsanou změnou při plném úložišti + moje píseň. */
+async function bandSetup() {
+  const storage = fullUntilRemove();
+  const A = tab(storage);
+  const mine = own('moje').song;
+  await A.store.save(mine, { adopt: true });
+  A.store.detach();
+  const { song, lines } = own('kapela');
+  await A.store.save(song, { adopt: true });
+  const band = new Set([song.id]);
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: song.r[lines[0]].m, x: 'nezapsaná změna' }).song);
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  // Jako bands.wipeAll: písně kapel se mažou přímo v úložišti, ne přes store.remove.
+  const wipeBands = async () => {
+    for (const id of band) storage.removeItem(LC.store.SONG_PREFIX + id);
+    band.clear();
+  };
+  const o = { openId: song.id, isBand: (id) => band.has(id), wipeBands };
+  return { storage, A, mine, song, o };
+}
+
+test('wipeSongs s knihovnami kapel: otevřená píseň kapely se nevrátí ani jako kopie „(souběžná úprava)“', async () => {
+  const { storage, A, o } = await bandSetup();
+  await LC.store.wipeSongs(A.store, { withBands: true, ...o });
+  await leave(A.store);
+  assert.deepEqual(songKeys(storage), [], 'v úložišti nezůstala žádná píseň');
+  assert.equal(A.conflicts.length, 0, 'žádná kopie při souběhu');
+});
+
+test('wipeSongs bez knihoven kapel: otevřená píseň kapely na zařízení zůstane i s nezapsanou změnou', async () => {
+  const { storage, A, mine, song, o } = await bandSetup();
+  await LC.store.wipeSongs(A.store, { withBands: false, ...o });
+  await leave(A.store);
+  assert.equal(storage.getItem(LC.store.SONG_PREFIX + mine.id), null, 'moje píseň je smazaná');
+  assert.deepEqual(songKeys(storage), [LC.store.SONG_PREFIX + song.id]);
+  const kept = (await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + song.id))).song;
+  assert.equal(kept.a[kept.r[LC.model.lineOrder(kept)[0]].m].x, 'nezapsaná změna');
+  assert.equal(A.conflicts.length, 0);
+});
+
 test('remove původní písně po souběhu nezahodí nezapsanou kopii (stav patří kopii)', async () => {
   const storage = fullableStorage();
   const A = tab(storage);
