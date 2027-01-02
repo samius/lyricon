@@ -752,7 +752,7 @@
   function quotaNotice(s) {
     if (s === 'quota' && !quotaShown) {
       notice(QUOTA_TEXT, { error: true, persistent: true, kind: 'quota', actions: [
-        { label: 'Stáhnout soubor s písní', run: () => downloadFile() },
+        { label: 'Stáhnout soubor s písní', run: () => quotaDownload() },
         { label: 'Uvolnit místo', run: () => setLibrary(true) },
       ] });
       quotaShown = true;
@@ -760,6 +760,29 @@
       quotaShown = false;
       if ($('notice').dataset.kind === 'quota') notice('');
     }
+  }
+
+  /**
+   * Stáhnout soubor s písní z lišty plného úložiště (UX soubor z plného úložiště): soubor je vždy
+   * stav této karty. Když je v úložišti jiná verze (jiná karta, synchronizace z jiného zařízení)
+   * nebo ji tam někdo smazal, řekne to druhý řádek lišty místo toastu. Tlačítka se nepřekreslují,
+   * takže fokus zůstane na tlačítku.
+   */
+  function quotaDownload() {
+    const s = song();
+    const device = remoteChanged.has(s.id);
+    if (!device && !store.changedElsewhere(s.id)) return downloadFile(s);
+    const name = T.fileName(s, '.lyricon');
+    download(name, LC.codec.encodeFile(s), 'application/json', '');
+    const text = T.quotaFileNote(name, device ? 'device' : 'tab', store.urlOf(s.id) === null);
+    const el = $('notice');
+    if (el.dataset.kind !== 'quota') return;
+    let line = el.querySelector('.notice-sub.quota-file .notice-text');
+    if (!line) {
+      line = h('span', { className: 'notice-text' });
+      el.appendChild(h('div', { className: 'notice-sub quota-file' }, [line]));
+    }
+    line.textContent = text;
   }
 
   /** Dialog s chybou otevření (UX 10.4): píseň se neotevře, nic se nezapíše. @param {{ title: string, text: string }} err */
@@ -799,6 +822,13 @@
     // Původní píseň byla smazána (goneElsewhere): lištu dá goneElsewhere, verze k otevření není.
     if (goneKeeping) {
       edited(copy.id);
+      return;
+    }
+    // Původní píseň mezitím někdo smazal (zápis čekal na místo v úložišti): verze k otevření není.
+    if (store.urlOf(from) === null) {
+      notice('Píseň byla mezitím smazána ' + (device ? 'na jiném zařízení' : 'v jiné kartě') + '. Aby se nic neztratilo, změny z této karty jsou uložené jako kopie „' + copy.t + '“.', { kind: 'gone' });
+      edited(copy.id);
+      void refreshLibrary();
       return;
     }
     // Sdílet se teď nejdřív zeptá, kterou verzi (UX sdílení staré verze 3.3); otevřený dialog Sdílet se zavře.
@@ -847,6 +877,14 @@
       try {
         const res = store.detach();
         if (res && res.ok) kept = res.song.id;
+        else if (res) {
+          // Plné úložiště: kopii teď zapsat nejde. Píseň zůstane otevřená s rozepsaným textem
+          // a lištou o plném úložišti (Stáhnout soubor s písní vydá stav karty); zápis po
+          // uvolnění místa uloží kopii a lištu o smazání dá conflict().
+          store.schedule(cur);
+          void store.flush();
+          return;
+        }
       } finally {
         goneKeeping = false;
       }
@@ -8040,16 +8078,20 @@
         // jinak by přepnutí na originál úpravy zahodilo.
         if (!store.idle) await store.flush();
         if (concurrentNow() !== c) continue;
-        return store.contentPending ? { kind: 'quota' } : { kind: 'choice' };
+        if (store.quotaPending) return { kind: 'quota' };
+        // Čeká změna, která přišla až během zápisu (např. úprava od AI): zapsat i ji.
+        if (store.contentPending) continue;
+        return { kind: 'choice' };
       }
       const id = song().id;
       if (store.changedElsewhere(id)) {
-        if (store.urlOf(id) === null) return { kind: 'none' };
+        // Rozepsanou změnu nejdřív zapsat, i když píseň jinde smazali (zápis ji uloží jako kopii).
         if (store.contentPending) {
           await store.flush();
-          if (song().id === id && store.contentPending) return { kind: 'quota' };
+          if (song().id === id && store.quotaPending) return { kind: 'quota' };
           continue;
         }
+        if (store.urlOf(id) === null) return { kind: 'none' };
         const device = remoteChanged.has(id);
         // Čeká jen změna pohledu nebo výběru: zahodit (jako remoteUpdate), jinak by z ní byla kopie.
         if (!store.idle) store.drop();
@@ -8071,8 +8113,13 @@
 
   /** Kopii se nepodařilo zapsat: nic se nevydá, znovu dnešní lišta o plném úložišti. */
   function quotaAgain() {
-    quotaShown = $('notice').dataset.kind === 'quota';
+    const el = $('notice');
+    quotaShown = el.dataset.kind === 'quota' && !el.classList.contains('hidden');
+    const shown = quotaShown;
     quotaNotice('quota');
+    // Lišta už visela: nová lišta by se nepřečetla, odmítnutí řekne fokus na záchranném tlačítku.
+    const b = /** @type {HTMLElement | null} */ (el.querySelector(':scope > button'));
+    if (shown && b) b.focus();
   }
 
   /**
@@ -8318,8 +8365,10 @@
         close();
         // Úpravy kopie, které plné úložiště nezapsalo: nepřepínat, jinak by se ztratily.
         await store.flush();
-        if (concurrentNow() !== c) return;
-        if (store.contentPending) return quotaAgain();
+        if (concurrentNow() !== c) return void share();
+        if (store.quotaPending) return quotaAgain();
+        // Změna, která přišla až během zápisu (např. úprava od AI): Sdílet začne znovu.
+        if (store.contentPending) return void share();
         await switchTo(c.from);
         if (song().id === c.from) void share({ note: 'Sdílíš aktuální verzi. Změny ' + mine + ' zůstaly v kopii „' + copyT + '“.' });
       } },
@@ -9076,6 +9125,9 @@
     // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii.
     const typing = Date.now() - lastEdit < TYPING_MS || composing || store.contentPending;
     if (typing) {
+      // Plné úložiště: lišta o něm (se Stáhnout soubor s písní) má přednost. Stáhnout pak řekne
+      // „na jiném zařízení“ a po uvolnění místa zápis udělá kopii a lištu o souběhu dá conflict().
+      if (store.quotaPending) return;
       notice('Píseň se mezitím změnila na jiném zařízení.', {
         kind: 'elsewhere',
         actions: [{ label: 'Načíst změny', primary: true, run: () => void reloadRemote(id, joined) }],
@@ -9582,6 +9634,8 @@
     bandTiming: (t) => bands && bands.setTiming(t),
     bands: () => (bands ? bands.list().map((l) => ({ L: l.L, name: l.name, writable: l.writable, state: bands.state(l.L), last: bands.last(l.L) })) : null),
     libOf: (id) => libOfId(id),
+    /** Smoke: výsledek synchronizace (jako od cloudu), chybějící pole prázdná. @param {any} res */
+    synced: (res) => synced({ deletedLocal: [], merged: [], copies: [], joined: [], downloaded: [], restored: [], ...res }),
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void start());

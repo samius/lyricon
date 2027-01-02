@@ -708,3 +708,73 @@ test('store.seq: mění se s každou naplánovanou změnou (pojistka Sdílet)', 
   A.store.schedule(run(song, { type: 'setText', variant: song.r[lines[0]].m, x: 'b' }).song);
   assert.equal(A.store.seq, n + 1);
 });
+
+test('quotaPending: jen změna, kterou plné úložiště nezapsalo; ne změna, která přišla až během zápisu', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  assert.equal(A.store.quotaPending, false);
+  // Změna během zápisu (jako úprava od AI): čeká, ale úložiště plné není.
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'b' }).song);
+  const p = A.store.flush();
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'od AI' }).song);
+  await p;
+  assert.equal(A.store.contentPending, true);
+  assert.equal(A.store.quotaPending, false, 'falešná quota po flush');
+  await A.store.flush();
+  // Plné úložiště: nezapsaná změna = quotaPending.
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'c' }).song);
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  assert.equal(A.store.quotaPending, true);
+  // Místo se uvolnilo a během zápisu přišla další změna: status 'quota' z minula už neplatí.
+  storage.full = false;
+  const q = A.store.flush();
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'd' }).song);
+  await q;
+  assert.equal(A.store.contentPending, true);
+  assert.equal(A.store.quotaPending, false);
+  // Změna pohledu při plném úložišti quotaPending není.
+  await A.store.flush();
+  storage.full = true;
+  A.store.schedule({ ...song, ui: { s: lines[0] } }, { ui: true });
+  await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  assert.equal(A.store.quotaPending, false);
+});
+
+test('plné úložiště + píseň smazaná v jiné kartě: nepovedený detach nic neztratí, nový zápis po uvolnění místa uloží kopii', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const B = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  B.store.adopt(song.id);
+  storage.full = true;
+  const cur = run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song;
+  A.store.schedule(cur);
+  await A.store.flush();
+  assert.equal(A.store.quotaPending, true);
+  B.store.remove(song.id);
+  assert.equal(A.store.changedElsewhere(song.id), true);
+  // Aplikace (goneElsewhere): detach se nepovede → stav karty znovu naplánovat.
+  const res = A.store.detach();
+  assert.equal(res && res.ok, false);
+  A.store.schedule(cur);
+  await A.store.flush();
+  assert.equal(A.store.quotaPending, true, 'rozepsaná změna dál čeká');
+  assert.equal(A.conflicts.length, 0);
+  assert.equal(storage.getItem(LC.store.SONG_PREFIX + song.id), null, 'smazaná píseň se nevrátila');
+  storage.full = false;
+  await A.store.flush();
+  assert.equal(A.conflicts.length, 1);
+  const copy = A.conflicts[0].copy;
+  assert.equal(A.conflicts[0].from, song.id);
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song.a[v].x, 'rozepsaný text');
+  assert.equal(storage.getItem(LC.store.SONG_PREFIX + song.id), null, 'smazaná píseň se nevrátila ani po uvolnění místa');
+  assert.equal(A.store.contentPending, false);
+});
