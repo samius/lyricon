@@ -6,6 +6,7 @@
 // Google Disk: token (lyricon:gd-auth) jen v gauth.js, Drive API jen v gdrive.js, fetch i v gdrive.js a gauth.js.
 // v1.1 kroky 5+6: fetch i v auth.js (jen /auth/github/* na vlastním původu); přihlašovací služba
 // (server/, functions/) bez console.*.
+// Odchod od otevřené písně (store.detach) v src/app.js jen v leaveSong (a ve výjimkách DETACH_IN).
 // ⋯ jen ve vybraném řádku: LINE_MORE v src/app.js musí být doslova media query bloku s `.line .more` v app.css.
 // v1.2 (tech v1.2 kap. 2.1): v mostu mcp/*.js patří stdout jen MCP – žádné console.* ani
 // process.stdout.write (logy přes process.stderr, odpovědi jen serveStdio v mcp.js).
@@ -81,6 +82,41 @@ function lineMoreQuery(js, css) {
   return [{ file: 'app.css', line: 1, rule: 'pravidlo .line .more v @media pro LINE_MORE nenalezeno' }];
 }
 
+/**
+ * Odchod od otevřené písně (store.detach) jen přes leaveSong v src/app.js: při plném úložišti by
+ * jinak rozepsaný text zmizel (detach nepovedený zápis zahodí). Výjimky s vlastní pojistkou:
+ * goneElsewhere (smazaná píseň, kopii si hlídá sama) a persistLater (úhozy během už povoleného
+ * odchodu, `leaving`).
+ */
+const DETACH_IN = ['leaveSong', 'goneElsewhere', 'persistLater'];
+
+/**
+ * Každé volání store.detach() v src/app.js musí být uvnitř funkce z DETACH_IN (nejbližší
+ * obklopující deklarace `function jméno(` s menším odsazením).
+ * @param {string} js obsah src/app.js
+ * @returns {{ file: string, line: number, rule: string }[]}
+ */
+function detachOnlyIn(js) {
+  const lines = js.split('\n');
+  /** @type {{ file: string, line: number, rule: string }[]} */
+  const out = [];
+  lines.forEach((text, i) => {
+    const code = text.replace(/\/\/.*$/, '');
+    if (/^\s*(\*|\/\*)/.test(code) || !/\bstore\s*\.\s*detach\s*\(/.test(code)) return;
+    const indent = text.search(/\S/);
+    let fn = null;
+    for (let j = i - 1; j >= 0; j--) {
+      const m = lines[j].match(/^(\s*)(?:async\s+)?function\s+(\w+)\s*\(/);
+      if (m && m[1].length < indent) {
+        fn = m[2];
+        break;
+      }
+    }
+    if (!fn || !DETACH_IN.includes(fn)) out.push({ file: 'src/app.js', line: i + 1, rule: `store.detach() mimo leaveSong (v ${fn || 'kódu mimo funkci'}): odchod od písně jen přes leaveSong, jinak se při plném úložišti ztratí rozepsaný text` });
+  });
+  return out;
+}
+
 /** @returns {{ file: string, line: number, rule: string }[]} */
 function check() {
   const problems = [];
@@ -113,15 +149,16 @@ function check() {
     }
   };
   walk(path.join(root, 'functions'));
+  problems.push(...detachOnlyIn(fs.readFileSync(path.join(src, 'app.js'), 'utf8')));
   problems.push(...lineMoreQuery(fs.readFileSync(path.join(src, 'app.js'), 'utf8'), fs.readFileSync(path.join(root, 'app.css'), 'utf8')));
   return problems;
 }
 
 if (require.main === module) {
   const problems = check();
-  for (const p of problems) console.error(`${p.file}:${p.line}: ${/^(media|LINE_MORE|pravidlo)/.test(p.rule) ? '' : 'zakázané '}${p.rule}`);
+  for (const p of problems) console.error(`${p.file}:${p.line}: ${/^(media|LINE_MORE|pravidlo|store\.detach)/.test(p.rule) ? '' : 'zakázané '}${p.rule}`);
   if (problems.length) process.exit(1);
   console.log('lint: zakázaná API nenalezena (src/*.js, mcp/*.js, index.html, config.js, server/, functions/)');
 }
 
-module.exports = { check, lineMoreQuery, JS_RULES, HTML_RULES, MCP_RULES, SERVER_RULES, ONLY_IN };
+module.exports = { check, lineMoreQuery, detachOnlyIn, DETACH_IN, JS_RULES, HTML_RULES, MCP_RULES, SERVER_RULES, ONLY_IN };

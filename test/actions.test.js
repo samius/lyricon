@@ -587,6 +587,12 @@ test('open_song a status', async () => {
   await fails(env.call('lyricon_open_song', { id: s.id }), 'unsupported');
 });
 
+test('open_song: aplikace píseň neotevřela (plné úložiště) → storage_error, ne ok', async () => {
+  const s = song('aaaaaaaaaa');
+  const env = setup([s], { open: async () => false });
+  await fails(env.call('lyricon_open_song', { id: s.id }), 'storage_error', /neotevřela/);
+});
+
 test('limit velikosti písně → invalid, nic se nezapíše', async () => {
   const s = song('aaaaaaaaaa');
   const env = setup([s]);

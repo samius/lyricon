@@ -2,7 +2,7 @@
 // Bezpečnost (plán kap. 6.1): v src/ ani index.html nejsou API, která by text spustila jako HTML/kód.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { check, lineMoreQuery, JS_RULES, ONLY_IN } = require('../tools/lint.js');
+const { check, lineMoreQuery, detachOnlyIn, JS_RULES, ONLY_IN } = require('../tools/lint.js');
 
 test('src/ a index.html bez innerHTML, eval & spol.', () => {
   assert.deepEqual(check(), []);
@@ -41,4 +41,14 @@ test('lint: LINE_MORE v app.js = media query bloku s .line .more v app.css', () 
   assert.equal(lineMoreQuery(js, css('(max-width: 760px), (pointer: coarse)')).length, 1);
   assert.equal(lineMoreQuery(js, '.line .more { display: none; }\n').length, 1, 'bez @media');
   assert.equal(lineMoreQuery('const X = 1;', css('(max-width: 759px), (pointer: coarse)')).length, 1, 'bez LINE_MORE');
+});
+
+test('lint: store.detach() v app.js jen v leaveSong (a ve výjimkách s vlastní pojistkou)', () => {
+  const ok = ['  function leaveSong() {', '    const res = store.detach();', '  }', '  function goneElsewhere() {', '    if (x) {', '      const res = store.detach();', '    }', '  }', '  function persistLater(ui) {', '    if (leaving) store.detach();', '  }'].join('\n');
+  assert.deepEqual(detachOnlyIn(ok), []);
+  // Zpět/Vpřed v obsluze události uvnitř jiné funkce, přepnutí písně, kód mimo funkci.
+  const bad = ['  function start() {', "    addEventListener('popstate', () => {", '      store.detach();', '    });', '  }', '  async function switchTo(id) {', '    store.detach();', '  }', 'store.detach();'].join('\n');
+  assert.deepEqual(detachOnlyIn(bad).map((p) => p.line), [3, 7, 9]);
+  // Komentář se nepočítá.
+  assert.deepEqual(detachOnlyIn(['  function x() {', '    // store.detach() jen v leaveSong', '   * store.detach() v dokumentaci', '  }'].join('\n')), []);
 });

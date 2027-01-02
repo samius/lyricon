@@ -994,7 +994,7 @@
       return;
     }
     if (song().id !== id || !store.idle) return;
-    store.detach();
+    if (!leaveSong()) return;
     store.adopt(id, url);
     globalThis.history.replaceState(null, '', LC.codec.withFragment(location.href, LC.codec.extractFragment(url)));
     loadSong(s);
@@ -6436,44 +6436,53 @@
   }
 
   /**
-   * Odchod od otevřené písně (switchTo, newSong): nezapsaný stav se uloží hned (store.detach). Když
-   * se to nepovede (plné úložiště), píseň zůstane otevřená, stav dál čeká na zápis a lišta o plném
-   * úložišti dostane fokus (Stáhnout soubor s písní). Vrací, jestli se smí odejít.
+   * Odchod od otevřené písně (přepnutí, nová píseň, Zpět/Vpřed, změněná adresa, otevření odkazu
+   * nebo souboru): nezapsaný stav se uloží hned (store.detach). Jediné místo, odkud se od písně
+   * odchází – store.detach() jinde hlídá lint (tools/lint.js detachOnlyIn). Když zápis nevyjde
+   * (plné úložiště) a čeká změna obsahu, píseň zůstane otevřená, změna dál čeká na zápis a lišta
+   * o plném úložišti dostane fokus (Stáhnout soubor s písní). Samotná změna pohledu nebo výběru se
+   * zahodí (jako u remoteUpdate) a odejít se smí. Vrací, jestli se smí odejít.
    */
   function leaveSong() {
     const cur = song();
     const content = store.contentPending;
     const res = store.detach();
-    if (!res || res.ok) return true;
-    store.schedule(cur, { ui: !content });
+    if (!res || res.ok || !content) return true;
+    store.schedule(cur);
     quotaAgain();
     return false;
+  }
+
+  /** Adresa otevřené písně (naposledy zapsaná; ještě nezapsaná nová píseň = bez fragmentu). */
+  function stayUrl() {
+    return store.lastUrl ? LC.codec.withFragment(location.href, LC.codec.extractFragment(store.lastUrl)) : location.href.split('#')[0];
   }
 
   /**
    * Otevře píseň z knihovny (pushState: Zpět v prohlížeči vrátí předchozí; po smazání otevřené
    * písně replaceState, aby se smazaná přes Zpět nevrátila jako „z odkazu“).
-   * @param {string} id @param {{ replace?: boolean }} [opts]
+   * Vrací, jestli je píseň otevřená (false: nenašla se, nešla přečíst, nebo odchod odmítl leaveSong).
+   * @param {string} id @param {{ replace?: boolean }} [opts] @returns {Promise<boolean>}
    */
   async function switchTo(id, opts = {}) {
     if (song().id === id && dirty) {
       closeLibraryIfOverlay();
-      return;
+      return true;
     }
     await store.flush();
     const url = store.urlOf(id);
-    if (!url) return;
+    if (!url) return false;
     let s;
     try {
       s = (await LC.codec.decode(url)).song;
     } catch (e) {
       errorDialog(errorOf(e));
-      return;
+      return false;
     }
     const to = LC.codec.withFragment(location.href, LC.codec.extractFragment(url));
     // Úhozy během dekódování patří staré písni: uložit je hned (jen do úložiště), jinak by je
     // store.save nové písně zahodil. Plné úložiště: nepřepínat, jinak by se rozepsaný text ztratil.
-    if (!leaveSong()) return;
+    if (!leaveSong()) return false;
     if (opts.replace) globalThis.history.replaceState(null, '', to);
     else globalThis.history.pushState(null, '', to);
     // Vykreslit hned po loadSong, před prvním await (editor v DOM musí patřit song()).
@@ -6484,17 +6493,20 @@
     focusLine(firstLine(), 0);
     store.adopt(s.id, url);
     await store.save(s);
+    return true;
   }
 
   /**
    * Nová prázdná píseň (do knihovny až po první úpravě). Knihovna (UX kapela-repo 6.1): `lib`, jinak
    * knihovna otevřené písně; zapíše se s prvním uložením (store.onNew).
+   * Vrací, jestli se nová píseň otevřela (false: odchod od otevřené odmítl leaveSong).
    * @param {Song} [s] hotová píseň (Vložit text) @param {{ replace?: boolean, lib?: string }} [opts] viz switchTo
+   * @returns {Promise<boolean>}
    */
   async function newSong(s, opts = {}) {
     const L = opts.lib !== undefined ? opts.lib : libOfId(song().id);
     await store.flush();
-    if (!leaveSong()) return;
+    if (!leaveSong()) return false;
     if (opts.replace) globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     else globalThis.history.pushState(null, '', location.href.split('#')[0]);
     const next = s || M.createSong();
@@ -6508,10 +6520,13 @@
     render();
     focusLine(firstLine(), 0);
     if (s) await store.save(s);
+    return true;
   }
 
-  function pasteDialog() {
+  /** @param {string} [text] vložený text (znovu otevřený dialog, když se píseň nevytvořila) */
+  function pasteDialog(text = '') {
     const area = /** @type {HTMLTextAreaElement} */ (h('textarea', { className: 'paste-area', rows: 12, 'aria-label': 'Text písně', spellcheck: 'false' }));
+    area.value = text;
     LC.dom.dialog('Nová píseň z textu', [
       h('p', { className: 'muted', text: 'Prázdný řádek odděluje části. Řádek jako [Refrén], Refrén: nebo 2. se stane názvem části.' }),
       area,
@@ -6526,7 +6541,9 @@
         close();
         // Stejná cesta jako nástroj lyricon_create_song (src/actions.js).
         const s = LC.actions.songFromParts(parts);
-        void newSong(s).then(() => toast.show(pasteSummary(parts)));
+        // Plné úložiště (leaveSong odmítl odejít od rozepsané písně): vložený text se neztratí.
+        const text = area.value;
+        void newSong(s).then((ok) => (ok ? toast.show(pasteSummary(parts)) : pasteDialog(text)));
       } },
     ], { className: 'paste-dialog' });
     area.focus();
@@ -8717,8 +8734,9 @@
   async function openManual(decoded, file) {
     await store.flush();
     // Jako u hashchange: úhozy během otevírání patří staré písni a jdou jen do úložiště.
+    // Plné úložiště a rozepsaná píseň: nic neotevírat (null), jinak by se text ztratil.
+    if (!leaveSong()) return null;
     leaving = true;
-    store.detach();
     globalThis.history.pushState(null, '', location.href.split('#')[0]);
     closeLibraryIfOverlay();
     const res = await openWith(() => store.openDecoded(decoded), file);
@@ -8781,7 +8799,7 @@
     const open = /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.merge-dialog[open]'));
     if (open) open.close();
     await store.flush();
-    store.detach();
+    if (!leaveSong()) return;
     const res = await openWith(() => store.openCopy(pm.decoded), pm.file, true);
     if (res) focusLine(firstLine(), 0);
   }
@@ -9298,13 +9316,21 @@
     const copied = res.copies.some((c) => c.from === id);
     const gone = res.deletedLocal.includes(id);
     if ((merged || copied || gone) && store.contentPending) {
-      // Rozepsaná změna, kterou nejde zapsat (plné úložiště): karta zůstane otevřená s textem
-      // i s lištou o plném úložišti (Stáhnout soubor s písní vydá stav karty). Zápis po uvolnění
-      // místa uloží kopii a lištu dá conflict(); smazaná nebo spojená píseň se nevrátí.
+      // Rozepsaná změna: zapsat ji hned. Verze pod původním id je jiná (smazaná, spojená, z jiného
+      // zařízení), takže zápis uloží kopii, přepne na ni kartu a lištu dá conflict() – podle
+      // značky níže řekne, že jde o jiné zařízení nebo spojení. Plné úložiště: karta zůstane
+      // otevřená s textem i s lištou o plném úložišti (Stáhnout soubor s písní vydá stav karty),
+      // zápis po uvolnění místa uloží kopii; smazaná nebo spojená píseň se nevrátí.
+      const had = remoteChanged.has(id);
+      if (merged) syncMerged.set(id, merged.into);
+      else remoteChanged.add(id);
       await store.flush();
-      if (song().id === id && store.quotaPending) {
-        if (merged) syncMerged.set(id, merged.into);
-        else remoteChanged.add(id);
+      // Karta je už na kopii (lištu o ní dal conflict()).
+      if (song().id !== id) return;
+      if (!store.quotaPending) {
+        syncMerged.delete(id);
+        if (!had) remoteChanged.delete(id);
+      } else {
         const el = $('notice');
         if (el.dataset.kind !== 'quota' || el.classList.contains('hidden')) {
           quotaShown = false;
@@ -9660,12 +9686,17 @@
     // Zpět/Vpřed mezi písněmi uvnitř aplikace: uložená verze, žádná kopie. Cílová adresa se vezme
     // hned; čekající změny otevřené písně jdou jen do úložiště (detach), do adresy už ne –
     // jinak by přepsaly záznam historie, na který se právě přešlo.
+    // Plné úložiště a rozepsaná píseň (leaveSong odmítne odejít): adresa se vrátí na otevřenou
+    // píseň a cíl se neotevře, jinak by se rozepsaný text ztratil.
     addEventListener('popstate', () => {
       popping = true;
       setTimeout(() => (popping = false), 0);
       const target = location.href;
+      if (!leaveSong()) {
+        globalThis.history.pushState(null, '', stayUrl());
+        return;
+      }
       leaving = true;
-      store.detach();
       if (location.hash.startsWith('#lc')) void openLink(target, '*');
       else {
         loadSong(M.createSong(), { dirty: false });
@@ -9680,8 +9711,11 @@
       const frag = LC.codec.extractFragment(target);
       const mine = store.lastUrl ? LC.codec.extractFragment(store.lastUrl) : null;
       if (frag && frag !== mine) {
+        if (!leaveSong()) {
+          globalThis.history.replaceState(null, '', stayUrl());
+          return;
+        }
         leaving = true;
-        store.detach();
         void openLink(target);
       }
     });

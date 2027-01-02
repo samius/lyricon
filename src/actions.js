@@ -33,7 +33,7 @@
    *   remove?: (id: string, title: string, expect: { url: string | null, song: Song }) => Promise<'stale' | void> | 'stale' | void,
    *   signal?: AbortSignal,
    *   sync?: { markDeleted(id: string, title?: string): void },
-   *   open?: (id: string) => Promise<void> | void,
+   *   open?: (id: string) => Promise<boolean | void> | boolean | void,
    *   notify?: (event: { type: string, id: string, title: string, before?: Song, after?: Song, editor?: boolean }) => void,
    *   status?: () => Record<string, unknown>,
    *   hash?: (song: Song) => Promise<string>,
@@ -76,6 +76,7 @@
     declined: 'Uživatel smazání nepotvrdil, píseň zůstala.',
     timeout: 'Uživatel smazání nepotvrdil.',
     storage_error: 'Píseň se nepodařilo uložit: úložiště prohlížeče je plné nebo nedostupné. Řekni to uživateli.',
+    not_opened: 'Píseň se neotevřela: otevřená píseň má neuložené změny a úložiště prohlížeče je plné. Řekni to uživateli.',
     unsupported: 'Tohle aplikace teď neumí.',
     cancelled: 'Volání bylo zrušeno, nic se nezměnilo.',
     bridge: 'Tento nástroj obsluhuje lyricon-mcp, ne aplikace.',
@@ -834,7 +835,8 @@
       async run(ctx, input) {
         const { song } = await read(ctx, input.id);
         if (!ctx.open) throw new ActionError('unsupported', MSG.unsupported);
-        await ctx.open(input.id);
+        // false = aplikace píseň neotevřela (plné úložiště a rozepsaná otevřená píseň).
+        if ((await ctx.open(input.id)) === false) throw new ActionError('storage_error', MSG.not_opened);
         return { ok: true, title: song.t };
       },
     },

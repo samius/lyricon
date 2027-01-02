@@ -125,7 +125,8 @@
 //     na modul, černá na bílé i v tmavém), obnova kódu za otevřeného dialogu a přechod přes hranici QR, nad 8 000 znaků, Stáhnout / Poslat
 //     soubor… (zpráva v dialogu, AbortError, jiná chyba → stažení), pojistka souboru; 1280 a 390 světlý i tmavý. SMOKE_ONLY=47.
 //  48. Synchronizace a přepnutí při plném úložišti (tools/smoke-sync-quota.js): synchronizace smaže, uloží jako kopii nebo spojí otevřenou
-//     píseň s rozepsaným textem (karta zůstane, soubor, po uvolnění místa kopie), přepnutí na jinou a nová píseň se odmítnou. SMOKE_ONLY=48.
+//     píseň s rozepsaným textem (karta zůstane, soubor, po uvolnění místa kopie), přepnutí na jinou, nová píseň, Zpět a změněná adresa
+//     se odmítnou; samotná změna pohledu odchod nebrzdí; smazání během čekajícího zápisu bez plného úložiště. SMOKE_ONLY=48.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
