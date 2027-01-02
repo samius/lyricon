@@ -103,3 +103,13 @@ test('Rýmy: slovo z řádku a z výběru, URL na rymovac.cz (UX Rýmy kap. 2)',
   assert.equal(T.rhymeUrl(T.rhymeWord(nfd) || ''), 'https://rymovac.cz/rymy/l%C3%A1ska');
   assert.equal(T.rhymeWord(nfd, 5, nfd.length), 'láska');
 });
+
+test('quotaFileNote: věta v liště plného úložiště po stažení souboru (jiná karta, jiné zařízení, smazáno)', () => {
+  assert.equal(T.quotaFileNote('píseň.lyricon', 'tab', false),
+    'Staženo: píseň.lyricon. Píseň se mezitím změnila v jiné kartě. Soubor je verze z této karty, takže v něm může zůstat i to, co se tam mezitím smazalo. Než ho pošleš dál, zkontroluj ho.');
+  assert.equal(T.quotaFileNote('píseň.lyricon', 'device', false),
+    'Staženo: píseň.lyricon. Píseň se mezitím změnila na jiném zařízení. Soubor je verze z této karty, takže v něm může zůstat i to, co se tam mezitím smazalo. Než ho pošleš dál, zkontroluj ho.');
+  assert.equal(T.quotaFileNote('píseň.lyricon', 'tab', true),
+    'Staženo: píseň.lyricon. Píseň byla mezitím smazána v jiné kartě. Soubor je verze z této karty, i s tím, co se zatím nepodařilo uložit.');
+  assert.match(T.quotaFileNote('x.lyricon', 'device', true), /smazána na jiném zařízení/);
+});

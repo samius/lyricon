@@ -436,6 +436,13 @@
         return contentSeq > savedSeq;
       },
       /**
+       * Změnu obsahu se nepodařilo zapsat, protože je úložiště plné (ne jen čeká na zápis, třeba
+       * úprava od AI, která přišla během zápisu).
+       */
+      get quotaPending() {
+        return contentSeq > savedSeq && status === 'quota';
+      },
+      /**
        * Podpis u poznámek (UX 8.1) zapamatovaný v tomto prohlížeči. `set` = už ho někdo zadal nebo
        * uložil poznámku bez podpisu (tip se pak neukazuje).
        * @returns {{ sign: string, set: boolean }}
