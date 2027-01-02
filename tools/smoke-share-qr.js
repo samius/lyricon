@@ -162,6 +162,25 @@ module.exports = async function smokeShareQr(t) {
       const dlgBg = await a.evaluate(`getComputedStyle(document.querySelector('${D}')).backgroundColor`);
       check('47a: tmavý vzhled – kód dál černý na bílém (dialog tmavý)', q.match && q.colors === '#fff #000 rgb(255, 255, 255)' && dlgBg !== 'rgb(255, 255, 255)', JSON.stringify(q) + ' ' + dlgBg);
       await shot(a, 'qr02-pocitac-tmavy');
+      // Změna velikosti okna / otočení při rozbaleném kódu: přepočítá se, nepřeteče list ani okno.
+      const px0 = q.px;
+      await a.setViewportSize({ width: 1280, height: 420 });
+      await a.waitForTimeout(300);
+      q = await qrState(a);
+      check('47a: nižší okno (1280×420) – kód se zmenší na výšku okna (≤ výška − 48), celé pixely, kód = odkaz',
+        q.match && q.intPx && q.px < px0 && q.w <= 420 - 48 && q.w <= q.panelW, JSON.stringify(q));
+      await a.setViewportSize({ width: 360, height: 760 });
+      await a.waitForTimeout(300);
+      q = await qrState(a);
+      const fits = await a.evaluate(`(() => { const s = document.querySelector('${D} svg.qr').getBoundingClientRect(); const d = document.querySelector('${D}').getBoundingClientRect();
+        return s.left >= d.left && s.right <= d.right && document.documentElement.scrollWidth <= innerWidth; })()`);
+      check('47a: úzké okno (360) – kód se vejde do panelu i listu, bez vodorovného posunu, celé pixely, kód = odkaz',
+        q.match && q.intPx && q.w <= q.panelW && fits, JSON.stringify(q) + ' fits ' + fits);
+      await shot(a, 'qr02c-po-zmene-sirky');
+      await a.setViewportSize({ width: 1280, height: 850 });
+      await a.waitForTimeout(300);
+      q = await qrState(a);
+      check('47a: zpět 1280×850 – kód zase 3 px na modul', q.match && Math.round(q.px) === 3, JSON.stringify(q));
       await closeShare(a);
       check('47a: bez chyb konzole', errors.length === 0, errors.join(' | '));
       await ctx.close();
@@ -180,7 +199,15 @@ module.exports = async function smokeShareQr(t) {
       await a.click(`${D} .share-qr-btn`);
       await a.waitForSelector(`${D} svg.qr`);
       const url0 = await a.inputValue(`${D} .share-url`);
+      // Stav panelu hned po události storage (posluchač přidaný po aplikaci běží až po ní), ještě před obnovou.
+      await a.evaluate(`window.addEventListener('storage', (e) => { if (window.__qrAfter || e.key !== LC.store.SONG_PREFIX + lyriconDebug.song().id) return;
+        const p = document.querySelector('${D} .share-qr-panel');
+        window.__qrAfter = { svg: !!p.querySelector('svg.qr'), text: p.textContent, url: document.querySelector('${D} .share-url').value }; })`);
       await b.evaluate(`(async () => { lyriconDebug.act({ type: 'setTitle', t: 'Nový název z jiné karty' }); await lyriconDebug.flush(); })()`);
+      await waitFor(a, '!!window.__qrAfter', 5000);
+      const after = await a.evaluate('window.__qrAfter');
+      check('47b: hned po změně v jiné kartě (před obnovou) – v panelu žádný kód staré verze, jen „Obnovuji QR kód…“',
+        !after.svg && after.text === 'Obnovuji QR kód…' && after.url === url0, JSON.stringify(after));
       await waitFor(a, `document.querySelector('${D} .share-url').value !== ${JSON.stringify(url0)}`, 5000);
       let q = await qrState(a);
       check('47b: jiná karta změní píseň – kód se vymění s odkazem (aria-label s novým názvem), fokus v dialogu',
@@ -208,6 +235,8 @@ module.exports = async function smokeShareQr(t) {
       const cap = await a.evaluate('LC.qr.capacity(LC.qr.MAX_VERSION)');
       check('47b: odkaz přes hranici QR – místo kódu věta „Na QR kód je tahle píseň moc dlouhá…“, tlačítko QR zůstane rozbalené s fokusem',
         lenOver > cap && lenOver < 8000 && !q.svg && q.none === NONE && q.expanded === 'true' && q.focusBtn, lenOver + ' ' + JSON.stringify(q));
+      check('47b: odkaz přes hranici QR – zpráva netvrdí, že se obnovil QR kód („Odkaz se obnovil na aktuální verzi.“)',
+        (await msgText(a)) === 'Píseň se mezitím změnila v jiné kartě. Odkaz se obnovil na aktuální verzi.', await msgText(a));
       await shot(a, 'qr03-nevejde-se');
       await b.evaluate(`(async () => { lyriconDebug.act({ type: 'setSongNote', n: '' }); await lyriconDebug.flush(); })()`);
       await waitFor(a, `!!document.querySelector('${D} svg.qr')`, 5000);
