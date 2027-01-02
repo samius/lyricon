@@ -795,6 +795,11 @@
     }
     // Verzi pod původním id přinesla synchronizace z jiného zařízení (UX v1.0 5), ne jiná karta.
     const device = remoteChanged.delete(from);
+    // Původní píseň byla smazána (goneElsewhere): lištu dá goneElsewhere, verze k otevření není.
+    if (goneKeeping) {
+      edited(copy.id);
+      return;
+    }
     if (device) conflictNotice(copy.t, from);
     else notice('Píseň mezitím změnila jiná karta. Aby se nic nepřepsalo, změny z této karty jsou uložené jako kopie „' + copy.t + '“.', {
       kind: 'conflict',
@@ -814,7 +819,9 @@
 
   /**
    * Otevřenou píseň smazala jiná karta (smazání v knihovně, Odpojit a smazat písně): editor ji už
-   * nesmí další úpravou uložit zpět. Neuložený stav se zahodí, otevře se prázdná píseň a lišta řekne proč.
+   * nesmí další úpravou uložit zpět. Rozepsaná změna obsahu se uloží jako kopie (úprava vyhrává nad
+   * smazáním, stejně jako při souběhu), jen změna pohledu se zahodí. Otevře se prázdná píseň a lišta
+   * řekne proč; uložená kopie jde z lišty otevřít.
    */
   /** Kde smazaná píseň zůstala (UX Google Disk kap. 7): historie repa, nebo koš na Disku. */
   function goneWhere() {
@@ -828,7 +835,18 @@
     // měla), jinak smazání v jiné kartě (knihovna, Odpojit a smazat).
     const into = cur.f && cur.o && store.urlOf(cur.o) !== null ? cur.o : null;
     const seen = openRec;
-    store.drop();
+    /** @type {string | null} kopie rozepsané změny */
+    let kept = null;
+    if (store.contentPending) {
+      goneKeeping = true;
+      try {
+        const res = store.detach();
+        if (res && res.ok) kept = res.song.id;
+      } finally {
+        goneKeeping = false;
+      }
+    } else store.drop();
+    const open = kept ? { actions: [{ label: 'Otevřít', run: () => void switchTo(/** @type {string} */ (kept)) }] } : {};
     globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     loadSong(M.createSong(), { dirty: false });
     render();
@@ -840,8 +858,10 @@
       });
       return;
     }
-    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. ' + goneWhere(), { kind: 'gone' });
-    const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.', { kind: 'gone' });
+    // Kopie rozepsaných úprav: lišta o ní musí říct, jinak Otevřít vypadá jako otevření smazané písně.
+    const keptNote = kept ? ' Tvoje poslední úpravy jsou uložené v kopii.' : '';
+    const device = () => notice('Píseň „' + t + '“ byla smazána na jiném zařízení, proto se tady zavřela. ' + goneWhere() + keptNote, { kind: 'gone', ...open });
+    const tab = () => notice('Píseň „' + t + '“ byla smazána v jiné kartě, proto se tady zavřela.' + keptNote, { kind: 'gone', ...open });
     // Bez platného záznamu (nepřipojeno, Odpojit a smazat maže záznamy dřív než písně) = jiná karta.
     if (seen === null || isDeletedRec(seen)) return tab();
     // Píseň mizí dřív než záznam, a to v obou případech: synchronizace záznam smaže (jiné zařízení),
@@ -858,6 +878,8 @@
   }
   /** Jak dlouho goneElsewhere čeká na změnu záznamu synchronizace smazané písně (ms). */
   const GONE_WAIT_MS = 1000;
+  /** goneElsewhere právě ukládá rozepsanou změnu smazané písně jako kopii (conflict lištu nedává). */
+  let goneKeeping = false;
 
   /**
    * Záznam synchronizace otevřené písně, jak ho tato karta naposledy viděla (goneElsewhere podle
@@ -8804,16 +8826,14 @@
    * @param {boolean} withBands
    */
   async function deleteAllSongs(withBands) {
-    await store.flush();
-    if (withBands && bands) await bands.wipeAll();
-    const lib = await store.library();
-    // Písně kapel se při odhlášení z Disku nemažou: jejich smazání by se jinak odeslalo do repa.
-    const mine = (/** @type {string} */ id) => !libOf(id);
-    for (const x of lib.songs) if (mine(x.song.id)) store.remove(x.song.id);
-    for (const b of lib.broken) {
-      const id = b.key.slice(LC.store.SONG_PREFIX.length);
-      if (mine(id)) store.remove(id);
-    }
+    await LC.store.wipeSongs(store, {
+      withBands,
+      openId: song().id,
+      isBand: (id) => !!libOf(id),
+      wipeBands: async () => {
+        if (bands) await bands.wipeAll();
+      },
+    });
     library = [];
     await newSong(undefined, { replace: true });
     await refreshLibrary();
@@ -9125,7 +9145,7 @@
       }
       if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
       if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
-      // Otevřenou píseň smazala jiná karta: neukládat ji zpět (ani jako kopii).
+      // Otevřenou píseň smazala jiná karta: neukládat ji zpět (rozepsanou změnu jen jako kopii).
       if (e.key === LC.store.SONG_PREFIX + song().id && e.newValue === null && dirty && store.urlOf(song().id) === null) goneElsewhere();
       else if (!e.key || e.key === LC.store.SONG_PREFIX + song().id) changedElsewhere();
     });
