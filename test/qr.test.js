@@ -53,15 +53,15 @@ test('kapacita bajtového režimu úrovně L podle normy; nejmenší verze, do k
   assert.equal(Q.encode('ž'.repeat(1477)), null, 'počítají se bajty UTF-8, ne znaky');
 });
 
-test('hranice QR v dialogu: do verze MAX_VERSION (32) kód, nad ní null', () => {
-  assert.equal(Q.MAX_VERSION, 32);
+test('QR v dialogu bez vlastní hranice: až do největší verze normy (40), nad ní null', () => {
+  assert.equal(Q.MAX_VERSION, 40);
   const cap = Q.capacity(Q.MAX_VERSION);
   const under = Q.encode('a'.repeat(cap), { maxVersion: Q.MAX_VERSION });
   assert.ok(under);
-  assert.equal(under.version, 32);
-  assert.equal(under.size, 145);
+  assert.equal(under.version, 40);
+  assert.equal(under.size, 177);
   assert.equal(Q.encode('a'.repeat(cap + 1), { maxVersion: Q.MAX_VERSION }), null, 'o bajt víc = nevejde se');
-  assert.equal(Q.encode('a'.repeat(cap + 1)).version, 33, 'bez hranice by to byla verze 33');
+  assert.equal(Q.encode('a'.repeat(1953), { maxVersion: Q.MAX_VERSION }).version, 33, 'dřívější hranice 1 952 bajtů neplatí');
   // Orientační délky ze zadání: ukázka 1 508 znaků, 32 řádků po 2 zněních 1 824, po 4 zněních 2 968.
   assert.equal(Q.encode('a'.repeat(1508), { maxVersion: 32 }).version, 28);
   assert.equal(Q.encode('a'.repeat(1824), { maxVersion: 32 }).version, 31);
@@ -157,10 +157,12 @@ test('SVG cesta: moduly posunuté o tichou zónu, souvislé úseky v řádku jak
   assert.equal(Q.QUIET, 4);
 });
 
-test('velikost modulu: celé zařízení pixely, nejmenší 2', () => {
+test('velikost modulu: celé zařízení pixely, nejmenší 1', () => {
   // UX kap. 4.2: telefon 390 px, DPR 3, verze 31 (149 modulů s okrajem) → 7 px; počítač DPR 1, verze 32, strop 480 px → 3 px.
   assert.equal(Q.modulePixels(149, 358, 3), 7);
   assert.equal(Q.modulePixels(153, 480, 1), 3);
-  assert.equal(Q.modulePixels(153, 300, 1), 0, '1 pixel na modul = nečitelné');
+  assert.equal(Q.modulePixels(185, 600, 1), 3, 'největší kód na počítači');
+  assert.equal(Q.modulePixels(185, 358, 3), 5, 'největší kód na telefonu');
+  assert.equal(Q.modulePixels(153, 300, 1), 1, 'kód se ukáže vždy');
   assert.equal(Q.modulePixels(153, 306, 1), 2);
 });

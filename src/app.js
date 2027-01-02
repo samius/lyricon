@@ -8527,31 +8527,35 @@
   }
 
   /**
-   * Největší strana QR kódu v CSS pixelech: telefon nejvýš 360 px; počítač nejvýš 480 px a celý kód na výšku okna.
+   * Největší strana QR kódu v CSS pixelech: telefon nejvýš 360 px; počítač nejvýš 480 px
+   * (hustý kód 600 px) a celý kód na výšku okna.
    * @param {HTMLElement} panel
    */
   function qrMaxCss(panel) {
-    return Math.min(panel.clientWidth || 300, isNarrow() ? 360 : Math.min(480, innerHeight - 48));
+    return Math.min(panel.clientWidth || 300, isNarrow() ? 360 : Math.min(panel.closest('.qr-dense') ? 600 : 480, innerHeight - 48));
   }
 
   /**
    * QR kód s odkazem (UX sdílení QR kap. 4.2, 5): černé moduly na bílém i v tmavém vzhledu, tichá
-   * zóna součástí SVG, celý počet zařízení pixelů na modul. Nad LC.qr.MAX_VERSION, nebo když by modul
-   * vyšel menší než 2 pixely, místo kódu věta, že se píseň na QR kód nevejde.
+   * zóna součástí SVG, celý počet zařízení pixelů na modul. Jen když odkaz nepojme ani největší QR kód
+   * (LC.qr.MAX_VERSION), je místo kódu věta, že se do něj píseň nevejde.
    * @param {string} url @param {string} title @param {HTMLElement} panel rozbalený panel (jeho šířka)
    */
   function qrFigure(url, title, panel) {
     const code = LC.qr.encode(url, { maxVersion: LC.qr.MAX_VERSION });
-    const n = code ? code.size + 2 * LC.qr.QUIET : 0;
-    const dpr = window.devicePixelRatio || 1;
-    const maxCss = qrMaxCss(panel);
-    const px = code ? LC.qr.modulePixels(n, maxCss, dpr) : 0;
-    if (!code || !px) {
+    const dense = !!code && code.version >= LC.qr.DENSE_VERSION;
+    // Hustý kód potřebuje víc místa: dialog se na počítači rozšíří (před měřením šířky panelu).
+    const dlg = panel.closest('dialog');
+    if (dlg) dlg.classList.toggle('qr-dense', dense);
+    if (!code) {
       return h('div', { className: 'share-qr-none' }, [
-        h('p', {}, [h('strong', { text: 'Na QR kód je tahle píseň moc dlouhá' }), document.createTextNode(', telefon by ho nepřečetl. Pošli ji odkazem nebo souborem.')]),
+        h('p', {}, [h('strong', { text: 'Tahle píseň se do QR kódu nevejde' }), document.createTextNode(', tolik textu jeden kód neunese. Pošli ji odkazem nebo souborem.')]),
         h('p', { className: 'muted', text: 'Odkaz prodlužují hlavně nepoužívané varianty a poznámky.' }),
       ]);
     }
+    const n = code.size + 2 * LC.qr.QUIET;
+    const dpr = window.devicePixelRatio || 1;
+    const px = LC.qr.modulePixels(n, qrMaxCss(panel), dpr);
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     const side = String((px * n) / dpr);
@@ -8566,7 +8570,8 @@
     dark.setAttribute('fill', '#000');
     dark.setAttribute('d', LC.qr.path(code));
     svg.append(bg, dark);
-    return h('figure', { className: 'share-qr' }, [svg, h('figcaption', { className: 'muted', text: 'Naskenuj ho fotoaparátem telefonu. Otevře stejnou píseň jako odkaz.' })]);
+    return h('figure', { className: 'share-qr' }, [svg, h('figcaption', { className: 'muted', text: 'Naskenuj ho fotoaparátem telefonu. Otevře stejnou píseň jako odkaz.'
+      + (dense ? ' Dlouhá píseň má hustý kód. Když nejde načíst, pošli radši odkaz nebo soubor.' : '') })]);
   }
 
   /** @param {HTMLElement | null} [anchor] */

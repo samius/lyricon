@@ -5,7 +5,7 @@
 //     v dialogu, žádná lišta. Tmavý vzhled: kód dál černý na bílém.
 //  b. Obnova za otevřeného dialogu: jiná karta změní píseň → pole i kód se vymění, „Odkaz i QR kód se
 //     obnovily…“, fokus v dialogu; úprava v této kartě; přechod přes hranici QR oběma směry (věta
-//     „Na QR kód je tahle píseň moc dlouhá“, tlačítko QR zůstane); pojistka souboru při klepnutí.
+//     „Tahle píseň se do QR kódu nevejde“, tlačítko QR zůstane); pojistka souboru při klepnutí.
 //  c. Odkaz nad 8 000 znaků: blok „Odkaz je dlouhý“ bez vlastního tlačítka, soubor primary, QR nevejde se.
 //  d. Telefon 390 (DPR 3), světlý i tmavý: Poslat soubor… (podvržené canShare/share) – soubor .lyricon
 //     s aktuální verzí, „Soubor odeslán přes Sdílet.“, zavřená nabídka nic, jiná chyba → stažení,
@@ -49,7 +49,7 @@ module.exports = async function smokeShareQr(t) {
   const contexts = [];
   const WARN = 'Kdo dostane odkaz, QR kód nebo soubor, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky (i s iniciálami) a štítky. Nic z toho není šifrované.';
   const HINT = 'Soubor .lyricon s celou písní otevře příjemce v Lyriconu přes Vložit odkaz nebo soubor.';
-  const NONE = 'Na QR kód je tahle píseň moc dlouhá, telefon by ho nepřečetl. Pošli ji odkazem nebo souborem.Odkaz prodlužují hlavně nepoužívané varianty a poznámky.';
+  const NONE = 'Tahle píseň se do QR kódu nevejde, tolik textu jeden kód neunese. Pošli ji odkazem nebo souborem.Odkaz prodlužují hlavně nepoužívané varianty a poznámky.';
   const CAPTION = 'Naskenuj ho fotoaparátem telefonu. Otevře stejnou píseň jako odkaz.';
 
   async function context(extra = {}) {
@@ -235,23 +235,38 @@ module.exports = async function smokeShareQr(t) {
       q = await qrState(a);
       check('47b: úprava v této kartě – „Píseň se změnila, odkaz i QR kód se obnovily.“, kód = nový odkaz',
         (await msgText(a)) === 'Píseň se změnila, odkaz i QR kód se obnovily.' && q.match, (await msgText(a)) + ' ' + JSON.stringify(q));
-      // Přes hranici (verze 32) a zpět.
+      // Přes hranici (verze 40, víc QR neunese) a zpět.
       await a.focus(`${D} .share-qr-btn`);
       // Druhá karta nejdřív načte změnu z této karty (jinak by její zápis byl souběh → kopie).
       await b.reload();
       await b.waitForSelector('html[data-ready="1"]');
       await waitFor(b, `lyriconDebug.song().t === 'Název z této karty'`, 5000);
       await b.evaluate(`(async () => { let x = 5; const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648; const A = 'abcdefghijklmnopqrstuvwxyz ';
-        lyriconDebug.act({ type: 'setSongNote', n: Array.from({ length: 1500 }, () => A[Math.floor(rnd() * A.length)]).join('') }); await lyriconDebug.flush(); })()`);
+        lyriconDebug.act({ type: 'setSongNote', n: Array.from({ length: 3600 }, () => A[Math.floor(rnd() * A.length)]).join('') }); await lyriconDebug.flush(); })()`);
       await waitFor(a, `!!document.querySelector('${D} .share-qr-none')`, 5000);
       q = await qrState(a);
       const lenOver = (await a.inputValue(`${D} .share-url`)).length;
       const cap = await a.evaluate('LC.qr.capacity(LC.qr.MAX_VERSION)');
-      check('47b: odkaz přes hranici QR – místo kódu věta „Na QR kód je tahle píseň moc dlouhá…“, tlačítko QR zůstane rozbalené s fokusem',
+      check('47b: odkaz přes hranici QR – místo kódu věta „Tahle píseň se do QR kódu nevejde…“, tlačítko QR zůstane rozbalené s fokusem',
         lenOver > cap && lenOver < 8000 && !q.svg && q.none === NONE && q.expanded === 'true' && q.focusBtn, lenOver + ' ' + JSON.stringify(q));
       check('47b: odkaz přes hranici QR – zpráva netvrdí, že se obnovil QR kód („Odkaz se obnovil na aktuální verzi.“)',
         (await msgText(a)) === 'Píseň se mezitím změnila v jiné kartě. Odkaz se obnovil na aktuální verzi.', await msgText(a));
       await shot(a, 'qr03-nevejde-se');
+      // Hustý kód nad dřívější hranicí 1 952 bajtů: ukáže se, na počítači 3 px na modul, dialog se vejde do okna.
+      await b.evaluate(`(async () => { let x = 5; const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648; const A = 'abcdefghijklmnopqrstuvwxyz ';
+        for (let len = 300; len < 3600; len += 60) {
+          const s = LC.ops.apply(lyriconDebug.song(), { type: 'setSongNote', n: Array.from({ length: len }, () => A[Math.floor(rnd() * A.length)]).join('') }).song;
+          if ((await LC.codec.encode(s)).length < 2760) continue;
+          lyriconDebug.act({ type: 'setSongNote', n: s.n }); break;
+        }
+        await lyriconDebug.flush(); })()`);
+      await waitFor(a, `!!document.querySelector('${D} svg.qr')`, 5000);
+      q = await qrState(a);
+      const lenDense = (await a.inputValue(`${D} .share-url`)).length;
+      check('47b: dlouhý odkaz nad 1 952 znaků – kód se ukáže, 3 px na modul, dialog v okně, popisek radí odkaz nebo soubor',
+        lenDense > 2600 && lenDense <= cap && q.match && Math.round(q.px) === 3 && q.w <= q.panelW && /hustý kód/.test(q.caption || '') &&
+          (await a.evaluate(`(() => { const r = document.querySelector('${D}').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`)), lenDense + ' ' + JSON.stringify(q));
+      await shot(a, 'qr03b-husty');
       await b.evaluate(`(async () => { lyriconDebug.act({ type: 'setSongNote', n: '' }); await lyriconDebug.flush(); })()`);
       await waitFor(a, `!!document.querySelector('${D} svg.qr')`, 5000);
       q = await qrState(a);

@@ -628,6 +628,8 @@ button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .share-more .ico-down { transition: none; } }
 .share-file-hint { margin: var(--space-2) 0 0; }
 .share-qr { margin: var(--space-4) 0 0; }
+/* Hustý QR kód (dlouhá píseň): širší dialog, aby měl modul i na obyčejném monitoru 3 pixely. */
+@media (min-width: 700px) { .dialog.share-dialog.qr-dense { width: 660px; max-width: calc(100vw - 32px); } }
 /* Černobílý kód i v tmavém vzhledu a ve vysokém kontrastu; bílý okraj je tichá zóna. */
 .share-qr svg.qr { display: block; margin: 0 auto; background: #fff; border-radius: var(--radius-m); forced-color-adjust: none; }
 .share-qr figcaption { margin-top: var(--space-3); text-align: center; text-wrap: balance; }
