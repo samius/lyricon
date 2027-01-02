@@ -781,7 +781,8 @@
    * @param {Song} copy @param {string} from původní id
    */
   function conflict(copy, from) {
-    if (song().id === from) {
+    const here = song().id === from;
+    if (here) {
       const when = Date.now();
       history.rebase((x) => {
         if (x.id !== from) return x;
@@ -800,6 +801,9 @@
       edited(copy.id);
       return;
     }
+    // Sdílet se teď nejdřív zeptá, kterou verzi (UX sdílení staré verze 3.3); otevřený dialog Sdílet se zavře.
+    if (here) concurrent = { copy: copy.id, from, device };
+    if (shareDlg) shareDlg.soon();
     if (device) conflictNotice(copy.t, from);
     else notice('Píseň mezitím změnila jiná karta. Aby se nic nepřepsalo, změny z této karty jsou uložené jako kopie „' + copy.t + '“.', {
       kind: 'conflict',
@@ -828,6 +832,7 @@
     return cloud && cloud.kind() === 'gdrive' ? 'Na Google Disku je v koši.' : 'V historii repa na GitHubu zůstala.';
   }
   function goneElsewhere() {
+    if (shareDlg) shareDlg.close();
     const cur = song();
     const t = T.songTitle(cur);
     // Příčina: kopie z odkazu sloučená synchronizací v jiné kartě s původní
@@ -992,6 +997,8 @@
   function persistLater(ui) {
     store.schedule(song(), { ui });
     if (leaving) store.detach();
+    // Úprava za otevřeného dialogu Sdílet (AI): dialog obnoví odkaz na místě.
+    if (shareDlg) shareDlg.soon();
   }
 
   /** @param {boolean} rerender */
@@ -4103,9 +4110,9 @@
    * Akordy v TXT jako v zobrazení (transpozice, capo, posuvky, zápis). Bez tlačítka (odkaz v dialogu
    * Sdílet) první volba.
    * @param {HTMLElement | null} anchor @param {(opts: Parameters<typeof T.toTxt>[1]) => void} run @param {string} label
+   * @param {Song} [s] verze písně (dialog Sdílet), jinak otevřená
    */
-  function txtChoice(anchor, run, label) {
-    const s = song();
+  function txtChoice(anchor, run, label, s = song()) {
     const cv = chordView(s);
     const withChords = () => run({ chords: { ...cv.key, names: chordPrefs.names(), acc: chordPrefs.acc() } });
     if (cv.on) {
@@ -6342,6 +6349,8 @@
       else if (cloud) cloud.flushPending();
     }
     remoteChanged.clear();
+    if (concurrent && concurrent.copy !== s.id) concurrent = null;
+    if (shareDlg && prev.id !== s.id) shareDlg.close();
     decidedOpen = null;
     panelShows = '';
     loaded++;
@@ -7994,68 +8003,320 @@
   }
 
   /**
+   * Souběh v této kartě (UX sdílení staré verze kap. 1): otevřená píseň je kopie, kterou tu vytvořil
+   * souběh (conflict, kopie ze synchronizace), a originál v úložišti je. Sdílet se pak nejdřív zeptá,
+   * kterou verzi. Končí otevřením jiné písně, obnovením stránky nebo volbou Sdílet kopii.
+   * @type {{ copy: string, from: string, device: boolean } | null}
+   */
+  let concurrent = null;
+  function concurrentNow() {
+    const c = concurrent;
+    return c && song().id === c.copy && store.urlOf(c.from) !== null ? c : null;
+  }
+
+  /** Otevřený dialog Sdílet: obnoví se na místě po změně písně (UX kap. 4). @type {{ soon: (src?: ShareSrc) => void, close: () => void } | null} */
+  let shareDlg = null;
+  /** @typedef {'self' | 'tab' | 'device'} ShareSrc odkud přišla změna: tato karta, jiná karta, jiné zařízení */
+
+  /** @param {ShareSrc} src */
+  function whereText(src) {
+    return src === 'device' ? 'na jiném zařízení' : 'v jiné kartě';
+  }
+
+  /**
+   * Připraví sdílení otevřené písně (UX sdílení staré verze kap. 3): nikdy nevydá starší verzi, než
+   * je v úložišti. Novější verzi bez rozepsaných změn nejdřív načte; rozepsané změny zapíše (souběh →
+   * kopie → výběr). `choice` = souběh, nejdřív vybrat verzi; `quota` = kopii se nepodařilo zapsat
+   * (nic se nenačte, nepřepne ani nevydá); `none` = píseň mezitím zmizela.
+   * @returns {Promise<{ kind: 'ok', url: string, song: Song, seq: number, fresh: ShareSrc | '' } | { kind: 'choice' | 'quota' | 'none' }>}
+   */
+  async function prepareShare() {
+    /** @type {ShareSrc | ''} */
+    let fresh = '';
+    for (let i = 0; i < 5; i++) {
+      if (concurrentNow()) return { kind: 'choice' };
+      const id = song().id;
+      if (store.changedElsewhere(id)) {
+        if (store.urlOf(id) === null) return { kind: 'none' };
+        if (store.contentPending) {
+          await store.flush();
+          if (song().id === id && store.contentPending) return { kind: 'quota' };
+          continue;
+        }
+        const device = remoteChanged.has(id);
+        // Čeká jen změna pohledu nebo výběru: zahodit (jako remoteUpdate), jinak by z ní byla kopie.
+        if (!store.idle) store.drop();
+        await reloadFromStorage(id);
+        if (song().id === id && !store.changedElsewhere(id)) {
+          remoteChanged.delete(id);
+          fresh = device ? 'device' : 'tab';
+        }
+        continue;
+      }
+      const url = await currentUrl();
+      if (song().id !== id || store.changedElsewhere(id) || concurrentNow()) continue;
+      return { kind: 'ok', url, song: song(), seq: store.seq, fresh };
+    }
+    return { kind: 'none' };
+  }
+
+  /** Kopii se nepodařilo zapsat: nic se nevydá, znovu dnešní lišta o plném úložišti. */
+  function quotaAgain() {
+    quotaShown = $('notice').dataset.kind === 'quota';
+    quotaNotice('quota');
+  }
+
+  /**
    * Dialog Sdílet (UX 10.1): počká na poslední změnu, upozorní, co držitel odkazu uvidí, ukáže
    * délku; nad LONG_URL varuje před zkrácením a výrazně nabídne soubor. Schránka, nebo ruční kopie.
+   * Sdílí vždy verzi z úložiště (UX sdílení staré verze): novější nejdřív načte, při souběhu se zeptá.
+   * @param {{ note?: string }} [opts] tichá věta pod nadpisem (jinak podle toho, co se načetlo)
    */
-  async function share() {
-    if (document.querySelector('dialog.share-dialog')) return;
+  async function share(opts = {}) {
+    if (document.querySelector('dialog.share-dialog[open], dialog.share-choice[open]')) return;
     const btn = /** @type {HTMLButtonElement} */ ($('share'));
     shareLabel('Ukládám…');
     btn.setAttribute('aria-busy', 'true');
-    let url;
+    let p;
     try {
-      url = await currentUrl();
+      p = await prepareShare();
     } finally {
       btn.removeAttribute('aria-busy');
       shareLabel();
     }
-    const s = song();
-    const long = LC.codec.isLongUrl(url);
-    const field = /** @type {HTMLInputElement} */ (h('input', { type: 'text', className: 'copy-field share-url', readonly: true, value: url, 'aria-label': 'Odkaz na píseň' }));
+    if (document.querySelector('dialog.share-dialog[open], dialog.share-choice[open]')) return;
+    if (p.kind === 'choice') return void shareChoice();
+    if (p.kind === 'quota') return quotaAgain();
+    if (p.kind !== 'ok') return;
+    openShare(p, opts.note || (p.fresh ? 'Píseň se mezitím změnila ' + whereText(p.fresh) + '. Sdílíš aktuální verzi.' : ''));
+  }
+
+  /**
+   * Dialog Sdílet nad připravenou verzí. Všechny výstupy (Kopírovat odkaz, Sdílet…, soubor, TXT)
+   * vydají jen verzi v poli, a jen když je pořád aktuální (synchronní pojistka při klepnutí).
+   * @param {{ url: string, song: Song, seq: number }} p @param {string} note
+   */
+  function openShare(p, note) {
+    let cur = p;
+    let copiedHere = false;
+    const field = /** @type {HTMLInputElement} */ (h('input', { type: 'text', className: 'copy-field share-url', readonly: true, value: cur.url, 'aria-label': 'Odkaz na píseň' }));
     const msg = h('p', { className: 'share-msg', role: 'status', 'aria-live': 'polite' });
+    const len = h('p', { className: 'muted share-len' });
+    const lenText = () => (len.textContent = 'Odkaz má ' + fmtNumber(cur.url.length) + ' ' + (cur.url.length === 1 ? 'znak' : cur.url.length <= 4 ? 'znaky' : 'znaků') + '.');
+    lenText();
+    /** @param {string} text @param {boolean} [error] */
+    const say = (text, error = false) => {
+      msg.classList.toggle('error', error);
+      msg.textContent = text;
+    };
     /** @type {any} */
     let copiedTimer = null;
+    const resetCopy = () => {
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = null;
+      copyBtn.textContent = 'Kopírovat odkaz';
+    };
+    /** Je verze v poli pořád ta, kterou karta a úložiště mají (synchronně, v klepnutí)? */
+    const valid = () => {
+      const id = cur.song.id;
+      if (concurrentNow() || song().id !== id || store.changedElsewhere(id) || store.seq !== cur.seq) return false;
+      const stored = store.urlOf(id);
+      // Nezapsaná změna (plné úložiště) = stav karty, který je v poli; jinak musí sedět úložiště.
+      return stored === null || !store.idle || LC.codec.extractFragment(stored) === LC.codec.extractFragment(cur.url);
+    };
+    /** @type {ShareSrc} */
+    let hint = 'self';
+    /** @type {any} */
+    let timer = null;
+    let busy = false;
+    /** @type {'copy' | 'native' | 'file' | '' | null} čekající obnova (null = žádná) */
+    let again = null;
+    /**
+     * Obnoví dialog na místě podle aktuální verze (UX kap. 4). `action` = výstup, který pojistka
+     * zastavila (zpráva řekne, ať to uživatel zkusí znovu).
+     * @param {'copy' | 'native' | 'file' | ''} action
+     */
+    const refresh = async (action) => {
+      if (busy) {
+        again = again || action;
+        return;
+      }
+      busy = true;
+      try {
+        const id0 = song().id;
+        /** @type {ShareSrc} */
+        const src = store.changedElsewhere(id0) ? (remoteChanged.has(id0) ? 'device' : 'tab') : hint;
+        hint = 'self';
+        const q = await prepareShare();
+        if (!dlg.open) return;
+        if (q.kind !== 'ok') {
+          dlg.close();
+          if (q.kind === 'choice') void shareChoice();
+          else if (q.kind === 'quota') quotaAgain();
+          return;
+        }
+        const before = cur;
+        cur = q;
+        if (q.url === before.url && !action) return;
+        const sameContent = q.song.id === before.song.id && LC.sync.fingerprintInput(q.song) === LC.sync.fingerprintInput(before.song);
+        field.value = q.url;
+        lenText();
+        title.textContent = 'Sdílet „' + T.songTitle(q.song) + '“';
+        const long = LC.codec.isLongUrl(q.url);
+        if (long !== dlg.classList.contains('long')) {
+          const had = !!fileSlot.contains(document.activeElement);
+          const next = fileBlock(long);
+          fileSlot.replaceWith(next);
+          fileSlot = next;
+          dlg.classList.toggle('long', long);
+          if (had) copyBtn.focus();
+        }
+        if (msg.classList.contains('error') && !action) field.select();
+        if (sameContent && !action) return;
+        const head = src === 'self' ? 'Píseň se změnila' : 'Píseň se mezitím změnila ' + whereText(src);
+        if (action) {
+          resetCopy();
+          say(head + '. ' + (action === 'copy' ? 'Odkaz se obnovil, zkopíruj ho znovu.' : action === 'native' ? 'Odkaz se obnovil, klepni na Sdílet… znovu.' : 'Stáhni ho znovu, bude aktuální.'));
+        } else {
+          const again2 = copiedHere ? ' Zkopíruj ho znovu.' : '';
+          if (copiedHere) resetCopy();
+          copiedHere = false;
+          say(src === 'self' ? head + ', odkaz se obnovil.' + again2 : head + '. Odkaz se obnovil na aktuální verzi.' + again2);
+        }
+      } finally {
+        busy = false;
+        if (again !== null && dlg.open) {
+          const a = again;
+          again = null;
+          void refresh(a);
+        }
+      }
+    };
+    /**
+     * Synchronní pojistka při klepnutí (UX kap. 2): platí-li verze v poli, vydá ji `run`, jinak nic
+     * a dialog se obnoví (souběh → výběr verze).
+     * @param {'copy' | 'native' | 'file'} action @param {(s: { url: string, song: Song }) => void} run
+     */
+    const guarded = (action, run) => {
+      if (!valid()) {
+        void refresh(action);
+        return;
+      }
+      run(cur);
+    };
     const copyBtn = /** @type {HTMLButtonElement} */ (h('button', {
       type: 'button', className: 'primary share-copy', text: 'Kopírovat odkaz',
-      onclick: async () => {
-        copied = url;
+      onclick: () => guarded('copy', async (c) => {
+        copiedHere = true;
+        copied = c.url;
         try {
-          await writeClipboard(url);
+          await writeClipboard(c.url);
           copyBtn.textContent = 'Zkopírováno ✓';
-          msg.classList.remove('error');
-          msg.textContent = 'Odkaz zkopírován.';
+          say('Odkaz zkopírován.');
           if (copiedTimer) clearTimeout(copiedTimer);
           copiedTimer = setTimeout(() => (copyBtn.textContent = 'Kopírovat odkaz'), 2000);
         } catch {
-          msg.classList.add('error');
-          msg.textContent = 'Kopírování se nepovedlo. Odkaz je označený, zkopíruj ho Ctrl+C (na telefonu podržením).';
+          say('Kopírování se nepovedlo. Odkaz je označený, zkopíruj ho Ctrl+C (na telefonu podržením).', true);
           field.focus();
           field.select();
         }
-      },
+      }),
     }));
     const nav = /** @type {any} */ (navigator);
     const fileBtn = (/** @type {boolean} */ strong) => h('button', {
       type: 'button', className: strong ? 'primary share-file' : 'linklike share-file', text: strong ? 'Stáhnout soubor s písní' : 'Stáhnout jako soubor',
-      title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor', onclick: () => downloadFile(),
+      title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor', onclick: () => guarded('file', (c) => downloadFile(c.song)),
     });
-    LC.dom.dialog('Sdílet „' + T.songTitle(s) + '“', [
+    const fileBlock = (/** @type {boolean} */ long) => (long
+      ? h('div', { className: 'share-long' }, [
+        h('p', {}, [h('strong', { text: 'Odkaz je dlouhý, ne všude projde.' }), document.createTextNode(' E-mail, chat nebo zkracovač odkazů ho může useknout. Pošli radši soubor s celou písní.')]),
+        h('p', { className: 'share-file-row' }, [fileBtn(true), h('span', { className: 'muted', text: ' .lyricon' })]),
+      ])
+      : h('p', { className: 'share-file-row muted' }, [document.createTextNode('Celý stav i v souboru: '), fileBtn(false)]));
+    const long = LC.codec.isLongUrl(cur.url);
+    let fileSlot = fileBlock(long);
+    const freshId = 'share-fresh-' + Math.random().toString(36).slice(2, 8);
+    const dlg = LC.dom.dialog('Sdílet „' + T.songTitle(cur.song) + '“', [
+      note ? h('p', { className: 'muted share-fresh', id: freshId, text: note }) : null,
       h('p', { className: 'share-warn' }, [h('span', { className: 'warn-icon', 'aria-hidden': 'true' }, [LC.dom.icon('warn')]), h('span', { text: SHARE_WARN })]),
       h('div', { className: 'share-row' }, [field, copyBtn]),
       msg,
-      h('p', { className: 'muted share-len', text: 'Odkaz má ' + fmtNumber(url.length) + ' ' + (url.length === 1 ? 'znak' : url.length <= 4 ? 'znaky' : 'znaků') + '.' }),
-      long
-        ? h('div', { className: 'share-long' }, [
-          h('p', {}, [h('strong', { text: 'Odkaz je dlouhý, ne všude projde.' }), document.createTextNode(' E-mail, chat nebo zkracovač odkazů ho může useknout. Pošli radši soubor s celou písní.')]),
-          h('p', { className: 'share-file-row' }, [fileBtn(true), h('span', { className: 'muted', text: ' .lyricon' })]),
-        ])
-        : h('p', { className: 'share-file-row muted' }, [document.createTextNode('Celý stav i v souboru: '), fileBtn(false)]),
-      nav.share && isNarrow() ? h('p', {}, [h('button', { type: 'button', className: 'share-native', text: 'Sdílet…', onclick: () => {
-        nav.share({ title: T.songTitle(s), url }).catch(() => {});
-      } })]) : null,
-      h('p', { className: 'muted share-txt' }, [document.createTextNode('Jen hotový text bez variant: '), h('button', { type: 'button', className: 'linklike', text: 'Stáhnout TXT', onclick: () => downloadTxt() })]),
-    ], [{ label: 'Zavřít' }], { className: 'share-dialog' + (long ? ' long' : '') });
+      len,
+      fileSlot,
+      nav.share && isNarrow() ? h('p', {}, [h('button', { type: 'button', className: 'share-native', text: 'Sdílet…', onclick: () => guarded('native', (c) => {
+        nav.share({ title: T.songTitle(c.song), url: c.url }).catch(() => {});
+      }) })]) : null,
+      h('p', { className: 'muted share-txt' }, [document.createTextNode('Jen hotový text bez variant: '), h('button', { type: 'button', className: 'linklike', text: 'Stáhnout TXT', onclick: () => guarded('file', (c) => downloadTxt(null, c.song)) })]),
+    ], [{ label: 'Zavřít' }], {
+      className: 'share-dialog' + (long ? ' long' : ''),
+      onClose: () => {
+        if (timer) clearTimeout(timer);
+        if (copiedTimer) clearTimeout(copiedTimer);
+        if (shareDlg === me) shareDlg = null;
+      },
+    });
+    if (note) dlg.setAttribute('aria-describedby', freshId);
+    const title = /** @type {HTMLElement} */ (dlg.querySelector('h2'));
+    const rank = { self: 0, tab: 1, device: 2 };
+    const me = {
+      soon: (/** @type {ShareSrc} */ src = 'self') => {
+        if (rank[src] > rank[hint]) hint = src;
+        if (timer) clearTimeout(timer);
+        // Víc změn těsně po sobě (dávka od AI) = jedna obnova po poslední (stejný odstup jako zápis).
+        timer = setTimeout(() => {
+          timer = null;
+          void refresh('');
+        }, 450);
+      },
+      close: () => {
+        if (dlg.open) dlg.close();
+      },
+    };
+    shareDlg = me;
     copyBtn.focus();
+  }
+
+  /**
+   * Souběh: místo dialogu Sdílet nejdřív výběr verze (UX kap. 3.3). Výchozí je aktuální verze
+   * (nevydá smazané), kopie jen výslovně; pro tuto kopii se pak už neptá.
+   */
+  async function shareChoice() {
+    const c = concurrentNow();
+    if (!c) return void share();
+    const copyT = T.songTitle(song());
+    let origT = 'Bez názvu';
+    try {
+      origT = T.songTitle((await LC.codec.decode(/** @type {string} */ (store.urlOf(c.from)))).song);
+    } catch {
+      /* nečitelný originál: obecný název */
+    }
+    if (concurrentNow() !== c || document.querySelector('dialog.share-dialog[open], dialog.share-choice[open]')) return;
+    const mine = c.device ? 'z tohoto zařízení' : 'z této karty';
+    let chosen = false;
+    const dlg = LC.dom.dialog('Kterou verzi sdílet?', [
+      h('p', { className: 'share-choice-text', text: 'Píseň „' + origT + '“ se mezitím změnila ' + (c.device ? 'na jiném zařízení' : 'v jiné kartě') + '. Změny ' + mine
+        + ' jsou uložené jako kopie „' + copyT + '“. Kopie může obsahovat i to, co se v aktuální verzi mezitím smazalo.' }),
+    ], [
+      { label: 'Zrušit' },
+      { label: 'Sdílet kopii', run: (close) => {
+        chosen = true;
+        close();
+        concurrent = null;
+        void share({ note: 'Sdílíš kopii se změnami ' + mine + '. Může obsahovat i to, co se v aktuální verzi smazalo.' });
+      } },
+      { label: 'Sdílet aktuální verzi', primary: true, run: async (close) => {
+        chosen = true;
+        close();
+        await switchTo(c.from);
+        if (song().id === c.from) void share({ note: 'Sdílíš aktuální verzi. Změny ' + mine + ' zůstaly v kopii „' + copyT + '“.' });
+      } },
+    ], {
+      className: 'share-choice',
+      onClose: () => {
+        if (!chosen) $('share').focus();
+      },
+    });
+    /** @type {HTMLElement} */ (dlg.querySelector('.dialog-buttons .primary')).focus();
   }
 
   /**
@@ -8074,9 +8335,8 @@
     if (done !== '') toast.show(done || 'Staženo: ' + name);
   }
 
-  /** Soubor s celým stavem písně `.lyricon` (plán 6.3). */
-  function downloadFile() {
-    const s = song();
+  /** Soubor s celým stavem písně `.lyricon` (plán 6.3). @param {Song} [s] verze (dialog Sdílet), jinak otevřená píseň */
+  function downloadFile(s = song()) {
     download(T.fileName(s, '.lyricon'), LC.codec.encodeFile(s), 'application/json');
   }
 
@@ -8096,12 +8356,11 @@
     }
   }
 
-  /** @param {HTMLElement | null} [anchor] */
-  function downloadTxt(anchor = null) {
+  /** @param {HTMLElement | null} [anchor] @param {Song} [s] verze (dialog Sdílet), jinak otevřená píseň */
+  function downloadTxt(anchor = null, s = song()) {
     txtChoice(anchor, (opts) => {
-      const s = song();
       download(T.fileName(s, '.txt'), T.toTxt(s, opts), 'text/plain;charset=utf-8');
-    }, 'Stáhnout TXT');
+    }, 'Stáhnout TXT', s);
   }
 
   /** Ruční kopie, když schránka není dostupná (UX 10.4). @param {string} title @param {string} value @param {string} text */
@@ -8778,6 +9037,7 @@
       // editor zůstane u nich a lišta nabídne verzi z jiného zařízení (UX v1.0 5).
       const c = /** @type {{ id: string }} */ (res.copies.find((x) => x.from === id));
       await switchTo(c.id, { replace: true });
+      if (song().id === c.id) concurrent = { copy: c.id, from: id, device: true };
       conflictNotice(song().t, id);
     } else if (res.deletedLocal.includes(id)) {
       const t = T.songTitle(song());
@@ -8798,6 +9058,7 @@
    */
   async function remoteUpdate(id, joined = false) {
     remoteChanged.add(id);
+    if (shareDlg) shareDlg.soon('device');
     // Čekající změna obsahu (i úprava od AI, která lastEdit nenastavuje) se nesmí zahodit: stejně
     // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii.
     const typing = Date.now() - lastEdit < TYPING_MS || composing || store.contentPending;
@@ -9151,6 +9412,7 @@
       if (e.key === LC.store.SIGN_KEY) signState = store.readSign();
       if (!e.key || e.key.startsWith(LC.store.SONG_PREFIX)) void refreshLibrary();
       // Otevřenou píseň smazala jiná karta: neukládat ji zpět (rozepsanou změnu jen jako kopii).
+      if (shareDlg && (!e.key || e.key === LC.store.SONG_PREFIX + song().id)) shareDlg.soon('tab');
       if (e.key === LC.store.SONG_PREFIX + song().id && e.newValue === null && dirty && store.urlOf(song().id) === null) goneElsewhere();
       else if (!e.key || e.key === LC.store.SONG_PREFIX + song().id) changedElsewhere();
     });
