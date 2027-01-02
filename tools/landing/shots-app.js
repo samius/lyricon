@@ -9,7 +9,9 @@
 //   psani-*.webp          1400×950  Psaní na tabletu na šířku (980×665, 2×), vybraný řádek s variantami, akordy schované
 //   psani-telefon-*.webp  600×800   Psaní na telefonu (390×780, 2×), od nadpisu sloky, akordy schované
 //   varianty-*.webp       560×833   telefon: list Řádek se zněními řádku
-//   sdilet-*.webp         840×501   dialog Sdílet
+//   sdilet-*.webp         700×1140  dialog Sdílet s rozbaleným QR kódem (okno 984×1000, 1,25×). V kódu je odkaz z pole
+//                                   dialogu, tedy ukázková píseň na app.lyricon.cz; skript to před uložením ověří.
+//                                   Uloženo bezeztrátově v 8 barvách: hrany QR kódu zůstanou ostré a soubor malý.
 //   uloziste-*.webp       760×…     dialog Úložiště a záloha od nadpisu po sekci Knihovny kapel: obě přihlášení
 //                                   (Přihlásit přes Google, Přihlásit přes GitHub) a Přidat knihovnu kapely
 //   pisen-*.webp          600×1500  panel Píseň (tlačítko Píseň v liště): sekce Akordy (Zapsat akord, přepínače
@@ -49,6 +51,13 @@ const BAND_SONGS = /** @type {[string, string, string, number][]} */ ([
   ['m', 'Rozepsaná', 'První řádek mám', DAY],
   ['b', 'Píseň o louce', 'Za vodou louka', 0],
 ]);
+/** Snímek dialogu Sdílet: okno, měřítko a výsledná velikost (rozměry jsou i v landing/index.html). */
+const SHARE_VIEW = { width: 984, height: 1000 };
+const SHARE_DPR = 1.25;
+const SHARE_SIZE = [700, 1140];
+const SHARE_COLORS = 8;
+/** Okraj QR kódu v modulech (QUIET v src/qr.js). */
+const QR_QUIET = require('../../src/qr.js').QUIET;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
 /**
@@ -188,6 +197,121 @@ async function waitFor(p, expr, ms = 5000) {
     await ctx.close();
   };
 
+  /**
+   * sdilet-*.webp: dialog Sdílet nad ukázkovou písní s rozbaleným QR kódem. Vlastní okno s měřítkem 1,25: modul
+   * kódu vyjde na 4 celé pixely a snímek se ukládá 1 : 1 (bez zmenšení, které by kód rozmazalo). Před uložením se
+   * ověří, že kód na snímku je odkaz z pole dialogu a že ten odkaz je ukázková píseň na adrese aplikace.
+   * @param {string} scheme
+   */
+  const shareShot = async (scheme) => {
+    const ctx = await browser.newContext({ viewport: SHARE_VIEW, deviceScaleFactor: SHARE_DPR, colorScheme: /** @type {'light' | 'dark'} */ (scheme), serviceWorkers: 'block', locale: 'cs-CZ' });
+    await ctx.route('**/*', (route) => serve(route));
+    await ctx.addInitScript(() => {
+      localStorage.setItem('lyricon:stress-tip', '1');
+      localStorage.setItem('lyricon:chord-tip', '1');
+    });
+    const p = await ctx.newPage();
+    await p.goto(ORIGIN + '/');
+    await waitFor(p, `!!document.querySelector('#library .demo-song')`);
+    // Knihovna může být v tomhle okně schovaná, tlačítko ukázky ale v DOM je.
+    await p.evaluate(`document.querySelector('#library .demo-song').click()`);
+    await waitFor(p, `document.querySelectorAll('#editor .line').length >= 6`);
+    await p.waitForTimeout(400);
+    await p.click('#share');
+    await waitFor(p, `!!document.querySelector('dialog.share-dialog[open] .share-qr-btn')`);
+    await p.click('dialog.share-dialog[open] .share-qr-btn');
+    await waitFor(p, `!!document.querySelector('dialog.share-dialog[open] svg.qr')`);
+    await p.evaluate(`document.activeElement && document.activeElement.blur()`);
+    await p.mouse.move(5, 5);
+    await p.waitForTimeout(500);
+    // Co je v kódu: odkaz z pole, a ten vede na ukázkovou píseň (otevřenou v aplikaci) na adrese aplikace.
+    const qr = /** @type {{ url: string, same: boolean, title: string, id: string, open: string, demo: string, rows: string[] }} */ (await p.evaluate(`(async () => {
+      const d = document.querySelector('dialog.share-dialog[open]');
+      const url = d.querySelector('.share-url').value;
+      const code = LC.qr.encode(url, { maxVersion: LC.qr.MAX_VERSION });
+      const s = (await LC.codec.decode(url)).song;
+      return { url, same: !!code && LC.qr.path(code) === d.querySelector('svg.qr path').getAttribute('d'), title: s.t, id: s.id, open: lyriconDebug.song().id, demo: LC.demo.create().t, rows: code ? LC.qr.rows(code) : [] };
+    })()`));
+    if (!qr.url.startsWith(ORIGIN + '/#') || !qr.same || qr.title !== qr.demo || qr.id !== qr.open) throw new Error('QR kód na snímku Sdílet nevede na ukázkovou píseň: ' + JSON.stringify({ ...qr, rows: qr.rows.length, url: qr.url.slice(0, 40) }));
+    // Obdélník dialogu a kódu v pixelech snímku. Krajní řádky, které by se míchaly s pozadím, se nevezmou.
+    const r = /** @type {{ x: number, y: number, w: number, h: number, qx: number, qy: number, qw: number, scroll: number }} */ (await p.evaluate(`(() => {
+      const k = ${SHARE_DPR};
+      const d = document.querySelector('dialog.share-dialog[open]');
+      const a = d.getBoundingClientRect(), q = d.querySelector('svg.qr').getBoundingClientRect();
+      const y = Math.ceil(a.y * k - 0.01);
+      return { x: Math.round(a.x * k), y, w: Math.round(a.width * k), h: Math.floor(a.bottom * k + 0.01) - y, qx: Math.round(q.x * k), qy: Math.round(q.y * k), qw: Math.round(q.width * k), scroll: d.scrollHeight - d.clientHeight };
+    })()`));
+    if (r.scroll > 0) throw new Error('dialog Sdílet se do okna nevešel celý (chybí ' + r.scroll + ' px)');
+    if (r.w !== SHARE_SIZE[0] || r.h !== SHARE_SIZE[1]) throw new Error('snímek Sdílet má ' + r.w + '×' + r.h + ', čekám ' + SHARE_SIZE.join('×') + ' (rozměry jsou i v landing/index.html)');
+    const png = await p.screenshot();
+    // Výřez 1 : 1, barvy na SHARE_COLORS nejčastějších (vyhlazené hrany písma na nejbližší z nich) a WebP bez ztráty.
+    const res = await tool.evaluate(async ([src, r, colors, rows, quiet]) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = r.w;
+      c.height = r.h;
+      const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+      g.drawImage(img, -r.x, -r.y);
+      const data = g.getImageData(0, 0, r.w, r.h);
+      const px = new Uint32Array(data.data.buffer);
+      /** @type {Map<number, number>} */
+      const count = new Map();
+      for (const v of px) count.set(v, (count.get(v) || 0) + 1);
+      const pal = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, colors).map((x) => x[0]);
+      /** @type {Map<number, number>} */
+      const near = new Map();
+      for (let i = 0; i < px.length; i++) {
+        const v = px[i];
+        let to = near.get(v);
+        if (to === undefined) {
+          let best = Infinity;
+          to = pal[0];
+          for (const q of pal) {
+            const d = ((q & 255) - (v & 255)) ** 2 + ((q >> 8 & 255) - (v >> 8 & 255)) ** 2 + ((q >> 16 & 255) - (v >> 16 & 255)) ** 2;
+            if (d < best) {
+              best = d;
+              to = q;
+            }
+          }
+          near.set(v, to);
+        }
+        px[i] = to;
+      }
+      // Kód v hotovém obrázku, modul po modulu: každý má celý počet pixelů, je celý černý nebo celý bílý a sedí
+      // s kódem odkazu z pole (rows). Okraj kódu má v aplikaci zaoblené rohy, proto se kontrolují jen moduly.
+      // Prohlížeč kód při kreslení zarovná na celé pixely, proto se zkouší i posun o pixel nebo dva.
+      const m = r.qw / (rows.length + 2 * quiet);
+      const bad = (/** @type {number} */ ox, /** @type {number} */ oy) => {
+        let n = 0;
+        for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows.length; i++) {
+          const want = rows[j][i] === '1' ? 0 : 0xffffff;
+          let ok = true;
+          for (let y = 0; y < m && ok; y++) for (let x = 0; x < m; x++) {
+            if ((px[(r.qy - r.y + oy + (j + quiet) * m + y) * r.w + r.qx - r.x + ox + (i + quiet) * m + x] & 0xffffff) !== want) {
+              ok = false;
+              break;
+            }
+          }
+          if (!ok) n++;
+        }
+        return n;
+      };
+      let wrong = -1;
+      if (Number.isInteger(m)) {
+        wrong = Infinity;
+        for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) wrong = Math.min(wrong, bad(ox, oy));
+      }
+      g.putImageData(data, 0, 0);
+      return { url: c.toDataURL('image/webp', 1), wrong, m };
+    }, /** @type {[string, typeof r, number, string[], number]} */ (['data:image/png;base64,' + png.toString('base64'), r, SHARE_COLORS, qr.rows, QR_QUIET]));
+    if (res.wrong) throw new Error('QR kód na snímku Sdílet nesedí s odkazem z dialogu (modul ' + res.m + ' px, špatných modulů ' + res.wrong + ')');
+    fs.writeFileSync(path.join(out, 'sdilet-' + scheme + '.webp'), Buffer.from(res.url.slice(res.url.indexOf(',') + 1), 'base64'));
+    console.log('sdilet-' + scheme + '.webp');
+    await ctx.close();
+  };
+
   for (const scheme of ['light', 'dark']) {
     for (const mobile of [false, true]) {
       const [w, h] = mobile ? [390, 780] : [980, 640];
@@ -273,13 +397,6 @@ async function waitFor(p, expr, ms = 5000) {
         await waitFor(p, `!document.querySelector('#panel .sp-sec')`);
         await p.setViewportSize({ width: w, height: h });
         await p.waitForTimeout(300);
-        await p.click('#share');
-        await waitFor(p, `!!document.querySelector('dialog[open]')`);
-        await p.waitForTimeout(500);
-        await blur();
-        await save(await p.locator('dialog[open]').screenshot(), 840, 501, 'sdilet' + sfx);
-        await p.keyboard.press('Escape');
-        await waitFor(p, `!document.querySelector('dialog[open]')`);
         // Úložiště a záloha: ve vyšším okně se dialog neposouvá. Výřez od horního okraje dialogu po sekci
         // Knihovny kapel (Přidat knihovnu kapely), řez v půli mezery před sekcí Záloha do souboru. Obě přihlášení
         // i celá sekce Knihovny kapel musí být vidět.
@@ -309,6 +426,7 @@ async function waitFor(p, expr, ms = 5000) {
       }
       await ctx.close();
     }
+    await shareShot(scheme);
     await bandShot(scheme);
   }
   await browser.close();
