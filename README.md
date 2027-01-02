@@ -105,7 +105,7 @@ obnovení stránky; otevřená píseň se tím neztratí.
    [Otevřít jako kopii] uloží odkaz jako kopii „… (z odkazu 26. 12.)“. Bez volby se nic nezapíše; když v odkazu
    nic nového není, lišta jen řekne „Všechno z odkazu už máš…“.
 
-**Soubor `.lyricon`** (v dialogu Sdílet *Stáhnout soubor s písní*) nese stejný stav jako odkaz. Hodí se
+**Soubor `.lyricon`** (v dialogu Sdílet *Stáhnout soubor*, na telefonu *Poslat soubor…*) nese stejný stav jako odkaz. Hodí se
 pro dlouhé písně (odkaz nad 8 000 znaků může e-mail nebo chat zkrátit) a otevírá se stejně: Vložit
 odkaz nebo soubor (výběr souboru nebo přetažení). TXT je jen výsledný text ke čtení, zpět se nenačte.
 

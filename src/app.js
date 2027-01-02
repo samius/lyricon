@@ -8235,7 +8235,7 @@
           resetCopy();
           say(head + '. ' + (action === 'copy' ? 'Odkaz se obnovil, zkopíruj ho znovu.' : action === 'native' ? 'Odkaz se obnovil, klepni na Sdílet… znovu.'
             : action === 'send' ? 'Klepni na Poslat soubor… znovu, bude aktuální.' : 'Stáhni ho znovu, bude aktuální.'));
-        } else if (qrOpen) {
+        } else if (qrOpen && qrPanel.querySelector('svg.qr')) {
           // QR kód se naskenuje z obrazovky: kdo ho už načetl, má starou verzi (UX sdílení QR kap. 6).
           const again2 = copiedHere ? ' Odkaz zkopíruj znovu.' : '';
           if (copiedHere) resetCopy();
@@ -8314,6 +8314,23 @@
       qrFor = cur.url;
       qrPanel.replaceChildren(qrFigure(cur.url, T.songTitle(cur.song), qrPanel));
     };
+    /** Po změně písně kód hned pryč, dokud obnova nevykreslí nový (UX sdílení QR kap. 6). */
+    const qrPending = () => {
+      qrFor = null;
+      qrPanel.replaceChildren(h('p', { className: 'muted share-qr-wait', text: 'Obnovuji QR kód…' }));
+    };
+    // Změna šířky nebo otočení: velikost modulů se počítá z šířky panelu, kód se přepočítá.
+    let qrFrame = 0;
+    const onResize = () => {
+      if (!qrOpen || qrFrame) return;
+      qrFrame = requestAnimationFrame(() => {
+        qrFrame = 0;
+        if (!qrOpen || !dlg.open || !valid()) return;
+        qrFor = null;
+        renderQr();
+      });
+    };
+    addEventListener('resize', onResize);
     const qrBtn = /** @type {HTMLButtonElement} */ (h('button', {
       type: 'button', className: 'share-qr-btn', 'aria-expanded': 'false', 'aria-controls': qrId,
       onclick: () => {
@@ -8324,8 +8341,7 @@
         // Kód nikdy ze starší verze: když se píseň mezitím změnila, nejdřív obnova (ta ho vykreslí).
         if (valid()) renderQr();
         else {
-          qrFor = null;
-          qrPanel.replaceChildren();
+          qrPending();
           void refresh('');
         }
         qrPanel.scrollIntoView({ block: 'nearest' });
@@ -8351,6 +8367,8 @@
       onClose: () => {
         if (timer) clearTimeout(timer);
         if (copiedTimer) clearTimeout(copiedTimer);
+        if (qrFrame) cancelAnimationFrame(qrFrame);
+        removeEventListener('resize', onResize);
         if (shareDlg === me) shareDlg = null;
       },
     });
@@ -8360,6 +8378,7 @@
     const me = {
       soon: (/** @type {ShareSrc} */ src = 'self') => {
         if (rank[src] > rank[hint]) hint = src;
+        if (qrOpen) qrPending();
         if (timer) clearTimeout(timer);
         // Víc změn těsně po sobě (dávka od AI) = jedna obnova po poslední (stejný odstup jako zápis).
         timer = setTimeout(() => {

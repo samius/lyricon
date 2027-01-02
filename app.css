@@ -632,6 +632,7 @@ button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 .share-qr svg.qr { display: block; margin: 0 auto; background: #fff; border-radius: var(--radius-m); forced-color-adjust: none; }
 .share-qr figcaption { margin-top: var(--space-3); text-align: center; text-wrap: balance; }
 .share-qr-none { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--fill); }
+.share-qr-wait { margin: var(--space-4) 0 0; text-align: center; }
 .share-qr-none p { margin: 0 0 var(--space-2); }
 .share-qr-none p:last-child { margin: 0; }
 .share-txt { margin: var(--space-4) 0 0; }
