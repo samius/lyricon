@@ -7961,6 +7961,11 @@
   /** Uloží poslední změnu a vrátí aktuální odkaz (nikdy starou verzi). */
   async function currentUrl() {
     let url = await store.flush();
+    const id = song().id;
+    const stored = store.urlOf(id);
+    // Nic nečeká a v úložišti je verze, kterou karta zná: ta je aktuální. Poslední zápis karty
+    // (lastUrl) může být starší – po Načíst změny nebo po aktualizaci z jiného zařízení.
+    if (dirty && store.idle && stored !== null && !store.changedElsewhere(id)) return LC.codec.withFragment(location.href, LC.codec.extractFragment(stored));
     if (!dirty || !url) {
       dirty = true;
       url = await store.save(song());
