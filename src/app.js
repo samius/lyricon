@@ -9125,6 +9125,9 @@
     // jako při psaní lišta nabídne Načíst změny a zápis udělá kopii.
     const typing = Date.now() - lastEdit < TYPING_MS || composing || store.contentPending;
     if (typing) {
+      // Plné úložiště: lišta o něm (se Stáhnout soubor s písní) má přednost. Stáhnout pak řekne
+      // „na jiném zařízení“ a po uvolnění místa zápis udělá kopii a lištu o souběhu dá conflict().
+      if (store.quotaPending) return;
       notice('Píseň se mezitím změnila na jiném zařízení.', {
         kind: 'elsewhere',
         actions: [{ label: 'Načíst změny', primary: true, run: () => void reloadRemote(id, joined) }],
@@ -9631,6 +9634,8 @@
     bandTiming: (t) => bands && bands.setTiming(t),
     bands: () => (bands ? bands.list().map((l) => ({ L: l.L, name: l.name, writable: l.writable, state: bands.state(l.L), last: bands.last(l.L) })) : null),
     libOf: (id) => libOfId(id),
+    /** Smoke: výsledek synchronizace (jako od cloudu), chybějící pole prázdná. @param {any} res */
+    synced: (res) => synced({ deletedLocal: [], merged: [], copies: [], joined: [], downloaded: [], restored: [], ...res }),
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void start());

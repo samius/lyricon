@@ -119,7 +119,7 @@
 //     změna z jiné karty text nepřepíše, po uvolnění místa kopie; plné úložiště + nová nezapsaná píseň + Odpojit a smazat → žádná píseň v úložišti. SMOKE_ONLY=44.
 //  45. Sdílet nevydá starou verzi (tools/smoke-share-fresh.js): stará karta, dialog otevřený před změnou (obnova na místě,
 //     pojistka při klepnutí), dávka úprav, Načíst změny, souběh (výběr verze), plné úložiště, druhé zařízení. SMOKE_ONLY=45.
-//  46. Soubor z lišty plného úložiště (tools/smoke-quota-file.js): plné úložiště × změna v jiné kartě v obou pořadích
+//  46. Soubor z lišty plného úložiště (tools/smoke-quota-file.js): plné úložiště × změna v jiné kartě i synchronizace z jiného zařízení v obou pořadích
 //     (lišta o plném úložišti zůstane), věta o jiné verzi v souboru, smazaná píseň, Sdílet při visící liště, úprava během zápisu. SMOKE_ONLY=46.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.

@@ -7,6 +7,9 @@
 //     o souběhu se ukáže (nic se neztratí).
 //  b. Nejdřív změna v jiné kartě (lišta Načíst změny), pak plné úložiště a psaní: lišta o plném
 //     úložišti má přednost, soubor a věta jako v a; po uvolnění místa lišta o souběhu.
+//  g. Nejdřív plné úložiště, pak synchronizace z jiného zařízení (lyriconDebug.synced): lišta o plném
+//     úložišti zůstane, soubor s větou „…na jiném zařízení…“, po uvolnění místa lišta o souběhu.
+//  h. Nejdřív synchronizace z jiného zařízení (lišta Načíst změny), pak plné úložiště: totéž jako g.
 //  c. Plné úložiště bez jiné verze: soubor + toast „Staženo: …“, žádný druhý řádek.
 //  d. Jiná karta píseň smaže: karta se nezavře, rozepsaný text zůstane, lišta o plném úložišti
 //     zůstane; soubor se stavem karty a věta „Píseň byla mezitím smazána v jiné kartě…“. Po uvolnění
@@ -45,6 +48,8 @@ module.exports = async function smokeQuotaFile(t) {
     contexts.push(ctx);
     await ctx.addInitScript(() => {
       const set = Storage.prototype.setItem;
+      // Zápis mimo plné úložiště (verze písně, kterou přinesla synchronizace z jiného zařízení).
+      /** @type {any} */ (window).__set = (k, v) => set.call(localStorage, k, v);
       Storage.prototype.setItem = function (k, v) {
         if (/** @type {any} */ (window).__full && String(k).startsWith('lyricon:song:')) throw new DOMException('plné úložiště', 'QuotaExceededError');
         return set.call(this, k, v);
@@ -74,6 +79,14 @@ module.exports = async function smokeQuotaFile(t) {
     const s = await b.evaluate(`(() => { const s = LC.codec.decodeFile(${JSON.stringify(text)}).song; return { id: s.id, t: s.t, unsaved: JSON.stringify(s).includes('neuloženo') }; })()`);
     return { name: dl.suggestedFilename(), song: s };
   }
+  /** Synchronizace v kartě B přinese novější verzi písně z jiného zařízení (zapíše ji a zavolá synced). */
+  const syncB = (b, id) => b.evaluate(`(async () => {
+    const k = ${JSON.stringify(P)} + ${JSON.stringify(id)};
+    const s = (await LC.codec.decode(localStorage.getItem(k))).song;
+    window.__set(k, await LC.codec.encode({ ...s, t: 'Změna z jiného zařízení' }));
+    await lyriconDebug.synced({ downloaded: [${JSON.stringify(id)}] });
+  })()`);
+  const deviceNote = (name) => 'Staženo: ' + name + '. Píseň se mezitím změnila na jiném zařízení. Soubor je verze z této karty, takže v něm může zůstat i to, co se tam mezitím smazalo. Než ho pošleš dál, zkontroluj ho.';
   const tabNote = (name) => 'Staženo: ' + name + '. Píseň se mezitím změnila v jiné kartě. Soubor je verze z této karty, takže v něm může zůstat i to, co se tam mezitím smazalo. Než ho pošleš dál, zkontroluj ho.';
 
   try {
@@ -135,6 +148,61 @@ module.exports = async function smokeQuotaFile(t) {
       s = await state(b);
       check('46b: po úspěšném uložení lišta o souběhu s Otevřít verzi z jiné karty', /změnila jiná karta/.test(s.text) && s.buttons.startsWith('Otevřít verzi z jiné karty') && s.unsaved, JSON.stringify(s));
       check('46b: bez chyb konzole', errs().length === 0, errs().join(' | '));
+      await ctx.close();
+    }
+
+    // ---------- 46g. nejdřív plné úložiště, pak synchronizace z jiného zařízení ----------
+    {
+      const { ctx, b, id, errs } = await setup();
+      await b.evaluate('window.__full = true');
+      await typeB(b);
+      await quotaShown(b);
+      await syncB(b, id);
+      await b.waitForTimeout(300);
+      let s = await state(b);
+      check('46g: plné úložiště, pak synchronizace z jiného zařízení – lišta o plném úložišti zůstala i se záchranným tlačítkem, rozepsaný text v editoru',
+        s.kind === 'quota' && s.text === QUOTA && s.buttons === 'Stáhnout soubor s písní|Uvolnit místo' && s.unsaved && s.id === id, JSON.stringify(s));
+      const f = await download(b);
+      s = await state(b);
+      check('46g: soubor = stav karty, věta „…změnila na jiném zařízení…“, fokus na Stáhnout, žádný toast',
+        f.song.unsaved && f.song.id === id && f.song.t === 'Marešův Blues' && s.sub === deviceNote(f.name) && s.focus === 'Stáhnout soubor s písní' && s.toast === '', JSON.stringify({ f, s }));
+      await shot(b, 'qf07-plne-pak-zarizeni-soubor');
+      await b.evaluate('window.__full = false');
+      await typeB(b, ' po uvolnění');
+      await waitFor(b, `document.querySelector('#notice').dataset.kind === 'conflict'`, 5000);
+      s = await state(b);
+      check('46g: po uvolnění místa kopie a lišta o souběhu s Otevřít verzi z jiného zařízení',
+        s.id !== id && s.unsaved && /změnilo jiné zařízení/.test(s.text) && s.buttons.startsWith('Otevřít verzi z jiného zařízení') && s.subs === 0, JSON.stringify(s));
+      check('46g: bez chyb konzole', errs().length === 0, errs().join(' | '));
+      await ctx.close();
+    }
+
+    // ---------- 46h. nejdřív synchronizace z jiného zařízení, pak plné úložiště ----------
+    {
+      const { ctx, b, id, errs } = await setup();
+      await typeB(b);
+      await b.evaluate('lyriconDebug.flush()');
+      await syncB(b, id);
+      await waitFor(b, `document.querySelector('#notice').dataset.kind === 'elsewhere'`, 5000);
+      await b.evaluate('window.__full = true');
+      await typeB(b, ' a dál');
+      await quotaShown(b);
+      await b.waitForTimeout(300);
+      let s = await state(b);
+      check('46h: synchronizace z jiného zařízení, pak plné úložiště a psaní – lišta o plném úložišti má přednost',
+        s.kind === 'quota' && s.buttons === 'Stáhnout soubor s písní|Uvolnit místo' && s.unsaved && s.id === id, JSON.stringify(s));
+      const f = await download(b);
+      s = await state(b);
+      check('46h: soubor = stav karty, věta „…změnila na jiném zařízení…“, fokus na Stáhnout, žádný toast',
+        f.song.unsaved && f.song.id === id && s.sub === deviceNote(f.name) && s.focus === 'Stáhnout soubor s písní' && s.toast === '', JSON.stringify({ f, s }));
+      await shot(b, 'qf08-zarizeni-pak-plne-soubor');
+      await b.evaluate('window.__full = false');
+      await typeB(b, ' po uvolnění');
+      await waitFor(b, `document.querySelector('#notice').dataset.kind === 'conflict'`, 5000);
+      s = await state(b);
+      check('46h: po uvolnění místa kopie a lišta o souběhu s Otevřít verzi z jiného zařízení',
+        s.id !== id && s.unsaved && /změnilo jiné zařízení/.test(s.text) && s.buttons.startsWith('Otevřít verzi z jiného zařízení'), JSON.stringify(s));
+      check('46h: bez chyb konzole', errs().length === 0, errs().join(' | '));
       await ctx.close();
     }
 
