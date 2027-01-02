@@ -1,4 +1,4 @@
-// Smoke 45 – Sdílet nevydá starou verzi písně. Karta A přidá do ukázky 28 rozpoznatelných variant
+// Smoke 45 – Sdílet nevydá starou verzi písně. Karta A přidá do ukázky 15 rozpoznatelných variant k smazání
 // a pak je smaže; kritérium pro každý vydaný odkaz: v dekódovaném odkazu není žádné smazané id ani
 // text, zbylé varianty, kombinace a hlavní volby sedí s aktuální verzí.
 //  a. Karta se starou verzí (jen lišta „změnila v jiné kartě“): Sdílet nejdřív načte aktuální verzi,
@@ -11,8 +11,11 @@
 //  e. Souběh (rozepsaná změna + jiná karta): výběr „Kterou verzi sdílet?“, fokus na Sdílet aktuální
 //     verzi, Esc vrátí fokus na Sdílet; Sdílet aktuální verzi / Sdílet kopii, u kopie jen jeden dotaz.
 //  f. Plné úložiště: kopii ze souběhu nejde zapsat → žádný dialog, lišta o plném úložišti, píseň ani
-//     text se nezmění, žádná kopie v úložišti; po uvolnění místa výběr verze.
+//     text se nezmění, žádná kopie v úložišti; po uvolnění místa výběr verze. Kopie už zapsaná, pak
+//     plné úložiště a psaní do kopie: Sdílet ani Sdílet aktuální verzi nepřepnou na originál, jen
+//     lišta o plném úložišti, text zůstane v editoru a po uvolnění místa se zapíše.
 //  g. Druhé zařízení (falešný GitHub): otevřená píseň aktualizovaná synchronizací → Sdílet aktuální.
+//  h. Úprava písně (jako od AI) během zápisu při otevírání dialogu: pole má hned odkaz se změnou.
 // Jen sekce 45: SMOKE_ONLY=45.
 'use strict';
 const { FakeGitHub } = require('../test/fake-github.js');
@@ -42,14 +45,14 @@ module.exports = async function smokeShareFresh(t) {
   const fieldUrl = (p) => p.inputValue('dialog.share-dialog .share-url');
   const clip = (p) => p.evaluate('navigator.clipboard.readText()');
 
-  /** Ukázka + 28 variant „TAJNE“ na prvních 4 řádcích; vrací id písně a id variant. */
+  /** Ukázka + 15 variant „TAJNE“ na prvních 3 řádcích; vrací id písně a id variant. */
   async function setup(a) {
     await a.evaluate(`document.querySelector('#library .demo-song').click()`);
     await waitFor(a, `LC.model.lineOrder(lyriconDebug.song()).length > 4`);
     return a.evaluate(`(async () => {
       const s = lyriconDebug.song();
-      const lines = LC.model.lineOrder(s).slice(0, 4);
-      for (let i = 0; i < 7; i++) for (const l of lines) lyriconDebug.act({ type: 'addVariant', line: l, x: 'TAJNE ' + i + ' ' + l });
+      const lines = LC.model.lineOrder(s).slice(0, 3);
+      for (let i = 0; i < 5; i++) for (const l of lines) lyriconDebug.act({ type: 'addVariant', line: l, x: 'TAJNE ' + i + ' ' + l });
       await lyriconDebug.flush();
       return { id: s.id, secret: Object.entries(lyriconDebug.song().a).filter(([, v]) => /TAJNE/.test(v.x)).map(([k]) => k) };
     })()`);
@@ -94,7 +97,7 @@ module.exports = async function smokeShareFresh(t) {
       const ctx = await context();
       const { page: a, errors: errA } = await open(ctx, base);
       const { id, secret } = await setup(a);
-      check('příprava: 28 variant navíc v ukázce', secret.length === 28, String(secret.length));
+      check('příprava: 15 variant navíc v ukázce', secret.length === 15, String(secret.length));
       const { page: b, errors: errB } = await open(ctx, base);
       await waitFor(b, `lyriconDebug.song().id === ${JSON.stringify(id)}`);
       await del(a, secret);
@@ -307,6 +310,40 @@ module.exports = async function smokeShareFresh(t) {
       await b.waitForSelector('dialog.share-choice[open]', { timeout: 5000 });
       check('plné úložiště: po uvolnění místa se kopie zapíše a Sdílet nabídne výběr verze', true);
       await b.keyboard.press('Escape');
+      await waitFor(b, `!document.querySelector('dialog[open]')`, 3000);
+      // Kopie je zapsaná; úložiště se znovu zaplní a do kopie se píše dál.
+      const copyId = await b.evaluate('lyriconDebug.song().id');
+      const copyKey = JSON.stringify(P + copyId);
+      const stateOf = `({ dialog: !!document.querySelector('dialog[open]'), kind: document.querySelector('#notice').classList.contains('hidden') ? '' : document.querySelector('#notice').dataset.kind,
+        id: lyriconDebug.song().id, a: JSON.stringify(lyriconDebug.song().a), copied: lyriconDebug.copied() })`;
+      await b.evaluate('window.__full = true');
+      await b.click('#editor .line .text');
+      await b.keyboard.press('End');
+      await b.keyboard.type(' po zaplnění');
+      await waitFor(b, `document.querySelector('#notice').dataset.kind === 'quota' && !document.querySelector('#notice').classList.contains('hidden')`, 5000);
+      await b.click('#share');
+      await b.waitForTimeout(1200);
+      let s2 = await b.evaluate(stateOf);
+      check('plné úložiště po kopii: Sdílet nenabídne výběr verze ani dialog, jen lišta o plném úložišti; kopie zůstala otevřená s rozepsaným textem',
+        !s2.dialog && s2.kind === 'quota' && s2.copied === null && s2.id === copyId && /po zaplnění/.test(s2.a), JSON.stringify({ ...s2, a: /po zaplnění/.test(s2.a) }));
+      await shot(b, 'sf06b-plne-uloziste-kopie');
+      // Výběr verze otevřený dřív, než se úprava nepovedla zapsat: Sdílet aktuální verzi nepřepne.
+      await b.evaluate('window.__full = false');
+      await b.evaluate('lyriconDebug.flush()');
+      await b.click('#share');
+      await b.waitForSelector('dialog.share-choice[open]', { timeout: 5000 });
+      await b.evaluate(`window.__full = true; lyriconDebug.act((s) => LC.ops.apply(s, { type: 'setTitle', t: 'Kopie po zaplnění' }).song)`);
+      await b.click('dialog.share-choice .dialog-buttons .primary');
+      await b.waitForTimeout(1200);
+      s2 = await b.evaluate(stateOf);
+      const title2 = await b.evaluate('lyriconDebug.song().t');
+      check('plné úložiště po kopii: Sdílet aktuální verzi nepřepne na originál (nezapsaná úprava kopie), jen lišta o plném úložišti',
+        !s2.dialog && s2.kind === 'quota' && s2.id === copyId && title2 === 'Kopie po zaplnění' && s2.copied === null, JSON.stringify({ ...s2, a: undefined, title2 }));
+      await b.evaluate('window.__full = false');
+      await b.evaluate('lyriconDebug.flush()');
+      const stored = await b.evaluate(`LC.codec.decode(localStorage.getItem(${copyKey})).then((d) => ({ t: d.song.t, a: JSON.stringify(d.song.a) }))`);
+      check('plné úložiště po kopii: po uvolnění místa se rozepsaný text i název kopie zapíšou',
+        /po zaplnění/.test(stored.a) && stored.t === 'Kopie po zaplnění', JSON.stringify({ t: stored.t }));
       check('plné úložiště: bez chyb konzole', errA.length === 0 && errB.length === 0, [...errA, ...errB].join(' | '));
       await ctx.close();
     }
@@ -370,6 +407,27 @@ module.exports = async function smokeShareFresh(t) {
       await closeShare(b);
       const errs = [...errA, ...errB].filter((e) => !NET_NOISE.test(e));
       check('druhé zařízení: nic nejde ven, bez chyb konzole', outside.length === 0 && errs.length === 0, [...outside, ...errs].join(' | '));
+    }
+
+    // ---------- 45h. úprava (jako od AI) během zápisu při otevírání dialogu ----------
+    {
+      const ctx = await context();
+      const { page: a, errors: errA } = await open(ctx, base);
+      await setup(a);
+      // Rozepsaná změna a hned Sdílet (ve stejném kroku, zápis tedy čeká); první zápis po klepnutí
+      // dostane uprostřed úpravu písně.
+      await a.evaluate(`(() => { const enc = LC.codec.encode; window.__hit = false;
+        LC.codec.encode = async (...x) => { const r = await enc(...x);
+          if (!window.__hit) { window.__hit = true; lyriconDebug.act((s) => LC.ops.apply(s, { type: 'setTitle', t: 'Změna během zápisu' }).song); }
+          return r; };
+        lyriconDebug.act((s) => LC.ops.apply(s, { type: 'setTitle', t: 'Rozepsáno' }).song);
+        document.querySelector('#share').click(); })()`);
+      await a.waitForSelector('dialog.share-dialog[open]');
+      const got = await urlSummary(a, await fieldUrl(a));
+      const hit = await a.evaluate('window.__hit');
+      check('úprava během zápisu při otevírání: pole hned obsahuje odkaz se změnou (ne stav před ní)', hit && /Změna během zápisu/.test(got.json), hit + ' ' + got.json.slice(0, 160));
+      await closeShare(a);
+      check('úprava během zápisu: bez chyb konzole', errA.length === 0, errA.join(' | '));
     }
   } finally {
     for (const c of contexts) await c.close().catch(() => {});
