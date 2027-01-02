@@ -8240,14 +8240,17 @@
           const again2 = copiedHere ? ' Odkaz zkopíruj znovu.' : '';
           if (copiedHere) resetCopy();
           copiedHere = false;
+          // Věta o naskenování jen tehdy, když byl předchozí kód opravdu vidět.
+          const rescan = qrShown ? ' Kdo už kód naskenoval, ať ho načte znovu.' : '';
           say(src === 'self' ? head + ', odkaz i QR kód se obnovily.' + again2
-            : head + '. Odkaz i QR kód se obnovily na aktuální verzi. Kdo už kód naskenoval, ať ho načte znovu.' + again2);
+            : head + '. Odkaz i QR kód se obnovily na aktuální verzi.' + rescan + again2);
         } else {
           const again2 = copiedHere ? ' Zkopíruj ho znovu.' : '';
           if (copiedHere) resetCopy();
           copiedHere = false;
           say(src === 'self' ? head + ', odkaz se obnovil.' + again2 : head + '. Odkaz se obnovil na aktuální verzi.' + again2);
         }
+        qrShown = false;
       } finally {
         busy = false;
         if (again !== null && dlg.open) {
@@ -8309,23 +8312,37 @@
     let qrOpen = false;
     /** @type {string | null} odkaz, pro který je kód v panelu */
     let qrFor = null;
+    /** Byl od poslední zprávy o změně vidět QR kód (jen pak má smysl „načti ho znovu“)? */
+    let qrShown = false;
     const renderQr = () => {
       if (qrFor === cur.url) return;
       qrFor = cur.url;
+      qrSize = sizeKey();
+      qrPanel.style.minHeight = '';
       qrPanel.replaceChildren(qrFigure(cur.url, T.songTitle(cur.song), qrPanel));
     };
     /** Po změně písně kód hned pryč, dokud obnova nevykreslí nový (UX sdílení QR kap. 6). */
     const qrPending = () => {
+      const had = !!qrPanel.querySelector('svg.qr');
+      qrShown ||= had;
+      // Panel drží výšku, dokud se kód nevrátí: list na telefonu se nezarazí, dialog neposkočí.
+      if (had && qrPanel.offsetHeight) qrPanel.style.minHeight = qrPanel.offsetHeight + 'px';
       qrFor = null;
       qrPanel.replaceChildren(h('p', { className: 'muted share-qr-wait', text: 'Obnovuji QR kód…' }));
     };
     // Změna šířky nebo otočení: velikost modulů se počítá z šířky panelu, kód se přepočítá.
+    // Překresluje se jen při změně velikosti kódu: telefon hlásí resize i při schování adresního řádku.
     let qrFrame = 0;
+    /** @type {string | null} velikost (a hustota pixelů), pro kterou je kód v panelu */
+    let qrSize = null;
+    const sizeKey = () => qrMaxCss(qrPanel) + '@' + (window.devicePixelRatio || 1);
     const onResize = () => {
       if (!qrOpen || qrFrame) return;
       qrFrame = requestAnimationFrame(() => {
         qrFrame = 0;
         if (!qrOpen || !dlg.open || !valid()) return;
+        const key = sizeKey();
+        if (key === qrSize) return;
         qrFor = null;
         renderQr();
       });
@@ -8510,6 +8527,14 @@
   }
 
   /**
+   * Největší strana QR kódu v CSS pixelech: telefon nejvýš 360 px; počítač nejvýš 480 px a celý kód na výšku okna.
+   * @param {HTMLElement} panel
+   */
+  function qrMaxCss(panel) {
+    return Math.min(panel.clientWidth || 300, isNarrow() ? 360 : Math.min(480, innerHeight - 48));
+  }
+
+  /**
    * QR kód s odkazem (UX sdílení QR kap. 4.2, 5): černé moduly na bílém i v tmavém vzhledu, tichá
    * zóna součástí SVG, celý počet zařízení pixelů na modul. Nad LC.qr.MAX_VERSION, nebo když by modul
    * vyšel menší než 2 pixely, místo kódu věta, že se píseň na QR kód nevejde.
@@ -8519,8 +8544,7 @@
     const code = LC.qr.encode(url, { maxVersion: LC.qr.MAX_VERSION });
     const n = code ? code.size + 2 * LC.qr.QUIET : 0;
     const dpr = window.devicePixelRatio || 1;
-    // Telefon nejvýš 360 px; počítač nejvýš 480 px a celý kód na výšku okna.
-    const maxCss = Math.min(panel.clientWidth || 300, isNarrow() ? 360 : Math.min(480, innerHeight - 48));
+    const maxCss = qrMaxCss(panel);
     const px = code ? LC.qr.modulePixels(n, maxCss, dpr) : 0;
     if (!code || !px) {
       return h('div', { className: 'share-qr-none' }, [
