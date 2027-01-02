@@ -7,10 +7,12 @@
   'use strict';
 
   /**
-   * Nejvyšší verze, kterou dialog ještě ukáže (UX kap. 4.3): nad ní by kód na obrazovce telefonu
-   * byl nečitelně hustý. Verze 32 (145 + 8 = 153 modulů s okrajem) unese 1 952 bajtů.
+   * Nejvyšší verze, kterou dialog ukáže = největší, kterou norma QR zná. Vlastní nižší hranici aplikace
+   * nemá. Verze 40 (177 + 8 = 185 modulů s okrajem) unese 2 953 bajtů, víc jeden QR kód nepojme.
    */
-  const MAX_VERSION = 32;
+  const MAX_VERSION = 40;
+  /** Od této verze je kód hustý: dialog se na počítači rozšíří a popisek poradí, co když nejde načíst. */
+  const DENSE_VERSION = 33;
   /** Tichá zóna (okraj) v modulech, součást vykresleného kódu. */
   const QUIET = 4;
 
@@ -395,15 +397,14 @@
 
   /**
    * Velikost modulu v zařízeních pixelech (UX kap. 4.2): největší celý počet, při kterém se kód
-   * i s okrajem vejde do `maxCss`. 0 = ani 2 pixely na modul se nevejdou.
+   * i s okrajem vejde do `maxCss`, nejmíň 1 (kód se ukáže vždy).
    * @param {number} modules strana s okrajem @param {number} maxCss @param {number} dpr
    */
   function modulePixels(modules, maxCss, dpr) {
-    const px = Math.floor((maxCss * dpr) / modules);
-    return px >= 2 ? px : 0;
+    return Math.max(1, Math.floor((maxCss * dpr) / modules));
   }
 
-  const api = { MAX_VERSION, QUIET, sizeOf, capacity, versionFor, alignPositions, formatBits, encode, rows, path, penalty, modulePixels };
+  const api = { MAX_VERSION, DENSE_VERSION, QUIET, sizeOf, capacity, versionFor, alignPositions, formatBits, encode, rows, path, penalty, modulePixels };
   LC.qr = api;
   if (typeof module === 'object' && module) module.exports = api;
 })(/** @type {LCNamespace} */ (globalThis.LC || (globalThis.LC = /** @type {any} */ ({}))));
