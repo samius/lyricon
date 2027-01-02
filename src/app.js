@@ -37,7 +37,7 @@
     return (file && FILE_ERRORS[code]) || ERRORS[code] || ERRORS.corrupt;
   }
   const QUOTA_TEXT = 'Nedaří se ukládat – úložiště prohlížeče je plné. Poslední změny zatím nejsou uložené.';
-  const SHARE_WARN = 'Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky (i s iniciálami) a štítky. Odkaz není šifrovaný.';
+  const SHARE_WARN = 'Kdo dostane odkaz, QR kód nebo soubor, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky (i s iniciálami) a štítky. Nic z toho není šifrované.';
   const SIGN_TIP = 'Podepiš se iniciálami, ať spoluautor ví, od koho poznámka je.';
   const STATUS = /** @type {Record<string, string>} */ ({
     saved: 'Uloženo',
@@ -8052,6 +8052,8 @@
     return c && song().id === c.copy && store.urlOf(c.from) !== null ? c : null;
   }
 
+  /** @typedef {'copy' | 'native' | 'file' | 'send'} ShareAction výstup dialogu Sdílet (send = Poslat soubor…) */
+
   /** Otevřený dialog Sdílet: obnoví se na místě po změně písně (UX kap. 4). @type {{ soon: (src?: ShareSrc) => void, close: () => void } | null} */
   let shareDlg = null;
   /** @typedef {'self' | 'tab' | 'device'} ShareSrc odkud přišla změna: tato karta, jiná karta, jiné zařízení */
@@ -8185,12 +8187,13 @@
     /** @type {any} */
     let timer = null;
     let busy = false;
-    /** @type {'copy' | 'native' | 'file' | '' | null} čekající obnova (null = žádná) */
+    /** @type {ShareAction | '' | null} čekající obnova (null = žádná) */
     let again = null;
     /**
      * Obnoví dialog na místě podle aktuální verze (UX kap. 4). `action` = výstup, který pojistka
-     * zastavila (zpráva řekne, ať to uživatel zkusí znovu).
-     * @param {'copy' | 'native' | 'file' | ''} action
+     * zastavila (zpráva řekne, ať to uživatel zkusí znovu). Rozbalený QR kód se obnoví s odkazem
+     * (UX sdílení QR kap. 6).
+     * @param {ShareAction | ''} action
      */
     const refresh = async (action) => {
       if (busy) {
@@ -8213,6 +8216,7 @@
         }
         const before = cur;
         cur = q;
+        if (qrOpen) renderQr();
         if (q.url === before.url && !action) return;
         const sameContent = q.song.id === before.song.id && LC.sync.fingerprintInput(q.song) === LC.sync.fingerprintInput(before.song);
         field.value = q.url;
@@ -8220,25 +8224,33 @@
         title.textContent = 'Sdílet „' + T.songTitle(q.song) + '“';
         const long = LC.codec.isLongUrl(q.url);
         if (long !== dlg.classList.contains('long')) {
-          const had = !!fileSlot.contains(document.activeElement);
-          const next = fileBlock(long);
-          fileSlot.replaceWith(next);
-          fileSlot = next;
+          longSlot.replaceChildren(...(long ? [longBlock()] : []));
+          fileBtn.classList.toggle('primary', long);
           dlg.classList.toggle('long', long);
-          if (had) copyBtn.focus();
         }
         if (msg.classList.contains('error') && !action) field.select();
         if (sameContent && !action) return;
         const head = src === 'self' ? 'Píseň se změnila' : 'Píseň se mezitím změnila ' + whereText(src);
         if (action) {
           resetCopy();
-          say(head + '. ' + (action === 'copy' ? 'Odkaz se obnovil, zkopíruj ho znovu.' : action === 'native' ? 'Odkaz se obnovil, klepni na Sdílet… znovu.' : 'Stáhni ho znovu, bude aktuální.'));
+          say(head + '. ' + (action === 'copy' ? 'Odkaz se obnovil, zkopíruj ho znovu.' : action === 'native' ? 'Odkaz se obnovil, klepni na Sdílet… znovu.'
+            : action === 'send' ? 'Klepni na Poslat soubor… znovu, bude aktuální.' : 'Stáhni ho znovu, bude aktuální.'));
+        } else if (qrOpen && qrPanel.querySelector('svg.qr')) {
+          // QR kód se naskenuje z obrazovky: kdo ho už načetl, má starou verzi (UX sdílení QR kap. 6).
+          const again2 = copiedHere ? ' Odkaz zkopíruj znovu.' : '';
+          if (copiedHere) resetCopy();
+          copiedHere = false;
+          // Věta o naskenování jen tehdy, když byl předchozí kód opravdu vidět.
+          const rescan = qrShown ? ' Kdo už kód naskenoval, ať ho načte znovu.' : '';
+          say(src === 'self' ? head + ', odkaz i QR kód se obnovily.' + again2
+            : head + '. Odkaz i QR kód se obnovily na aktuální verzi.' + rescan + again2);
         } else {
           const again2 = copiedHere ? ' Zkopíruj ho znovu.' : '';
           if (copiedHere) resetCopy();
           copiedHere = false;
           say(src === 'self' ? head + ', odkaz se obnovil.' + again2 : head + '. Odkaz se obnovil na aktuální verzi.' + again2);
         }
+        qrShown = false;
       } finally {
         busy = false;
         if (again !== null && dlg.open) {
@@ -8251,7 +8263,7 @@
     /**
      * Synchronní pojistka při klepnutí (UX kap. 2): platí-li verze v poli, vydá ji `run`, jinak nic
      * a dialog se obnoví (souběh → výběr verze).
-     * @param {'copy' | 'native' | 'file'} action @param {(s: { url: string, song: Song }) => void} run
+     * @param {ShareAction} action @param {(s: { url: string, song: Song }) => void} run
      */
     const guarded = (action, run) => {
       if (!valid()) {
@@ -8279,18 +8291,79 @@
       }),
     }));
     const nav = /** @type {any} */ (navigator);
-    const fileBtn = (/** @type {boolean} */ strong) => h('button', {
-      type: 'button', className: strong ? 'primary share-file' : 'linklike share-file', text: strong ? 'Stáhnout soubor s písní' : 'Stáhnout jako soubor',
-      title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor', onclick: () => guarded('file', (c) => downloadFile(c.song)),
-    });
-    const fileBlock = (/** @type {boolean} */ long) => (long
-      ? h('div', { className: 'share-long' }, [
-        h('p', {}, [h('strong', { text: 'Odkaz je dlouhý, ne všude projde.' }), document.createTextNode(' E-mail, chat nebo zkracovač odkazů ho může useknout. Pošli radši soubor s celou písní.')]),
-        h('p', { className: 'share-file-row' }, [fileBtn(true), h('span', { className: 'muted', text: ' .lyricon' })]),
-      ])
-      : h('p', { className: 'share-file-row muted' }, [document.createTextNode('Celý stav i v souboru: '), fileBtn(false)]));
+    // Soubor (UX sdílení QR kap. 7): na dotyku přes systémové Sdílet…, kde prohlížeč soubor .lyricon pošle.
+    const sendFile = canShareSong(cur.song);
+    const fileBtn = /** @type {HTMLButtonElement} */ (h('button', {
+      type: 'button', className: 'share-file' + (LC.codec.isLongUrl(cur.url) ? ' primary' : ''),
+      title: 'Soubor .lyricon s celým stavem písně; otevře se přes Vložit odkaz nebo soubor',
+      onclick: () => {
+        if (fileBtn.getAttribute('aria-disabled') === 'true') return;
+        guarded(sendFile ? 'send' : 'file', (c) => void shareFile(c.song, sendFile, fileBtn, say));
+      },
+    }, [LC.dom.icon(sendFile ? 'share' : 'download'), h('span', { text: sendFile ? 'Poslat soubor…' : 'Stáhnout soubor' })]));
+    const longBlock = () => h('div', { className: 'share-long' }, [
+      h('p', {}, [h('strong', { text: 'Odkaz je dlouhý, ne všude projde.' }), document.createTextNode(' E-mail, chat nebo zkracovač odkazů ho může useknout. Pošli radši soubor s celou písní.')]),
+    ]);
     const long = LC.codec.isLongUrl(cur.url);
-    let fileSlot = fileBlock(long);
+    const longSlot = h('div', { className: 'share-long-slot' }, long ? [longBlock()] : []);
+    // QR kód (UX sdílení QR kap. 4–6): za rozbalením, počítá se až při prvním rozbalení.
+    const qrId = 'share-qr-' + Math.random().toString(36).slice(2, 8);
+    const qrPanel = h('div', { id: qrId, className: 'share-qr-panel', hidden: true });
+    let qrOpen = false;
+    /** @type {string | null} odkaz, pro který je kód v panelu */
+    let qrFor = null;
+    /** Byl od poslední zprávy o změně vidět QR kód (jen pak má smysl „načti ho znovu“)? */
+    let qrShown = false;
+    const renderQr = () => {
+      if (qrFor === cur.url) return;
+      qrFor = cur.url;
+      qrSize = sizeKey();
+      qrPanel.style.minHeight = '';
+      qrPanel.replaceChildren(qrFigure(cur.url, T.songTitle(cur.song), qrPanel));
+    };
+    /** Po změně písně kód hned pryč, dokud obnova nevykreslí nový (UX sdílení QR kap. 6). */
+    const qrPending = () => {
+      const had = !!qrPanel.querySelector('svg.qr');
+      qrShown ||= had;
+      // Panel drží výšku, dokud se kód nevrátí: list na telefonu se nezarazí, dialog neposkočí.
+      if (had && qrPanel.offsetHeight) qrPanel.style.minHeight = qrPanel.offsetHeight + 'px';
+      qrFor = null;
+      qrPanel.replaceChildren(h('p', { className: 'muted share-qr-wait', text: 'Obnovuji QR kód…' }));
+    };
+    // Změna šířky nebo otočení: velikost modulů se počítá z šířky panelu, kód se přepočítá.
+    // Překresluje se jen při změně velikosti kódu: telefon hlásí resize i při schování adresního řádku.
+    let qrFrame = 0;
+    /** @type {string | null} velikost (a hustota pixelů), pro kterou je kód v panelu */
+    let qrSize = null;
+    const sizeKey = () => qrMaxCss(qrPanel) + '@' + (window.devicePixelRatio || 1);
+    const onResize = () => {
+      if (!qrOpen || qrFrame) return;
+      qrFrame = requestAnimationFrame(() => {
+        qrFrame = 0;
+        if (!qrOpen || !dlg.open || !valid()) return;
+        const key = sizeKey();
+        if (key === qrSize) return;
+        qrFor = null;
+        renderQr();
+      });
+    };
+    addEventListener('resize', onResize);
+    const qrBtn = /** @type {HTMLButtonElement} */ (h('button', {
+      type: 'button', className: 'share-qr-btn', 'aria-expanded': 'false', 'aria-controls': qrId,
+      onclick: () => {
+        qrOpen = !qrOpen;
+        qrBtn.setAttribute('aria-expanded', String(qrOpen));
+        qrPanel.hidden = !qrOpen;
+        if (!qrOpen) return;
+        // Kód nikdy ze starší verze: když se píseň mezitím změnila, nejdřív obnova (ta ho vykreslí).
+        if (valid()) renderQr();
+        else {
+          qrPending();
+          void refresh('');
+        }
+        qrPanel.scrollIntoView({ block: 'nearest' });
+      },
+    }, [LC.dom.icon('qr'), h('span', { text: 'QR kód' }), LC.dom.icon('down', 'ico-down')]));
     const freshId = 'share-fresh-' + Math.random().toString(36).slice(2, 8);
     const dlg = LC.dom.dialog('Sdílet „' + T.songTitle(cur.song) + '“', [
       note ? h('p', { className: 'muted share-fresh', id: freshId, text: note }) : null,
@@ -8298,16 +8371,21 @@
       h('div', { className: 'share-row' }, [field, copyBtn]),
       msg,
       len,
-      fileSlot,
+      longSlot,
       nav.share && isNarrow() ? h('p', {}, [h('button', { type: 'button', className: 'share-native', text: 'Sdílet…', onclick: () => guarded('native', (c) => {
         nav.share({ title: T.songTitle(c.song), url: c.url }).catch(() => {});
       }) })]) : null,
+      h('div', { className: 'share-more', role: 'group', 'aria-label': 'Další způsoby sdílení' }, [fileBtn, qrBtn]),
+      h('p', { className: 'muted share-file-hint', text: 'Soubor .lyricon s celou písní otevře příjemce v Lyriconu přes Vložit odkaz nebo soubor.' }),
+      qrPanel,
       h('p', { className: 'muted share-txt' }, [document.createTextNode('Jen hotový text bez variant: '), h('button', { type: 'button', className: 'linklike', text: 'Stáhnout TXT', onclick: () => guarded('file', (c) => downloadTxt(null, c.song)) })]),
     ], [{ label: 'Zavřít' }], {
       className: 'share-dialog' + (long ? ' long' : ''),
       onClose: () => {
         if (timer) clearTimeout(timer);
         if (copiedTimer) clearTimeout(copiedTimer);
+        if (qrFrame) cancelAnimationFrame(qrFrame);
+        removeEventListener('resize', onResize);
         if (shareDlg === me) shareDlg = null;
       },
     });
@@ -8317,6 +8395,7 @@
     const me = {
       soon: (/** @type {ShareSrc} */ src = 'self') => {
         if (rank[src] > rank[hint]) hint = src;
+        if (qrOpen) qrPending();
         if (timer) clearTimeout(timer);
         // Víc změn těsně po sobě (dávka od AI) = jedna obnova po poslední (stejný odstup jako zápis).
         timer = setTimeout(() => {
@@ -8400,6 +8479,94 @@
   /** Soubor s celým stavem písně `.lyricon` (plán 6.3). @param {Song} [s] verze (dialog Sdílet), jinak otevřená píseň */
   function downloadFile(s = song()) {
     download(T.fileName(s, '.lyricon'), LC.codec.encodeFile(s), 'application/json');
+  }
+
+  /**
+   * Soubor .lyricon z dialogu Sdílet (UX sdílení QR kap. 7.2): poslat přes systémové Sdílet…, nebo
+   * stáhnout. Kóduje se synchronně v klepnutí, jinak by navigator.share ztratil akci uživatele.
+   * @param {Song} s verze z pole dialogu @param {boolean} send @param {HTMLButtonElement} btn
+   * @param {(text: string) => void} say zpráva v dialogu (lišta by byla pod modálním dialogem)
+   */
+  async function shareFile(s, send, btn, say) {
+    const name = T.fileName(s, '.lyricon');
+    const text = LC.codec.encodeFile(s);
+    if (!send) {
+      download(name, text, 'application/json', '');
+      say('Soubor stažen: ' + name + '.');
+      return;
+    }
+    // Během systémové nabídky druhé klepnutí nic nedělá; aria-disabled, ať fokus zůstane.
+    btn.setAttribute('aria-disabled', 'true');
+    try {
+      await navigator.share({ files: [new File([text], name, { type: 'application/json' })], title: T.songTitle(s) });
+      say('Soubor odeslán přes Sdílet.');
+    } catch (e) {
+      // Zavřená nabídka: nic. Jiné selhání (vypršela akce uživatele…): stáhnout.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        download(name, text, 'application/json', '');
+        say('Sdílení se nepovedlo, soubor se místo toho stáhl.');
+      }
+    } finally {
+      btn.removeAttribute('aria-disabled');
+      if (btn.isConnected && btn.closest('dialog[open]')) btn.focus();
+    }
+  }
+
+  /**
+   * Jde soubor písně poslat přes systémové Sdílet…? Jen na dotyku a se zkušebním souborem stejného
+   * jména, přípony a typu jako skutečný soubor (stejné pravidlo jako u zálohy).
+   * @param {Song} s
+   */
+  function canShareSong(s) {
+    try {
+      return matchMedia('(pointer: coarse)').matches && typeof navigator.canShare === 'function' && typeof navigator.share === 'function' &&
+        navigator.canShare({ files: [new File([''], T.fileName(s, '.lyricon'), { type: 'application/json' })] });
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Největší strana QR kódu v CSS pixelech: telefon nejvýš 360 px; počítač nejvýš 480 px a celý kód na výšku okna.
+   * @param {HTMLElement} panel
+   */
+  function qrMaxCss(panel) {
+    return Math.min(panel.clientWidth || 300, isNarrow() ? 360 : Math.min(480, innerHeight - 48));
+  }
+
+  /**
+   * QR kód s odkazem (UX sdílení QR kap. 4.2, 5): černé moduly na bílém i v tmavém vzhledu, tichá
+   * zóna součástí SVG, celý počet zařízení pixelů na modul. Nad LC.qr.MAX_VERSION, nebo když by modul
+   * vyšel menší než 2 pixely, místo kódu věta, že se píseň na QR kód nevejde.
+   * @param {string} url @param {string} title @param {HTMLElement} panel rozbalený panel (jeho šířka)
+   */
+  function qrFigure(url, title, panel) {
+    const code = LC.qr.encode(url, { maxVersion: LC.qr.MAX_VERSION });
+    const n = code ? code.size + 2 * LC.qr.QUIET : 0;
+    const dpr = window.devicePixelRatio || 1;
+    const maxCss = qrMaxCss(panel);
+    const px = code ? LC.qr.modulePixels(n, maxCss, dpr) : 0;
+    if (!code || !px) {
+      return h('div', { className: 'share-qr-none' }, [
+        h('p', {}, [h('strong', { text: 'Na QR kód je tahle píseň moc dlouhá' }), document.createTextNode(', telefon by ho nepřečetl. Pošli ji odkazem nebo souborem.')]),
+        h('p', { className: 'muted', text: 'Odkaz prodlužují hlavně nepoužívané varianty a poznámky.' }),
+      ]);
+    }
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    const side = String((px * n) / dpr);
+    // Barvy jako atributy (ne style – CSP), napevno černá na bílé: převrácený kód řada čteček nepřečte.
+    for (const [k, v] of [['class', 'qr'], ['role', 'img'], ['aria-label', 'QR kód s odkazem na píseň „' + title + '“'], ['viewBox', '0 0 ' + n + ' ' + n],
+      ['width', side], ['height', side], ['shape-rendering', 'crispEdges']]) svg.setAttribute(k, v);
+    const bg = document.createElementNS(ns, 'rect');
+    bg.setAttribute('width', String(n));
+    bg.setAttribute('height', String(n));
+    bg.setAttribute('fill', '#fff');
+    const dark = document.createElementNS(ns, 'path');
+    dark.setAttribute('fill', '#000');
+    dark.setAttribute('d', LC.qr.path(code));
+    svg.append(bg, dark);
+    return h('figure', { className: 'share-qr' }, [svg, h('figcaption', { className: 'muted', text: 'Naskenuj ho fotoaparátem telefonu. Otevře stejnou píseň jako odkaz.' })]);
   }
 
   /** @param {HTMLElement | null} [anchor] */

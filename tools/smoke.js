@@ -121,6 +121,9 @@
 //     pojistka při klepnutí), dávka úprav, Načíst změny, souběh (výběr verze), plné úložiště, druhé zařízení. SMOKE_ONLY=45.
 //  46. Soubor z lišty plného úložiště (tools/smoke-quota-file.js): plné úložiště × změna v jiné kartě i synchronizace z jiného zařízení v obou pořadích
 //     (lišta o plném úložišti zůstane), věta o jiné verzi v souboru, smazaná píseň, Sdílet při visící liště, úprava během zápisu. SMOKE_ONLY=46.
+//  47. Sdílet: QR kód a soubor (tools/smoke-share-qr.js): řádek Další způsoby sdílení, QR za rozbalením (kód = odkaz v poli, celé pixely
+//     na modul, černá na bílé i v tmavém), obnova kódu za otevřeného dialogu a přechod přes hranici QR, nad 8 000 znaků, Stáhnout / Poslat
+//     soubor… (zpráva v dialogu, AbortError, jiná chyba → stažení), pojistka souboru; 1280 a 390 světlý i tmavý. SMOKE_ONLY=47.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -379,7 +382,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js', 43: './smoke-chords-hidden.js', 44: './smoke-unsaved.js', 45: './smoke-share-fresh.js', 46: './smoke-quota-file.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js', 43: './smoke-chords-hidden.js', 44: './smoke-unsaved.js', 45: './smoke-share-fresh.js', 46: './smoke-quota-file.js', 47: './smoke-share-qr.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -1992,12 +1995,12 @@ async function main() {
       await m.click(`[data-line="${L2}"] .text`);
       await shot(m, 'd22-poznamky-inicialy');
       const oldUrl = await shareUrl(m);
-      check('Sdílet: upozornění podle UX (i s iniciálami) a „Odkaz není šifrovaný.“, délka odkazu',
-        /Kdo má odkaz, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky \(i s iniciálami\) a štítky\. Odkaz není šifrovaný\./.test(await m.textContent('.share-warn')) &&
+      check('Sdílet: upozornění podle UX (odkaz, QR kód i soubor, i s iniciálami), délka odkazu',
+        /Kdo dostane odkaz, QR kód nebo soubor, uvidí celou píseň: i nepoužívané varianty, srdíčka, kombinace, poznámky \(i s iniciálami\) a štítky\. Nic z toho není šifrované\./.test(await m.textContent('.share-warn')) &&
         (await m.textContent('.share-len')).replace(/\u00a0/g, ' ') === `Odkaz má ${String(oldUrl.length).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} znaků.` &&
-        !(await m.$('.share-long')) && (await m.isVisible('.share-file.linklike')) && (await m.isVisible('.share-txt button')));
+        !(await m.$('.share-long')) && (await m.isVisible('.share-more .share-file:not(.primary)')) && (await m.isVisible('.share-txt button')));
       await shot(m, 'd23-sdilet');
-      // Soubor s celým stavem (malým odkazem „Stáhnout jako soubor“).
+      // Soubor s celým stavem (tlačítko „Stáhnout soubor“ v řádku Další způsoby sdílení).
       const [dl] = await Promise.all([m.waitForEvent('download'), m.click('.share-file')]);
       const filePath = path.join(tmp, dl.suggestedFilename());
       await dl.saveAs(filePath);
@@ -2293,11 +2296,11 @@ async function main() {
         lyriconDebug.act({ type: 'insertParts', index: 0, parts });
       })()`);
       const longUrl = await shareUrl(lp);
-      check('dlouhý odkaz (> 8 000 znaků): „Odkaz je dlouhý, ne všude projde.“ a výrazné Stáhnout soubor s písní',
-        longUrl.length > 8000 && /Odkaz je dlouhý, ne všude projde\./.test(await lp.textContent('.share-long')) && (await lp.isVisible('.share-long .share-file.primary')) &&
-        (await lp.textContent('.share-long .share-file')) === 'Stáhnout soubor s písní', String(longUrl.length));
+      check('dlouhý odkaz (> 8 000 znaků): „Odkaz je dlouhý, ne všude projde.“ a výrazné Stáhnout soubor',
+        longUrl.length > 8000 && /Odkaz je dlouhý, ne všude projde\./.test(await lp.textContent('.share-long')) && (await lp.isVisible('.share-more .share-file.primary')) &&
+        (await lp.textContent('.share-more .share-file')) === 'Stáhnout soubor', String(longUrl.length));
       await shot(lp, 'd32-sdilet-dlouhy-odkaz');
-      const [ldl] = await Promise.all([lp.waitForEvent('download'), lp.click('.share-long .share-file')]);
+      const [ldl] = await Promise.all([lp.waitForEvent('download'), lp.click('.share-more .share-file')]);
       const lPath = path.join(tmp, 'dlouha.lyricon');
       await ldl.saveAs(lPath);
       check('dlouhý odkaz: soubor obsahuje celou píseň', LC_text(JSON.parse(fs.readFileSync(lPath, 'utf8')).song) === LC_text(await songOf(lp)));
@@ -2918,6 +2921,8 @@ async function main() {
     await require('./smoke-share-fresh.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 46. Soubor z lišty plného úložiště (tools/smoke-quota-file.js) ----------
     await require('./smoke-quota-file.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 47. Sdílet: QR kód a výraznější soubor (tools/smoke-share-qr.js) ----------
+    await require('./smoke-share-qr.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);

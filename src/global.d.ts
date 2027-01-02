@@ -13,6 +13,7 @@ interface LCNamespace {
   chords: typeof import('./chords.js');
   chordui: typeof import('./chordui.js');
   tags: typeof import('./tags.js');
+  qr: typeof import('./qr.js');
   tagui: typeof import('./tagui.js');
   model: typeof import('./model.js');
   canon: typeof import('./canon.js');

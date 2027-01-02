@@ -620,7 +620,21 @@ button.gh-do-disconnect[aria-disabled="true"] { cursor: progress; }
 .share-long { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: 2px solid var(--accent); border-radius: var(--radius-m); }
 .share-long p { margin: 0 0 var(--space-3); }
 .share-long p:last-child { margin-bottom: 0; }
-.share-file-row { margin: var(--space-4) 0 0; }
+/* Další způsoby sdílení (UX sdílení QR kap. 2–5): soubor a QR kód vedle sebe, QR za rozbalením. */
+.share-more { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-5) 0 0; padding-top: var(--space-5); border-top: 1px solid var(--separator); }
+.share-more button { flex: 1 1 9rem; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; }
+.share-more .ico-down { transition: transform .15s; }
+.share-more [aria-expanded="true"] .ico-down { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .share-more .ico-down { transition: none; } }
+.share-file-hint { margin: var(--space-2) 0 0; }
+.share-qr { margin: var(--space-4) 0 0; }
+/* Černobílý kód i v tmavém vzhledu a ve vysokém kontrastu; bílý okraj je tichá zóna. */
+.share-qr svg.qr { display: block; margin: 0 auto; background: #fff; border-radius: var(--radius-m); forced-color-adjust: none; }
+.share-qr figcaption { margin-top: var(--space-3); text-align: center; text-wrap: balance; }
+.share-qr-none { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--fill); }
+.share-qr-wait { margin: var(--space-4) 0 0; text-align: center; }
+.share-qr-none p { margin: 0 0 var(--space-2); }
+.share-qr-none p:last-child { margin: 0; }
 .share-txt { margin: var(--space-4) 0 0; }
 .import-link { width: 100%; min-height: var(--control-h); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); font: 400 0.8125rem/1.25rem var(--font-mono); }
 .drop-zone { margin-top: var(--space-4); padding: var(--space-4); border: 2px dashed var(--border); border-radius: var(--radius-m); }
