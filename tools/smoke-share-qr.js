@@ -181,6 +181,13 @@ module.exports = async function smokeShareQr(t) {
       await a.waitForTimeout(300);
       q = await qrState(a);
       check('47a: zpět 1280×850 – kód zase 3 px na modul', q.match && Math.round(q.px) === 3, JSON.stringify(q));
+      // Změna okna, která velikost kódu nemění (na telefonu schování adresního řádku): kód se nepřekreslí.
+      await a.evaluate(`window.__svg0 = document.querySelector('${D} svg.qr')`);
+      await a.setViewportSize({ width: 1280, height: 800 });
+      await a.waitForTimeout(300);
+      check('47a: nižší okno bez změny velikosti kódu (1280×800) – kód se nepřekreslí (stejný prvek)',
+        await a.evaluate(`window.__svg0 === document.querySelector('${D} svg.qr') && document.querySelector('${D} svg.qr').isConnected`));
+      await a.setViewportSize({ width: 1280, height: 850 });
       await closeShare(a);
       check('47a: bez chyb konzole', errors.length === 0, errors.join(' | '));
       await ctx.close();
@@ -200,14 +207,16 @@ module.exports = async function smokeShareQr(t) {
       await a.waitForSelector(`${D} svg.qr`);
       const url0 = await a.inputValue(`${D} .share-url`);
       // Stav panelu hned po události storage (posluchač přidaný po aplikaci běží až po ní), ještě před obnovou.
-      await a.evaluate(`window.addEventListener('storage', (e) => { if (window.__qrAfter || e.key !== LC.store.SONG_PREFIX + lyriconDebug.song().id) return;
+      await a.evaluate(`window.__qrH0 = document.querySelector('${D} .share-qr-panel').offsetHeight;
+        window.addEventListener('storage', (e) => { if (window.__qrAfter || e.key !== LC.store.SONG_PREFIX + lyriconDebug.song().id) return;
         const p = document.querySelector('${D} .share-qr-panel');
-        window.__qrAfter = { svg: !!p.querySelector('svg.qr'), text: p.textContent, url: document.querySelector('${D} .share-url').value }; })`);
+        window.__qrAfter = { svg: !!p.querySelector('svg.qr'), text: p.textContent, url: document.querySelector('${D} .share-url').value, h0: window.__qrH0, h: p.offsetHeight }; })`);
       await b.evaluate(`(async () => { lyriconDebug.act({ type: 'setTitle', t: 'Nový název z jiné karty' }); await lyriconDebug.flush(); })()`);
       await waitFor(a, '!!window.__qrAfter', 5000);
       const after = await a.evaluate('window.__qrAfter');
       check('47b: hned po změně v jiné kartě (před obnovou) – v panelu žádný kód staré verze, jen „Obnovuji QR kód…“',
         !after.svg && after.text === 'Obnovuji QR kód…' && after.url === url0, JSON.stringify(after));
+      check('47b: během obnovy se panel nezmenší (drží výšku kódu)', after.h0 > 100 && after.h >= after.h0, JSON.stringify(after));
       await waitFor(a, `document.querySelector('${D} .share-url').value !== ${JSON.stringify(url0)}`, 5000);
       let q = await qrState(a);
       check('47b: jiná karta změní píseň – kód se vymění s odkazem (aria-label s novým názvem), fokus v dialogu',
@@ -216,7 +225,12 @@ module.exports = async function smokeShareQr(t) {
         (await msgText(a)) === 'Píseň se mezitím změnila v jiné kartě. Odkaz i QR kód se obnovily na aktuální verzi. Kdo už kód naskenoval, ať ho načte znovu.', await msgText(a));
       // Úprava v této kartě.
       const url1 = await a.inputValue(`${D} .share-url`);
-      await a.evaluate(`(async () => { lyriconDebug.act({ type: 'setTitle', t: 'Název z této karty' }); await lyriconDebug.flush(); })()`);
+      const svgAfterAct = await a.evaluate(`(async () => { const p = document.querySelector('${D} .share-qr-panel'); const h0 = p.offsetHeight;
+        lyriconDebug.act({ type: 'setTitle', t: 'Název z této karty' });
+        const r = { svg: !!p.querySelector('svg.qr'), text: p.textContent, h0, h: p.offsetHeight };
+        await lyriconDebug.flush(); return r; })()`);
+      check('47b: úprava v této kartě – hned po změně (před obnovou) žádný kód staré verze, jen „Obnovuji QR kód…“, výška panelu se nezmenší',
+        !svgAfterAct.svg && svgAfterAct.text === 'Obnovuji QR kód…' && svgAfterAct.h0 > 100 && svgAfterAct.h >= svgAfterAct.h0, JSON.stringify(svgAfterAct));
       await waitFor(a, `document.querySelector('${D} .share-url').value !== ${JSON.stringify(url1)}`, 5000);
       q = await qrState(a);
       check('47b: úprava v této kartě – „Píseň se změnila, odkaz i QR kód se obnovily.“, kód = nový odkaz',
@@ -264,6 +278,37 @@ module.exports = async function smokeShareQr(t) {
       await a.waitForSelector(`${D} svg.qr`);
       q = await qrState(a);
       check('47b: rozbalení po změně – kód aktuální verze', q.match && /Název při zavřeném QR/.test(q.label || ''), JSON.stringify(q));
+      await closeShare(a);
+      // Rozbalení během čekající obnovy (jiná karta změnila píseň, dialog se ještě neobnovil): žádný kód
+      // staré verze; kód předtím vidět nebyl, takže zpráva nežádá nové naskenování.
+      await openShare(a);
+      const urlR = await a.inputValue(`${D} .share-url`);
+      await a.evaluate(`window.__qrOpenWait = null; window.addEventListener('storage', () => { document.querySelector('${D} .share-qr-btn').click();
+        const p = document.querySelector('${D} .share-qr-panel');
+        window.__qrOpenWait = { svg: !!p.querySelector('svg.qr'), text: p.textContent, url: document.querySelector('${D} .share-url').value }; }, { once: true })`);
+      await b.evaluate(`(async () => { lyriconDebug.act({ type: 'setTitle', t: 'Název při rozbalení' }); await lyriconDebug.flush(); })()`);
+      await waitFor(a, '!!window.__qrOpenWait', 5000);
+      const openWait = await a.evaluate('window.__qrOpenWait');
+      check('47b: rozbalení během čekající obnovy – žádný kód staré verze, jen „Obnovuji QR kód…“',
+        !openWait.svg && openWait.text === 'Obnovuji QR kód…' && openWait.url === urlR, JSON.stringify(openWait));
+      await waitFor(a, `/Název při rozbalení/.test(document.querySelector('${D} h2').textContent) && !!document.querySelector('${D} svg.qr')`, 5000);
+      q = await qrState(a);
+      check('47b: rozbalení během čekající obnovy – po obnově kód aktuální verze', q.match && /Název při rozbalení/.test(q.label || ''), JSON.stringify(q));
+      check('47b: kód před změnou nebyl vidět – zpráva bez „Kdo už kód naskenoval…“',
+        (await msgText(a)) === 'Píseň se mezitím změnila v jiné kartě. Odkaz i QR kód se obnovily na aktuální verzi.', await msgText(a));
+      // Změna okna během čekající obnovy (úprava v této kartě v posluchači resize, před snímkem): starý kód se nevykreslí.
+      await a.evaluate(`window.__qrResizeWait = null; window.addEventListener('resize', () => { lyriconDebug.act({ type: 'setTitle', t: 'Název při změně okna' });
+        requestAnimationFrame(() => requestAnimationFrame(() => { const p = document.querySelector('${D} .share-qr-panel');
+          window.__qrResizeWait = { svg: !!p.querySelector('svg.qr'), text: p.textContent }; })); }, { once: true })`);
+      await a.setViewportSize({ width: 1000, height: 850 });
+      await waitFor(a, '!!window.__qrResizeWait', 5000);
+      const resizeWait = await a.evaluate('window.__qrResizeWait');
+      check('47b: změna okna během čekající obnovy – žádný kód staré verze, jen „Obnovuji QR kód…“',
+        !resizeWait.svg && resizeWait.text === 'Obnovuji QR kód…', JSON.stringify(resizeWait));
+      await waitFor(a, `/Název při změně okna/.test(document.querySelector('${D} h2').textContent) && !!document.querySelector('${D} svg.qr')`, 5000);
+      q = await qrState(a);
+      check('47b: změna okna během čekající obnovy – po obnově kód aktuální verze', q.match && /Název při změně okna/.test(q.label || ''), JSON.stringify(q));
+      await a.setViewportSize({ width: 1280, height: 850 });
       await closeShare(a);
       check('47b: bez chyb konzole', errA.length === 0 && errB.length === 0, [...errA, ...errB].join(' | '));
       await ctx.close();
