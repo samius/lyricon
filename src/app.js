@@ -8034,7 +8034,14 @@
     /** @type {ShareSrc | ''} */
     let fresh = '';
     for (let i = 0; i < 5; i++) {
-      if (concurrentNow()) return { kind: 'choice' };
+      const c = concurrentNow();
+      if (c) {
+        // Kopie ze souběhu může mít nezapsané úpravy (plné úložiště): pak výběr verze nenabízet,
+        // jinak by přepnutí na originál úpravy zahodilo.
+        if (!store.idle) await store.flush();
+        if (concurrentNow() !== c) continue;
+        return store.contentPending ? { kind: 'quota' } : { kind: 'choice' };
+      }
       const id = song().id;
       if (store.changedElsewhere(id)) {
         if (store.urlOf(id) === null) return { kind: 'none' };
@@ -8053,9 +8060,11 @@
         }
         continue;
       }
+      // Změna během zápisu (např. úprava od AI): odkaz by patřil předchozímu stavu → znovu.
+      const s0 = song();
       const url = await currentUrl();
-      if (song().id !== id || store.changedElsewhere(id) || concurrentNow()) continue;
-      return { kind: 'ok', url, song: song(), seq: store.seq, fresh };
+      if (song() !== s0 || store.changedElsewhere(id) || concurrentNow()) continue;
+      return { kind: 'ok', url, song: s0, seq: store.seq, fresh };
     }
     return { kind: 'none' };
   }
@@ -8307,6 +8316,10 @@
       { label: 'Sdílet aktuální verzi', primary: true, run: async (close) => {
         chosen = true;
         close();
+        // Úpravy kopie, které plné úložiště nezapsalo: nepřepínat, jinak by se ztratily.
+        await store.flush();
+        if (concurrentNow() !== c) return;
+        if (store.contentPending) return quotaAgain();
         await switchTo(c.from);
         if (song().id === c.from) void share({ note: 'Sdílíš aktuální verzi. Změny ' + mine + ' zůstaly v kopii „' + copyT + '“.' });
       } },
