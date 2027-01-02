@@ -147,10 +147,12 @@
       if (res !== 'conflict') return { song, url, ok: res === 'ok' };
       const copy = conflictCopy(song);
       const curl = LC.codec.withFragment(env.getHref(), LC.codec.encodeSync(copy));
+      // Kopii se nepodařilo zapsat (plné úložiště): kopie neexistuje, takže se nic neohlásí a stav
+      // dál čeká pod původním id. Další pokus o zápis udělá novou kopii (souběh trvá).
+      if (persist(copy, curl, song.id) !== 'ok') return { song, url, ok: false };
       renamed.set(song.id, { id: copy.id, t: copy.t });
-      const ok = persist(copy, curl, song.id) === 'ok';
       if (env.onConflict) env.onConflict(copy, song.id);
-      return { song: copy, url: curl, ok };
+      return { song: copy, url: curl, ok: true };
     }
 
     /** Zapamatuje si v kartě id uložené písně (pro reload se starším fragmentem). @param {string} id */
@@ -194,6 +196,10 @@
       /** URL posledního zápisu. */
       get lastUrl() {
         return lastUrl;
+      },
+      /** Pořadí posledního naplánovaného stavu: mění se s každou změnou v této kartě (pojistka Sdílet). */
+      get seq() {
+        return seq;
       },
       /**
        * Naplánuje uložení (debounce). `ui`: mění se jen pohled nebo výběr, ne obsah písně.
