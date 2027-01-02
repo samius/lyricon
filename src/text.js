@@ -214,10 +214,12 @@
   /**
    * Druhý řádek lišty plného úložiště po stažení souboru, když je v úložišti jiná verze otevřené
    * písně: soubor je stav této karty, takže ho je dobré před posláním dál zkontrolovat.
-   * @param {string} name jméno staženého souboru @param {'tab' | 'device'} where odkud je jiná verze
+   * @param {string} name jméno staženého souboru @param {'tab' | 'device' | 'merged'} where odkud je
+   *   jiná verze (merged = synchronizace píseň spojila s původní písní v knihovně)
    * @param {boolean} deleted píseň tam mezitím někdo smazal (v úložišti žádná verze není)
    */
   function quotaFileNote(name, where, deleted) {
+    if (where === 'merged') return 'Staženo: ' + name + '. Synchronizace mezitím spojila píseň s původní písní v knihovně. Soubor je verze z této karty, i s tím, co se zatím nepodařilo uložit.';
     const place = where === 'device' ? 'na jiném zařízení' : 'v jiné kartě';
     if (deleted) return 'Staženo: ' + name + '. Píseň byla mezitím smazána ' + place + '. Soubor je verze z této karty, i s tím, co se zatím nepodařilo uložit.';
     return 'Staženo: ' + name + '. Píseň se mezitím změnila ' + place + '. Soubor je verze z této karty, takže v něm může zůstat i to, co se tam mezitím smazalo. Než ho pošleš dál, zkontroluj ho.';

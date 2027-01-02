@@ -147,6 +147,13 @@
    * @type {Set<string>}
    */
   const remoteChanged = new Set();
+  /**
+   * Otevřená píseň, kterou synchronizace spojila s původní písní v knihovně (res.merged), zatímco
+   * rozepsanou změnu nešlo zapsat (plné úložiště): id → id původní písně. Zápis po uvolnění místa
+   * uloží kopii a lišta o ní mluví o spojení, ne o smazání.
+   * @type {Map<string, string>}
+   */
+  const syncMerged = new Map();
   /** Prohlížeč nabídl instalaci (beforeinstallprompt): tip „nainstaluj si lyricon“ dává smysl (UX v1.1 8). */
   let installable = false;
   /**
@@ -770,11 +777,12 @@
    */
   function quotaDownload() {
     const s = song();
+    const merged = syncMerged.has(s.id);
     const device = remoteChanged.has(s.id);
-    if (!device && !store.changedElsewhere(s.id)) return downloadFile(s);
+    if (!merged && !device && !store.changedElsewhere(s.id)) return downloadFile(s);
     const name = T.fileName(s, '.lyricon');
     download(name, LC.codec.encodeFile(s), 'application/json', '');
-    const text = T.quotaFileNote(name, device ? 'device' : 'tab', store.urlOf(s.id) === null);
+    const text = T.quotaFileNote(name, merged ? 'merged' : device ? 'device' : 'tab', store.urlOf(s.id) === null);
     const el = $('notice');
     if (el.dataset.kind !== 'quota') return;
     let line = el.querySelector('.notice-sub.quota-file .notice-text');
@@ -822,6 +830,18 @@
     // Původní píseň byla smazána (goneElsewhere): lištu dá goneElsewhere, verze k otevření není.
     if (goneKeeping) {
       edited(copy.id);
+      return;
+    }
+    // Synchronizace píseň mezitím spojila s původní písní (zápis čekal na místo v úložišti).
+    const into = syncMerged.get(from);
+    if (into !== undefined) {
+      syncMerged.delete(from);
+      notice('Píseň už v knihovně je – synchronizace ji spojila s původní písní. Aby se nic neztratilo, změny z této karty jsou uložené jako kopie „' + copy.t + '“.', {
+        kind: 'gone',
+        actions: [{ label: 'Otevřít původní píseň', run: () => void switchTo(into) }],
+      });
+      edited(copy.id);
+      void refreshLibrary();
       return;
     }
     // Původní píseň mezitím někdo smazal (zápis čekal na místo v úložišti): verze k otevření není.
@@ -6416,6 +6436,21 @@
   }
 
   /**
+   * Odchod od otevřené písně (switchTo, newSong): nezapsaný stav se uloží hned (store.detach). Když
+   * se to nepovede (plné úložiště), píseň zůstane otevřená, stav dál čeká na zápis a lišta o plném
+   * úložišti dostane fokus (Stáhnout soubor s písní). Vrací, jestli se smí odejít.
+   */
+  function leaveSong() {
+    const cur = song();
+    const content = store.contentPending;
+    const res = store.detach();
+    if (!res || res.ok) return true;
+    store.schedule(cur, { ui: !content });
+    quotaAgain();
+    return false;
+  }
+
+  /**
    * Otevře píseň z knihovny (pushState: Zpět v prohlížeči vrátí předchozí; po smazání otevřené
    * písně replaceState, aby se smazaná přes Zpět nevrátila jako „z odkazu“).
    * @param {string} id @param {{ replace?: boolean }} [opts]
@@ -6437,8 +6472,8 @@
     }
     const to = LC.codec.withFragment(location.href, LC.codec.extractFragment(url));
     // Úhozy během dekódování patří staré písni: uložit je hned (jen do úložiště), jinak by je
-    // store.save nové písně zahodil.
-    store.detach();
+    // store.save nové písně zahodil. Plné úložiště: nepřepínat, jinak by se rozepsaný text ztratil.
+    if (!leaveSong()) return;
     if (opts.replace) globalThis.history.replaceState(null, '', to);
     else globalThis.history.pushState(null, '', to);
     // Vykreslit hned po loadSong, před prvním await (editor v DOM musí patřit song()).
@@ -6459,7 +6494,7 @@
   async function newSong(s, opts = {}) {
     const L = opts.lib !== undefined ? opts.lib : libOfId(song().id);
     await store.flush();
-    store.detach();
+    if (!leaveSong()) return;
     if (opts.replace) globalThis.history.replaceState(null, '', location.href.split('#')[0]);
     else globalThis.history.pushState(null, '', location.href.split('#')[0]);
     const next = s || M.createSong();
@@ -9260,15 +9295,33 @@
     if (!dirty) return;
     const id = song().id;
     const merged = res.merged.find((m) => m.id === id);
+    const copied = res.copies.some((c) => c.from === id);
+    const gone = res.deletedLocal.includes(id);
+    if ((merged || copied || gone) && store.contentPending) {
+      // Rozepsaná změna, kterou nejde zapsat (plné úložiště): karta zůstane otevřená s textem
+      // i s lištou o plném úložišti (Stáhnout soubor s písní vydá stav karty). Zápis po uvolnění
+      // místa uloží kopii a lištu dá conflict(); smazaná nebo spojená píseň se nevrátí.
+      await store.flush();
+      if (song().id === id && store.quotaPending) {
+        if (merged) syncMerged.set(id, merged.into);
+        else remoteChanged.add(id);
+        const el = $('notice');
+        if (el.dataset.kind !== 'quota' || el.classList.contains('hidden')) {
+          quotaShown = false;
+          quotaNotice('quota');
+        }
+        return;
+      }
+    }
     if (merged) await switchTo(merged.into, { replace: true });
-    else if (res.copies.some((c) => c.from === id)) {
+    else if (copied) {
       // Souběžná úprava: verze z GitHubu je pod původním id, úpravy z tohoto zařízení v kopii –
       // editor zůstane u nich a lišta nabídne verzi z jiného zařízení (UX v1.0 5).
       const c = /** @type {{ id: string }} */ (res.copies.find((x) => x.from === id));
       await switchTo(c.id, { replace: true });
       if (song().id === c.id) concurrent = { copy: c.id, from: id, device: true };
       conflictNotice(song().t, id);
-    } else if (res.deletedLocal.includes(id)) {
+    } else if (gone) {
       const t = T.songTitle(song());
       const next = library[0];
       if (next) await switchTo(next.id, { replace: true });

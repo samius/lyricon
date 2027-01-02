@@ -442,6 +442,40 @@ test('plné úložiště: detach (odchod od písně) nezapsanou změnu zkusí za
   assert.equal(A.conflicts.length, 0);
 });
 
+test('plné úložiště: detach při odchodu od písně vrátí ok:false a znovu naplánovaný stav se po uvolnění místa zapíše (i jako kopie smazané písně)', async () => {
+  for (const deleted of [false, true]) {
+    const storage = fullableStorage();
+    const A = tab(storage);
+    const { song, lines } = fromText('a');
+    const v = song.r[lines[0]].m;
+    const key = LC.store.SONG_PREFIX + song.id;
+    await A.store.save(song, { adopt: true });
+    storage.full = true;
+    const cur = run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song;
+    A.store.schedule(cur);
+    await A.store.flush();
+    assert.equal(A.store.quotaPending, true);
+    // Synchronizace píseň mezitím smazala (odebrání klíče plné úložiště nezastaví).
+    if (deleted) storage.removeItem(key);
+    const res = A.store.detach();
+    assert.ok(res && !res.ok, 'zápis při odchodu selhal');
+    assert.equal(A.store.contentPending, false, 'detach stav pustí – aplikace ho musí naplánovat znovu');
+    A.store.schedule(cur);
+    assert.equal(A.store.quotaPending, true, 'stav zase čeká a lišta o plném úložišti platí');
+    storage.full = false;
+    await A.store.flush();
+    assert.equal(A.store.idle, true);
+    if (deleted) {
+      assert.equal(storage.getItem(key), null, 'smazaná píseň se nevrátila');
+      assert.equal(A.conflicts.length, 1);
+      assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + A.conflicts[0].copy.id))).song.a[v].x, 'rozepsaný text');
+    } else {
+      assert.equal((await LC.codec.decode(storage.getItem(key))).song.a[v].x, 'rozepsaný text');
+      assert.equal(A.conflicts.length, 0);
+    }
+  }
+});
+
 test('plné úložiště: pozdě doběhlý starší zápis nepřepíše adresu ani stav novější nezapsané změny', async () => {
   const storage = fullableStorage();
   const urls = [];

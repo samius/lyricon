@@ -112,4 +112,6 @@ test('quotaFileNote: věta v liště plného úložiště po stažení souboru (
   assert.equal(T.quotaFileNote('píseň.lyricon', 'tab', true),
     'Staženo: píseň.lyricon. Píseň byla mezitím smazána v jiné kartě. Soubor je verze z této karty, i s tím, co se zatím nepodařilo uložit.');
   assert.match(T.quotaFileNote('x.lyricon', 'device', true), /smazána na jiném zařízení/);
+  assert.equal(T.quotaFileNote('píseň.lyricon', 'merged', true),
+    'Staženo: píseň.lyricon. Synchronizace mezitím spojila píseň s původní písní v knihovně. Soubor je verze z této karty, i s tím, co se zatím nepodařilo uložit.');
 });

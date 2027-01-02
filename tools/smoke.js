@@ -124,6 +124,8 @@
 //  47. Sdílet: QR kód a soubor (tools/smoke-share-qr.js): řádek Další způsoby sdílení, QR za rozbalením (kód = odkaz v poli, celé pixely
 //     na modul, černá na bílé i v tmavém), obnova kódu za otevřeného dialogu a přechod přes hranici QR, nad 8 000 znaků, Stáhnout / Poslat
 //     soubor… (zpráva v dialogu, AbortError, jiná chyba → stažení), pojistka souboru; 1280 a 390 světlý i tmavý. SMOKE_ONLY=47.
+//  48. Synchronizace a přepnutí při plném úložišti (tools/smoke-sync-quota.js): synchronizace smaže, uloží jako kopii nebo spojí otevřenou
+//     píseň s rozepsaným textem (karta zůstane, soubor, po uvolnění místa kopie), přepnutí na jinou a nová píseň se odmítnou. SMOKE_ONLY=48.
 // Screenshoty: SMOKE_SHOTS=<složka>. Při výjimce uloží screenshot a log každé otevřené stránky do
 // <SMOKE_SHOTS nebo smoke-out>/fail-<čas>/ a vypíše poslední kontrolu a stack.
 // Spuštění: npm run smoke  (na atlasu radši `nice -n 19 npm run smoke`).
@@ -382,7 +384,7 @@ async function main() {
   const port = server.address().port;
   try {
     // SMOKE_ONLY=19/20/21: jen ta sekce, ostatní se přeskočí, ale souhrn a exit kód platí.
-    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js', 43: './smoke-chords-hidden.js', 44: './smoke-unsaved.js', 45: './smoke-share-fresh.js', 46: './smoke-quota-file.js', 47: './smoke-share-qr.js' }[process.env.SMOKE_ONLY || ''];
+    const only = { 19: './smoke-github.js', 20: './smoke-ai.js', 21: './smoke-tags.js', 22: './smoke-sync.js', 23: './smoke-login.js', 24: './smoke-design.js', 25: './smoke-brand.js', 26: './smoke-line-more.js', 27: './smoke-merge.js', 28: './smoke-backup-share.js', 29: './smoke-stress.js', 30: './smoke-drive.js', 31: './smoke-combo-scroll.js', 32: './smoke-votes.js', 33: './smoke-bottom-room.js', 34: './smoke-chords.js', 35: './smoke-setlist.js', 36: './smoke-songbook.js', 38: './smoke-song-panel.js', 39: './smoke-chord-pos.js', 40: './smoke-blank-line.js', 41: './smoke-band.js', 42: './smoke-theme.js', 43: './smoke-chords-hidden.js', 44: './smoke-unsaved.js', 45: './smoke-share-fresh.js', 46: './smoke-quota-file.js', 47: './smoke-share-qr.js', 48: './smoke-sync-quota.js' }[process.env.SMOKE_ONLY || ''];
     sections: {
     if (only) {
       await require(only)({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
@@ -2923,6 +2925,8 @@ async function main() {
     await require('./smoke-quota-file.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     // ---------- 47. Sdílet: QR kód a výraznější soubor (tools/smoke-share-qr.js) ----------
     await require('./smoke-share-qr.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
+    // ---------- 48. Synchronizace a přepnutí písně při plném úložišti (tools/smoke-sync-quota.js) ----------
+    await require('./smoke-sync-quota.js')({ browser, port, fileUrl, check, open, shot, waitFor, typeLine });
     } // sections
   } catch (e) {
     await dumpFailure(e);
