@@ -664,3 +664,47 @@ test('remove původní písně po souběhu nezahodí nezapsanou kopii (stav pat�
   A.store.detach();
   assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song.a[v].x, 'rozepsaná kopie');
 });
+
+test('plné úložiště a souběh: nezapsaná kopie se neohlásí, stav čeká pod původním id, po uvolnění místa vznikne kopie', async () => {
+  const storage = fullableStorage();
+  const A = tab(storage);
+  const B = tab(storage);
+  const { song, lines } = fromText('a');
+  const v = song.r[lines[0]].m;
+  await A.store.save(song, { adopt: true });
+  B.store.adopt(song.id);
+  const key = LC.store.SONG_PREFIX + song.id;
+  // Jiná karta uloží novější verzi, tahle má rozepsanou změnu a úložiště je plné.
+  await B.store.save(run(song, { type: 'setText', variant: v, x: 'z jiné karty' }).song);
+  const other = storage.getItem(key);
+  storage.full = true;
+  A.store.schedule(run(song, { type: 'setText', variant: v, x: 'rozepsaný text' }).song);
+  const before = [...storage.map.keys()].sort();
+  const url = await A.store.flush();
+  assert.equal(A.store.status, 'quota');
+  assert.equal(A.conflicts.length, 0, 'kopie neexistuje, nic se neohlásí');
+  assert.deepEqual([...storage.map.keys()].sort(), before, 'žádná nová píseň v úložišti');
+  assert.equal(storage.getItem(key), other, 'verze z jiné karty beze změny');
+  assert.equal(A.store.contentPending, true, 'rozepsaná změna dál čeká');
+  assert.equal(A.store.changedElsewhere(song.id), true, 'souběh trvá');
+  assert.equal((await LC.codec.decode(/** @type {string} */ (url))).song.id, song.id, 'adresa drží původní id, ne nezapsanou kopii');
+  // Místo se uvolní: další pokus uloží kopii a ohlásí ji.
+  storage.full = false;
+  await A.store.flush();
+  assert.equal(A.conflicts.length, 1);
+  const copy = A.conflicts[0].copy;
+  assert.equal((await LC.codec.decode(storage.getItem(LC.store.SONG_PREFIX + copy.id))).song.a[v].x, 'rozepsaný text');
+  assert.equal(storage.getItem(key), other);
+  assert.equal(A.store.contentPending, false);
+});
+
+test('store.seq: mění se s každou naplánovanou změnou (pojistka Sdílet)', async () => {
+  const A = tab(memStorage());
+  const { song, lines } = fromText('a');
+  await A.store.save(song, { adopt: true });
+  const n = A.store.seq;
+  await A.store.flush();
+  assert.equal(A.store.seq, n, 'flush bez změny seq nemění');
+  A.store.schedule(run(song, { type: 'setText', variant: song.r[lines[0]].m, x: 'b' }).song);
+  assert.equal(A.store.seq, n + 1);
+});
